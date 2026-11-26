@@ -348,11 +348,14 @@ def main() -> int:
         return 1
 
     # ต้องตั้งเอง ไม่งั้นจะไปเปิดกล้องหมายเลข 0 ซึ่งมักเป็นกล้องหน้าห้อง
-    try:
-        index = int(os.environ.get("DOOR_CAMERA_INDEX", "").strip())
-    except ValueError:
-        log.error("ยังไม่ได้ตั้ง DOOR_CAMERA_INDEX หรือไม่ใช่ตัวเลข (หมายเลขกล้องประตู)")
-        return 1
+    # DOOR_CAMERA_DEVICE (path เช่น /dev/v4l/by-path/...) มาก่อน DOOR_CAMERA_INDEX
+    index: int | str = os.environ.get("DOOR_CAMERA_DEVICE", "").strip()
+    if not index:
+        try:
+            index = int(os.environ.get("DOOR_CAMERA_INDEX", "").strip())
+        except ValueError:
+            log.error("ยังไม่ได้ตั้ง DOOR_CAMERA_DEVICE หรือ DOOR_CAMERA_INDEX (กล้องประตู)")
+            return 1
 
     # โหลดตอนนี้ (ไม่ใช่ตอน import) เพื่อให้เทสต์ไม่ต้องใช้โมเดล
     from camera.person import ByteTrack, YoloxDetector
@@ -376,7 +379,7 @@ def main() -> int:
     sender.start()
     poller.start()
 
-    log.info("รอคาบจาก %s (กล้องประตูหมายเลข %d)", api_url, index)
+    log.info("รอคาบจาก %s (กล้องประตู %s)", api_url, index)
     try:
         while True:
             started = time.monotonic()
