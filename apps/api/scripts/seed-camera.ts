@@ -4,6 +4,7 @@
 // ใส่ --overview = กล้องภาพรวมของห้อง (ภาพสดอย่างเดียว) เขียน CAMERA_TOKEN
 // ใส่ --to-overview = เปลี่ยนกล้อง front เดิมของห้องเป็น overview (คง id ประวัติวิดีโอยังอยู่)
 //   แล้วออก token กล้อง front ใหม่ (บอร์ด) เขียน CAMERA_TOKEN
+//   ทำได้ครั้งเดียวต่อห้อง รันซ้ำจะไม่เปลี่ยนอีก (ถ้าสร้าง front ใหม่พลาด สคริปต์คืนชนิดเดิมให้)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
@@ -47,6 +48,7 @@ if (roomError) fail(`อ่านห้องไม่สำเร็จ: ${room
 if (!room) fail(`ไม่พบห้อง ${roomName} (ใส่ห้องก่อนด้วย npm run db:seed:rooms)`);
 
 const token = newToken();
+// แถวกล้องชนิดนี้ของห้อง (ใน --to-overview คือแถว front ที่จะเปลี่ยนเป็น overview)
 const { data: existing, error: findError } = await db
   .from('cameras')
   .select('id')
@@ -82,6 +84,18 @@ const { error: saveError } = existing && !toOverview
       .update({ token_hash: hashToken(token) })
       .eq('id', existing.id)
   : await db.from('cameras').insert({ room_id: room!.id, kind, token_hash: hashToken(token) });
+if (saveError && toOverview) {
+  // สร้าง front ใหม่ไม่ได้ ต้องคืนชนิดเดิม ไม่งั้นห้องจะเหลือ overview ไม่มี front
+  const { error: revertError } = await db
+    .from('cameras')
+    .update({ kind: 'front' })
+    .eq('id', existing!.id);
+  console.error(
+    revertError
+      ? `คืนชนิดกล้องไม่สำเร็จ (${revertError.message}) กล้อง id ${existing!.id} ยังเป็น overview ต้องแก้ kind เป็น front เอง`
+      : 'สร้างกล้อง front ใหม่ไม่สำเร็จ คืนกล้องเดิมเป็น front แล้ว',
+  );
+}
 if (saveError) fail(`บันทึกกล้องไม่สำเร็จ: ${saveError.message}`);
 
 // แทนเฉพาะบรรทัดของเรา ค่าอื่นในไฟล์คงไว้
