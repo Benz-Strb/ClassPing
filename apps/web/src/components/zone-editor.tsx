@@ -53,6 +53,8 @@ const button = "rounded-md border px-3 py-1.5 text-sm disabled:opacity-50";
 const input = "rounded border px-2 py-1.5 text-sm";
 
 type Target = { zone: number; zoom: number | null };
+// id กล้องมาจาก URL ตรวจรูปแบบก่อนเอาไปต่อเป็น path ของ API
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const presetText = (preset: CameraPreset) => (preset.name && preset.name !== preset.token ? `${preset.name} (${preset.token})` : preset.token);
 
@@ -75,6 +77,8 @@ function RectBox({ rect, label, active }: { rect: ZoneRect; label: string; activ
 // หน้าตั้งโซนของกล้องเช็คชื่อ (บอร์ด) cameraId คือ id ของกล้อง front
 export function ZoneEditor() {
   const { cameraId } = useParams<{ cameraId: string }>();
+  const validId = typeof cameraId === "string" && UUID.test(cameraId);
+  const base = validId ? `/admin/cameras/${encodeURIComponent(cameraId)}` : null;
   const router = useRouter();
   const [camera, setCamera] = useState<Camera | null>(null);
   const [draft, setDraft] = useState<DraftZones | null>(null);
@@ -100,8 +104,9 @@ export function ZoneEditor() {
   const refreshRef = useRef<() => void>(() => {});
 
   useEffect(() => {
+    if (!base) return;
     let cancelled = false;
-    Promise.all([apiFetch<Camera[]>("/admin/cameras"), apiFetch<CameraZones>(`/admin/cameras/${cameraId}/zones`)])
+    Promise.all([apiFetch<Camera[]>("/admin/cameras"), apiFetch<CameraZones>(`${base}/zones`)])
       .then(([cameras, zones]) => {
         if (cancelled) return;
         setCamera(cameras.find((c) => c.id === cameraId) ?? null);
@@ -110,14 +115,15 @@ export function ZoneEditor() {
       })
       .catch(async (value: unknown) => { const message = await handleApiError(value, router); if (!cancelled) setLoadError(message); });
     return () => { cancelled = true; };
-  }, [cameraId, router]);
+  }, [base, cameraId, router]);
 
   // ภาพนิ่งต้องแนบ token เลยดึงเองแล้วทำเป็น object URL
   const loadImage = useCallback(async (preset: string): Promise<boolean> => {
+    if (!base) return false;
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
     try {
-      const res = await fetch(`${API_URL}/admin/cameras/${cameraId}/snapshot?preset=${encodeURIComponent(preset)}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: "no-store" });
+      const res = await fetch(`${API_URL}${base}/snapshot?preset=${encodeURIComponent(preset)}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: "no-store" });
       if (!res.ok) return false;
       const url = URL.createObjectURL(await res.blob());
       const old = imageUrls.current[preset];
@@ -126,7 +132,7 @@ export function ZoneEditor() {
       if (old) URL.revokeObjectURL(old);
       return true;
     } catch { return false; }
-  }, [cameraId]);
+  }, [base]);
 
   // เปิดโหมดตั้งค่า (บอร์ดถามถี่ขึ้นและอ่านรายการ preset) แล้วถามสถานะทุก 2 วิ เฉพาะตอนหน้านี้เปิดอยู่บนจอ
   useEffect(() => {
@@ -134,7 +140,7 @@ export function ZoneEditor() {
     let running = false;
     let until = 0;
     let timer: ReturnType<typeof setInterval> | null = null;
-    const base = `/admin/cameras/${cameraId}`;
+    if (!base) return;
     const pause = () => { if (timer) clearInterval(timer); timer = null; };
     const fail = async (value: unknown) => {
       if (stop) return;
@@ -176,7 +182,7 @@ export function ZoneEditor() {
     resume();
     document.addEventListener("visibilitychange", onVisibility);
     return () => { stop = true; pause(); document.removeEventListener("visibilitychange", onVisibility); };
-  }, [cameraId, router, loadImage]);
+  }, [base, router, loadImage]);
 
   // คืนหน่วยความจำของภาพตอนออกจากหน้า
   useEffect(() => () => { for (const url of Object.values(imageUrls.current)) URL.revokeObjectURL(url); }, []);
@@ -191,10 +197,10 @@ export function ZoneEditor() {
   }, [wide, images, loadImage]);
 
   async function send(type: "goto" | "snapshot", preset: string, force = false): Promise<void> {
-    if (!preset) return;
+    if (!preset || !base) return;
     setBoardError(null);
     try {
-      const command = await apiFetch<CommandView>(`/admin/cameras/${cameraId}/${type}`, { method: "POST", body: JSON.stringify(force ? { preset, force: true } : { preset }) });
+      const command = await apiFetch<CommandView>(`${base}/${type}`, { method: "POST", body: JSON.stringify(force ? { preset, force: true } : { preset }) });
       setCommands((current) => [command, ...current.filter((c) => c.id !== command.id)]);
       if (type === "snapshot") shots.current.set(command.id, preset);
       setMoveNote(true);
@@ -235,12 +241,12 @@ export function ZoneEditor() {
   }
 
   async function save() {
-    if (!draft) return;
+    if (!draft || !base) return;
     const problem = zonesProblem(draft);
     if (problem) { setSaveError(problem); return; }
     setSaving(true); setSaveError(null);
     try {
-      const next = await apiFetch<CameraZones>(`/admin/cameras/${cameraId}/zones`, { method: "PUT", body: JSON.stringify(toZonesBody(draft)) });
+      const next = await apiFetch<CameraZones>(`${base}/zones`, { method: "PUT", body: JSON.stringify(toZonesBody(draft)) });
       setDraft(next);
       setSaved(JSON.stringify(toZonesBody(next)));
       notify("บันทึกโซนแล้ว");
@@ -285,6 +291,11 @@ export function ZoneEditor() {
   else if (list === null) presetState = { text: "รอบอร์ดตอบ…", tone: "wait" };
   else if (!list.length) presetState = { text: "กล้องยังไม่มี preset ตั้งในหน้าเว็บของกล้องก่อน", tone: "bad" };
   else presetState = { text: `preset จากกล้อง ${list.length} รายการ${presets?.reportedAt ? ` · อัปเดต ${new Date(presets.reportedAt).toLocaleTimeString("th-TH", { timeZone: "Asia/Bangkok" })}` : ""}${presetJob && presetJob.status !== "done" ? " · กำลังอ่านใหม่…" : ""}`, tone: "ok" };
+
+  if (!validId) return <section className="space-y-4">
+    <Link href="/admin/cameras" className="text-sm text-blue-700 underline">กล้องประจำห้อง</Link>
+    <p role="alert" className="text-red-700">ไม่พบกล้อง</p>
+  </section>;
 
   return <section className="space-y-4" aria-labelledby="zones-title">
     <Link href="/admin/cameras" className="text-sm text-blue-700 underline">กล้องประจำห้อง</Link>
