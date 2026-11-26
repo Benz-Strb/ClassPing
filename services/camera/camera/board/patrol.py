@@ -75,10 +75,10 @@ class PatrolSettings:
             return cast(os.environ.get(name, "").strip() or default)
 
         return cls(
-            settle_extra_s=read("PATROL_SETTLE_EXTRA_S", cls.settle_extra_s, float),
+            settle_extra_s=read("SETTLE_EXTRA_S", cls.settle_extra_s, float),
             settle_timeout_s=read("PATROL_SETTLE_TIMEOUT_S", cls.settle_timeout_s, float),
             dwell_min_frames=read("PATROL_DWELL_MIN_FRAMES", cls.dwell_min_frames, int),
-            dwell_max_s=read("PATROL_DWELL_MAX_S", cls.dwell_max_s, float),
+            dwell_max_s=read("DWELL_MAX_S", cls.dwell_max_s, float),
             result_wait_s=read("PATROL_RESULT_WAIT_S", cls.result_wait_s, float),
             decide_only_max_px=read("DECIDE_ONLY_MAX_PX", cls.decide_only_max_px, int),
             unknown_repeat_max=read("PATROL_UNKNOWN_REPEAT_MAX", cls.unknown_repeat_max, int),
@@ -94,7 +94,9 @@ class _Stop:
 
     kind: str
     preset: str | None
-    zone: Zone | None = None  # โซนของภาพนี้ ถ้าเป็นมุมกว้าง (ใช้ติด decideOnly และตัดสินซูม)
+    # โซนของภาพนี้ เฉพาะมุมกว้างตอนหมุน (ใช้ติด decideOnly และตัดสินซูม)
+    # มุมพัก/มุมเยี่ยมไม่มีโซน: คนสาย/คนกลับเข้าห้องหน้าเล็กต้องบันทึกได้ตามปกติ
+    zone: Zone | None = None
     settled_at: datetime | None = None
     frames: int = 0
     last: Posted | None = None
@@ -281,10 +283,10 @@ class Patrol:
             if self._visits.queue:
                 preset = self._visits.queue.popleft()
                 self.phase = "visit"
-                self._stop = _Stop("visit", preset, self._wide.get(preset))
+                self._stop = _Stop("visit", preset)
             else:
                 self.phase = "rest"
-                self._stop = _Stop("rest", self.rest_preset, self._wide.get(self.rest_preset))
+                self._stop = _Stop("rest", self.rest_preset)
         stop = self._stop
         if stop.kind == "visit":
             return self._run_stop(stop)
@@ -331,7 +333,7 @@ class Patrol:
     def _analyse_here(self) -> float:
         """สั่งกล้องไม่ได้: เช็คชื่อมุมที่อยู่ต่อ แล้วลองสั่งใหม่ในขั้นถัดไป"""
         started = self.clock()
-        self._analyse(self._at, self._wide.get(self._at) if self._at else None)
+        self._analyse(self._at, None)
         spent = (self.clock() - started).total_seconds()
         return max(self.settings.rest_interval_s - spent, 0)
 

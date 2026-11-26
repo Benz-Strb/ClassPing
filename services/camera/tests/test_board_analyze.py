@@ -190,3 +190,19 @@ def test_embedding_rounded_to_6_decimals():
     emb = result["faces"][0]["embedding"]
     assert all(round(v, 6) == v for v in emb)
     assert abs(np.linalg.norm(emb) - 1) < 1e-5
+
+
+def test_min_face_px_can_change_without_rebuilding():
+    # กล้องหมุนลดเกณฑ์หน้าเล็กลงชั่วคราว ไม่ต้องโหลดโมเดล NPU ใหม่
+    runner = FakeRunner([box(800, 600, 30), box(1500, 600, 80)])
+    analyzer = FaceAnalyzer(runner, AnalyzerSettings(min_face_px=40, liveness_min_face_px=40))
+    assert analyzer.min_face_px == 40
+    analyzer.set_min_face_px(24)
+    assert analyzer.min_face_px == 24
+    result = analyzer.analyze(frame())
+    assert (len(result["faces"]), result["skippedSmall"]) == (2, 0)
+    analyzer.set_min_face_px(40)
+    result = analyzer.analyze(frame())
+    assert (len(result["faces"]), result["skippedSmall"]) == (1, 1)
+    # เกณฑ์ liveness ไม่เปลี่ยนตาม
+    assert analyzer.liveness_min_face_px == 40

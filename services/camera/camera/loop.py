@@ -87,6 +87,10 @@ class CameraLoop:
         if not self.session.checkin:
             # กล้องภาพรวมส่งแค่วิดีโอ ไม่อ่านภาพและไม่เรียก API เช็คชื่อ
             return interval
+        return self._send_frame(interval)
+
+    def _send_frame(self, interval: float) -> float:
+        """อ่านภาพหนึ่งภาพแล้วส่ง คืนวินาทีที่ควรรอ (บอร์ดกล้องหมุนแทนที่ตรงนี้)"""
         started = self.now()
         frame = self.camera.read()
         if frame is None:

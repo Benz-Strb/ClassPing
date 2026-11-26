@@ -502,8 +502,8 @@ def test_patrol_needs_zones():
 
 
 def test_settings_from_env(monkeypatch):
-    monkeypatch.setenv("PATROL_SETTLE_EXTRA_S", "0.8")
-    monkeypatch.setenv("PATROL_DWELL_MAX_S", "6")
+    monkeypatch.setenv("SETTLE_EXTRA_S", "0.8")
+    monkeypatch.setenv("DWELL_MAX_S", "6")
     monkeypatch.setenv("DECIDE_ONLY_MAX_PX", "72")
     s = PatrolSettings.from_env(liveness_min_px=40)
     assert (s.settle_extra_s, s.dwell_max_s, s.decide_only_max_px) == (0.8, 6.0, 72)
@@ -514,5 +514,24 @@ def test_settings_from_env(monkeypatch):
     monkeypatch.setenv("PATROL_DETECT_MIN_PX", "20")
     s = PatrolSettings.from_env()
     assert (s.record_min_px, s.detect_min_px) == (36, 20)
-    monkeypatch.delenv("PATROL_SETTLE_EXTRA_S")
-    assert PatrolSettings.from_env().settle_extra_s == 0.5
+    monkeypatch.delenv("SETTLE_EXTRA_S")
+    monkeypatch.delenv("DWELL_MAX_S")
+    monkeypatch.delenv("DECIDE_ONLY_MAX_PX")
+    s = PatrolSettings.from_env()
+    assert (s.settle_extra_s, s.dwell_max_s, s.decide_only_max_px) == (0.5, 8.0, 60)
+
+
+def test_rest_and_visit_views_get_no_decide_only():
+    # 50 px อยู่ในกรอบซูมของโซน 1 และ 2 แต่เป็นมุมพัก/มุมเยี่ยม: คนสาย/คนกลับเข้าห้องต้องบันทึกได้ตามปกติ
+    patrol, clock, *_, api, log = build(
+        faces_at={"1": [face(250, 250, 50)], "4": [face(500, 250, 50)]},
+        checkin_until=T0,
+        rest=None,  # พักที่มุมกว้างโซน 1
+    )
+    api.visits[3] = ["4"]  # เยี่ยมมุมกว้างโซน 2
+    run(patrol, clock, lambda: clock() >= T0 + timedelta(seconds=30))
+    assert gotos(log) == ["1", "4", "1"]
+    assert {p["preset"] for p in api.posts} == {"1", "4"}
+    for p in api.posts:
+        assert len(p["faces"]) == 1  # ไม่ตัดทิ้ง (ใหญ่กว่าเกณฑ์บันทึก 40)
+        assert p["faces"][0]["decideOnly"] is False
