@@ -1,6 +1,6 @@
 """คำสั่งตั้งโซนจากหน้าแอดมิน: บอร์ดอยู่หลัง NAT จึงถามงานจาก API เอง (GET /camera/commands)
 
-ถามทุก 2 วิตอนแอดมินเปิดโหมดตั้งค่า ไม่งั้นทุก 30 วิ · ทำในวงหลักของบอร์ด ไม่มี thread แยก
+ถามทุก 2 วิตอนแอดมินเปิดโหมดตั้งค่า ไม่งั้นทุก 5 วิ · ทำในวงหลักของบอร์ด ไม่มี thread แยก
 - presets: รายชื่อ preset ของกล้อง (ONVIF GetPresets)
 - goto: ไป preset แล้วรอนิ่ง
 - snapshot: ไป preset รอนิ่ง อ่านภาพหนึ่งภาพ แล้วส่ง JPEG (นอกคาบเปิด RTSP เฉพาะตอนนี้แล้วปิด)
@@ -22,7 +22,7 @@ from camera.board.onvif import PtzError
 log = logging.getLogger("camera")
 
 POLL_FAST_S = 2.0
-POLL_SLOW_S = 30.0
+POLL_SLOW_S = 5.0  # นอกโหมดตั้งค่า: หน้าเว็บเปิดโหมดแล้วบอร์ดรู้ภายใน 5 วิ (เดิม 30 วิ รอนานเกิน)
 # API รับภาพนิ่งไม่เกิน 2 MB เผื่อไว้ให้ต่ำกว่านั้น
 MAX_SNAPSHOT_BYTES = 1_900_000
 FRAME_POLL_S = 0.05

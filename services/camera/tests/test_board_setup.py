@@ -140,13 +140,13 @@ def runner(in_session=False, patrol=None, stop=lambda: False, ptz_factory=None):
 
 def test_setup_polls_fast_only_in_setup():
     run, clock, api, *_ = runner()
-    assert run.tick() == POLL_SLOW_S  # ไม่ได้เปิดโหมดตั้งค่า ถามทุก 30 วิ
+    assert run.tick() == POLL_SLOW_S  # ไม่ได้เปิดโหมดตั้งค่า ถามทุก POLL_SLOW_S วิ
     assert api.polls == 1
-    clock.advance(10)
-    assert run.tick() == pytest.approx(20)  # ยังไม่ถึงรอบ ไม่ถาม
+    clock.advance(POLL_SLOW_S / 2)
+    assert run.tick() == pytest.approx(POLL_SLOW_S / 2)  # ยังไม่ถึงรอบ ไม่ถาม
     assert api.polls == 1
     api.setup = True
-    clock.advance(20)
+    clock.advance(POLL_SLOW_S / 2)
     assert run.tick() == POLL_FAST_S
     clock.advance(POLL_FAST_S)
     assert run.tick() == POLL_FAST_S
