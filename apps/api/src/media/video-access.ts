@@ -28,6 +28,8 @@ export interface WatchableSession {
   cameraId: string | null;
   // กล้องประตูของห้องนี้ ไม่มี = ห้องไม่มีกล้องประตู
   doorCameraId?: string | null;
+  // ห้องมีกล้องภาพรวม (cameraId คือกล้องภาพรวม กล้องเช็คชื่อเป็นบอร์ดคนละมุม)
+  hasOverview?: boolean;
   // เวลาที่ถูกลบคาบ หลังจากนี้ภาพในห้องไม่ใช่ของคาบนี้แล้ว
   cancelledAt?: Date | null;
 }

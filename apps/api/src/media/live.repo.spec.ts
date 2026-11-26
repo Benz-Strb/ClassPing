@@ -37,6 +37,7 @@ describe('SupabaseLiveRepo กล้องของคาบ', () => {
     await expect(repo.session('s1')).resolves.toMatchObject({
       cameraId: 'wide',
       doorCameraId: 'door',
+      hasOverview: true,
     });
   });
 
@@ -45,6 +46,7 @@ describe('SupabaseLiveRepo กล้องของคาบ', () => {
     await expect(repo.session('s1')).resolves.toMatchObject({
       cameraId: 'cam',
       doorCameraId: null,
+      hasOverview: false,
     });
   });
 });

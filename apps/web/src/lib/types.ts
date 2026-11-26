@@ -138,6 +138,8 @@ export interface LiveTicket {
 
 // กรอบหน้าล่าสุดจากกล้องเช็คชื่อ box เป็นสัดส่วนของภาพ [ซ้าย, บน, ขวา, ล่าง]
 export interface LiveFaces {
+  // list = ห้องมีกล้องภาพรวม ไม่มีกรอบ ใช้รายชื่อ recent แทน API เก่าไม่ส่งมา ถือว่า boxes
+  mode?: "boxes" | "list";
   at: string | null;
   // วิดีโอสดกลับซ้ายขวาอยู่ไหม API เก่าไม่ส่งมา ถือว่ากลับ
   mirrored?: boolean;
@@ -145,6 +147,13 @@ export interface LiveFaces {
     n: number;
     box: [number, number, number, number];
     kind: "match" | "review" | "unknown";
+    name: string | null;
+    studentCode: string | null;
+  }[];
+  // คนที่กล้องเช็คชื่อเห็นใน 60 วินาทีล่าสุด ล่าสุดก่อน (เฉพาะ mode list)
+  recent?: {
+    kind: "match" | "review";
+    at: string;
     name: string | null;
     studentCode: string | null;
   }[];

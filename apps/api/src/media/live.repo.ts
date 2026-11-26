@@ -116,6 +116,7 @@ export class SupabaseLiveRepo implements LiveRepo {
       // ห้องที่มีกล้องภาพรวม ภาพหน้าห้องคือกล้องภาพรวม (บอร์ดไม่ส่งวิดีโอ)
       cameraId: overviews.get(r.room_id) ?? cameras.get(r.room_id) ?? null,
       doorCameraId: doors.get(r.room_id) ?? null,
+      hasOverview: overviews.has(r.room_id),
       cancelledAt: r.cancelled_at ? new Date(r.cancelled_at) : null,
     }));
   }
