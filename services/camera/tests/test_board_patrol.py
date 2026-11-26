@@ -361,7 +361,8 @@ def test_ptz_error_keeps_analyzing_current_view(caplog):
     i_fail = next(i for i, e in enumerate(log) if e[0] == "goto" and e[1] == "4")
     i_retry = next(i for i, e in enumerate(log) if i > i_fail and e[0] == "goto")
     between = [e for e in log[i_fail + 1 : i_retry] if e[0] == "post"]
-    assert [e[1] for e in between] == ["1"]  # อยู่มุมเดิมและยังเช็คชื่อต่อ
+    # ยังเช็คชื่อมุมปัจจุบันต่อ แต่ไม่รู้มุมแล้ว (กล้องอาจขยับไปบ้าง) จึงไม่ติด preset เดิม
+    assert [e[1] for e in between] == [None]
     messages = " ".join(r.getMessage() for r in caplog.records)
     assert "preset 4" in messages
     assert "http" not in messages
@@ -399,8 +400,75 @@ def test_close_never_raises():
     hung.close()  # กล้องไม่ตอบ ก็ต้องกลับมาภายในเวลาที่ตั้ง
     release.set()
 
-    no_rest, *_ = build(rest=None)
-    no_rest.close()
+
+def test_ptz_error_drops_stale_preset_and_decide_only():
+    # หน้าเล็กในกรอบซูมของโซน 1: ปกติติด decideOnly แต่หลังสั่งกล้องพังไม่รู้มุม ต้องไม่ติด
+    patrol, clock, ptz, *_, api, log = build(
+        faces_at={"1": [face(250, 250, 50)]}, results_at={"1": [SETTLED]}
+    )
+    ptz.fail = {"4"}
+    run(patrol, clock, lambda: gotos(log).count("4") >= 2)
+    i_fail = next(i for i, p in enumerate(api.posts) if p["preset"] is None)
+    assert api.posts[i_fail - 1]["preset"] == "1"
+    assert api.posts[i_fail - 1]["faces"][0]["decideOnly"] is True
+    assert api.posts[i_fail]["faces"][0]["decideOnly"] is False
+
+
+def test_rest_preset_null_falls_back_to_first_zone_wide():
+    patrol, clock, *_, api, log = build(
+        faces_at={"1": [face(500, 800)], "5": [face(500, 300)]}, checkin_until=T0, rest=None
+    )
+    api.visits[3] = ["5"]
+    run(patrol, clock, lambda: clock() >= T0 + timedelta(seconds=30))
+    # พักที่มุมกว้างโซนแรก เยี่ยมแล้วกลับมาที่เดิม
+    assert gotos(log) == ["1", "5", "1"]
+    assert api.posts[-1]["preset"] == "1"
+    patrol.close()
+    assert gotos(log)[-1] == "1"
+
+
+def test_close_without_rest_preset_goes_to_first_zone():
+    patrol, clock, *_, log = build(
+        faces_at={"1": [face(250, 250)]}, results_at={"1": [REVIEW]}, rest=None
+    )
+    run(patrol, clock, lambda: "2" in gotos(log))
+    patrol.close()
+    assert gotos(log)[-1] == "1"
+
+
+def test_far_face_in_rect_sent_decide_only_and_triggers_zoom():
+    # 30 px ต่ำกว่าเกณฑ์บันทึก (40) แต่อยู่ในกรอบ 2: ส่งไปตัดสินซูมอย่างเดียว
+    # 30 px นอกทุกกรอบ: ไม่ส่ง
+    patrol, clock, *_, api, log = build(
+        faces_at={"1": [face(250, 250, 30), face(250, 800, 30), face(600, 800)]},
+        results_at={"1": [UNKNOWN, SETTLED]},
+    )
+    run(patrol, clock, lambda: "4" in gotos(log))
+    assert gotos(log)[:3] == ["1", "2", "4"]
+    wide = [p for p in api.posts if p["preset"] == "1"]
+    for p in wide:
+        assert [f["bbox"][0] for f in p["faces"]] == [235, 560]
+        assert [f["decideOnly"] for f in p["faces"]] == [True, False]
+        assert p["skippedSmall"] == 1
+
+
+def test_far_face_not_sent_on_zoom_rest_or_visit_views():
+    patrol, clock, *_, api, log = build(
+        faces_at={"1": [face(250, 250, 30)], "2": [face(500, 500, 30), face(300, 300)]},
+        results_at={"1": [REVIEW]},
+    )
+    run(patrol, clock, lambda: "4" in gotos(log))
+    zoom = [p for p in api.posts if p["preset"] == "2"]
+    assert zoom
+    assert all(len(p["faces"]) == 1 and p["faces"][0]["bbox"][0] == 260 for p in zoom)
+
+    patrol, clock, *_, api, log = build(
+        faces_at={"9": [face(250, 250, 30)], "1": [face(250, 250, 30)]}, checkin_until=T0
+    )
+    api.visits[2] = ["1"]  # เยี่ยมมุมกว้างโซน 1 ก็ไม่เก็บหน้าไกล
+    run(patrol, clock, lambda: clock() >= T0 + timedelta(seconds=20))
+    assert "1" in gotos(log)
+    assert all(p["faces"] == [] for p in api.posts)
 
 
 def test_absent_null_patrols_whole_session():
@@ -441,5 +509,10 @@ def test_settings_from_env(monkeypatch):
     assert (s.settle_extra_s, s.dwell_max_s, s.decide_only_max_px) == (0.8, 6.0, 72)
     assert (s.dwell_min_frames, s.result_wait_s, s.unknown_repeat_max) == (3, 3.0, 3)
     assert s.liveness_min_px == 40
+    assert (s.record_min_px, s.detect_min_px) == (40, 24)
+    monkeypatch.setenv("DETECT_MIN_FACE_PX", "36")
+    monkeypatch.setenv("PATROL_DETECT_MIN_PX", "20")
+    s = PatrolSettings.from_env()
+    assert (s.record_min_px, s.detect_min_px) == (36, 20)
     monkeypatch.delenv("PATROL_SETTLE_EXTRA_S")
     assert PatrolSettings.from_env().settle_extra_s == 0.5

@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from typing import Protocol
 
 from camera.api import ApiDown, Session
+from camera.board.analyze import face_size
 from camera.board.onvif import PtzError
 from camera.board.zones import (
     FaceResult,
@@ -63,6 +64,10 @@ class PatrolSettings:
     # เกณฑ์หน้าเล็กเกินตรวจ liveness ของตัววิเคราะห์ None = ปิด liveness (ไม่ติดป้าย smallFace)
     liveness_min_px: int | None = None
     close_timeout_s: float = 3.0
+    # หน้าเล็กกว่านี้ไม่บันทึก (เกณฑ์เดิมของตัววิเคราะห์ DETECT_MIN_FACE_PX)
+    record_min_px: int = 40
+    # ตอนหมุน ตัววิเคราะห์ตรวจหน้าเล็กลงถึงเท่านี้ หน้าไกลในกรอบซูมจะได้ใช้ตัดสินซูม (Task 7 ตั้งให้)
+    detect_min_px: int = 24
 
     @classmethod
     def from_env(cls, liveness_min_px: int | None = None) -> "PatrolSettings":
@@ -78,6 +83,8 @@ class PatrolSettings:
             decide_only_max_px=read("DECIDE_ONLY_MAX_PX", cls.decide_only_max_px, int),
             unknown_repeat_max=read("PATROL_UNKNOWN_REPEAT_MAX", cls.unknown_repeat_max, int),
             liveness_min_px=liveness_min_px,
+            record_min_px=read("DETECT_MIN_FACE_PX", cls.record_min_px, int),
+            detect_min_px=read("PATROL_DETECT_MIN_PX", cls.detect_min_px, int),
         )
 
 
@@ -132,7 +139,8 @@ class Patrol:
         self.clock = clock
         self.settings = settings
         self.zones = session.zones
-        self.rest_preset = session.rest_preset
+        # ยังไม่ได้ตั้ง preset พัก ใช้มุมกว้างของโซนแรก กล้องต้องกลับที่พักได้เสมอ
+        self.rest_preset = session.rest_preset or session.zones[0].wide_preset
         self.checkin_until = session.checkin_until
         self.phase = "patrol"
         # API ตอบว่าคาบจบแล้ว (409) ให้คนเรียกเลิกใช้ตัวนี้
@@ -169,8 +177,6 @@ class Patrol:
     def close(self) -> None:
         """กลับ preset พัก (จบคาบ/ปิดโปรแกรม) รอไม่เกิน close_timeout_s และไม่ raise"""
         preset = self.rest_preset
-        if preset is None:
-            return
 
         def run() -> None:
             try:
@@ -208,7 +214,7 @@ class Patrol:
         if stop.wait_until is None:
             elapsed = (self.clock() - stop.settled_at).total_seconds()
             if stop.frames < self.settings.dwell_min_frames and elapsed < self.settings.dwell_max_s:
-                posted = self._analyse(stop.preset, stop.zone)
+                posted = self._analyse(stop.preset, stop.zone, far=stop.kind == "wide")
                 if posted is None:
                     return FRAME_POLL_S
                 if posted.status == "queued":
@@ -307,6 +313,8 @@ class Patrol:
         except PtzError as error:
             # ข้อความ PtzError ไม่มีรหัสผ่าน และไม่ log ที่อยู่กล้อง
             log.warning("สั่งกล้องไป preset %s ไม่ได้: %s วิเคราะห์มุมเดิมต่อ", preset, error)
+            # กล้องอาจขยับไปบ้างแล้ว ไม่รู้มุม: ไม่ติด preset และไม่ติด decideOnly ของโซนเดิม
+            self._at = None
             return False
         self._at = None
         # ระหว่างหมุนไม่อ่านภาพและไม่ส่งอะไรเลย
@@ -327,13 +335,42 @@ class Patrol:
         spent = (self.clock() - started).total_seconds()
         return max(self.settings.rest_interval_s - spent, 0)
 
-    def _analyse(self, preset: str | None, zone: Zone | None) -> Posted | None:
+    def _keep_faces(self, result: dict, zone: Zone | None, far: bool) -> dict:
+        """ตัดหน้าที่เล็กกว่า record_min_px ทิ้งก่อนส่ง (ผลรายหน้าจะได้ตรงกับหน้าที่ส่งจริง)
+
+        far = มุมกว้างของโซนตอนหมุน: หน้าเล็กที่อยู่ในกรอบซูมเก็บไว้ (ติด decideOnly เสมอ)
+        มุมอื่น (ซูม/พัก/เยี่ยม) ตัดเหมือนเกณฑ์เดิมของตัววิเคราะห์ การบันทึกจึงเหมือนเดิม
+        """
+        faces = result["faces"]
+        small = [
+            i for i, f in enumerate(faces) if face_size(f["bbox"]) < self.settings.record_min_px
+        ]
+        if not small:
+            return result
+        in_zoom: set[int] = set()
+        if far and zone is not None:
+            for zoom in zone.zooms:
+                in_zoom.update(faces_in_rect(faces, zoom.rect, result["width"], result["height"]))
+        drop = {i for i in small if i not in in_zoom}
+        kept = [f for i, f in enumerate(faces) if i not in drop]
+        return {**result, "faces": kept, "skippedSmall": result.get("skippedSmall", 0) + len(drop)}
+
+    def _analyse(self, preset: str | None, zone: Zone | None, far: bool = False) -> Posted | None:
         result = self.camera.read()
         if result is None:
             return None
-        result = mark_flags(
-            result, zone, self.settings.decide_only_max_px, self.settings.liveness_min_px
+        flagged = mark_flags(
+            self._keep_faces(result, zone, far),
+            zone,
+            self.settings.decide_only_max_px,
+            self.settings.liveness_min_px,
         )
+        # หน้าไกลที่เก็บไว้เพราะอยู่ในกรอบซูม ใช้ตัดสินซูมอย่างเดียว ห้ามบันทึก
+        flagged["faces"] = [
+            {**f, "decideOnly": True} if face_size(f["bbox"]) < self.settings.record_min_px else f
+            for f in flagged["faces"]
+        ]
+        result = flagged
         result["frameId"] = str(uuid.uuid4())
         result["preset"] = preset
         posted = self.api.post(result)
