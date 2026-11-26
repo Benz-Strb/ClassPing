@@ -193,3 +193,56 @@ def test_door_uses_longer_timeout():
 
     api_with(handler).door("in", [])
     assert seen["read"] == 30
+
+
+def session_response(**extra):
+    return httpx.Response(
+        200,
+        json={
+            "data": {
+                "session": {
+                    "id": "s1",
+                    "courseCode": "EXAMPLE101",
+                    "courseName": "test",
+                    "startsAt": "2026-10-23T05:00:00.000Z",
+                    "endsAt": "2026-10-23T11:00:00.000Z",
+                },
+                "fps": 1,
+                **extra,
+            }
+        },
+    )
+
+
+def test_session_parses_zones_rest_and_checkin_until():
+    from camera.board.zones import Rect, Zone, ZoomPreset
+
+    current = api_with(
+        lambda r: session_response(
+            zones=[
+                {
+                    "name": "ซ้าย",
+                    "widePreset": "1",
+                    "zooms": [
+                        {
+                            "name": "หลัง",
+                            "preset": "2",
+                            "rect": {"x1": 0, "y1": 0, "x2": 0.5, "y2": 0.5},
+                        }
+                    ],
+                }
+            ],
+            restPreset="9",
+            checkinUntil="2026-10-23T05:30:00.000Z",
+        )
+    ).session()
+    assert current.zones == (Zone("ซ้าย", "1", (ZoomPreset("หลัง", "2", Rect(0, 0, 0.5, 0.5)),)),)
+    assert current.rest_preset == "9"
+    assert current.checkin_until == datetime(2026, 10, 23, 5, 30, tzinfo=UTC)
+
+
+def test_session_without_zone_fields_has_defaults():
+    # API เก่า หรือห้องที่ไม่ได้ตั้งโซน เว็บแคมทำงานเหมือนเดิม
+    for extra in ({}, {"zones": [], "restPreset": None, "checkinUntil": None}):
+        current = api_with(lambda r, e=extra: session_response(**e)).session()
+        assert (current.zones, current.rest_preset, current.checkin_until) == ((), None, None)

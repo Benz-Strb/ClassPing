@@ -208,5 +208,9 @@ class AnalyzingCamera:
         result["capturedAt"] = self.now().astimezone().isoformat()
         return result
 
+    def skip(self) -> None:
+        """ทิ้งภาพที่ค้างอยู่ (เช่นภาพตอนกล้องยังหมุน) read() ครั้งถัดไปได้ภาพที่มาหลังจากนี้"""
+        self.source.read_frame()
+
     def close(self) -> None:
         self.source.close()

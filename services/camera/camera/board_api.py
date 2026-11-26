@@ -2,9 +2,11 @@ import json
 import logging
 import math
 import os
+from dataclasses import dataclass, field
 
 from camera.api import CameraApi
 from camera.board.analyze import face_size
+from camera.board.zones import FaceResult
 
 log = logging.getLogger("camera")
 
@@ -77,6 +79,31 @@ def fit_faces(body: dict, budget: int = MAX_BODY_BYTES) -> tuple[dict, int, int]
     return {**body, "faces": kept}, crops, faces_dropped
 
 
+@dataclass(frozen=True)
+class Posted:
+    """ผลการส่งเฟรมหนึ่ง: faces คือหน้าที่ส่งจริง (หลังตัด NaN/ตัดให้พอดีขนาด) ลำดับเดียวกับผลรายหน้า"""
+
+    status: str  # queued | busy | no_session
+    frame_id: str | None
+    faces: list[dict]
+    width: int
+    height: int
+    visit: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class FrameResults:
+    """results None = API ยังไม่ประมวลผลเฟรมนี้ (หรือไม่รู้จัก frameId)"""
+
+    results: list[FaceResult] | None
+    visit: list[str] = field(default_factory=list)
+
+
+def _visit(data) -> list[str]:
+    visit = data.get("visit") if isinstance(data, dict) else None
+    return [str(v) for v in visit] if isinstance(visit, list) else []
+
+
 class BoardApi(CameraApi):
     """ส่งผลหน้าที่บอร์ดวิเคราะห์เองให้ API (แทนการส่งภาพ)"""
 
@@ -86,6 +113,10 @@ class BoardApi(CameraApi):
 
     def send(self, result: dict) -> str:  # type: ignore[override]
         """คืน queued, busy (คิวเต็ม ข้ามเฟรมนี้) หรือ no_session (คาบจบแล้ว)"""
+        return self.post(result).status
+
+    def post(self, result: dict) -> Posted:
+        """ส่งเฟรมพร้อม frameId/preset/ป้ายต่อหน้า (ถ้ามี) คืนหน้าที่ส่งจริงและ visit จาก API"""
         faces, bad = finite_faces(result["faces"])
         if bad:
             log.warning("ตัดหน้าที่ค่าไม่ใช่ตัวเลขปกติ (NaN/inf) ทิ้ง %d หน้า", bad)
@@ -97,6 +128,11 @@ class BoardApi(CameraApi):
             "skippedSmall": result["skippedSmall"],
             "faces": faces,
         }
+        frame_id = result.get("frameId")
+        if frame_id:
+            body["frameId"] = frame_id
+        if result.get("preset"):
+            body["preset"] = result["preset"]
         body, crops, faces = fit_faces(body)
         if crops or faces:
             log.warning(
@@ -111,4 +147,25 @@ class BoardApi(CameraApi):
             content=_encode(body),
             headers={"Content-Type": "application/json"},
         )
-        return {409: "no_session", 429: "busy"}.get(res.status_code, "queued")
+        status = {409: "no_session", 429: "busy"}.get(res.status_code, "queued")
+        visit: list[str] = []
+        if status == "queued" and frame_id:
+            try:
+                visit = _visit(res.json().get("data"))
+            except ValueError:
+                visit = []
+        return Posted(status, frame_id, body["faces"], body["width"], body["height"], visit)
+
+    def results(self, frame_id: str) -> FrameResults:
+        """ผลรายหน้าของเฟรมที่ส่งไป (GET /camera/results) API ยุ่ง (429) ถือว่ายังไม่มีผล"""
+        res = self._request("GET", "/camera/results", params={"frameId": frame_id})
+        if res.status_code in (409, 429):
+            return FrameResults(None)
+        data = res.json()["data"]
+        raw = data.get("results")
+        results = (
+            None
+            if raw is None
+            else [FaceResult(str(r["kind"]), bool(r["settled"]), str(r["liveness"])) for r in raw]
+        )
+        return FrameResults(results, _visit(data))

@@ -148,3 +148,77 @@ def test_non_finite_liveness_sent_as_none():
     face = {**RESULT["faces"][0], "liveness": float("nan")}
     assert api_with(handler).send({**RESULT, "faces": [face]}) == "queued"
     assert seen["body"]["faces"] == [{**face, "liveness": None}]
+
+
+def test_board_api_post_sends_frame_id_preset_and_flags_and_returns_visit():
+    seen = {}
+
+    def handler(request: httpx.Request):
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(202, json={"data": {"queued": True, "visit": ["5"]}})
+
+    face = {**RESULT["faces"][0], "decideOnly": True, "smallFace": False}
+    result = {**RESULT, "faces": [face], "frameId": "f-1", "preset": "1"}
+    posted = api_with(handler, model="buffalo_l").post(result)
+    assert seen["body"]["frameId"] == "f-1"
+    assert seen["body"]["preset"] == "1"
+    assert seen["body"]["faces"][0]["decideOnly"] is True
+    assert seen["body"]["faces"][0]["smallFace"] is False
+    assert posted.status == "queued"
+    assert posted.frame_id == "f-1"
+    assert posted.visit == ["5"]
+    assert (posted.width, posted.height) == (1920, 1080)
+
+
+def test_board_api_post_returns_faces_actually_sent():
+    # หน้าที่ถูกตัดทิ้งต้องไม่อยู่ใน faces ผลรายหน้าจะได้ตรงลำดับ
+    good = RESULT["faces"][0]
+    bad = {**good, "embedding": [float("nan")]}
+    posted = api_with(lambda r: httpx.Response(202, json={"data": {"queued": True}})).post(
+        {**RESULT, "faces": [bad, good], "frameId": "f-2"}
+    )
+    assert posted.faces == [good]
+    assert posted.visit == []
+
+
+def test_board_api_post_busy_has_no_visit():
+    posted = api_with(lambda r: httpx.Response(429)).post({**RESULT, "frameId": "f-3"})
+    assert (posted.status, posted.visit) == ("busy", [])
+
+
+def test_board_api_results_parses_face_results():
+    from camera.board.zones import FaceResult
+
+    seen = {}
+
+    def handler(request: httpx.Request):
+        seen["path"] = request.url.path
+        seen["frameId"] = request.url.params["frameId"]
+        return httpx.Response(
+            200,
+            json={
+                "data": {
+                    "results": [
+                        {"kind": "match", "settled": True, "liveness": "live"},
+                        {"kind": "unknown", "settled": False, "liveness": "unchecked"},
+                    ],
+                    "visit": ["3"],
+                }
+            },
+        )
+
+    got = api_with(handler).results("f-1")
+    assert (seen["path"], seen["frameId"]) == ("/camera/results", "f-1")
+    assert got.results == [
+        FaceResult("match", True, "live"),
+        FaceResult("unknown", False, "unchecked"),
+    ]
+    assert got.visit == ["3"]
+
+
+def test_board_api_results_not_ready_is_none():
+    ready = api_with(
+        lambda r: httpx.Response(200, json={"data": {"results": None, "visit": []}})
+    ).results("f-1")
+    assert ready.results is None
+    assert api_with(lambda r: httpx.Response(429)).results("f-1").results is None

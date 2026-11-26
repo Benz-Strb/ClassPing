@@ -3,6 +3,8 @@ from datetime import datetime
 
 import httpx
 
+from camera.board.zones import Zone, parse_zones
+
 TIMEOUT_SECONDS = 10
 # กล้องประตูให้ API ตรวจหน้าได้สูงสุด 3 รูป ใช้เวลานานกว่าปกติ ไม่ให้หมดเวลาแล้วส่งซ้ำ
 DOOR_TIMEOUT_SECONDS = 30
@@ -34,6 +36,11 @@ class Session:
     stream: Stream | None = None
     # False = กล้องภาพรวม ส่งแค่วิดีโอ ไม่ส่งภาพเช็คชื่อ (API เก่าไม่มีฟิลด์นี้ = เช็คชื่อ)
     checkin: bool = True
+    # บอร์ดหมุนโซน: หมุนถึง checkin_until (None = ทั้งคาบ) แล้วพักที่ rest_preset
+    # API เก่าหรือกล้องที่ไม่ได้ตั้งโซน = ไม่มีโซน
+    checkin_until: datetime | None = None
+    zones: tuple[Zone, ...] = ()
+    rest_preset: str | None = None
 
 
 class CameraApi:
@@ -64,6 +71,11 @@ class CameraApi:
             if stream
             else None,
             checkin=bool(data.get("checkin", True)),
+            checkin_until=datetime.fromisoformat(data["checkinUntil"])
+            if data.get("checkinUntil")
+            else None,
+            zones=parse_zones(data.get("zones")),
+            rest_preset=data.get("restPreset") or None,
         )
 
     def send(self, frame: bytes) -> str:

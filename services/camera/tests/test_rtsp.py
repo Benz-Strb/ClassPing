@@ -248,6 +248,18 @@ def test_analyzing_camera_adds_captured_at():
     assert analyzing.read() is None
 
 
+def test_analyzing_camera_skip_drops_pending_frame():
+    # ภาพที่ค้างจากตอนกล้องหมุนต้องไม่ถูกวิเคราะห์ รอภาพใหม่หลังกล้องนิ่ง
+    cam = RtspCamera(URL, factory_of(FakeCapture([FRAME, FRAME + 1])))
+    cam._connect()
+    analyzing = AnalyzingCamera(cam, FakeAnalyzer(), lambda: datetime(2026, 11, 20, tzinfo=UTC))
+    cam._step()
+    analyzing.skip()
+    assert analyzing.read() is None
+    cam._step()
+    assert analyzing.read() is not None
+
+
 def test_rtsp_read_frame_consumes_but_latest_raw_keeps_frame():
     cam = RtspCamera(URL, factory_of(FakeCapture([FRAME])))
     cam._connect()
