@@ -219,3 +219,71 @@ def test_wait_settled_ignores_move_status():
     clock = Clock()
     cam, _ = make(reply(status(move="MOVING")), now=clock.now, sleep=clock.sleep)
     assert cam.wait_settled(5.0, 0.0) is True
+
+
+def test_wait_settled_no_position_times_out():
+    clock = Clock()
+    xml = envelope(
+        "<tptz:GetStatusResponse><tptz:PTZStatus></tptz:PTZStatus></tptz:GetStatusResponse>"
+    )
+    cam, _ = make(reply(xml), now=clock.now, sleep=clock.sleep)
+    assert cam.wait_settled(2.0, 0.0) is False
+    assert clock.t < 2.5
+
+
+def test_wait_settled_all_none_position_is_not_settled():
+    clock = Clock()
+    xml = envelope(
+        "<tptz:GetStatusResponse><tptz:PTZStatus><tt:Position></tt:Position>"
+        "</tptz:PTZStatus></tptz:GetStatusResponse>"
+    )
+    cam, _ = make(reply(xml), now=clock.now, sleep=clock.sleep)
+    assert cam.wait_settled(2.0, 0.0) is False
+
+
+def test_wait_settled_errors_count_as_not_settled():
+    clock = Clock()
+
+    def boom(req):
+        raise httpx.ConnectError("down")
+
+    cam, seen = make(boom, now=clock.now, sleep=clock.sleep)
+    assert cam.wait_settled(1.0, 0.0) is False
+    assert 1.0 <= clock.t < 1.5
+    assert len(seen) >= 5
+
+
+def test_wait_settled_recovers_after_errors():
+    clock = Clock()
+    calls = []
+
+    def handler(req):
+        calls.append(1)
+        if len(calls) < 3:
+            raise httpx.ConnectError("down")
+        return httpx.Response(200, text=status())
+
+    cam, _ = make(handler, now=clock.now, sleep=clock.sleep)
+    assert cam.wait_settled(5.0, 0.0) is True
+
+
+def test_xml_is_escaped_in_token_and_name():
+    cam, seen = make(
+        reply(
+            envelope(
+                "<tptz:SetPresetResponse><tptz:PresetToken>x</tptz:PresetToken></tptz:SetPresetResponse>"
+            )
+        )
+    )
+    cam.set_preset("a&<b", "n&<m")
+    text = seen[0].content.decode()
+    assert "a&amp;&lt;b" in text and "n&amp;&lt;m" in text
+    root = ET.fromstring(text)
+    assert root.find(".//{*}PresetName").text == "n&<m"
+
+
+def test_invalid_url_is_ptz_error():
+    cam = OnvifPtz("bad host\n", "admin", PASSWORD)
+    with pytest.raises(PtzError):
+        cam.presets()
+    cam.close()

@@ -16,7 +16,7 @@ import httpx
 PORT = 2020
 STILL_S = 0.6  # ตำแหน่งต้องไม่เปลี่ยนนานเท่านี้ถึงนับว่านิ่ง
 POLL_S = 0.1
-HTTP_TIMEOUT_S = 5.0
+HTTP_TIMEOUT = httpx.Timeout(4.0, connect=2.0)
 
 NS_PTZ = "http://www.onvif.org/ver20/ptz/wsdl"
 NS_SCHEMA = "http://www.onvif.org/ver10/schema"
@@ -72,7 +72,10 @@ class OnvifPtz:
         self._password = password
         self._now = now
         self._sleep = sleep
-        self._http = httpx.Client(transport=transport, timeout=HTTP_TIMEOUT_S)
+        self._http = httpx.Client(transport=transport, timeout=HTTP_TIMEOUT)
+
+    def close(self) -> None:
+        self._http.close()
 
     def __repr__(self) -> str:
         return f"OnvifPtz({self.user}@{self.host}:{self.port})"
@@ -86,7 +89,7 @@ class OnvifPtz:
                 content=_env(self.user, self._password, body).encode(),
                 headers={"Content-Type": "application/soap+xml; charset=utf-8"},
             )
-        except httpx.HTTPError as e:
+        except (httpx.HTTPError, httpx.InvalidURL) as e:
             raise PtzError(f"{op}: ต่อกล้องไม่ได้ ({type(e).__name__})") from None
         try:
             root = ET.fromstring(res.content)
@@ -156,38 +159,45 @@ class OnvifPtz:
             return False
         return None
 
-    def _position(self) -> tuple[str | None, str | None, str | None]:
+    def _position(self) -> tuple[str | None, str | None, str | None] | None:
+        """None ถ้ากล้องไม่ส่งตำแหน่งมาเลย"""
         pos = self._status().find(f"{{{NS_SCHEMA}}}Position")
         if pos is None:
-            raise PtzError("GetStatus: ไม่มี Position")
+            return None
         pt = pos.find(f"{{{NS_SCHEMA}}}PanTilt")
         zoom = pos.find(f"{{{NS_SCHEMA}}}Zoom")
-        return (
+        got = (
             pt.get("x") if pt is not None else None,
             pt.get("y") if pt is not None else None,
             zoom.get("x") if zoom is not None else None,
         )
+        return None if got == (None, None, None) else got
 
     def wait_settled(self, timeout_s: float, extra_s: float) -> bool:
         """รอจนตำแหน่ง (pan/tilt/zoom) ไม่เปลี่ยน STILL_S แล้วรอเพิ่ม extra_s
 
         Zoom MoveStatus ของกล้องรุ่นนี้เป็น UNKNOWN เสมอ จึงดูจากตำแหน่งแทน
+        ไม่มีตำแหน่งหรืออ่านไม่ได้ถือว่ายังไม่นิ่ง และไม่เริ่ม poll ใหม่เมื่อหมดเวลา
         """
         start = self._now()
-        last = self._position()
-        still_since = self._now()
-        while True:
+        last = None
+        still_since = 0.0
+        while self._now() - start < timeout_s:
+            try:
+                pos = self._position()
+            except PtzError:
+                pos = None
             now = self._now()
-            if now - still_since >= STILL_S:
+            if pos is None:
+                last = None
+            elif pos != last:
+                last = pos
+                still_since = now
+            elif now - still_since >= STILL_S:
                 self._sleep(extra_s)
                 return True
-            if now - start >= timeout_s:
-                return False
             self._sleep(POLL_S)
-            pos = self._position()
-            if pos != last:
-                last = pos
-                still_since = self._now()
+        return False
 
 
 def from_rtsp_url(url: str) -> OnvifPtz:
