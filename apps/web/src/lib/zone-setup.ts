@@ -23,6 +23,14 @@ export interface CommandView {
   createdAt: string;
 }
 
+// API ส่งคำสั่งเก่าก่อน หน้าเว็บใช้ล่าสุดก่อน (เวลาเท่ากัน ตัวที่เพิ่มทีหลังอยู่ก่อน)
+export function newestFirst(commands: CommandView[]): CommandView[] {
+  return [...commands].reverse().sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+}
+
+// คำสั่งล่าสุดของชนิดนี้ (รับรายการเรียงล่าสุดก่อน)
+export const latestOf = (commands: CommandView[], type: CommandView["type"]) => commands.find((c) => c.type === type);
+
 // ตรงกับ API (camera-setup.service.ts)
 export const MAX_ZONES = 12;
 export const MAX_ZOOMS = 8;

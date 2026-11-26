@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MIN_RECT_SIDE, rectFromDrag, rectProblem, toImagePoint, zonesProblem, type DraftZones } from './zone-setup';
+import { MIN_RECT_SIDE, latestOf, newestFirst, rectFromDrag, rectProblem, toImagePoint, zonesProblem, type CommandView, type DraftZones } from './zone-setup';
 
 // ภาพ 1600x900 แสดงในกล่อง 800x450 ที่มุม (100, 50)
 const box = { left: 100, top: 50, width: 800, height: 450 };
@@ -78,5 +78,27 @@ describe('zonesProblem', () => {
     expect(zonesProblem({ ...ok, zones: [{ ...zone, zooms: [{ ...zoom, rect: null }] }] })).toMatch(/กรอบ/);
     expect(zonesProblem({ ...ok, zones: [{ ...zone, zooms: [{ ...zoom, rect: { ...rect, x2: 0.05 } }] }] })).toMatch(/กรอบ/);
     expect(zonesProblem({ ...ok, restPreset: 'x'.repeat(65) })).toMatch(/64/);
+  });
+});
+
+describe('newestFirst', () => {
+  const cmd = (id: string, type: CommandView['type'], status: CommandView['status'], createdAt: string): CommandView => ({ id, type, preset: null, status, error: null, createdAt });
+
+  it('คำสั่ง presets อันเก่าหมดเวลา อันใหม่เสร็จ แสดงสถานะของอันใหม่', () => {
+    // API ส่งเก่าก่อน
+    const fromApi = [
+      cmd('old', 'presets', 'expired', '2026-11-26T02:00:00.000Z'),
+      cmd('g1', 'goto', 'done', '2026-11-26T02:01:00.000Z'),
+      cmd('new', 'presets', 'done', '2026-11-26T02:06:00.000Z'),
+    ];
+    const sorted = newestFirst(fromApi);
+    expect(sorted.map((c) => c.id)).toEqual(['new', 'g1', 'old']);
+    expect(latestOf(sorted, 'presets')?.status).toBe('done');
+    expect(fromApi[0].id).toBe('old');
+  });
+
+  it('เวลาเท่ากัน ตัวที่ API ส่งทีหลังถือว่าใหม่กว่า', () => {
+    const t = '2026-11-26T02:00:00.000Z';
+    expect(newestFirst([cmd('a', 'goto', 'done', t), cmd('b', 'goto', 'queued', t)]).map((c) => c.id)).toEqual(['b', 'a']);
   });
 });

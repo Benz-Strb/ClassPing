@@ -12,6 +12,8 @@ import {
   MAX_NAME,
   MAX_ZONES,
   MAX_ZOOMS,
+  latestOf,
+  newestFirst,
   rectFromDrag,
   rectProblem,
   toImagePoint,
@@ -102,6 +104,8 @@ export function ZoneEditor() {
   const [drawError, setDrawError] = useState<string | null>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const refreshRef = useRef<() => void>(() => {});
+  // ออกจากหน้าแล้วไม่สร้าง object URL / ไม่ setState ต่อ
+  const mounted = useRef(false);
 
   useEffect(() => {
     if (!base) return;
@@ -124,8 +128,10 @@ export function ZoneEditor() {
     const token = data.session?.access_token;
     try {
       const res = await fetch(`${API_URL}${base}/snapshot?preset=${encodeURIComponent(preset)}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: "no-store" });
-      if (!res.ok) return false;
-      const url = URL.createObjectURL(await res.blob());
+      if (!res.ok || !mounted.current) return false;
+      const blob = await res.blob();
+      if (!mounted.current) return false;
+      const url = URL.createObjectURL(blob);
       const old = imageUrls.current[preset];
       imageUrls.current = { ...imageUrls.current, [preset]: url };
       setImages(imageUrls.current);
@@ -138,6 +144,10 @@ export function ZoneEditor() {
   useEffect(() => {
     let stop = false;
     let running = false;
+    // กด "อ่าน preset ใหม่" ระหว่างที่กำลังถาม ให้ถามซ้ำทันทีที่รอบนี้จบ
+    let again = false;
+    // 403/404/409 แล้วไม่ถามอีก แม้กลับมาที่แท็บนี้
+    let halted = false;
     let until = 0;
     let timer: ReturnType<typeof setInterval> | null = null;
     if (!base) return;
@@ -147,21 +157,22 @@ export function ZoneEditor() {
       const message = await handleApiError(value, router);
       setBoardError(message);
       // ไม่ใช่กล้องเช็คชื่อ / ไม่พบกล้อง / ไม่มีสิทธิ์ ถามต่อก็ไม่หาย
-      if (value instanceof ApiError && [403, 404, 409].includes(value.status)) { setStopped(true); pause(); }
+      if (value instanceof ApiError && [403, 404, 409].includes(value.status)) { halted = true; setStopped(true); pause(); }
     };
     const setup = async () => {
       const result = await apiFetch<{ setupUntil: string }>(`${base}/setup`, { method: "POST" });
       until = Date.parse(result.setupUntil);
     };
     const poll = async (force = false) => {
-      if (running || stop) return;
+      if (stop || halted) return;
+      if (running) { if (force) again = true; return; }
       running = true;
       try {
         if (force || until - Date.now() < RENEW_BEFORE_MS) await setup();
         const [list, recent] = await Promise.all([apiFetch<PresetList>(`${base}/presets`), apiFetch<CommandView[]>(`${base}/commands`)]);
         if (stop) return;
         setPresets(list);
-        setCommands(recent);
+        setCommands(newestFirst(recent));
         // คำสั่งถ่ายภาพเสร็จแล้วค่อยดึงภาพ
         for (const [id, preset] of shots.current) {
           const status = recent.find((c) => c.id === id)?.status;
@@ -170,10 +181,13 @@ export function ZoneEditor() {
           if (status === "done" && !(await loadImage(preset)) && !stop) setDrawError("บอร์ดถ่ายภาพแล้วแต่โหลดภาพไม่ได้ ลองกดถ่ายภาพอีกครั้ง");
         }
       } catch (value) { await fail(value); }
-      finally { running = false; }
+      finally {
+        running = false;
+        if (again && !stop && !halted) { again = false; void poll(true); }
+      }
     };
     const resume = () => {
-      if (stop || timer || document.visibilityState !== "visible") return;
+      if (stop || halted || timer || document.visibilityState !== "visible") return;
       void poll();
       timer = setInterval(() => void poll(), POLL_MS);
     };
@@ -185,7 +199,14 @@ export function ZoneEditor() {
   }, [base, router, loadImage]);
 
   // คืนหน่วยความจำของภาพตอนออกจากหน้า
-  useEffect(() => () => { for (const url of Object.values(imageUrls.current)) URL.revokeObjectURL(url); }, []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      for (const url of Object.values(imageUrls.current)) URL.revokeObjectURL(url);
+      imageUrls.current = {};
+    };
+  }, []);
 
   const zone = draft?.zones[target.zone];
   const wide = zone?.widePreset ?? "";
@@ -278,7 +299,8 @@ export function ZoneEditor() {
   const preview: ZoneRect | null = dragStart && dragEnd ? { x1: Math.min(dragStart.x, dragEnd.x), y1: Math.min(dragStart.y, dragEnd.y), x2: Math.max(dragStart.x, dragEnd.x), y2: Math.max(dragStart.y, dragEnd.y) } : null;
 
   const list = presets?.presets ?? null;
-  const presetJob = commands.find((c) => c.type === "presets");
+  // commands เรียงล่าสุดก่อนแล้ว (newestFirst ตอนรับจาก API)
+  const presetJob = latestOf(commands, "presets");
   const moves = commands.filter((c) => c.type !== "presets").slice(0, 6);
   const presetName = (token: string | null) => (token ? (list?.find((p) => p.token === token)?.name || token) : "");
   const dirty = draft !== null && JSON.stringify(toZonesBody(draft)) !== saved;
