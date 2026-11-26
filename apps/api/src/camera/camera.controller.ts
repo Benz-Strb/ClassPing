@@ -6,6 +6,7 @@ import {
   HttpCode,
   Body,
   Post,
+  Query,
   UploadedFile,
   UploadedFiles,
   UseGuards,
@@ -20,6 +21,7 @@ import {
 } from '../enrollment/upload-errors.interceptor.js';
 import { CameraGuard } from './camera.guard.js';
 import type { CameraIdentity } from './camera.repo.js';
+import type { FaceResult } from '../attendance/face-results.js';
 import type { TripResult } from '../door/door.processor.js';
 import { CameraService, type CameraSession } from './camera.service.js';
 
@@ -63,8 +65,20 @@ export class CameraController {
 
   @Post('faces')
   @HttpCode(202)
-  faces(@CurrentCamera() camera: CameraIdentity, @Body() body: unknown): Promise<{ queued: true }> {
+  faces(
+    @CurrentCamera() camera: CameraIdentity,
+    @Body() body: unknown,
+  ): Promise<{ queued: true; visit?: string[] }> {
     return this.camera.acceptFaces(camera, body);
+  }
+
+  // บอร์ดหมุนโซนถามผลรายหน้าของเฟรมที่ส่งไป
+  @Get('results')
+  results(
+    @CurrentCamera() camera: CameraIdentity,
+    @Query('frameId') frameId: unknown,
+  ): Promise<{ results: FaceResult[] | null; visit: string[] }> {
+    return this.camera.frameResults(camera, frameId);
   }
 
   @Post('door')

@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { FaceResults, type FaceResult } from '../attendance/face-results.js';
 import { FRAME_QUEUE, type FrameQueue } from '../attendance/frame-queue.js';
 import { AppError } from '../common/app-error.js';
 import { CLOCK, type Clock } from '../common/clock.js';
@@ -9,7 +10,8 @@ import { cameraPath } from '../media/media-path.js';
 import { signMediaToken } from '../media/media-token.js';
 import { DoorEntries } from '../door/door-entries.js';
 import { DoorProcessor, type TripResult } from '../door/door.processor.js';
-import { parseFacesBody, readCapturedAt } from './faces-body.js';
+import { parseBoardFaces, parseFrameId, readCapturedAt } from './faces-body.js';
+import { ZONE_VISITS, type ZoneVisitSource } from './zone-visits.js';
 import { CAMERA_REPO, type CameraIdentity, type CameraRepo } from './camera.repo.js';
 
 export interface CameraSession {
@@ -49,6 +51,8 @@ export class CameraService {
     @Inject(CLOCK) private readonly now: Clock,
     private readonly door: DoorProcessor,
     private readonly doorEntries: DoorEntries,
+    private readonly faceResults: FaceResults,
+    @Inject(ZONE_VISITS) private readonly zoneVisits: ZoneVisitSource,
   ) {}
 
   async currentSession(camera: CameraIdentity): Promise<CameraSession> {
@@ -97,11 +101,15 @@ export class CameraService {
 
   // บอร์ดหน้าห้องตรวจหน้ามาเองแล้ว เข้าคิวเดียวกับภาพ เวลาที่เห็นใช้เวลาที่ API รับ
   // (capturedAt ที่บอร์ดส่งมาไม่ใช้)
-  async acceptFaces(camera: CameraIdentity, body: unknown): Promise<{ queued: true }> {
+  // บอร์ดหมุนโซนส่ง frameId มาด้วย ได้ visit กลับ แล้วถามผลรายหน้าที่ /camera/results
+  async acceptFaces(
+    camera: CameraIdentity,
+    body: unknown,
+  ): Promise<{ queued: true; visit?: string[] }> {
     if (camera.kind !== 'front') {
       throw new AppError(403, 'NOT_FRONT_CAMERA', 'กล้องนี้ไม่ใช่กล้องหน้าห้อง');
     }
-    const result = parseFacesBody(body, this.config.boardFaceModel);
+    const { result, frameId, preset, flags } = parseBoardFaces(body, this.config.boardFaceModel);
     this.logger.debug(`faces จากกล้อง ${camera.id} capturedAt=${readCapturedAt(body) ?? '-'}`);
 
     const receivedAt = this.now();
@@ -116,8 +124,29 @@ export class CameraService {
       cameraId: camera.id,
       receivedAt: receivedAt.toISOString(),
       result,
+      // บอร์ดรุ่นเดิมไม่มี frameId งานหน้าตาเหมือนเดิม
+      ...(frameId && { frameId, flags }),
+      ...(preset && { preset }),
     });
-    return { queued: true };
+    if (!frameId) return { queued: true };
+    return { queued: true, visit: this.zoneVisits.due(live.id, receivedAt) };
+  }
+
+  // ผลรายหน้าของเฟรมที่บอร์ดส่งมา null = ยังไม่ประมวลผล หรือไม่ใช่เฟรมของกล้องนี้
+  async frameResults(
+    camera: CameraIdentity,
+    frameId: unknown,
+  ): Promise<{ results: FaceResult[] | null; visit: string[] }> {
+    if (camera.kind !== 'front') {
+      throw new AppError(403, 'NOT_FRONT_CAMERA', 'กล้องนี้ไม่ใช่กล้องหน้าห้อง');
+    }
+    const id = parseFrameId(frameId);
+    const now = this.now();
+    const live = await this.liveSessionFor(camera, now);
+    return {
+      results: this.faceResults.get(camera.id, id),
+      visit: live ? this.zoneVisits.due(live.id, now) : [],
+    };
   }
 
   // กล้องประตูส่งมาตอนมีคนข้ามเส้น เวลาออก/เข้าใช้เวลาเซิร์ฟเวอร์ตอนรับ

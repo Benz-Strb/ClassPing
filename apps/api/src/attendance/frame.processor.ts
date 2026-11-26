@@ -21,11 +21,13 @@ import {
   type Liveness,
   type Verdict,
 } from './decide.js';
+import { FaceResults, type FaceResult } from './face-results.js';
 import type { FrameJob } from './frame-queue.js';
 import { bestTwo, loadCourseGallery, type GalleryEntry } from './gallery.js';
 import { LiveFaces, type LiveFace } from './live-faces.js';
 import { LiveStreaks } from './live-streaks.js';
 import { RejectedGuesses } from './rejected-guesses.js';
+import { StudentZones } from './student-zones.js';
 
 // ของที่ต้องใช้จาก module อื่น แยกออกมาให้เทสต์ใส่ของปลอมได้ง่าย
 export interface FrameDeps {
@@ -85,6 +87,8 @@ export class FrameProcessor {
     private readonly streaks: LiveStreaks,
     private readonly openTrips: OpenTrips,
     @Inject(DOOR_REPO) private readonly door: DoorRepo,
+    private readonly faceResults: FaceResults,
+    private readonly zones: StudentZones,
   ) {}
 
   async process(job: FrameJob): Promise<FrameOutcome> {
@@ -100,10 +104,16 @@ export class FrameProcessor {
     const { faces, width, height } = board
       ? job.result
       : await this.deps.detect(Buffer.from(job.image, 'base64'), 'image/jpeg', { crops: true });
+    // บอร์ดหมุนโซนเท่านั้นที่มี frameId/preset/ป้าย งานภาพจากเว็บแคมไม่มี
+    const frameId = board ? job.frameId : undefined;
+    const preset = board ? job.preset : undefined;
+    const flags = board ? job.flags : undefined;
+    const results: FaceResult[] = [];
     const seenAt = new Date(job.receivedAt);
     const live: LiveFace[] = [];
     if (!faces.length) {
       this.liveFaces.set(job.sessionId, seenAt, live, !board);
+      if (frameId) this.faceResults.put(job.cameraId, frameId, results);
       return outcome;
     }
 
@@ -123,7 +133,7 @@ export class FrameProcessor {
       reviewMin: this.config.matchReviewMin,
     };
 
-    for (const face of faces) {
+    for (const [i, face] of faces.entries()) {
       const best = bestTwo(face.embedding, gallery);
       let verdict = classify(best, thresholds);
       if (verdict.kind === 'review' && this.rejected.isRejected(job.sessionId, verdict.userId)) {
@@ -146,18 +156,27 @@ export class FrameProcessor {
         kind: verdict.kind !== 'unknown' && liveness === 'spoof' ? 'review' : verdict.kind,
       });
 
-      if (verdict.kind === 'unknown') {
+      // ผลตรวจครอปซ้ำของหน้านี้ (ถ้าได้ตรวจ) ใช้ตัดสินผลรายหน้าและโซน
+      const checked: { verification?: Verification } = {};
+      // decideOnly: หน้าเล็กในกรอบซูม ให้บอร์ดตัดสินซูมอย่างเดียว ไม่บันทึก ไม่ปิดรอบ ไม่ตรวจครอป
+      const decideOnly = flags?.[i]?.decideOnly === true;
+      if (!decideOnly && verdict.kind === 'unknown') {
         await this.saveUnknown(job.sessionId, context.endsAt, face, seenAt);
         outcome.unknown++;
-      } else {
+      } else if (!decideOnly && verdict.kind !== 'unknown') {
         // ผลจากบอร์ดตรวจครอปซ้ำครั้งเดียวต่อหน้า ใช้ทั้งปิดรอบนอกห้องและเขียนมา/สาย
         const verify = board
-          ? once(() =>
-              this.verifyBoard(job.sessionId, context.endsAt, face, verdict.userId, seenAt, {
-                gallery,
-                thresholds,
-              }),
-            )
+          ? once(async () => {
+              checked.verification = await this.verifyBoard(
+                job.sessionId,
+                context.endsAt,
+                face,
+                verdict.userId,
+                seenAt,
+                { gallery, thresholds },
+              );
+              return checked.verification;
+            })
           : null;
         if (verdict.kind === 'match' && liveness !== 'spoof') {
           await this.closeTripIfOut(job.sessionId, verdict.userId, seenAt, verify);
@@ -165,9 +184,40 @@ export class FrameProcessor {
         await this.record(job.sessionId, context, verdict, face, seenAt, liveness, verify);
         outcome[verdict.kind === 'match' ? 'matched' : 'review']++;
       }
+
+      // match ที่ลงเป็นรอตรวจ (spoof หรือตรวจครอปไม่ผ่าน) บอกบอร์ดเป็น review
+      const verifyFailed =
+        checked.verification !== undefined && checked.verification.problem !== null;
+      const matched =
+        verdict.kind === 'match' && liveness !== 'spoof' && !verifyFailed ? verdict.userId : null;
+      const kind = matched ? 'match' : verdict.kind === 'match' ? 'review' : verdict.kind;
+      // จำโซนเฉพาะ match ที่ตรวจครอปผ่านในเฟรมนี้ (ไม่ตรวจครอปทุกเฟรมเพื่อจำโซนอย่างเดียว)
+      if (matched && preset && checked.verification?.problem === null) {
+        this.zones.set(job.sessionId, matched, preset);
+      }
+      if (frameId) {
+        results.push({
+          kind,
+          settled: matched !== null && (await this.isSettled(job.sessionId, matched)),
+          liveness: flags?.[i]?.smallFace ? 'unchecked' : liveness,
+        });
+      }
     }
     this.liveFaces.set(job.sessionId, seenAt, live, !board);
+    if (frameId) this.faceResults.put(job.cameraId, frameId, results);
     return outcome;
+  }
+
+  // มีแถวมา/สายแล้ว และไม่มีรอบนอกห้องเปิด อ่านไม่ได้ถือว่ายังไม่มั่นใจ (บอร์ดซูมดูอีกที)
+  private async isSettled(sessionId: string, userId: string): Promise<boolean> {
+    try {
+      const row = await this.repo.find(sessionId, userId);
+      if (row?.status !== 'present' && row?.status !== 'late') return false;
+      return !(await this.openTrips.has(sessionId, userId));
+    } catch (error) {
+      this.logger.warn(`อ่านสถานะของ ${userId} ไม่ได้: ${String(error)}`);
+      return false;
+    }
   }
 
   // เห็นคนที่ออกนอกห้องอยู่ด้วยความมั่นใจ ปิดรอบ ถ้า repo ไม่ปิดให้ก็ปล่อยไว้

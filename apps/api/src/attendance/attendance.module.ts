@@ -11,11 +11,13 @@ import { ATTENDANCE_ADMIN_REPO, SupabaseAttendanceAdminRepo } from './attendance
 import { AttendanceController } from './attendance.controller.js';
 import { ATTENDANCE_REPO, SupabaseAttendanceRepo } from './attendance.repo.js';
 import { AttendanceService } from './attendance.service.js';
+import { FaceResults } from './face-results.js';
 import { FRAME_DEPS, FrameProcessor, type FrameDeps } from './frame.processor.js';
 import { FrameWorker } from './frame.worker.js';
 import { LiveFaces } from './live-faces.js';
 import { LiveStreaks } from './live-streaks.js';
 import { RejectedGuesses } from './rejected-guesses.js';
+import { StudentZones } from './student-zones.js';
 import { UnknownCleanupRunner } from './unknown-cleanup.runner.js';
 
 @Module({
@@ -29,6 +31,8 @@ import { UnknownCleanupRunner } from './unknown-cleanup.runner.js';
     RejectedGuesses,
     LiveFaces,
     LiveStreaks,
+    FaceResults,
+    StudentZones,
     UnknownCleanupRunner,
     { provide: ATTENDANCE_REPO, useClass: SupabaseAttendanceRepo },
     { provide: ATTENDANCE_ADMIN_REPO, useClass: SupabaseAttendanceAdminRepo },
@@ -50,6 +54,6 @@ import { UnknownCleanupRunner } from './unknown-cleanup.runner.js';
     },
     { provide: CLOCK, useValue: () => new Date() },
   ],
-  exports: [FrameWorker, UnknownCleanupRunner, LiveFaces],
+  exports: [FrameWorker, UnknownCleanupRunner, LiveFaces, FaceResults, StudentZones],
 })
 export class AttendanceModule {}

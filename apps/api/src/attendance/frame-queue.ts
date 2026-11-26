@@ -2,17 +2,22 @@ import { Inject, Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { Queue } from 'bullmq';
 import { AppError } from '../common/app-error.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import type { FaceFlags } from '../camera/faces-body.js';
 import type { DetectResult } from '../face/face.client.js';
 
 export const FRAMES_QUEUE_NAME = 'frames';
 
 // หนึ่งเฟรมจากกล้องหน้าห้อง receivedAt คือเวลาที่ API รับ ใช้เป็นเวลาที่เห็นหน้า
 // image = ภาพให้ face service ตรวจ, result = บอร์ดตรวจหน้ามาแล้ว
+// บอร์ดหมุนโซนส่ง frameId (เก็บผลรายหน้าให้บอร์ดถาม), preset และป้ายต่อหน้าตามลำดับหน้า
 export type FrameJob = {
   sessionId: string;
   cameraId: string;
   receivedAt: string;
-} & ({ image: string } | { result: DetectResult });
+} & (
+  | { image: string }
+  | { result: DetectResult; frameId?: string; preset?: string; flags?: FaceFlags[] }
+);
 
 export interface FrameQueue {
   add(job: FrameJob): Promise<void>;

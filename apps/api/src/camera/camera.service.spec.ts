@@ -5,6 +5,8 @@ import { CameraService, MAX_WAITING_FRAMES } from './camera.service.js';
 import { verifyMediaToken } from '../media/media-token.js';
 import type { DoorProcessor, TripResult } from '../door/door.processor.js';
 import { DoorEntries } from '../door/door-entries.js';
+import { FaceResults } from '../attendance/face-results.js';
+import type { ZoneVisitSource } from './zone-visits.js';
 
 const NOW = new Date('2026-10-22T02:00:00Z'); // 09:00 เวลาไทย
 
@@ -33,6 +35,7 @@ function setup(
     openBefore?: number;
     media?: boolean;
     overview?: boolean;
+    visit?: string[];
   } = {},
 ) {
   const calls: { roomId: string; opensBy: Date; now: Date }[] = [];
@@ -68,8 +71,25 @@ function setup(
     mediaTokenSecret: opts.media ? 't'.repeat(32) : null,
     mediaRtspUrl: 'rtsp://media.test:8554',
   } as AppConfig;
-  const service = new CameraService(repo, queue, config, () => NOW, doorProcessor, entries);
-  return { service, calls, added, outs, entries };
+  const faceResults = new FaceResults(() => NOW);
+  const visitsAsked: { sessionId: string; now: Date }[] = [];
+  const zoneVisits: ZoneVisitSource = {
+    due: (sessionId, now) => {
+      visitsAsked.push({ sessionId, now });
+      return opts.visit ?? [];
+    },
+  };
+  const service = new CameraService(
+    repo,
+    queue,
+    config,
+    () => NOW,
+    doorProcessor,
+    entries,
+    faceResults,
+    zoneVisits,
+  );
+  return { service, calls, added, outs, entries, faceResults, visitsAsked };
 }
 
 describe('CameraService.currentSession', () => {
@@ -365,5 +385,85 @@ describe('CameraService.acceptFaces', () => {
     expect(job.cameraId).toBe('cam1');
     expect('result' in job && job.result.faces).toHaveLength(1);
     expect('image' in job).toBe(false);
+  });
+});
+
+const FRAME_ID = '0b6f3c1e-9a43-4d4e-8f0a-2c5d7e9b1a34';
+
+describe('CameraService ผลรายหน้า (บอร์ดหมุนโซน)', () => {
+  const embedding = Array.from({ length: 512 }, (_, i) => (i === 0 ? 1 : 0));
+  const faceIn = (over: Record<string, unknown> = {}) => ({
+    bbox: [10, 10, 100, 100],
+    detScore: 0.9,
+    embedding,
+    liveness: 0.8,
+    crop: null,
+    ...over,
+  });
+  const body = (over: Record<string, unknown> = {}) => ({
+    model: 'buffalo_l',
+    width: 640,
+    height: 480,
+    faces: [faceIn()],
+    ...over,
+  });
+
+  it('มี frameId: เข้าคิวพร้อม frameId/preset/ป้าย และตอบ visit ของคาบ', async () => {
+    const { service, added, visitsAsked } = setup({ visit: ['p2'] });
+    await expect(
+      service.acceptFaces(
+        front,
+        body({ frameId: FRAME_ID, preset: 'p1', faces: [faceIn({ decideOnly: true })] }),
+      ),
+    ).resolves.toEqual({ queued: true, visit: ['p2'] });
+    expect(visitsAsked).toEqual([{ sessionId: 's1', now: NOW }]);
+    expect(added[0]).toMatchObject({
+      frameId: FRAME_ID,
+      preset: 'p1',
+      flags: [{ decideOnly: true, smallFace: false }],
+    });
+  });
+
+  it('ไม่มี frameId (บอร์ดรุ่นเดิม) งานและคำตอบเหมือนเดิม', async () => {
+    const { service, added } = setup({ visit: ['p2'] });
+    await expect(service.acceptFaces(front, body())).resolves.toEqual({ queued: true });
+    expect(Object.keys(added[0]).sort()).toEqual(['cameraId', 'receivedAt', 'result', 'sessionId']);
+  });
+
+  it('frameResults: ได้ผลของเฟรมกล้องนี้ และ visit', async () => {
+    const { service, faceResults } = setup({ visit: ['p9'] });
+    expect(await service.frameResults(front, FRAME_ID)).toEqual({ results: null, visit: ['p9'] });
+    faceResults.put('cam1', FRAME_ID, [{ kind: 'match', settled: true, liveness: 'live' }]);
+    expect(await service.frameResults(front, FRAME_ID)).toEqual({
+      results: [{ kind: 'match', settled: true, liveness: 'live' }],
+      visit: ['p9'],
+    });
+  });
+
+  it('frameResults: frameId ของกล้องอื่นได้ null', async () => {
+    const { service, faceResults } = setup();
+    faceResults.put('other-cam', FRAME_ID, [{ kind: 'match', settled: true, liveness: 'live' }]);
+    expect(await service.frameResults(front, FRAME_ID)).toEqual({ results: null, visit: [] });
+  });
+
+  it('frameResults: ไม่มีคาบ visit ว่าง แต่ยังได้ผล', async () => {
+    const { service, faceResults, visitsAsked } = setup({ live: null, visit: ['p9'] });
+    faceResults.put('cam1', FRAME_ID, []);
+    expect(await service.frameResults(front, FRAME_ID)).toEqual({ results: [], visit: [] });
+    expect(visitsAsked).toEqual([]);
+  });
+
+  it('frameResults: กล้องที่ไม่ใช่ front ได้ 403 · frameId ไม่ใช่ uuid ได้ 400', async () => {
+    const { service } = setup();
+    for (const cam of [door, overview]) {
+      await expect(service.frameResults(cam, FRAME_ID)).rejects.toMatchObject({
+        status: 403,
+        code: 'NOT_FRONT_CAMERA',
+      });
+    }
+    await expect(service.frameResults(front, 'abc')).rejects.toMatchObject({
+      status: 400,
+      code: 'INVALID_FRAME_ID',
+    });
   });
 });

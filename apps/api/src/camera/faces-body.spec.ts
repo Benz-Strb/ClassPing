@@ -1,5 +1,5 @@
 import { AppError } from '../common/app-error.js';
-import { parseFacesBody, readCapturedAt } from './faces-body.js';
+import { parseBoardFaces, parseFacesBody, parseFrameId, readCapturedAt } from './faces-body.js';
 
 const unit = (): number[] => Array.from({ length: 512 }, (_, i) => (i === 0 ? 1 : 0));
 const jpegB64 = (size = 100) => {
@@ -112,4 +112,75 @@ describe('parseFacesBody', () => {
       parseFacesBody(body({ faces: Array.from({ length: 50 }, () => face()) }), 'buffalo_l').faces,
     ).toHaveLength(50));
   it('ปฏิเสธ body ที่ไม่ใช่ object', () => reject(null));
+});
+
+const FRAME_ID = '0b6f3c1e-9a43-4d4e-8f0a-2c5d7e9b1a34';
+
+const rejectWith = (fn: () => unknown, code: string) => {
+  try {
+    fn();
+  } catch (e) {
+    expect(e).toBeInstanceOf(AppError);
+    expect((e as AppError).getStatus()).toBe(400);
+    expect((e as AppError).code).toBe(code);
+    return;
+  }
+  throw new Error('ควรถูกปฏิเสธ');
+};
+
+describe('parseBoardFaces', () => {
+  it('ไม่มี frameId/preset/ป้าย (บอร์ดรุ่นเดิม) ได้ null และป้าย false', () => {
+    const parsed = parseBoardFaces(body(), 'buffalo_l');
+    expect(parsed.frameId).toBeNull();
+    expect(parsed.preset).toBeNull();
+    expect(parsed.flags).toEqual([{ decideOnly: false, smallFace: false }]);
+    expect(parsed.result).toEqual(parseFacesBody(body(), 'buffalo_l'));
+  });
+
+  it('อ่าน frameId, preset และป้ายต่อหน้าตามลำดับหน้า', () => {
+    const parsed = parseBoardFaces(
+      body({
+        frameId: FRAME_ID,
+        preset: 'p3',
+        faces: [face({ decideOnly: true }), face({ smallFace: true, liveness: null }), face()],
+      }),
+      'buffalo_l',
+    );
+    expect(parsed.frameId).toBe(FRAME_ID);
+    expect(parsed.preset).toBe('p3');
+    expect(parsed.flags).toEqual([
+      { decideOnly: true, smallFace: false },
+      { decideOnly: false, smallFace: true },
+      { decideOnly: false, smallFace: false },
+    ]);
+  });
+
+  it('preset null ได้', () => {
+    expect(parseBoardFaces(body({ preset: null }), 'buffalo_l').preset).toBeNull();
+  });
+
+  it('schema_rejects_bad_frame_id_and_long_preset', () => {
+    for (const frameId of ['abc', '', 123, FRAME_ID + 'x']) {
+      rejectWith(() => parseBoardFaces(body({ frameId }), 'buffalo_l'), 'INVALID_FACES');
+    }
+    rejectWith(
+      () => parseBoardFaces(body({ preset: 'p'.repeat(65) }), 'buffalo_l'),
+      'INVALID_FACES',
+    );
+    rejectWith(() => parseBoardFaces(body({ preset: '' }), 'buffalo_l'), 'INVALID_FACES');
+    rejectWith(
+      () => parseBoardFaces(body({ faces: [face({ decideOnly: 'yes' })] }), 'buffalo_l'),
+      'INVALID_FACES',
+    );
+    expect(parseBoardFaces(body({ preset: 'p'.repeat(64) }), 'buffalo_l').preset).toHaveLength(64);
+  });
+});
+
+describe('parseFrameId', () => {
+  it('รับ uuid', () => expect(parseFrameId(FRAME_ID)).toBe(FRAME_ID));
+  it('ปฏิเสธที่ไม่ใช่ uuid', () => {
+    for (const bad of [undefined, '', 'abc', ['a', 'b'], FRAME_ID.slice(1)]) {
+      rejectWith(() => parseFrameId(bad), 'INVALID_FRAME_ID');
+    }
+  });
 });

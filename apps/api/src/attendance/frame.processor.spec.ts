@@ -10,11 +10,13 @@ import type {
 } from './attendance.repo.js';
 import type { DoorRepo } from '../door/door.repo.js';
 import { OpenTrips } from '../door/open-trips.js';
+import { FaceResults, type FaceResult } from './face-results.js';
 import type { FrameJob } from './frame-queue.js';
 import { FrameProcessor, type FrameDeps } from './frame.processor.js';
 import { LiveFaces } from './live-faces.js';
 import { LiveStreaks } from './live-streaks.js';
 import { RejectedGuesses } from './rejected-guesses.js';
+import { StudentZones } from './student-zones.js';
 
 const POSES = ['front', 'left', 'right', 'up', 'down'];
 const START = new Date('2026-10-23T02:00:00Z'); // 09:00
@@ -59,6 +61,27 @@ const resultJob = (minute: number, faces: DetectedFace[]): FrameJob => {
     receivedAt: new Date(START.getTime() + minute * 60_000).toISOString(),
     result,
   };
+};
+
+const FRAME_ID = '0b6f3c1e-9a43-4d4e-8f0a-2c5d7e9b1a34';
+
+// งานจากบอร์ดรุ่นหมุนโซน มี frameId/preset/ป้ายต่อหน้า
+const boardJob = (
+  minute: number,
+  faces: DetectedFace[],
+  extra: {
+    frameId?: string;
+    preset?: string;
+    flags?: { decideOnly: boolean; smallFace: boolean }[];
+  } = {},
+): FrameJob => {
+  const base = resultJob(minute, faces);
+  return {
+    ...base,
+    frameId: FRAME_ID,
+    flags: faces.map(() => ({ decideOnly: false, smallFace: false })),
+    ...extra,
+  } as FrameJob;
 };
 
 function setup(
@@ -186,6 +209,8 @@ function setup(
   } as AppConfig;
   const rejected = new RejectedGuesses(() => new Date(START.getTime() + 3_600_000));
   const liveFaces = new LiveFaces();
+  const faceResults = new FaceResults(clock);
+  const zones = new StudentZones(clock);
   const processor = new FrameProcessor(
     repo,
     deps,
@@ -196,10 +221,14 @@ function setup(
     new LiveStreaks(),
     openTrips,
     door,
+    faceResults,
+    zones,
   );
 
   return {
     processor,
+    faceResults,
+    zones,
     closes,
     openTrips,
     closeReturns: (value: boolean) => (closeResult = value),
@@ -900,5 +929,199 @@ describe('FrameProcessor กล้องหน้าห้องปิดรอ�
     expect(t.closes).toHaveLength(0);
     expect(t.rows.get('a')!.status).toBe('late');
     expect(t.rows.get('b')!.status).toBe('late');
+  });
+});
+
+describe('FrameProcessor ผลรายหน้าให้บอร์ดตัดสินซูม', () => {
+  const res = (
+    kind: FaceResult['kind'],
+    settled = false,
+    liveness: FaceResult['liveness'] = 'unchecked',
+  ): FaceResult => ({ kind, settled, liveness });
+  const withLiveness = (embedding: number[], liveness: number | null) => ({
+    ...face(embedding),
+    liveness,
+  });
+  const decideOnly = (n: number) =>
+    Array.from({ length: n }, () => ({ decideOnly: true, smallFace: false }));
+
+  it('decide_only_face_writes_nothing', async () => {
+    const t = setup({ openTrips: ['a'] });
+    await t.processor.process(
+      boardJob(30, [face(A), face(stranger), face(between)], {
+        preset: 'p1',
+        flags: decideOnly(3),
+      }),
+    );
+    expect(t.rows.size).toBe(0);
+    expect(t.unknowns).toEqual([]);
+    expect(t.uploads).toEqual([]);
+    expect(t.closes).toEqual([]);
+    expect(t.verifyCalls).toEqual([]);
+    await expect(t.openTrips.has('s1', 'a')).resolves.toBe(true);
+    expect(t.zones.get('s1', 'a')).toBeNull();
+    // ยังวิเคราะห์ให้บอร์ดตัดสิน
+    expect(t.faceResults.get('cam1', FRAME_ID)).toEqual([
+      res('match'),
+      res('unknown'),
+      res('review'),
+    ]);
+  });
+
+  it('decideOnly เฉพาะหน้าที่ติดป้าย หน้าอื่นในเฟรมบันทึกตามปกติ', async () => {
+    const t = setup();
+    await t.processor.process(
+      boardJob(5, [face(A), face(stranger)], {
+        flags: [
+          { decideOnly: false, smallFace: false },
+          { decideOnly: true, smallFace: false },
+        ],
+      }),
+    );
+    expect(t.rows.get('a')!.status).toBe('present');
+    expect(t.unknowns).toEqual([]);
+  });
+
+  it('results_available_by_frame_id_after_processing', async () => {
+    const t = setup();
+    await t.processor.process(boardJob(5, [face(A), face(stranger)], { preset: 'p1' }));
+    expect(t.faceResults.get('cam1', FRAME_ID)).toEqual([res('match', true), res('unknown')]);
+  });
+
+  it('เฟรมไม่มีหน้า เก็บผลเป็นรายการว่าง', async () => {
+    const t = setup();
+    await t.processor.process(boardJob(5, []));
+    expect(t.faceResults.get('cam1', FRAME_ID)).toEqual([]);
+  });
+
+  it('results_null_before_processing_or_unknown_frame', async () => {
+    const t = setup();
+    expect(t.faceResults.get('cam1', FRAME_ID)).toBeNull();
+    await t.processor.process(boardJob(5, [face(A)]));
+    expect(t.faceResults.get('cam1', '11111111-1111-4111-8111-111111111111')).toBeNull();
+    expect(t.faceResults.get('cam2', FRAME_ID)).toBeNull();
+  });
+
+  it('liveness: spoof เป็น review+spoof · smallFace และปิดโมเดลเป็น unchecked', async () => {
+    const t = setup({ liveness: true });
+    await t.processor.process(
+      boardJob(5, [withLiveness(A, 0.05), withLiveness(B, null), withLiveness(A, 0.9)], {
+        flags: [
+          { decideOnly: false, smallFace: false },
+          { decideOnly: false, smallFace: true },
+          { decideOnly: false, smallFace: true },
+        ],
+      }),
+    );
+    const [spoof, small, smallWithScore] = t.faceResults.get('cam1', FRAME_ID)!;
+    expect(spoof).toEqual(res('review', false, 'spoof'));
+    expect(small.liveness).toBe('unchecked');
+    expect(smallWithScore.liveness).toBe('unchecked');
+
+    const off = setup();
+    await off.processor.process(boardJob(5, [withLiveness(A, 0.05)]));
+    expect(off.faceResults.get('cam1', FRAME_ID)).toEqual([res('match', true, 'unchecked')]);
+  });
+
+  it('settled_false_for_pending_and_open_trip', async () => {
+    // ตรวจครอปไม่ผ่าน -> ลงรอตรวจ -> review ไม่ settled
+    const failed = setup({ verify: async () => null });
+    await failed.processor.process(boardJob(5, [face(A)]));
+    expect(failed.rows.get('a')!.status).toBe('pending');
+    expect(failed.faceResults.get('cam1', FRAME_ID)).toEqual([res('review')]);
+
+    // คะแนนกลาง
+    const review = setup();
+    await review.processor.process(boardJob(5, [face(between)]));
+    expect(review.faceResults.get('cam1', FRAME_ID)).toEqual([res('review')]);
+
+    // แถว spoof ค้างรอตรวจ เจอ match คนจริงยังไม่ครบรอบ -> match แต่ไม่ settled
+    const pending = setup({ liveness: true });
+    await pending.processor.process(boardJob(5, [withLiveness(A, 0.05)]));
+    await pending.processor.process(boardJob(6, [withLiveness(A, 0.9)]));
+    expect(pending.rows.get('a')!.status).toBe('pending');
+    expect(pending.faceResults.get('cam1', FRAME_ID)).toEqual([res('match', false, 'live')]);
+
+    // มาแล้วแต่มีรอบนอกห้องเปิดที่ปิดไม่ได้
+    const out = setup();
+    await out.processor.process(boardJob(5, [face(A)]));
+    await out.openTrips.add('s1', 'a');
+    out.closeReturns(false);
+    await out.processor.process(boardJob(30, [face(A)]));
+    expect(out.rows.get('a')!.status).toBe('present');
+    expect(out.faceResults.get('cam1', FRAME_ID)).toEqual([res('match')]);
+  });
+
+  it('settled_true_for_present', async () => {
+    const t = setup();
+    await t.processor.process(boardJob(5, [face(A)]));
+    expect(t.faceResults.get('cam1', FRAME_ID)).toEqual([res('match', true)]);
+    // เฟรมถัดไป แถวมีแล้ว ไม่ต้องตรวจครอปซ้ำ ยัง settled
+    await t.processor.process(boardJob(6, [face(A)]));
+    expect(t.verifyCalls).toHaveLength(1);
+    expect(t.faceResults.get('cam1', FRAME_ID)).toEqual([res('match', true)]);
+
+    const late = setup({ verify: async () => B });
+    await late.processor.process(boardJob(20, [face(B)]));
+    expect(late.rows.get('b')!.status).toBe('late');
+    expect(late.faceResults.get('cam1', FRAME_ID)).toEqual([res('match', true)]);
+
+    // กลับจากนอกห้องแล้ว (ปิดรอบได้) settled อีก
+    const back = setup();
+    await back.processor.process(boardJob(5, [face(A)]));
+    await back.openTrips.add('s1', 'a');
+    await back.processor.process(boardJob(30, [face(A)]));
+    expect(back.closes).toHaveLength(1);
+    expect(back.faceResults.get('cam1', FRAME_ID)).toEqual([res('match', true)]);
+  });
+
+  it('settled เป็น false เมื่ออ่านแถวหรือรอบนอกห้องไม่ได้ ไม่ทำให้เฟรมพัง', async () => {
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const t = setup();
+    t.loadFails();
+    await t.processor.process(boardJob(5, [face(A)]));
+    expect(t.rows.get('a')!.status).toBe('present');
+    expect(t.faceResults.get('cam1', FRAME_ID)).toEqual([res('match')]);
+  });
+
+  it('student_zone_set_on_verified_match_only', async () => {
+    const t = setup({ liveness: true });
+    // B: ครอปตรวจได้ A -> ไม่ผ่าน ไม่จำโซน · คะแนนกลางไม่จำ · spoof ไม่จำ
+    await t.processor.process(boardJob(5, [face(A), face(B), face(between)], { preset: 'p1' }));
+    expect(t.zones.get('s1', 'a')).toBe('p1');
+    expect(t.zones.get('s1', 'b')).toBeNull();
+
+    // หน้า decideOnly ไม่เปลี่ยนโซน
+    await t.processor.process(boardJob(6, [face(A)], { preset: 'p2', flags: decideOnly(1) }));
+    expect(t.zones.get('s1', 'a')).toBe('p1');
+
+    // มาแล้ว ไม่ได้ตรวจครอปในเฟรมนี้ (ไม่มีรอบนอกห้อง) ไม่เปลี่ยนโซน
+    await t.processor.process(boardJob(7, [face(A)], { preset: 'p3' }));
+    expect(t.zones.get('s1', 'a')).toBe('p1');
+
+    // กลับจากนอกห้อง ตรวจครอปผ่านตอนปิดรอบ -> จำโซนใหม่
+    await t.openTrips.add('s1', 'a');
+    await t.processor.process(boardJob(30, [face(A)], { preset: 'p4' }));
+    expect(t.zones.get('s1', 'a')).toBe('p4');
+
+    const spoof = setup({ liveness: true });
+    await spoof.processor.process(boardJob(5, [withLiveness(A, 0.05)], { preset: 'p1' }));
+    expect(spoof.zones.get('s1', 'a')).toBeNull();
+  });
+
+  it('งานภาพจากเว็บแคมและงานบอร์ดที่ไม่มี frameId ไม่เก็บผลและไม่จำโซน', async () => {
+    const t = setup();
+    const put = vi.spyOn(t.faceResults, 'put');
+    const set = vi.spyOn(t.zones, 'set');
+    t.show([face(A), face(stranger)]);
+    await expect(t.processor.process(job(5))).resolves.toEqual({
+      matched: 1,
+      review: 0,
+      unknown: 1,
+    });
+    await t.processor.process(resultJob(6, [face(B)]));
+    expect(put).not.toHaveBeenCalled();
+    expect(set).not.toHaveBeenCalled();
+    expect(t.rows.get('a')!.status).toBe('present');
   });
 });

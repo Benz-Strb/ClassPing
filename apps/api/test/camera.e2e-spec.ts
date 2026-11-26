@@ -2,11 +2,13 @@ import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import { FaceResults } from './../src/attendance/face-results.js';
 import { FRAME_QUEUE, type FrameJob } from './../src/attendance/frame-queue.js';
 import { CameraController } from './../src/camera/camera.controller.js';
 import { CameraGuard } from './../src/camera/camera.guard.js';
 import { CAMERA_REPO, type CameraRepo } from './../src/camera/camera.repo.js';
 import { CameraService } from './../src/camera/camera.service.js';
+import { noZoneVisits, ZONE_VISITS } from './../src/camera/zone-visits.js';
 import { hashToken } from './../src/camera/camera-token.js';
 import { DoorEntries } from './../src/door/door-entries.js';
 import { DoorProcessor } from './../src/door/door.processor.js';
@@ -21,6 +23,7 @@ describe('กล้องหน้าห้อง (e2e)', () => {
   let outs: Buffer[][];
   let touched: string[];
   let overviewRoom: boolean;
+  let faceResults: FaceResults;
 
   const jpeg = Buffer.alloc(500, 1);
   jpeg.set([0xff, 0xd8, 0xff]);
@@ -56,6 +59,8 @@ describe('กล้องหน้าห้อง (e2e)', () => {
         CameraService,
         CameraGuard,
         DoorEntries,
+        FaceResults,
+        { provide: ZONE_VISITS, useValue: noZoneVisits },
         {
           provide: DoorProcessor,
           useValue: {
@@ -74,6 +79,7 @@ describe('กล้องหน้าห้อง (e2e)', () => {
         { provide: CLOCK, useValue: () => new Date('2026-10-22T02:05:00Z') },
       ],
     }).compile();
+    faceResults = moduleRef.get(FaceResults);
     app = moduleRef.createNestApplication();
     configureApp(app);
     await app.init();
@@ -213,6 +219,63 @@ describe('กล้องหน้าห้อง (e2e)', () => {
         .expect(400)
         .expect((res) => expect(res.body.error.code).toBe('INVALID_FACES'));
       expect(added).toEqual([]);
+    });
+  });
+
+  describe('ผลรายหน้า (บอร์ดหมุนโซน)', () => {
+    const FRAME_ID = '0b6f3c1e-9a43-4d4e-8f0a-2c5d7e9b1a34';
+    const get = (frameId: string) =>
+      request(app.getHttpServer()).get(`/camera/results?frameId=${frameId}`);
+
+    it('POST /camera/faces ที่มี frameId ตอบ visit ด้วย', async () => {
+      await request(app.getHttpServer())
+        .post('/camera/faces')
+        .set('X-Camera-Token', 'good')
+        .send({ model: 'buffalo_l', width: 640, height: 480, faces: [], frameId: FRAME_ID })
+        .expect(202)
+        .expect({ data: { queued: true, visit: [] } });
+      expect(added[0]).toMatchObject({ frameId: FRAME_ID });
+    });
+
+    it('GET /camera/results ก่อนประมวลผลได้ null แล้วได้ผลหลังเก็บ', async () => {
+      await get(FRAME_ID)
+        .set('X-Camera-Token', 'good')
+        .expect(200)
+        .expect({ data: { results: null, visit: [] } });
+      faceResults.put('cam1', FRAME_ID, [
+        { kind: 'unknown', settled: false, liveness: 'unchecked' },
+      ]);
+      await get(FRAME_ID)
+        .set('X-Camera-Token', 'good')
+        .expect(200)
+        .expect({
+          data: {
+            results: [{ kind: 'unknown', settled: false, liveness: 'unchecked' }],
+            visit: [],
+          },
+        });
+    });
+
+    it('frameId ของกล้องอื่นได้ null', async () => {
+      faceResults.put('cam9', FRAME_ID, [{ kind: 'match', settled: true, liveness: 'live' }]);
+      await get(FRAME_ID)
+        .set('X-Camera-Token', 'good')
+        .expect(200)
+        .expect({ data: { results: null, visit: [] } });
+    });
+
+    it('ไม่มี token 401 · กล้องประตู/ภาพรวม 403 · frameId ผิด 400', async () => {
+      await get(FRAME_ID).expect(401);
+      await get(FRAME_ID).set('X-Camera-Token', 'door').expect(403);
+      await get(FRAME_ID).set('X-Camera-Token', 'overview').expect(403);
+      await get('abc')
+        .set('X-Camera-Token', 'good')
+        .expect(400)
+        .expect((res) => expect(res.body.error.code).toBe('INVALID_FRAME_ID'));
+      await request(app.getHttpServer())
+        .get('/camera/results')
+        .set('X-Camera-Token', 'good')
+        .expect(400);
     });
   });
 
