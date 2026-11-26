@@ -339,7 +339,7 @@ def main() -> int:
         return 1
     model_path = os.environ.get("DOOR_MODEL_PATH", "").strip()
     if not model_path or not os.path.isfile(model_path):
-        log.error("ยังไม่ได้ตั้ง DOOR_MODEL_PATH หรือหาไฟล์ yolox_s.onnx ไม่เจอ")
+        log.error("ยังไม่ได้ตั้ง DOOR_MODEL_PATH หรือหาไฟล์โมเดล (yolox_s.onnx หรือ .rknn) ไม่เจอ")
         return 1
     try:
         quad = parse_quad(os.environ.get("DOOR_QUAD", "").strip())
