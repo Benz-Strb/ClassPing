@@ -28,6 +28,7 @@ import { LiveFaces, type LiveFace } from './live-faces.js';
 import { LiveStreaks } from './live-streaks.js';
 import { RejectedGuesses } from './rejected-guesses.js';
 import { StudentZones } from './student-zones.js';
+import { ZoneVisits } from './zone-visits.js';
 
 // ของที่ต้องใช้จาก module อื่น แยกออกมาให้เทสต์ใส่ของปลอมได้ง่าย
 export interface FrameDeps {
@@ -89,6 +90,7 @@ export class FrameProcessor {
     @Inject(DOOR_REPO) private readonly door: DoorRepo,
     private readonly faceResults: FaceResults,
     private readonly zones: StudentZones,
+    private readonly visits: ZoneVisits,
   ) {}
 
   async process(job: FrameJob): Promise<FrameOutcome> {
@@ -221,7 +223,9 @@ export class FrameProcessor {
   }
 
   // เห็นคนที่ออกนอกห้องอยู่ด้วยความมั่นใจ ปิดรอบ ถ้า repo ไม่ปิดให้ก็ปล่อยไว้
-  // ผลจากบอร์ดต้องตรวจครอปผ่านก่อน พังตรงนี้ไม่กระทบการเช็คชื่อ
+  // ผลจากบอร์ดต้องตรวจครอปผ่านก่อน และใช้เวลาขาเข้าประตูภายใน 3 นาทีเป็นเวลากลับถ้ามี
+  // (ขาเข้านั้นอาจก่อนเวลาออก repo จะไม่ปิดให้ จึงลองใหม่ด้วยเวลาที่เห็น)
+  // พังตรงนี้ไม่กระทบการเช็คชื่อ
   private async closeTripIfOut(
     sessionId: string,
     userId: string,
@@ -231,9 +235,11 @@ export class FrameProcessor {
     try {
       if (!(await this.openTrips.has(sessionId, userId))) return;
       if (verify && (await verify()).problem !== null) return;
-      if (await this.door.closeTrip(sessionId, userId, seenAt, 'front')) {
-        await this.openTrips.remove(sessionId, userId);
-      }
+      const entry = verify ? this.visits.entryFor(sessionId, seenAt) : null;
+      const closed =
+        (entry !== null && (await this.door.closeTrip(sessionId, userId, entry, 'front'))) ||
+        (await this.door.closeTrip(sessionId, userId, seenAt, 'front'));
+      if (closed) await this.openTrips.remove(sessionId, userId);
     } catch (error) {
       this.logger.warn(`ปิดรอบนอกห้องของ ${userId} ไม่สำเร็จ: ${String(error)}`);
     }

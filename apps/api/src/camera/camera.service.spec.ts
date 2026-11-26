@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import type { AppConfig } from '../config/config.js';
 import type { FrameJob, FrameQueue } from '../attendance/frame-queue.js';
 import type { CameraIdentity, CameraRepo, LiveSession } from './camera.repo.js';
@@ -6,7 +7,8 @@ import { verifyMediaToken } from '../media/media-token.js';
 import type { DoorProcessor, TripResult } from '../door/door.processor.js';
 import { DoorEntries } from '../door/door-entries.js';
 import { FaceResults } from '../attendance/face-results.js';
-import type { ZoneVisitSource } from './zone-visits.js';
+import type { ZoneVisitSource } from '../attendance/zone-visits.js';
+import type { OpenTrips } from '../door/open-trips.js';
 
 const NOW = new Date('2026-10-22T02:00:00Z'); // 09:00 เวลาไทย
 
@@ -36,6 +38,8 @@ function setup(
     media?: boolean;
     overview?: boolean;
     visit?: string[];
+    openTrips?: string[];
+    openTripsFail?: boolean;
   } = {},
 ) {
   const calls: { roomId: string; opensBy: Date; now: Date }[] = [];
@@ -73,12 +77,21 @@ function setup(
   } as AppConfig;
   const faceResults = new FaceResults(() => NOW);
   const visitsAsked: { sessionId: string; now: Date }[] = [];
+  const requests: { sessionId: string; entryAt: Date; userIds: string[] }[] = [];
   const zoneVisits: ZoneVisitSource = {
-    due: (sessionId, now) => {
+    due: async (sessionId, now) => {
       visitsAsked.push({ sessionId, now });
       return opts.visit ?? [];
     },
+    requestFromEntry: (sessionId, entryAt, userIds) =>
+      void requests.push({ sessionId, entryAt, userIds }),
   };
+  const openTrips = {
+    list: async () => {
+      if (opts.openTripsFail) throw new Error('db down');
+      return opts.openTrips ?? [];
+    },
+  } as unknown as OpenTrips;
   const service = new CameraService(
     repo,
     queue,
@@ -88,8 +101,9 @@ function setup(
     entries,
     faceResults,
     zoneVisits,
+    openTrips,
   );
-  return { service, calls, added, outs, entries, faceResults, visitsAsked };
+  return { service, calls, added, outs, entries, faceResults, visitsAsked, requests };
 }
 
 describe('CameraService.currentSession', () => {
@@ -245,6 +259,36 @@ describe('CameraService.acceptDoorCrossing', () => {
     const { service, outs } = setup();
     await service.acceptDoorCrossing(door, 'out', []);
     expect(outs[0].images).toEqual([]);
+  });
+
+  it('entry_with_open_trips_requests_visit_of_their_zones', async () => {
+    const { service, requests, entries } = setup({ openTrips: ['a', 'b'] });
+    await expect(service.acceptDoorCrossing(door, 'in', [])).resolves.toEqual({ trip: null });
+    expect(requests).toEqual([{ sessionId: 's1', entryAt: NOW, userIds: ['a', 'b'] }]);
+    expect(entries.between('s1', NOW, NOW)).toEqual([NOW]);
+  });
+
+  it('entry_without_open_trips_requests_nothing', async () => {
+    const { service, requests, entries } = setup({ openTrips: [] });
+    await service.acceptDoorCrossing(door, 'in', []);
+    expect(requests).toEqual([]);
+    expect(entries.between('s1', NOW, NOW)).toEqual([NOW]);
+  });
+
+  it('ออก: ไม่ขอเยี่ยมโซน', async () => {
+    const { service, requests } = setup({ openTrips: ['a'] });
+    await service.acceptDoorCrossing(door, 'out', []);
+    expect(requests).toEqual([]);
+  });
+
+  it('เข้า: อ่านรอบนอกห้องไม่ได้ ยังจดเวลาเข้าและตอบปกติ', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const { service, requests, entries } = setup({ openTripsFail: true });
+    await expect(service.acceptDoorCrossing(door, 'in', [])).resolves.toEqual({ trip: null });
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+    expect(requests).toEqual([]);
+    expect(entries.between('s1', NOW, NOW)).toEqual([NOW]);
   });
 
   it('เข้า: จดเวลาเข้าถึงหมดคาบ คืน trip null และไม่สนรูปที่แนบมา', async () => {

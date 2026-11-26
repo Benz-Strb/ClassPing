@@ -8,6 +8,7 @@ import type {
   FaceEmbedding,
   SessionContext,
 } from './attendance.repo.js';
+import { DoorEntries } from '../door/door-entries.js';
 import type { DoorRepo } from '../door/door.repo.js';
 import { OpenTrips } from '../door/open-trips.js';
 import { FaceResults, type FaceResult } from './face-results.js';
@@ -17,6 +18,7 @@ import { LiveFaces } from './live-faces.js';
 import { LiveStreaks } from './live-streaks.js';
 import { RejectedGuesses } from './rejected-guesses.js';
 import { StudentZones } from './student-zones.js';
+import { ZoneVisits } from './zone-visits.js';
 
 const POSES = ['front', 'left', 'right', 'up', 'down'];
 const START = new Date('2026-10-23T02:00:00Z'); // 09:00
@@ -107,6 +109,7 @@ function setup(
   let verifyAs: (crop: Buffer) => Promise<number[] | null> = opts.verify ?? (async () => A);
   const closes: { userId: string; backAt: Date; by: string }[] = [];
   let closeResult = true;
+  let closeWhen: ((backAt: Date) => boolean) | null = null;
   let failClose: string | null = null;
   let failLoad = false;
   const modelsAsked: string[] = [];
@@ -173,7 +176,7 @@ function setup(
     closeTrip: async (_s: string, userId: string, backAt: Date, by: 'front') => {
       if (failClose === userId) throw new Error('db down');
       closes.push({ userId, backAt, by });
-      return closeResult;
+      return closeWhen ? closeWhen(backAt) : closeResult;
     },
     listTrips: async () => [],
     setBack: async () => false,
@@ -211,6 +214,8 @@ function setup(
   const liveFaces = new LiveFaces();
   const faceResults = new FaceResults(clock);
   const zones = new StudentZones(clock);
+  const entries = new DoorEntries(clock);
+  const visits = new ZoneVisits(zones, openTrips, entries, clock);
   const processor = new FrameProcessor(
     repo,
     deps,
@@ -223,15 +228,18 @@ function setup(
     door,
     faceResults,
     zones,
+    visits,
   );
 
   return {
     processor,
     faceResults,
     zones,
+    entries,
     closes,
     openTrips,
     closeReturns: (value: boolean) => (closeResult = value),
+    closeWhen: (fn: (backAt: Date) => boolean) => (closeWhen = fn),
     closeFailsFor: (userId: string) => (failClose = userId),
     loadFails: () => (failLoad = true),
     rows,
@@ -903,6 +911,59 @@ describe('FrameProcessor กล้องหน้าห้องปิดรอ�
     expect(t.closes).toHaveLength(1); // ครั้งแรกเท่านั้น
     await expect(t.openTrips.has('s1', 'a')).resolves.toBe(true);
     expect(t.rows.get('a')!.status).toBe('present');
+  });
+
+  describe('เวลากลับจากขาเข้าประตู', () => {
+    const minute = (m: number) => new Date(START.getTime() + m * 60_000);
+    const enter = (t: ReturnType<typeof setup>, m: number) =>
+      t.entries.add('s1', minute(m), context.endsAt);
+
+    it('back_time_uses_entry_within_3_min', async () => {
+      const t = setup({ openTrips: ['a'] });
+      enter(t, 26);
+      enter(t, 28); // ขาเข้าล่าสุดก่อนเห็น
+      await t.processor.process(resultJob(30, [face(A)]));
+      expect(t.closes).toEqual([{ userId: 'a', backAt: minute(28), by: 'front' }]);
+      await expect(t.openTrips.has('s1', 'a')).resolves.toBe(false);
+    });
+
+    it('back_time_falls_back_to_seen_at_after_3_min', async () => {
+      const t = setup({ openTrips: ['a'] });
+      enter(t, 26.9);
+      await t.processor.process(resultJob(30, [face(A)]));
+      expect(t.closes).toEqual([{ userId: 'a', backAt: minute(30), by: 'front' }]);
+    });
+
+    it('ขาเข้าหลังเวลาที่เห็นไม่นับ', async () => {
+      const t = setup({ openTrips: ['a'] });
+      enter(t, 30.5);
+      await t.processor.process(resultJob(30, [face(A)]));
+      expect(t.closes).toEqual([{ userId: 'a', backAt: minute(30), by: 'front' }]);
+    });
+
+    it('ปิดด้วยเวลาขาเข้าไม่ได้ (ขาเข้าก่อนเวลาออก) ลองใหม่ด้วยเวลาที่เห็น', async () => {
+      const t = setup({ openTrips: ['a'] });
+      enter(t, 29);
+      t.closeWhen((backAt) => backAt.getTime() === minute(30).getTime());
+      await t.processor.process(resultJob(30, [face(A)]));
+      expect(t.closes.map((c) => c.backAt)).toEqual([minute(29), minute(30)]);
+      await expect(t.openTrips.has('s1', 'a')).resolves.toBe(false);
+    });
+
+    it('ตรวจครอปไม่ผ่าน ไม่ปิดรอบแม้มีขาเข้า', async () => {
+      const t = setup({ openTrips: ['a'], verify: async () => null });
+      enter(t, 29);
+      await t.processor.process(resultJob(30, [face(A)]));
+      expect(t.closes).toHaveLength(0);
+    });
+
+    it('ภาพจากเว็บแคมใช้เวลาที่เห็นเหมือนเดิม', async () => {
+      const t = setup({ openTrips: ['a'] });
+      enter(t, 29);
+      t.show([face(A)]);
+      await t.processor.process(job(30));
+      expect(t.closes).toEqual([{ userId: 'a', backAt: minute(30), by: 'front' }]);
+    });
   });
 
   it('closeTrip พัง log แล้วเช็คชื่อหน้าอื่นในเฟรมต่อ', async () => {

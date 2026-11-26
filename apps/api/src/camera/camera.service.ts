@@ -10,8 +10,9 @@ import { cameraPath } from '../media/media-path.js';
 import { signMediaToken } from '../media/media-token.js';
 import { DoorEntries } from '../door/door-entries.js';
 import { DoorProcessor, type TripResult } from '../door/door.processor.js';
+import { OpenTrips } from '../door/open-trips.js';
+import { ZONE_VISITS, type ZoneVisitSource } from '../attendance/zone-visits.js';
 import { parseBoardFaces, parseFrameId, readCapturedAt } from './faces-body.js';
-import { ZONE_VISITS, type ZoneVisitSource } from './zone-visits.js';
 import { CAMERA_REPO, type CameraIdentity, type CameraRepo } from './camera.repo.js';
 
 export interface CameraSession {
@@ -53,6 +54,7 @@ export class CameraService {
     private readonly doorEntries: DoorEntries,
     private readonly faceResults: FaceResults,
     @Inject(ZONE_VISITS) private readonly zoneVisits: ZoneVisitSource,
+    private readonly openTrips: OpenTrips,
   ) {}
 
   async currentSession(camera: CameraIdentity): Promise<CameraSession> {
@@ -129,7 +131,7 @@ export class CameraService {
       ...(preset && { preset }),
     });
     if (!frameId) return { queued: true };
-    return { queued: true, visit: this.zoneVisits.due(live.id, receivedAt) };
+    return { queued: true, visit: await this.zoneVisits.due(live.id, receivedAt) };
   }
 
   // ผลรายหน้าของเฟรมที่บอร์ดส่งมา null = ยังไม่ประมวลผล หรือไม่ใช่เฟรมของกล้องนี้
@@ -145,7 +147,7 @@ export class CameraService {
     const live = await this.liveSessionFor(camera, now);
     return {
       results: this.faceResults.get(camera.id, id),
-      visit: live ? this.zoneVisits.due(live.id, now) : [],
+      visit: live ? await this.zoneVisits.due(live.id, now) : [],
     };
   }
 
@@ -173,6 +175,7 @@ export class CameraService {
 
     if (direction === 'in') {
       this.doorEntries.add(live.id, receivedAt, live.endsAt);
+      await this.requestVisits(live.id, receivedAt);
       return { trip: null };
     }
     const trip = await this.door.handleOut(
@@ -181,6 +184,16 @@ export class CameraService {
       receivedAt,
     );
     return { trip };
+  }
+
+  // มีคนเข้าห้องขณะมีคนนอกห้อง ให้บอร์ดไปดูโซนล่าสุดของคนเหล่านั้น พังก็ไม่กระทบการจดเวลาเข้า
+  private async requestVisits(sessionId: string, entryAt: Date) {
+    try {
+      const out = await this.openTrips.list(sessionId);
+      if (out.length) this.zoneVisits.requestFromEntry(sessionId, entryAt, out);
+    } catch (error) {
+      this.logger.warn(`อ่านรอบนอกห้องตอนมีคนเข้าไม่ได้: ${String(error)}`);
+    }
   }
 
   // ห้องที่มีกล้องภาพรวม กล้องภาพรวมส่งวิดีโอแทน บอร์ดหน้าห้อง (front) ไม่ส่ง

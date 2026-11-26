@@ -8,10 +8,11 @@ import { CameraController } from './../src/camera/camera.controller.js';
 import { CameraGuard } from './../src/camera/camera.guard.js';
 import { CAMERA_REPO, type CameraRepo } from './../src/camera/camera.repo.js';
 import { CameraService } from './../src/camera/camera.service.js';
-import { noZoneVisits, ZONE_VISITS } from './../src/camera/zone-visits.js';
+import { noZoneVisits, ZONE_VISITS } from './../src/attendance/zone-visits.js';
 import { hashToken } from './../src/camera/camera-token.js';
 import { DoorEntries } from './../src/door/door-entries.js';
 import { DoorProcessor } from './../src/door/door.processor.js';
+import { OpenTrips } from './../src/door/open-trips.js';
 import { CLOCK } from './../src/common/clock.js';
 import { configureApp } from './../src/app.setup.js';
 import { APP_CONFIG } from './../src/config/config.js';
@@ -61,6 +62,7 @@ describe('กล้องหน้าห้อง (e2e)', () => {
         DoorEntries,
         FaceResults,
         { provide: ZONE_VISITS, useValue: noZoneVisits },
+        { provide: OpenTrips, useValue: { list: async () => [] } },
         {
           provide: DoorProcessor,
           useValue: {

@@ -19,6 +19,7 @@ import { LiveStreaks } from './live-streaks.js';
 import { RejectedGuesses } from './rejected-guesses.js';
 import { StudentZones } from './student-zones.js';
 import { UnknownCleanupRunner } from './unknown-cleanup.runner.js';
+import { ZoneVisits } from './zone-visits.js';
 
 @Module({
   imports: [CoursesModule, DoorModule],
@@ -33,6 +34,7 @@ import { UnknownCleanupRunner } from './unknown-cleanup.runner.js';
     LiveStreaks,
     FaceResults,
     StudentZones,
+    ZoneVisits,
     UnknownCleanupRunner,
     { provide: ATTENDANCE_REPO, useClass: SupabaseAttendanceRepo },
     { provide: ATTENDANCE_ADMIN_REPO, useClass: SupabaseAttendanceAdminRepo },
@@ -54,6 +56,6 @@ import { UnknownCleanupRunner } from './unknown-cleanup.runner.js';
     },
     { provide: CLOCK, useValue: () => new Date() },
   ],
-  exports: [FrameWorker, UnknownCleanupRunner, LiveFaces, FaceResults, StudentZones],
+  exports: [FrameWorker, UnknownCleanupRunner, LiveFaces, FaceResults, StudentZones, ZoneVisits],
 })
 export class AttendanceModule {}
