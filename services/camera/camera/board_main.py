@@ -24,6 +24,7 @@ from camera.board.onvif import PtzError
 from camera.board.onvif import from_rtsp_url as ptz_from_rtsp
 from camera.board.patrol import Patrol, PatrolSettings, Ptz
 from camera.board.rknn_runner import RknnRunner
+from camera.board.setup import SetupRunner
 from camera.board_api import BoardApi
 from camera.loop import RETRY_SECONDS, CameraLoop
 from camera.rtsp import AnalyzingCamera, RtspCamera, mask_url
@@ -115,6 +116,8 @@ class BoardLoop(CameraLoop):
         analyzer: Analyzer,
         settings: PatrolSettings,
         ptz_factory: Callable[[], Ptz],
+        source=None,
+        stop: Callable[[], bool] = lambda: False,
     ):
         super().__init__(api, camera, now, streamer)
         self.analyzer = analyzer
@@ -126,6 +129,32 @@ class BoardLoop(CameraLoop):
         self._key: tuple | None = None
         self._ptz: Ptz | None = None
         self._patrol_sent = 0
+        # คำสั่งตั้งโซนจากหน้าแอดมิน ถามในวงเดียวกันนี้ (source = RtspCamera ไว้ถ่ายภาพนิ่ง)
+        self.setup: SetupRunner | None = None
+        if source is not None:
+            self.setup = SetupRunner(
+                api,
+                self._get_ptz,
+                source,
+                now,
+                in_session=lambda: self.session is not None,
+                patrol=lambda: self.patrol,
+                stop=stop,
+                settle_timeout_s=settings.settle_timeout_s,
+                settle_extra_s=settings.settle_extra_s,
+            )
+
+    def tick(self) -> float:
+        wait = super().tick()
+        if self.setup is None:
+            return wait
+        # ไม่มีคาบ วงหลักรอถามคาบ 30 วิ แต่โหมดตั้งค่าต้องถามคำสั่งทุก 2 วิ
+        return min(wait, self.setup.tick())
+
+    def _get_ptz(self) -> Ptz:
+        if self._ptz is None:
+            self._ptz = self.ptz_factory()
+        return self._ptz
 
     def _switch(self, session: Session | None):
         key = _patrol_key(session)
@@ -139,9 +168,9 @@ class BoardLoop(CameraLoop):
 
     def _start_patrol(self, session: Session) -> None:
         try:
-            if self._ptz is None:
-                self._ptz = self.ptz_factory()
-            patrol = Patrol(self._ptz, self.camera, self.api, self.now, self.settings, session)
+            patrol = Patrol(
+                self._get_ptz(), self.camera, self.api, self.now, self.settings, session
+            )
         except Exception as error:  # noqa: BLE001 กล้องหมุนใช้ไม่ได้ก็ยังเช็คชื่อมุมเดียวได้
             # ข้อความ PtzError ไม่มีรหัสผ่าน error อื่นอาจมี URL จึง log แค่ชนิด
             why = str(error) if isinstance(error, PtzError) else type(error).__name__
@@ -260,6 +289,9 @@ def main() -> int:
         settings=patrol_settings(runner.has_liveness, analyzer_settings),
         # ONVIF ใช้ user/pass จาก RTSP_URL สร้างเมื่อมีคาบที่มีโซนเท่านั้น
         ptz_factory=lambda: ptz_from_rtsp(rtsp_url),
+        # ภาพนิ่งตอนตั้งโซน นอกคาบเปิด RTSP เฉพาะตอนถ่าย ตอนปิดโปรแกรม camera.close() ปิดให้
+        source=source,
+        stop=lambda: stop.requested,
     )
 
     log.info("รอคาบจาก %s", api_url)

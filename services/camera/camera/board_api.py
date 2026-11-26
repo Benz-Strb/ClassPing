@@ -3,9 +3,11 @@ import logging
 import math
 import os
 from dataclasses import dataclass, field
+from urllib.parse import quote
 
 from camera.api import CameraApi
 from camera.board.analyze import face_size
+from camera.board.setup import Command, CommandPoll
 from camera.board.zones import FaceResult
 
 log = logging.getLogger("camera")
@@ -169,3 +171,34 @@ class BoardApi(CameraApi):
             else [FaceResult(str(r["kind"]), bool(r["settled"]), str(r["liveness"])) for r in raw]
         )
         return FrameResults(results, _visit(data))
+
+    def commands(self) -> CommandPoll:
+        """งานตั้งโซนจากหน้าแอดมิน (GET /camera/commands)"""
+        data = self._request("GET", "/camera/commands").json()["data"]
+        commands = tuple(
+            Command(
+                id=str(c["id"]),
+                type=str(c["type"]),
+                preset=str(c["preset"]) if c.get("preset") is not None else None,
+                force=bool(c.get("force", False)),
+            )
+            for c in data.get("commands") or []
+        )
+        return CommandPoll(bool(data.get("setup")), commands)
+
+    def command_result(self, command_id: str, result: dict) -> None:
+        """ผลเป็น JSON 409 = คำสั่งได้ผลแล้ว/หมดเวลา ไม่ต้องทำอะไร"""
+        self._request(
+            "POST",
+            f"/camera/commands/{quote(command_id, safe='')}",
+            content=_encode(result),
+            headers={"Content-Type": "application/json"},
+        )
+
+    def command_snapshot(self, command_id: str, jpeg: bytes) -> None:
+        """ภาพนิ่งแบบเดียวกับ /camera/frames (multipart field image)"""
+        self._request(
+            "POST",
+            f"/camera/commands/{quote(command_id, safe='')}",
+            files={"image": ("snapshot.jpg", jpeg, "image/jpeg")},
+        )

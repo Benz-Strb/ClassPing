@@ -194,6 +194,13 @@ class Patrol:
         if thread.is_alive():
             log.warning("กล้องไม่ตอบตอนกลับ preset พัก ข้ามไป")
 
+    def camera_moved(self) -> None:
+        """หน้าตั้งค่าสั่งกล้องไปที่อื่น: มุมที่จำไว้ใช้ไม่ได้ จุดที่ค้างอยู่ต้องสั่งกล้องไปใหม่"""
+        self._at = None
+        stop = self._stop
+        if stop is not None:
+            self._stop = _Stop(stop.kind, stop.preset, stop.zone)
+
     # ---- ช่วงหมุนวน ----
 
     def _patrol_step(self) -> float:

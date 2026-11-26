@@ -17,6 +17,7 @@ import pytest
 from camera import board_main
 from camera.api import BadToken, Session, Stream
 from camera.board.scrfd import ANCHORS, STRIDES
+from camera.board.setup import CommandPoll
 from camera.board.zones import Zone
 from camera.board_api import FrameResults, Posted
 from camera.rtsp import RtspCamera
@@ -176,6 +177,9 @@ class FakeApi:
 
     def results(self, frame_id):
         return FrameResults(None, [])
+
+    def commands(self):
+        return CommandPoll(False, ())
 
 
 class StopPtz:

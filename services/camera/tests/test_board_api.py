@@ -7,6 +7,7 @@ import pytest
 
 from camera.api import ApiDown, BadToken
 from camera.board.analyze import MAX_CROP_BYTES
+from camera.board.setup import Command, CommandPoll
 from camera.board_api import MAX_BODY_BYTES, BoardApi, fit_faces
 
 RESULT = {
@@ -222,3 +223,57 @@ def test_board_api_results_not_ready_is_none():
     ).results("f-1")
     assert ready.results is None
     assert api_with(lambda r: httpx.Response(429)).results("f-1").results is None
+
+
+def test_board_api_polls_commands():
+    seen = {}
+
+    def handler(request: httpx.Request):
+        seen["path"] = request.url.path
+        seen["token"] = request.headers["X-Camera-Token"]
+        return httpx.Response(
+            200,
+            json={
+                "data": {
+                    "setup": True,
+                    "commands": [
+                        {"id": "c1", "type": "presets"},
+                        {"id": "c2", "type": "snapshot", "preset": "3", "force": True},
+                    ],
+                }
+            },
+        )
+
+    poll = api_with(handler).commands()
+    assert seen == {"path": "/camera/commands", "token": "tok"}
+    assert poll == CommandPoll(
+        True,
+        (Command("c1", "presets", None, False), Command("c2", "snapshot", "3", True)),
+    )
+
+
+def test_board_api_sends_command_results():
+    seen = []
+
+    def handler(request: httpx.Request):
+        seen.append((request.url.raw_path, request.headers["Content-Type"], request.content))
+        return httpx.Response(200, json={"data": {"ok": True}})
+
+    api = api_with(handler)
+    api.command_result("c/1", {"ok": False, "error": "PATROL_ACTIVE"})
+    jpeg = b"\xff\xd8\xff" + b"x" * 10
+    api.command_snapshot("c2", jpeg)
+    assert seen[0][0] == b"/camera/commands/c%2F1"
+    assert seen[0][1] == "application/json"
+    assert json.loads(seen[0][2]) == {"ok": False, "error": "PATROL_ACTIVE"}
+    assert seen[1][0] == b"/camera/commands/c2"
+    assert seen[1][1].startswith("multipart/form-data")
+    assert b'name="image"' in seen[1][2] and jpeg in seen[1][2]
+
+
+def test_board_api_command_result_409_is_quiet_404_is_api_down():
+    api_with(lambda r: httpx.Response(409)).command_result("c1", {"ok": True})
+    with pytest.raises(ApiDown):
+        api_with(lambda r: httpx.Response(404, text="nope")).command_result("c1", {"ok": True})
+    with pytest.raises(ApiDown):
+        api_with(lambda r: httpx.Response(404, text="nope")).commands()
