@@ -6,7 +6,7 @@ import { FaceResults } from './../src/attendance/face-results.js';
 import { FRAME_QUEUE, type FrameJob } from './../src/attendance/frame-queue.js';
 import { CameraController } from './../src/camera/camera.controller.js';
 import { CameraGuard } from './../src/camera/camera.guard.js';
-import { CAMERA_REPO, type CameraRepo } from './../src/camera/camera.repo.js';
+import { CAMERA_REPO, type CameraRepo, type CameraZones } from './../src/camera/camera.repo.js';
 import { CameraService } from './../src/camera/camera.service.js';
 import { noZoneVisits, ZONE_VISITS } from './../src/attendance/zone-visits.js';
 import { hashToken } from './../src/camera/camera-token.js';
@@ -24,6 +24,7 @@ describe('กล้องหน้าห้อง (e2e)', () => {
   let outs: Buffer[][];
   let touched: string[];
   let overviewRoom: boolean;
+  let zones: CameraZones;
   let faceResults: FaceResults;
 
   const jpeg = Buffer.alloc(500, 1);
@@ -34,6 +35,7 @@ describe('กล้องหน้าห้อง (e2e)', () => {
     outs = [];
     touched = [];
     overviewRoom = false;
+    zones = { restPreset: null, zones: [] };
     const repo: CameraRepo = {
       findByTokenHash: async (hash) =>
         hash === hashToken('good')
@@ -52,6 +54,16 @@ describe('กล้องหน้าห้อง (e2e)', () => {
         courseName: 'ทดสอบ',
         startsAt: new Date('2026-10-22T02:00:00Z'),
         endsAt: new Date('2026-10-22T05:00:00Z'),
+      }),
+      zones: async () => zones,
+      sessionRules: async () => ({
+        session: {
+          kind: 'class',
+          lateAfterMin: null,
+          absentAfterMin: null,
+          outOfRoomLimitMin: null,
+        },
+        course: { lateAfterMin: 15, absentAfterMin: 30, outOfRoomLimitMin: 15 },
       }),
     };
     const moduleRef = await Test.createTestingModule({
@@ -107,6 +119,39 @@ describe('กล้องหน้าห้อง (e2e)', () => {
       .expect(200);
     expect(res.body.data.session.id).toBe('s1');
     expect(res.body.data.fps).toBe(1);
+  });
+
+  it('GET /camera/session ของบอร์ดที่ตั้งโซนแล้ว ได้โซน preset พัก และเวลาเลิกหมุน', async () => {
+    const before = await request(app.getHttpServer())
+      .get('/camera/session')
+      .set('X-Camera-Token', 'good')
+      .expect(200);
+    expect(before.body.data).toMatchObject({ zones: [], restPreset: null, checkinUntil: null });
+
+    zones = {
+      restPreset: '9',
+      zones: [
+        {
+          name: 'ซ้าย',
+          widePreset: '1',
+          zooms: [{ name: 'หลัง', preset: '2', rect: { x1: 0, y1: 0, x2: 0.5, y2: 0.5 } }],
+        },
+      ],
+    };
+    const res = await request(app.getHttpServer())
+      .get('/camera/session')
+      .set('X-Camera-Token', 'good')
+      .expect(200);
+    expect(res.body.data).toMatchObject({
+      zones: zones.zones,
+      restPreset: '9',
+      checkinUntil: '2026-10-22T02:30:00.000Z',
+    });
+    const door = await request(app.getHttpServer())
+      .get('/camera/session')
+      .set('X-Camera-Token', 'door')
+      .expect(200);
+    expect(door.body.data).toMatchObject({ zones: [], restPreset: null, checkinUntil: null });
   });
 
   it('overview_rejected_on_frames_and_faces: กล้องภาพรวมได้ 403 ทั้งสองทาง', async () => {

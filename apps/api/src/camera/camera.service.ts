@@ -1,10 +1,12 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { rulesFor } from '../attendance/decide.js';
 import { FaceResults, type FaceResult } from '../attendance/face-results.js';
 import { FRAME_QUEUE, type FrameQueue } from '../attendance/frame-queue.js';
 import { AppError } from '../common/app-error.js';
 import { CLOCK, type Clock } from '../common/clock.js';
 import { looksLike } from '../common/image-type.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import { DEFAULT_RULES } from '../courses/courses.service.js';
 import type { UploadedImage } from '../enrollment/enrollment.service.js';
 import { cameraPath } from '../media/media-path.js';
 import { signMediaToken } from '../media/media-token.js';
@@ -13,7 +15,13 @@ import { DoorProcessor, type TripResult } from '../door/door.processor.js';
 import { OpenTrips } from '../door/open-trips.js';
 import { ZONE_VISITS, type ZoneVisitSource } from '../attendance/zone-visits.js';
 import { parseBoardFaces, parseFrameId, readCapturedAt } from './faces-body.js';
-import { CAMERA_REPO, type CameraIdentity, type CameraRepo } from './camera.repo.js';
+import {
+  CAMERA_REPO,
+  type CameraIdentity,
+  type CameraRepo,
+  type CameraZone,
+  type LiveSession,
+} from './camera.repo.js';
 
 export interface CameraSession {
   session: {
@@ -28,7 +36,15 @@ export interface CameraSession {
   checkin: boolean;
   // ที่ส่งวิดีโอให้ media server null = ไม่ต้องส่ง (ไม่มีคาบ หรือยังไม่ได้ตั้ง media server)
   stream: { url: string; fps: number; bitrateKbps: number } | null;
+  // บอร์ดหมุนโซน (front มีคาบ) ว่าง = ไม่หมุน ส่งภาพมุมเดิมแบบเว็บแคม
+  zones: CameraZone[];
+  restPreset: string | null;
+  // หมุนถึงเวลานี้ (startsAt + เกณฑ์ขาด) แล้วไปพักที่ restPreset · null = หมุนทั้งคาบ
+  checkinUntil: string | null;
 }
+
+type Patrol = Pick<CameraSession, 'zones' | 'restPreset' | 'checkinUntil'>;
+const NO_PATROL: Patrol = { zones: [], restPreset: null, checkinUntil: null };
 
 const FRAMES_PER_SECOND = 1;
 // วิดีโอดูสด/อัดเก็บ (กล้องหน้าห้องและกล้องประตู) วัดจากเว็บแคมจริงตอนแผน 7 Task 0 (1500 kbps ≈ 689 MB/ชม.)
@@ -70,7 +86,31 @@ export class CameraService {
       fps: FRAMES_PER_SECOND,
       checkin: camera.kind !== 'overview',
       stream: live && (await this.sendsVideo(camera)) ? this.streamFor(camera, live.id) : null,
+      ...(live && camera.kind === 'front' ? await this.patrolFor(camera, live) : NO_PATROL),
     };
+  }
+
+  // อ่านโซนไม่ได้ (เช่นยังไม่ได้สร้างตาราง) ให้กล้องทำงานแบบเดิม ไม่ให้ทั้งคาบพัง
+  private async patrolFor(camera: CameraIdentity, live: LiveSession): Promise<Patrol> {
+    try {
+      const { restPreset, zones } = await this.repo.zones(camera.id);
+      if (!zones.length) return NO_PATROL;
+      const row = await this.repo.sessionRules(live.id);
+      const absentAfterMin = row
+        ? rulesFor(row.session, row.course ?? DEFAULT_RULES).absentAfterMin
+        : null;
+      return {
+        zones,
+        restPreset,
+        checkinUntil:
+          absentAfterMin === null
+            ? null
+            : new Date(live.startsAt.getTime() + absentAfterMin * MINUTE).toISOString(),
+      };
+    } catch (error) {
+      this.logger.warn(`อ่านโซนของกล้อง ${camera.id} ไม่ได้: ${String(error)}`);
+      return NO_PATROL;
+    }
   }
 
   async acceptFrame(

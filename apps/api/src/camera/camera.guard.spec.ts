@@ -15,6 +15,8 @@ function setup() {
     },
     roomHasOverview: async () => false,
     liveSession: async () => null,
+    zones: async () => ({ restPreset: null, zones: [] }),
+    sessionRules: async () => null,
   };
   let now = new Date('2026-10-22T02:00:00Z');
   const guard = new CameraGuard(repo, () => now);

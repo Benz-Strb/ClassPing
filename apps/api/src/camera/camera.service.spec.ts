@@ -1,7 +1,13 @@
 import { Logger } from '@nestjs/common';
 import type { AppConfig } from '../config/config.js';
 import type { FrameJob, FrameQueue } from '../attendance/frame-queue.js';
-import type { CameraIdentity, CameraRepo, LiveSession } from './camera.repo.js';
+import type {
+  CameraIdentity,
+  CameraRepo,
+  CameraZones,
+  LiveSession,
+  SessionRulesRow,
+} from './camera.repo.js';
 import { CameraService, MAX_WAITING_FRAMES } from './camera.service.js';
 import { verifyMediaToken } from '../media/media-token.js';
 import type { DoorProcessor, TripResult } from '../door/door.processor.js';
@@ -40,9 +46,14 @@ function setup(
     visit?: string[];
     openTrips?: string[];
     openTripsFail?: boolean;
+    zones?: CameraZones;
+    zonesFail?: boolean;
+    rules?: SessionRulesRow | null;
   } = {},
 ) {
   const calls: { roomId: string; opensBy: Date; now: Date }[] = [];
+  const zoneCalls: string[] = [];
+  const ruleCalls: string[] = [];
   const added: FrameJob[] = [];
   const repo: CameraRepo = {
     findByTokenHash: async () => null,
@@ -52,6 +63,15 @@ function setup(
     liveSession: async (roomId, opensBy, now) => {
       calls.push({ roomId, opensBy, now });
       return opts.live === undefined ? session : opts.live;
+    },
+    zones: async (cameraId) => {
+      zoneCalls.push(cameraId);
+      if (opts.zonesFail) throw new Error('db down');
+      return opts.zones ?? { restPreset: null, zones: [] };
+    },
+    sessionRules: async (sessionId) => {
+      ruleCalls.push(sessionId);
+      return opts.rules === undefined ? null : opts.rules;
     },
   };
   const queue: FrameQueue = {
@@ -103,7 +123,18 @@ function setup(
     zoneVisits,
     openTrips,
   );
-  return { service, calls, added, outs, entries, faceResults, visitsAsked, requests };
+  return {
+    service,
+    calls,
+    added,
+    outs,
+    entries,
+    faceResults,
+    visitsAsked,
+    requests,
+    zoneCalls,
+    ruleCalls,
+  };
 }
 
 describe('CameraService.currentSession', () => {
@@ -114,6 +145,9 @@ describe('CameraService.currentSession', () => {
       fps: 1,
       checkin: true,
       stream: null,
+      zones: [],
+      restPreset: null,
+      checkinUntil: null,
     });
   });
 
@@ -130,6 +164,9 @@ describe('CameraService.currentSession', () => {
       fps: 1,
       checkin: true,
       stream: null,
+      zones: [],
+      restPreset: null,
+      checkinUntil: null,
     });
   });
 
@@ -348,6 +385,92 @@ describe('CameraService.acceptDoorCrossing', () => {
       status: 400,
       code: 'BAD_DIRECTION',
     });
+  });
+});
+
+describe('CameraService.currentSession (โซนของบอร์ดหมุน)', () => {
+  const zones: CameraZones = {
+    restPreset: '9',
+    zones: [
+      {
+        name: 'ซ้าย',
+        widePreset: '1',
+        zooms: [{ name: 'หลังซ้าย', preset: '2', rect: { x1: 0, y1: 0, x2: 0.5, y2: 0.5 } }],
+      },
+      { name: 'ขวา', widePreset: '3', zooms: [] },
+    ],
+  };
+  const classRules = (absentAfterMin: number | null): SessionRulesRow => ({
+    session: { kind: 'class', lateAfterMin: null, absentAfterMin: null, outOfRoomLimitMin: null },
+    course: { lateAfterMin: 15, absentAfterMin, outOfRoomLimitMin: 15 },
+  });
+
+  it('front_session_returns_zones_rest_and_checkin_until (startsAt + absentAfterMin)', async () => {
+    const { service, zoneCalls, ruleCalls } = setup({ zones, rules: classRules(30) });
+    const res = await service.currentSession(front);
+    expect(res).toMatchObject({
+      zones: zones.zones,
+      restPreset: '9',
+      checkinUntil: '2026-10-22T02:30:00.000Z',
+    });
+    expect(zoneCalls).toEqual(['cam1']);
+    expect(ruleCalls).toEqual(['s1']);
+  });
+
+  it('absentAfterMin เป็น null = หมุนทั้งคาบ (checkinUntil null)', async () => {
+    const res = await setup({ zones, rules: classRules(null) }).service.currentSession(front);
+    expect(res).toMatchObject({ zones: zones.zones, restPreset: '9', checkinUntil: null });
+  });
+
+  it('คาบสอบใช้เกณฑ์ขาดของคาบผ่าน rulesFor (ไม่ใช้ของวิชา)', async () => {
+    const rules: SessionRulesRow = {
+      session: { kind: 'exam', lateAfterMin: 5, absentAfterMin: 45, outOfRoomLimitMin: null },
+      course: { lateAfterMin: 15, absentAfterMin: 30, outOfRoomLimitMin: 15 },
+    };
+    const res = await setup({ zones, rules }).service.currentSession(front);
+    expect(res.checkinUntil).toBe('2026-10-22T02:45:00.000Z');
+    const noAbsent = await setup({
+      zones,
+      rules: { ...rules, session: { ...rules.session, absentAfterMin: null } },
+    }).service.currentSession(front);
+    expect(noAbsent.checkinUntil).toBeNull();
+  });
+
+  it('วิชาไม่มีแถวเกณฑ์ ใช้เกณฑ์ตั้งต้น (ขาดตอนหมดคาบ)', async () => {
+    const res = await setup({
+      zones,
+      rules: { session: classRules(30).session, course: null },
+    }).service.currentSession(front);
+    expect(res.checkinUntil).toBeNull();
+  });
+
+  it('ยังไม่ตั้งโซน ได้ zones ว่าง restPreset null ไม่อ่านเกณฑ์', async () => {
+    const { service, ruleCalls } = setup({ zones: { restPreset: '9', zones: [] } });
+    await expect(service.currentSession(front)).resolves.toMatchObject({
+      zones: [],
+      restPreset: null,
+      checkinUntil: null,
+    });
+    expect(ruleCalls).toEqual([]);
+  });
+
+  it('กล้องประตู/ภาพรวม และตอนไม่มีคาบ ไม่อ่านโซน', async () => {
+    const { service, zoneCalls } = setup({ zones, rules: classRules(30), media: true });
+    for (const camera of [door, overview]) {
+      await expect(service.currentSession(camera)).resolves.toMatchObject({
+        zones: [],
+        restPreset: null,
+        checkinUntil: null,
+      });
+    }
+    const idle = setup({ zones, live: null });
+    await expect(idle.service.currentSession(front)).resolves.toMatchObject({ zones: [] });
+    expect([...zoneCalls, ...idle.zoneCalls]).toEqual([]);
+  });
+
+  it('อ่านโซนไม่ได้ (เช่นยังไม่ได้ db push) เว็บแคมยังได้คาบตามเดิม', async () => {
+    const res = await setup({ zonesFail: true }).service.currentSession(front);
+    expect(res).toMatchObject({ session: { id: 's1' }, checkin: true, zones: [] });
   });
 });
 
