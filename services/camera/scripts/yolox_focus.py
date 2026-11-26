@@ -9,11 +9,16 @@ def focus_to_conv(model):
     graph = model.graph
     values = {i.name: numpy_helper.to_array(i) for i in graph.initializer}
     for node in graph.node:
-        if node.op_type == "Constant":
+        if node.op_type == "Constant" and node.attribute and node.attribute[0].name == "value":
             values[node.output[0]] = numpy_helper.to_array(node.attribute[0].t)
     by_output = {o: n for n in graph.node for o in n.output}
+    if not graph.input:
+        return False
     source = graph.input[0].name
-    channels = graph.input[0].type.tensor_type.shape.dim[1].dim_value
+    dims = graph.input[0].type.tensor_type.shape.dim
+    channels = dims[1].dim_value if len(dims) > 1 else 0
+    if channels <= 0:
+        return False
 
     def offsets(name):
         """ตาม Slice ย้อนไปถึง input คืน (แถวเริ่ม, คอลัมน์เริ่ม, รายการ node)"""
@@ -21,6 +26,9 @@ def focus_to_conv(model):
         while name != source:
             node = by_output.get(name)
             if node is None or node.op_type != "Slice":
+                return None
+            # ต้องเป็นแบบ opset 10 ขึ้นไปที่ starts/axes/steps เป็นค่าคงที่ครบ ไม่งั้นไม่ใช่ Focus ที่รู้จัก
+            if len(node.input) < 5 or any(node.input[i] not in values for i in (1, 3, 4)):
                 return None
             starts, axes, steps = (values[node.input[i]].tolist() for i in (1, 3, 4))
             if steps != [2] * len(axes):

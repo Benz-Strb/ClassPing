@@ -43,7 +43,8 @@ def focus_model():
         [helper.make_tensor_value_info("out", TensorProto.FLOAT, [1, 12, 4, 3])],
         inits,
     )
-    return helper.make_model(graph, opset_imports=[helper.make_opsetid("", 11)])
+    # onnxruntime รองรับ IR ไม่เกิน 13 แต่ onnx รุ่นใหม่สร้าง IR 14 โดยปริยาย
+    return helper.make_model(graph, opset_imports=[helper.make_opsetid("", 11)], ir_version=10)
 
 
 def run(model, x):
@@ -64,4 +65,18 @@ def test_focus_becomes_equal_conv():
 def test_model_without_focus_is_left_alone():
     model = focus_model()
     del model.graph.node[:8]
+    assert not focus_to_conv(model)
+
+
+def test_slice_without_axes_or_steps_is_not_focus():
+    model = focus_model()
+    for node in model.graph.node:
+        if node.op_type == "Slice":
+            del node.input[3:]
+    assert not focus_to_conv(model)
+
+
+def test_computed_slice_starts_are_not_focus():
+    model = focus_model()
+    model.graph.node[0].input[1] = "images"  # starts ไม่ใช่ค่าคงที่
     assert not focus_to_conv(model)

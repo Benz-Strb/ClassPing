@@ -21,26 +21,33 @@ def models(det_w: int, det_h: int):
             128.0,
             (det_h, det_w),
             True,
+            False,
         ),
-        ("w600k_r50.onnx", "rec_fp16.rknn", 127.5, 127.5, (112, 112), True),
-        ("liveness.onnx", "live_fp16.rknn", 0.0, 255.0, (80, 80), False),
+        ("w600k_r50.onnx", "rec_fp16.rknn", 127.5, 127.5, (112, 112), True, False),
+        ("liveness.onnx", "live_fp16.rknn", 0.0, 255.0, (80, 80), False, False),
         # ตัวหาคนกล้องประตู รับ BGR 0-255 ไม่ normalize สูง 384 กว้าง 640 ตาม RKNN_SIZE ใน camera/person.py
-        ("yolox_s.onnx", "yolox_s.rknn", 0.0, 1.0, (384, 640), False),
+        # ตัวสุดท้าย True = เปลี่ยน Focus เป็น Conv ก่อนแปลง (ดู yolox_focus.py)
+        ("yolox_s.onnx", "yolox_s.rknn", 0.0, 1.0, (384, 640), False, True),
     ]
 
 
-def convert(onnx: Path, out: Path, mean: float, std: float, size: tuple[int, int]) -> None:
+def convert(
+    onnx: Path, out: Path, mean: float, std: float, size: tuple[int, int], focus: bool = False
+) -> None:
     from rknn.api import RKNN
 
     name = ort.InferenceSession(str(onnx), providers=["CPUExecutionProvider"]).get_inputs()[0].name
     with tempfile.TemporaryDirectory() as tmp:
         source = onnx
-        model = onnx_lib.load(str(onnx))
-        if focus_to_conv(model):
-            onnx_lib.checker.check_model(model)
-            source = Path(tmp) / onnx.name
-            onnx_lib.save(model, str(source))
-            print(f"  เปลี่ยน Focus ของ {onnx.name} เป็น Conv")
+        if focus:
+            model = onnx_lib.load(str(onnx))
+            if focus_to_conv(model):
+                onnx_lib.checker.check_model(model)
+                source = Path(tmp) / onnx.name
+                onnx_lib.save(model, str(source))
+                print(f"  เปลี่ยน Focus ของ {onnx.name} เป็น Conv")
+            else:
+                print(f"  ไม่พบ Focus ใน {onnx.name} แปลงตามเดิม")
         rknn = RKNN(verbose=False)
         rknn.config(mean_values=[[mean] * 3], std_values=[[std] * 3], target_platform=TARGET)
         if rknn.load_onnx(str(source), inputs=[name], input_size_list=[[1, 3, *size]]) != 0:
@@ -63,7 +70,7 @@ def main() -> None:
     det_w, det_h = (int(v) for v in args.det_size.lower().split("x"))
     args.out.mkdir(parents=True, exist_ok=True)
 
-    for src, dst, mean, std, size, required in models(det_w, det_h):
+    for src, dst, mean, std, size, required, focus in models(det_w, det_h):
         onnx, out = args.onnx_dir / src, args.out / dst
         if out.exists():
             print(f"ข้าม {dst} (มีแล้ว)")
@@ -74,7 +81,7 @@ def main() -> None:
             print(f"ข้าม {dst} (ไม่มี {src})")
             continue
         print(f"แปลง {src} -> {dst}")
-        convert(onnx, out, mean, std, size)
+        convert(onnx, out, mean, std, size, focus)
 
 
 if __name__ == "__main__":

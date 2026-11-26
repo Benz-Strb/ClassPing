@@ -130,3 +130,38 @@ def test_onnx_file_keeps_onnxruntime(monkeypatch):
     monkeypatch.setattr(person, "OnnxModel", lambda path: seen.append(path) or "onnx")
     assert person.load_model("models/yolox_s.onnx") == "onnx"
     assert seen == ["models/yolox_s.onnx"]
+
+
+def test_rknn_without_lite_gives_clear_error(monkeypatch):
+    monkeypatch.setitem(sys.modules, "rknnlite.api", None)  # import แล้ว ImportError
+    with pytest.raises(RuntimeError, match="rknn-toolkit-lite2"):
+        person.load_model("yolox_s.rknn")
+
+
+def test_door_main_exits_1_without_lite(monkeypatch, tmp_path, caplog):
+    from camera import door_main
+
+    model = tmp_path / "yolox_s.rknn"
+    model.write_bytes(b"x")
+    monkeypatch.setitem(sys.modules, "rknnlite.api", None)
+    monkeypatch.setenv("DOOR_CAMERA_TOKEN", "t")
+    monkeypatch.setenv("DOOR_MODEL_PATH", str(model))
+    monkeypatch.setenv("DOOR_QUAD", "0.1,0.1,0.9,0.1,0.9,0.9,0.1,0.9")
+    monkeypatch.setenv("DOOR_CAMERA_DEVICE", "/dev/null-camera")
+    opened = []
+    monkeypatch.setattr(door_main, "Webcam", lambda **kw: opened.append(kw))
+    assert door_main.main() == 1
+    assert not opened
+    assert "rknn-toolkit-lite2" in caplog.text
+
+
+def test_warns_once_when_npu_frame_is_not_16_9(caplog):
+    model = FakeModel(np.zeros((len(person.grid(person.RKNN_SIZE)[0]), 85), np.float32))
+    model.size = person.RKNN_SIZE
+    detector = YoloxDetector("", model=model)
+    detector.detect(np.zeros((720, 1280, 3), np.uint8))
+    assert "16:9" not in caplog.text
+    detector._warned = False
+    detector.detect(np.zeros((480, 640, 3), np.uint8))
+    detector.detect(np.zeros((480, 640, 3), np.uint8))
+    assert caplog.text.count("16:9") == 1

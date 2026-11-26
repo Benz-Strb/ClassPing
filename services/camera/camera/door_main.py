@@ -360,9 +360,15 @@ def main() -> int:
     # โหลดตอนนี้ (ไม่ใช่ตอน import) เพื่อให้เทสต์ไม่ต้องใช้โมเดล
     from camera.person import ByteTrack, YoloxDetector
 
+    try:
+        detector = YoloxDetector(model_path)
+    except RuntimeError as error:
+        log.error("%s", error)
+        return 1
+
     api_url = os.environ.get("API_URL", "").strip() or "http://127.0.0.1:3001"
     camera = Webcam(index=index, max_width=1280, size=(1280, 720))
-    counter = DoorCounter(YoloxDetector(model_path), ByteTrack(), quad)
+    counter = DoorCounter(detector, ByteTrack(), quad)
     api = CameraApi(api_url, token)
     sender = DoorSender(api)
     poller = SessionPoller(api)
@@ -406,6 +412,7 @@ def main() -> int:
         camera.close()
         poller.stop()
         sender.stop()
+        detector.close()
         cv2.destroyAllWindows()
 
 

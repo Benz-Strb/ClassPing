@@ -104,7 +104,10 @@ class RknnModel:
     size = RKNN_SIZE
 
     def __init__(self, model_path: str):
-        from rknnlite.api import RKNNLite
+        try:
+            from rknnlite.api import RKNNLite
+        except ImportError as error:
+            raise RuntimeError("ต้องติดตั้ง rknn-toolkit-lite2 เพื่อใช้ไฟล์ .rknn") from error
 
         self.lite = RKNNLite(verbose=False)
         try:
@@ -139,8 +142,19 @@ class YoloxDetector:
         self.model = model if model is not None else load_model(model_path)
         log.info("หาคนด้วย %s", self.model.name)
         self.grid, self.stride = grid(self.model.size)
+        self._warned = False
 
     def detect(self, frame) -> list[Box]:
+        if not self._warned and self.model.size != (SIZE, SIZE):
+            height, width = frame.shape[:2]
+            if abs(width / height - 16 / 9) > 0.05:
+                log.warning(
+                    "ภาพ %dx%d ไม่ใช่ 16:9 โมเดล NPU %dx%d จะย่อภาพเล็กกว่าบน CPU",
+                    width,
+                    height,
+                    *self.model.size,
+                )
+            self._warned = True
         canvas, ratio = letterbox(frame, self.model.size)
         return decode(self.model.run(canvas), ratio, self.grid, self.stride)
 
