@@ -103,7 +103,11 @@ describe('RecordingService กับคาบที่ถูกลบ', () => {
     const { service } = setup({ cancelledAt });
     expect(
       await rejection(
-        service.link(owner, S1, { start: '2026-10-24T10:40:00.000Z', duration: 60, download: false }),
+        service.link(owner, S1, {
+          start: '2026-10-24T10:40:00.000Z',
+          duration: 60,
+          download: false,
+        }),
       ),
     ).toMatchObject({ code: 'BAD_REQUEST' });
   });
@@ -128,6 +132,19 @@ describe('latestUse', () => {
         { endsAt: new Date('2026-10-24T09:30:00Z'), cancelledAt: null },
       ]),
     ).toEqual(new Date('2026-10-24T09:30:00Z'));
+  });
+});
+
+describe('RecordingService.list กับห้องที่มีกล้องภาพรวม', () => {
+  it('recording_lists_overview_as_front_view: ภาพรวมคือมุมหน้าห้อง ดูไฟล์ cam/<id> เดิมต่อได้', async () => {
+    // live.repo ใส่ id ของ overview ลง cameraId (id เดิมของเว็บแคมที่ถูกเปลี่ยนชนิด)
+    const { service, listed } = setup({
+      segments: [{ start: new Date('2026-10-24T10:20:00Z'), duration: 600 }],
+    });
+    const result = await service.list(owner, S1, 'front');
+    expect(result.cameras).toEqual(['front']);
+    expect(listed[0].path).toBe(`cam/${CAM}`);
+    expect(result.segments).toHaveLength(1);
   });
 });
 

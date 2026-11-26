@@ -13,6 +13,7 @@ function setup() {
     touch: async (id) => {
       touched.push(id);
     },
+    roomHasOverview: async () => false,
     liveSession: async () => null,
   };
   let now = new Date('2026-10-22T02:00:00Z');

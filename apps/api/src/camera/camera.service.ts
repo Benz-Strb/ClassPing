@@ -21,6 +21,8 @@ export interface CameraSession {
     endsAt: string;
   } | null;
   fps: number;
+  // กล้องนี้เป็นตัวเช็คชื่อไหม false = ส่งแค่วิดีโอ (กล้องภาพรวม)
+  checkin: boolean;
   // ที่ส่งวิดีโอให้ media server null = ไม่ต้องส่ง (ไม่มีคาบ หรือยังไม่ได้ตั้ง media server)
   stream: { url: string; fps: number; bitrateKbps: number } | null;
 }
@@ -60,7 +62,8 @@ export class CameraService {
         endsAt: live.endsAt.toISOString(),
       },
       fps: FRAMES_PER_SECOND,
-      stream: live ? this.streamFor(camera, live.id) : null,
+      checkin: camera.kind !== 'overview',
+      stream: live && (await this.sendsVideo(camera)) ? this.streamFor(camera, live.id) : null,
     };
   }
 
@@ -149,6 +152,12 @@ export class CameraService {
       receivedAt,
     );
     return { trip };
+  }
+
+  // ห้องที่มีกล้องภาพรวม กล้องภาพรวมส่งวิดีโอแทน บอร์ดหน้าห้อง (front) ไม่ส่ง
+  private async sendsVideo(camera: CameraIdentity): Promise<boolean> {
+    if (camera.kind !== 'front') return true;
+    return !(await this.repo.roomHasOverview(camera.roomId));
   }
 
   private streamFor(camera: CameraIdentity, sessionId: string): CameraSession['stream'] {

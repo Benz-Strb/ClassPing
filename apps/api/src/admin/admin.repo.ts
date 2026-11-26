@@ -23,7 +23,7 @@ export interface CameraView {
   id: string;
   roomId: string;
   roomName: string;
-  kind: 'front' | 'door';
+  kind: 'front' | 'door' | 'overview';
   lastSeenAt: string | null;
   hasToken: boolean;
 }
@@ -57,8 +57,10 @@ export interface AdminRepo {
   saveCameraToken(
     roomId: string,
     tokenHash: string,
-    kind: 'front' | 'door',
+    kind: 'front' | 'door' | 'overview',
   ): Promise<{ id: string; roomId: string }>;
+  findCameraId(roomId: string, kind: 'front' | 'door' | 'overview'): Promise<string | null>;
+  setCameraKind(id: string, kind: 'front' | 'overview'): Promise<void>;
 }
 
 export const ADMIN_REPO = Symbol('ADMIN_REPO');
@@ -82,10 +84,7 @@ const toUser = (row: UserRow): AdminUser => ({
 });
 
 async function allRows<T>(query: {
-  range(
-    from: number,
-    to: number,
-  ): PromiseLike<{ data: unknown[] | null; error: unknown }>;
+  range(from: number, to: number): PromiseLike<{ data: unknown[] | null; error: unknown }>;
 }): Promise<T[]> {
   const rows: T[] = [];
   while (true) {
@@ -224,10 +223,7 @@ export class SupabaseAdminRepo implements AdminRepo {
   }
 
   async listRooms(): Promise<RoomView[]> {
-    const { data, error } = await this.db
-      .from('rooms')
-      .select('id, name')
-      .order('name');
+    const { data, error } = await this.db.from('rooms').select('id, name').order('name');
     if (error) throw dbError();
     return data as RoomView[];
   }
@@ -265,7 +261,7 @@ export class SupabaseAdminRepo implements AdminRepo {
       const row = value as unknown as {
         id: string;
         room_id: string;
-        kind: 'front' | 'door';
+        kind: 'front' | 'door' | 'overview';
         token_hash: string | null;
         last_seen_at: string | null;
         rooms: { name: string } | null;
@@ -284,14 +280,11 @@ export class SupabaseAdminRepo implements AdminRepo {
   async saveCameraToken(
     roomId: string,
     tokenHash: string,
-    kind: 'front' | 'door',
+    kind: 'front' | 'door' | 'overview',
   ): Promise<{ id: string; roomId: string }> {
     const result = await this.db
       .from('cameras')
-      .upsert(
-        { room_id: roomId, kind, token_hash: tokenHash },
-        { onConflict: 'room_id,kind' },
-      )
+      .upsert({ room_id: roomId, kind, token_hash: tokenHash }, { onConflict: 'room_id,kind' })
       .select('id, room_id')
       .single();
     if (result.error || !result.data) throw dbError();
@@ -299,5 +292,21 @@ export class SupabaseAdminRepo implements AdminRepo {
       id: result.data.id as string,
       roomId: result.data.room_id as string,
     };
+  }
+
+  async findCameraId(roomId: string, kind: 'front' | 'door' | 'overview'): Promise<string | null> {
+    const { data, error } = await this.db
+      .from('cameras')
+      .select('id')
+      .eq('room_id', roomId)
+      .eq('kind', kind)
+      .maybeSingle();
+    if (error) throw dbError();
+    return (data as { id: string } | null)?.id ?? null;
+  }
+
+  async setCameraKind(id: string, kind: 'front' | 'overview'): Promise<void> {
+    const { error } = await this.db.from('cameras').update({ kind }).eq('id', id);
+    if (error) throw dbError();
   }
 }

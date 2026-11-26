@@ -3,10 +3,12 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { dbError } from '../common/db-error.js';
 import { SUPABASE_ADMIN } from '../supabase/supabase.module.js';
 
+export type CameraKind = 'front' | 'door' | 'overview';
+
 export interface CameraIdentity {
   id: string;
   roomId: string;
-  kind: 'front' | 'door';
+  kind: CameraKind;
 }
 
 export interface LiveSession {
@@ -21,6 +23,8 @@ export interface CameraRepo {
   findByTokenHash(hash: string): Promise<CameraIdentity | null>;
   findById(id: string): Promise<CameraIdentity | null>;
   touch(cameraId: string, at: Date): Promise<void>;
+  // ห้องนี้มีกล้องภาพรวมไหม ถ้ามี กล้อง front คือบอร์ดที่ไม่ส่งวิดีโอ
+  roomHasOverview(roomId: string): Promise<boolean>;
   // คาบของห้องที่เริ่มไม่เกิน opensBy และยังไม่จบ ณ now
   liveSession(roomId: string, opensBy: Date, now: Date): Promise<LiveSession | null>;
 }
@@ -46,7 +50,7 @@ export class SupabaseCameraRepo implements CameraRepo {
       .maybeSingle();
     if (error) throw dbError();
     if (!data) return null;
-    const row = data as { id: string; room_id: string; kind: 'front' | 'door' };
+    const row = data as { id: string; room_id: string; kind: CameraKind };
     return { id: row.id, roomId: row.room_id, kind: row.kind };
   }
 
@@ -58,8 +62,19 @@ export class SupabaseCameraRepo implements CameraRepo {
       .maybeSingle();
     if (error) throw dbError();
     if (!data) return null;
-    const row = data as { id: string; room_id: string; kind: 'front' | 'door' };
+    const row = data as { id: string; room_id: string; kind: CameraKind };
     return { id: row.id, roomId: row.room_id, kind: row.kind };
+  }
+
+  async roomHasOverview(roomId: string): Promise<boolean> {
+    const { data, error } = await this.db
+      .from('cameras')
+      .select('id')
+      .eq('room_id', roomId)
+      .eq('kind', 'overview')
+      .maybeSingle();
+    if (error) throw dbError();
+    return data !== null;
   }
 
   async touch(cameraId: string, at: Date): Promise<void> {

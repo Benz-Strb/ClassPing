@@ -20,6 +20,7 @@ describe('กล้องหน้าห้อง (e2e)', () => {
   let added: FrameJob[];
   let outs: Buffer[][];
   let touched: string[];
+  let overviewRoom: boolean;
 
   const jpeg = Buffer.alloc(500, 1);
   jpeg.set([0xff, 0xd8, 0xff]);
@@ -28,15 +29,19 @@ describe('กล้องหน้าห้อง (e2e)', () => {
     added = [];
     outs = [];
     touched = [];
+    overviewRoom = false;
     const repo: CameraRepo = {
       findByTokenHash: async (hash) =>
         hash === hashToken('good')
           ? { id: 'cam1', roomId: 'r1', kind: 'front' }
-          : hash === hashToken('door')
-            ? { id: 'cam2', roomId: 'r1', kind: 'door' }
-            : null,
+          : hash === hashToken('overview')
+            ? { id: 'cam3', roomId: 'r1', kind: 'overview' }
+            : hash === hashToken('door')
+              ? { id: 'cam2', roomId: 'r1', kind: 'door' }
+              : null,
       findById: async () => null,
       touch: async (id) => void touched.push(id),
+      roomHasOverview: async () => overviewRoom,
       liveSession: async () => ({
         id: 's1',
         courseCode: 'CS101',
@@ -94,6 +99,34 @@ describe('กล้องหน้าห้อง (e2e)', () => {
       .expect(200);
     expect(res.body.data.session.id).toBe('s1');
     expect(res.body.data.fps).toBe(1);
+  });
+
+  it('overview_rejected_on_frames_and_faces: กล้องภาพรวมได้ 403 ทั้งสองทาง', async () => {
+    await request(app.getHttpServer())
+      .post('/camera/frames')
+      .set('X-Camera-Token', 'overview')
+      .attach('image', jpeg, { filename: 'f.jpg', contentType: 'image/jpeg' })
+      .expect(403);
+    await request(app.getHttpServer())
+      .post('/camera/faces')
+      .set('X-Camera-Token', 'overview')
+      .send({})
+      .expect(403);
+    expect(added).toEqual([]);
+  });
+
+  it('GET /camera/session ของกล้องภาพรวมบอกว่าไม่เช็คชื่อ', async () => {
+    overviewRoom = true;
+    const res = await request(app.getHttpServer())
+      .get('/camera/session')
+      .set('X-Camera-Token', 'overview')
+      .expect(200);
+    expect(res.body.data).toMatchObject({ checkin: false });
+    const front = await request(app.getHttpServer())
+      .get('/camera/session')
+      .set('X-Camera-Token', 'good')
+      .expect(200);
+    expect(front.body.data).toMatchObject({ checkin: true });
   });
 
   it('ไฟล์ที่ไม่ใช่รูปได้ 400', async () => {

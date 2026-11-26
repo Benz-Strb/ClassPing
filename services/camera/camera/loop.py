@@ -84,6 +84,9 @@ class CameraLoop:
 
         self._keep_streaming(now)
         interval = 1 / self.session.fps
+        if not self.session.checkin:
+            # กล้องภาพรวมส่งแค่วิดีโอ ไม่อ่านภาพและไม่เรียก API เช็คชื่อ
+            return interval
         started = self.now()
         frame = self.camera.read()
         if frame is None:

@@ -10,6 +10,7 @@ const NOW = new Date('2026-10-22T02:00:00Z'); // 09:00 เวลาไทย
 
 const front: CameraIdentity = { id: 'cam1', roomId: 'r1', kind: 'front' };
 const door: CameraIdentity = { id: 'cam2', roomId: 'r1', kind: 'door' };
+const overview: CameraIdentity = { id: 'cam3', roomId: 'r1', kind: 'overview' };
 
 const session: LiveSession = {
   id: 's1',
@@ -26,7 +27,13 @@ const jpeg = (size = 100) => {
 };
 
 function setup(
-  opts: { live?: LiveSession | null; waiting?: number; openBefore?: number; media?: boolean } = {},
+  opts: {
+    live?: LiveSession | null;
+    waiting?: number;
+    openBefore?: number;
+    media?: boolean;
+    overview?: boolean;
+  } = {},
 ) {
   const calls: { roomId: string; opensBy: Date; now: Date }[] = [];
   const added: FrameJob[] = [];
@@ -34,6 +41,7 @@ function setup(
     findByTokenHash: async () => null,
     findById: async () => null,
     touch: async () => undefined,
+    roomHasOverview: async () => opts.overview ?? false,
     liveSession: async (roomId, opensBy, now) => {
       calls.push({ roomId, opensBy, now });
       return opts.live === undefined ? session : opts.live;
@@ -70,6 +78,7 @@ describe('CameraService.currentSession', () => {
     await expect(service.currentSession(front)).resolves.toEqual({
       session: null,
       fps: 1,
+      checkin: true,
       stream: null,
     });
   });
@@ -85,6 +94,7 @@ describe('CameraService.currentSession', () => {
         endsAt: '2026-10-22T05:00:00.000Z',
       },
       fps: 1,
+      checkin: true,
       stream: null,
     });
   });
@@ -119,6 +129,31 @@ describe('CameraService.currentSession', () => {
     const { service, calls } = setup({ openBefore: 10 });
     await service.currentSession(front);
     expect(calls).toEqual([{ roomId: 'r1', opensBy: new Date('2026-10-22T02:10:00Z'), now: NOW }]);
+  });
+});
+
+describe('CameraService.currentSession (กล้องภาพรวม)', () => {
+  it('overview_gets_stream_and_no_checkin', async () => {
+    const res = await setup({ media: true, overview: true }).service.currentSession(overview);
+    expect(res.checkin).toBe(false);
+    expect(res.stream?.url).toContain('/cam/cam3?token=');
+  });
+
+  it('front_has_no_stream_when_room_has_overview (ยังเช็คชื่อ)', async () => {
+    const res = await setup({ media: true, overview: true }).service.currentSession(front);
+    expect(res).toMatchObject({ checkin: true, stream: null });
+    expect(res.session?.id).toBe('s1');
+  });
+
+  it('front_keeps_stream_without_overview', async () => {
+    const res = await setup({ media: true }).service.currentSession(front);
+    expect(res.stream?.url).toContain('/cam/cam1?token=');
+  });
+
+  it('กล้องภาพรวมส่งเฟรมไม่ได้ 403', async () => {
+    await expect(setup().service.acceptFrame(overview, jpeg())).rejects.toMatchObject({
+      status: 403,
+    });
   });
 });
 

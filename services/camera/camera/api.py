@@ -32,6 +32,8 @@ class Session:
     ends_at: datetime
     fps: float
     stream: Stream | None = None
+    # False = กล้องภาพรวม ส่งแค่วิดีโอ ไม่ส่งภาพเช็คชื่อ (API เก่าไม่มีฟิลด์นี้ = เช็คชื่อ)
+    checkin: bool = True
 
 
 class CameraApi:
@@ -61,6 +63,7 @@ class CameraApi:
             )
             if stream
             else None,
+            checkin=bool(data.get("checkin", True)),
         )
 
     def send(self, frame: bytes) -> str:

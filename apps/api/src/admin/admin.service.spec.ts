@@ -1,9 +1,4 @@
-import type {
-  AdminRepo,
-  AdminUser,
-  CameraView,
-  RoomView,
-} from './admin.repo.js';
+import type { AdminRepo, AdminUser, CameraView, RoomView } from './admin.repo.js';
 import type { AppConfig } from '../config/config.js';
 import { AdminService } from './admin.service.js';
 
@@ -18,9 +13,7 @@ function fakeRepo() {
       hasFace: true,
     },
   ];
-  const rooms: RoomView[] = [
-    { id: '22222222-2222-4222-8222-222222222222', name: 'ห้อง 101' },
-  ];
+  const rooms: RoomView[] = [{ id: '22222222-2222-4222-8222-222222222222', name: 'ห้อง 101' }];
   const cameras: CameraView[] = [];
   const repo: AdminRepo = {
     listVideoViews: async () => [],
@@ -44,6 +37,8 @@ function fakeRepo() {
       id: '44444444-4444-4444-8444-444444444444',
       roomId,
     }),
+    findCameraId: async () => null,
+    setCameraKind: async () => undefined,
   };
   return { repo, users, rooms };
 }
@@ -74,21 +69,16 @@ describe('AdminService', () => {
   it('เปลี่ยน role ของ id ที่ไม่มีอยู่ได้ USER_NOT_FOUND', async () => {
     const { repo } = fakeRepo();
     await expect(
-      new AdminService(repo).changeRole(
-        '99999999-9999-4999-8999-999999999999',
-        {
-          role: 'teacher',
-        },
-      ),
+      new AdminService(repo).changeRole('99999999-9999-4999-8999-999999999999', {
+        role: 'teacher',
+      }),
     ).rejects.toMatchObject({ status: 404, code: 'USER_NOT_FOUND' });
   });
 
   it('เพิ่มห้องโดยตัดช่องว่าง และไม่รับชื่อว่าง', async () => {
     const { repo } = fakeRepo();
     const service = new AdminService(repo);
-    await expect(
-      service.createRoom({ name: '  ห้อง 202  ' }),
-    ).resolves.toMatchObject({
+    await expect(service.createRoom({ name: '  ห้อง 202  ' })).resolves.toMatchObject({
       name: 'ห้อง 202',
     });
     await expect(service.createRoom({ name: '   ' })).rejects.toMatchObject({
@@ -127,13 +117,82 @@ describe('AdminService', () => {
     expect(kinds).toEqual(['door', 'front', 'front']);
   });
 
+  it('admin_issues_overview_token: ออก token กล้องภาพรวมได้', async () => {
+    const { repo } = fakeRepo();
+    const kinds: string[] = [];
+    repo.saveCameraToken = async (roomId, _hash, kind) => {
+      kinds.push(kind);
+      return { id: '44444444-4444-4444-8444-444444444444', roomId };
+    };
+    const result = await new AdminService(repo).createCameraToken(
+      '22222222-2222-4222-8222-222222222222',
+      { kind: 'overview' },
+    );
+    expect(kinds).toEqual(['overview']);
+    expect(result.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
+
+  describe('convertFrontToOverview', () => {
+    const room = '22222222-2222-4222-8222-222222222222';
+    const FRONT = '55555555-5555-4555-8555-555555555555';
+    const NEW_FRONT = '66666666-6666-4666-8666-666666666666';
+    function convertRepo(existing: Record<string, string>, failSave = false) {
+      const { repo } = fakeRepo();
+      const log: string[] = [];
+      repo.findCameraId = async (_room, kind) => existing[kind] ?? null;
+      repo.setCameraKind = async (id, kind) => void log.push(`kind ${id} ${kind}`);
+      repo.saveCameraToken = async (roomId, hash, kind) => {
+        log.push(`save ${kind}`);
+        if (failSave) throw new Error('db');
+        expect(hash).toMatch(/^[a-f0-9]{64}$/);
+        return { id: NEW_FRONT, roomId };
+      };
+      return { repo, log };
+    }
+
+    it('เปลี่ยนตัวเดิมเป็น overview ก่อน แล้วออก front ใหม่ คืน token ครั้งเดียว', async () => {
+      const { repo, log } = convertRepo({ front: FRONT });
+      const result = await new AdminService(repo).convertFrontToOverview(room);
+      expect(log).toEqual([`kind ${FRONT} overview`, 'save front']);
+      expect(result).toMatchObject({ cameraId: NEW_FRONT, overviewCameraId: FRONT, roomId: room });
+      expect(result.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    });
+
+    it('ใส่ front ใหม่พลาด คืนชนิดเดิมของตัวเดิม', async () => {
+      const { repo, log } = convertRepo({ front: FRONT }, true);
+      await expect(new AdminService(repo).convertFrontToOverview(room)).rejects.toThrow('db');
+      expect(log).toEqual([`kind ${FRONT} overview`, 'save front', `kind ${FRONT} front`]);
+    });
+
+    it('มี overview แล้ว หรือไม่มี front ได้ 409 และไม่แก้อะไร', async () => {
+      const a = convertRepo({ front: FRONT, overview: 'x' });
+      await expect(new AdminService(a.repo).convertFrontToOverview(room)).rejects.toMatchObject({
+        status: 409,
+        code: 'OVERVIEW_EXISTS',
+      });
+      const b = convertRepo({});
+      await expect(new AdminService(b.repo).convertFrontToOverview(room)).rejects.toMatchObject({
+        status: 409,
+        code: 'NO_FRONT_CAMERA',
+      });
+      expect(a.log).toEqual([]);
+      expect(b.log).toEqual([]);
+    });
+
+    it('ห้องไม่มีอยู่ได้ 404', async () => {
+      const { repo } = convertRepo({ front: FRONT });
+      await expect(
+        new AdminService(repo).convertFrontToOverview('99999999-9999-4999-8999-999999999999'),
+      ).rejects.toMatchObject({ status: 404 });
+    });
+  });
+
   it('ชนิดกล้องที่ไม่รู้จักได้ 400', async () => {
     const { repo } = fakeRepo();
     await expect(
-      new AdminService(repo).createCameraToken(
-        '22222222-2222-4222-8222-222222222222',
-        { kind: 'side' },
-      ),
+      new AdminService(repo).createCameraToken('22222222-2222-4222-8222-222222222222', {
+        kind: 'side',
+      }),
     ).rejects.toMatchObject({ status: 400, code: 'BAD_REQUEST' });
   });
 
@@ -143,21 +202,20 @@ describe('AdminService', () => {
     const service = new AdminService(repo, {
       adminEmails: ['boss@dpu.ac.th'],
     } as AppConfig);
-    await expect(
-      service.changeRole(users[0].id, { role: 'teacher' }),
-    ).rejects.toMatchObject({ status: 400, code: 'ADMIN_EMAIL_LOCKED' });
+    await expect(service.changeRole(users[0].id, { role: 'teacher' })).rejects.toMatchObject({
+      status: 400,
+      code: 'ADMIN_EMAIL_LOCKED',
+    });
     expect(users[0].role).toBe('student');
-    await expect(
-      service.changeRole(users[0].id, { role: 'admin' }),
-    ).resolves.toMatchObject({ role: 'admin' });
+    await expect(service.changeRole(users[0].id, { role: 'admin' })).resolves.toMatchObject({
+      role: 'admin',
+    });
   });
 
   it('ไม่สร้าง token ให้ห้องที่ไม่มีอยู่', async () => {
     const { repo } = fakeRepo();
     await expect(
-      new AdminService(repo).createCameraToken(
-        '99999999-9999-4999-8999-999999999999',
-      ),
+      new AdminService(repo).createCameraToken('99999999-9999-4999-8999-999999999999'),
     ).rejects.toMatchObject({ status: 404, code: 'ROOM_NOT_FOUND' });
   });
 
@@ -182,9 +240,15 @@ describe('AdminService', () => {
   it('ประวัติดูกล้อง: ช่วงเกิน 31 วันหรือวันที่ผิดได้ 400', async () => {
     const { repo } = fakeRepo();
     const service = new AdminService(repo);
-    await expect(service.listVideoViews({ from: '2026-10-01', to: '2026-11-01' })).rejects.toMatchObject({ status: 400, code: 'RANGE_TOO_LONG' });
-    await expect(service.listVideoViews({ from: '2026-11-05', to: '2026-11-01' })).rejects.toMatchObject({ status: 400 });
+    await expect(
+      service.listVideoViews({ from: '2026-10-01', to: '2026-11-01' }),
+    ).rejects.toMatchObject({ status: 400, code: 'RANGE_TOO_LONG' });
+    await expect(
+      service.listVideoViews({ from: '2026-11-05', to: '2026-11-01' }),
+    ).rejects.toMatchObject({ status: 400 });
     await expect(service.listVideoViews({ from: 'x' })).rejects.toMatchObject({ status: 400 });
-    await expect(service.listVideoViews({ from: '2026-10-02', to: '2026-11-01' })).resolves.toEqual([]);
+    await expect(service.listVideoViews({ from: '2026-10-02', to: '2026-11-01' })).resolves.toEqual(
+      [],
+    );
   });
 });

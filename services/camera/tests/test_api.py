@@ -127,6 +127,36 @@ def test_session_without_stream_field_is_none():
     assert current is not None and current.stream is None
 
 
+def test_session_parses_checkin_default_true():
+    def reply(extra: dict):
+        def handler(request: httpx.Request):
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "session": {
+                            "id": "s1",
+                            "courseCode": "X",
+                            "courseName": "",
+                            "startsAt": "2026-10-23T05:00:00.000Z",
+                            "endsAt": "2026-10-23T11:00:00.000Z",
+                        },
+                        "fps": 1,
+                        **extra,
+                    }
+                },
+            )
+
+        return handler
+
+    old = api_with(reply({})).session()
+    wide = api_with(reply({"checkin": False})).session()
+    board = api_with(reply({"checkin": True})).session()
+    assert old is not None and old.checkin is True
+    assert wide is not None and wide.checkin is False
+    assert board is not None and board.checkin is True
+
+
 def test_door_sends_direction_and_images():
     def handler(request: httpx.Request):
         body = request.read()
