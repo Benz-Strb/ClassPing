@@ -6,6 +6,8 @@ import type { App } from 'supertest/types.js';
 import { RolesGuard } from '../src/auth/roles.guard.js';
 import { AdminController } from '../src/admin/admin.controller.js';
 import { AdminService } from '../src/admin/admin.service.js';
+import { CameraSetupController } from '../src/admin/camera-setup.controller.js';
+import { CameraSetupService } from '../src/admin/camera-setup.service.js';
 import { CatalogController } from '../src/admin/catalog.controller.js';
 import { CurriculaController } from '../src/admin/curricula.controller.js';
 import { CatalogService } from '../src/admin/catalog.service.js';
@@ -37,6 +39,16 @@ describe('Admin HTTP RBAC', () => {
     convertFrontToOverview: vi.fn(),
     changeRole: vi.fn(),
   };
+  const cameraSetup = {
+    zones: vi.fn(async () => ({ restPreset: null, zones: [] })),
+    saveZones: vi.fn(async () => ({ restPreset: null, zones: [] })),
+    startSetup: vi.fn(async () => ({ setupUntil: 'x', commandId: 'c' })),
+    presets: vi.fn(async () => ({ presets: null, reportedAt: null })),
+    commands: vi.fn(async () => []),
+    goto: vi.fn(async () => ({ id: 'c' })),
+    snapshot: vi.fn(async () => ({ id: 'c' })),
+    snapshotImage: vi.fn(async () => Buffer.from([0xff, 0xd8, 0xff])),
+  };
   const catalog = {
     list: vi.fn(async () => []),
     create: vi.fn(),
@@ -52,6 +64,14 @@ describe('Admin HTTP RBAC', () => {
     ['post', '/admin/cameras/room/token'],
     ['post', '/admin/cameras/room/convert-to-overview'],
     ['patch', '/admin/users/user/role'],
+    ['get', '/admin/cameras/cam/zones'],
+    ['put', '/admin/cameras/cam/zones'],
+    ['post', '/admin/cameras/cam/setup'],
+    ['get', '/admin/cameras/cam/presets'],
+    ['get', '/admin/cameras/cam/commands'],
+    ['post', '/admin/cameras/cam/goto'],
+    ['post', '/admin/cameras/cam/snapshot'],
+    ['get', '/admin/cameras/cam/snapshot?preset=1'],
     ...['curricula', 'reference'].flatMap((kind) => [
       ['get', `/admin/catalog/${kind}`],
       ['post', `/admin/catalog/${kind}`],
@@ -61,9 +81,10 @@ describe('Admin HTTP RBAC', () => {
   ] as [string, string][];
   beforeAll(async () => {
     const module = await Test.createTestingModule({
-      controllers: [AdminController, CatalogController, CurriculaController],
+      controllers: [AdminController, CameraSetupController, CatalogController, CurriculaController],
       providers: [
         { provide: AdminService, useValue: admin },
+        { provide: CameraSetupService, useValue: cameraSetup },
         { provide: CatalogService, useValue: catalog },
         { provide: APP_GUARD, useClass: FakeAuth },
         { provide: APP_GUARD, useClass: RolesGuard },
@@ -86,7 +107,11 @@ describe('Admin HTTP RBAC', () => {
         expect(response.status, `${method} ${path}`).toBe(403);
         expect(response.body.error.code).toBe('FORBIDDEN');
       }
-      for (const fn of [...Object.values(admin), ...Object.values(catalog)])
+      for (const fn of [
+        ...Object.values(admin),
+        ...Object.values(catalog),
+        ...Object.values(cameraSetup),
+      ])
         expect(fn).not.toHaveBeenCalled();
     });
   }
@@ -183,6 +208,39 @@ describe('Admin HTTP RBAC', () => {
       .set('x-role', 'admin')
       .expect(201);
     expect(admin.convertFrontToOverview).toHaveBeenCalledWith('room');
+  });
+  it('แอดมินตั้งโซนได้ ส่งพารามิเตอร์ไป service ถูกตัว', async () => {
+    const zones = { restPreset: '9', zones: [] };
+    await request(app.getHttpServer())
+      .put('/admin/cameras/cam/zones')
+      .set('x-role', 'admin')
+      .send(zones)
+      .expect(200);
+    expect(cameraSetup.saveZones).toHaveBeenCalledWith('cam', zones);
+    await request(app.getHttpServer())
+      .post('/admin/cameras/cam/setup')
+      .set('x-role', 'admin')
+      .expect(200)
+      .expect({ data: { setupUntil: 'x', commandId: 'c' } });
+    await request(app.getHttpServer())
+      .post('/admin/cameras/cam/goto')
+      .set('x-role', 'admin')
+      .send({ preset: '1', force: true })
+      .expect(202);
+    expect(cameraSetup.goto).toHaveBeenCalledWith('cam', { preset: '1', force: true });
+    await request(app.getHttpServer())
+      .post('/admin/cameras/cam/snapshot')
+      .set('x-role', 'admin')
+      .send({ preset: '1' })
+      .expect(202);
+    const image = await request(app.getHttpServer())
+      .get('/admin/cameras/cam/snapshot?preset=1')
+      .set('x-role', 'admin')
+      .expect(200)
+      .expect('Content-Type', 'image/jpeg')
+      .expect('Cache-Control', 'private, no-store');
+    expect(cameraSetup.snapshotImage).toHaveBeenCalledWith('cam', '1');
+    expect(Buffer.from(image.body as Buffer)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));
   });
 });
 

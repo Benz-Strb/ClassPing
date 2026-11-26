@@ -8,6 +8,7 @@ import { CameraController } from './../src/camera/camera.controller.js';
 import { CameraGuard } from './../src/camera/camera.guard.js';
 import { CAMERA_REPO, type CameraRepo, type CameraZones } from './../src/camera/camera.repo.js';
 import { CameraService } from './../src/camera/camera.service.js';
+import { SetupCommands } from './../src/camera/setup-commands.js';
 import { noZoneVisits, ZONE_VISITS } from './../src/attendance/zone-visits.js';
 import { hashToken } from './../src/camera/camera-token.js';
 import { DoorEntries } from './../src/door/door-entries.js';
@@ -26,6 +27,7 @@ describe('กล้องหน้าห้อง (e2e)', () => {
   let overviewRoom: boolean;
   let zones: CameraZones;
   let faceResults: FaceResults;
+  let setupCommands: SetupCommands;
 
   const jpeg = Buffer.alloc(500, 1);
   jpeg.set([0xff, 0xd8, 0xff]);
@@ -71,6 +73,7 @@ describe('กล้องหน้าห้อง (e2e)', () => {
       providers: [
         CameraService,
         CameraGuard,
+        SetupCommands,
         DoorEntries,
         FaceResults,
         { provide: ZONE_VISITS, useValue: noZoneVisits },
@@ -94,6 +97,7 @@ describe('กล้องหน้าห้อง (e2e)', () => {
       ],
     }).compile();
     faceResults = moduleRef.get(FaceResults);
+    setupCommands = moduleRef.get(SetupCommands);
     app = moduleRef.createNestApplication();
     configureApp(app);
     await app.init();
@@ -382,6 +386,97 @@ describe('กล้องหน้าห้อง (e2e)', () => {
         .expect(413)
         .expect((res) => expect(res.body.error.code).toBe('IMAGE_TOO_LARGE'));
       expect(outs).toEqual([]);
+    });
+  });
+
+  describe('ช่องทางคำสั่งตั้งโซน /camera/commands', () => {
+    const poll = (token = 'good') =>
+      request(app.getHttpServer()).get('/camera/commands').set('X-Camera-Token', token);
+    const result = (id: string) =>
+      request(app.getHttpServer()).post(`/camera/commands/${id}`).set('X-Camera-Token', 'good');
+
+    it('ไม่มี token ได้ 401 · กล้องประตู/ภาพรวมได้ 403', async () => {
+      await request(app.getHttpServer()).get('/camera/commands').expect(401);
+      for (const token of ['door', 'overview']) {
+        await poll(token)
+          .expect(403)
+          .expect((res) => expect(res.body.error.code).toBe('NOT_FRONT_CAMERA'));
+        await request(app.getHttpServer())
+          .post('/camera/commands/x')
+          .set('X-Camera-Token', token)
+          .send({ ok: true })
+          .expect(403);
+      }
+    });
+
+    it('ไม่มีงานได้ setup false รายการว่าง', async () => {
+      await poll()
+        .expect(200)
+        .expect({ data: { setup: false, commands: [] } });
+    });
+
+    it('ถาม preset แล้วตอบเป็น JSON · ถ่ายภาพแล้วส่ง JPEG แบบ multipart', async () => {
+      const { commandId } = setupCommands.startSetup('cam1');
+      const shot = setupCommands.enqueue('cam1', 'snapshot', '3', false);
+      const res = await poll().expect(200);
+      expect(res.body.data).toEqual({
+        setup: true,
+        commands: [
+          { id: commandId, type: 'presets' },
+          { id: shot.id, type: 'snapshot', preset: '3' },
+        ],
+      });
+      await poll().expect({ data: { setup: true, commands: [] } });
+
+      await result(commandId)
+        .send({ ok: true, presets: [{ token: '3', name: 'หลังห้อง' }] })
+        .expect(200)
+        .expect({ data: { ok: true } });
+      expect(setupCommands.presets('cam1').presets).toEqual([{ token: '3', name: 'หลังห้อง' }]);
+
+      await result(shot.id)
+        .attach('image', jpeg, { filename: 's.jpg', contentType: 'image/jpeg' })
+        .expect(200);
+      expect(setupCommands.snapshot('cam1', '3')).toEqual(jpeg);
+      await result(shot.id)
+        .attach('image', jpeg, { filename: 's.jpg', contentType: 'image/jpeg' })
+        .expect(409)
+        .expect((r) => expect(r.body.error.code).toBe('COMMAND_DONE'));
+    });
+
+    it('ภาพนิ่งเกิน 2 MB ได้ 413 · ไม่ใช่ JPEG ได้ 400 · ไม่เก็บภาพ', async () => {
+      const shot = setupCommands.enqueue('cam1', 'snapshot', '3', false);
+      const big = Buffer.alloc(2 * 1024 * 1024 + 1, 1);
+      big.set([0xff, 0xd8, 0xff]);
+      await result(shot.id)
+        .attach('image', big, { filename: 'big.jpg', contentType: 'image/jpeg' })
+        .expect(413)
+        .expect((r) => expect(r.body.error.code).toBe('IMAGE_TOO_LARGE'));
+      await result(shot.id)
+        .attach('image', Buffer.from('not a jpeg'), {
+          filename: 'x.jpg',
+          contentType: 'image/jpeg',
+        })
+        .expect(400)
+        .expect((r) => expect(r.body.error.code).toBe('UNSUPPORTED_IMAGE'));
+      expect(setupCommands.snapshot('cam1', '3')).toBeNull();
+    });
+
+    it('id ที่ไม่มีได้ 404 · ผลผิดรูปแบบได้ 400', async () => {
+      await result('nope')
+        .send({ ok: true })
+        .expect(404)
+        .expect((r) => expect(r.body.error.code).toBe('COMMAND_NOT_FOUND'));
+      const goto = setupCommands.enqueue('cam1', 'goto', '1', false);
+      await result(goto.id)
+        .send({ ok: 'yes' })
+        .expect(400)
+        .expect((r) => expect(r.body.error.code).toBe('BAD_RESULT'));
+      await result(goto.id).send({ ok: false, error: 'กล้องไม่ตอบ' }).expect(200);
+      expect(setupCommands.list('cam1')[0]).toMatchObject({
+        status: 'error',
+        error: 'กล้องไม่ตอบ',
+      });
     });
   });
 });

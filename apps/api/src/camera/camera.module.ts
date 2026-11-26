@@ -8,6 +8,7 @@ import { CameraController } from './camera.controller.js';
 import { CameraGuard } from './camera.guard.js';
 import { CAMERA_REPO, SupabaseCameraRepo } from './camera.repo.js';
 import { CameraService } from './camera.service.js';
+import { SetupCommands } from './setup-commands.js';
 
 @Module({
   // AttendanceModule ให้ FaceResults และ ZoneVisits ตัวเดียวกับที่ worker ใช้
@@ -16,11 +17,12 @@ import { CameraService } from './camera.service.js';
   providers: [
     CameraService,
     CameraGuard,
+    SetupCommands,
     { provide: CAMERA_REPO, useClass: SupabaseCameraRepo },
     { provide: FRAME_QUEUE, useClass: BullFrameQueue },
     { provide: ZONE_VISITS, useExisting: ZoneVisits },
     { provide: CLOCK, useValue: () => new Date() },
   ],
-  exports: [CameraService, CAMERA_REPO],
+  exports: [CameraService, CAMERA_REPO, SetupCommands],
 })
 export class CameraModule {}

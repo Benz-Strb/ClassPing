@@ -1,6 +1,7 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Role } from '../auth/role-from-email.js';
+import { readZones, type CameraZones } from '../camera/camera.repo.js';
 import { AppError } from '../common/app-error.js';
 import { dbError } from '../common/db-error.js';
 import { SUPABASE_ADMIN } from '../supabase/supabase.module.js';
@@ -61,6 +62,8 @@ export interface AdminRepo {
   ): Promise<{ id: string; roomId: string }>;
   findCameraId(roomId: string, kind: 'front' | 'door' | 'overview'): Promise<string | null>;
   setCameraKind(id: string, kind: 'front' | 'overview'): Promise<void>;
+  // แทนโซนทั้งชุดของกล้อง ล้มกลางทางคืนชุดเดิม
+  replaceZones(cameraId: string, next: CameraZones): Promise<void>;
 }
 
 export const ADMIN_REPO = Symbol('ADMIN_REPO');
@@ -139,6 +142,8 @@ interface VideoViewDbRow {
 
 @Injectable()
 export class SupabaseAdminRepo implements AdminRepo {
+  private readonly logger = new Logger(SupabaseAdminRepo.name);
+
   constructor(@Inject(SUPABASE_ADMIN) private readonly db: SupabaseClient) {}
 
   // fromAt รวม toAt ไม่รวม เรียงใหม่สุดก่อน
@@ -308,5 +313,61 @@ export class SupabaseAdminRepo implements AdminRepo {
   async setCameraKind(id: string, kind: 'front' | 'overview'): Promise<void> {
     const { error } = await this.db.from('cameras').update({ kind }).eq('id', id);
     if (error) throw dbError();
+  }
+
+  // supabase-js ไม่มี transaction: อ่านชุดเดิมไว้ ลบแล้วใส่ใหม่ ล้มกลางทางเขียนชุดเดิมกลับ
+  async replaceZones(cameraId: string, next: CameraZones): Promise<void> {
+    const previous = await readZones(this.db, cameraId);
+    try {
+      await this.writeZones(cameraId, next);
+    } catch (error) {
+      try {
+        await this.writeZones(cameraId, previous);
+      } catch {
+        this.logger.error(`คืนโซนเดิมของกล้อง ${cameraId} ไม่สำเร็จ`);
+      }
+      throw error;
+    }
+  }
+
+  private async writeZones(cameraId: string, value: CameraZones): Promise<void> {
+    // ลบโซนแล้ว preset ซูมหายตาม (on delete cascade)
+    const removed = await this.db.from('camera_zones').delete().eq('camera_id', cameraId);
+    if (removed.error) throw dbError();
+    if (value.zones.length) {
+      const inserted = await this.db
+        .from('camera_zones')
+        .insert(
+          value.zones.map((z, position) => ({
+            camera_id: cameraId,
+            position,
+            name: z.name,
+            wide_preset: z.widePreset,
+          })),
+        )
+        .select('id, position');
+      if (inserted.error || !inserted.data) throw dbError();
+      const ids = new Map(
+        (inserted.data as { id: string; position: number }[]).map((r) => [r.position, r.id]),
+      );
+      const zooms = value.zones.flatMap((z, zonePos) =>
+        z.zooms.map((p, position) => ({
+          zone_id: ids.get(zonePos),
+          position,
+          name: p.name,
+          preset: p.preset,
+          ...p.rect,
+        })),
+      );
+      if (zooms.length) {
+        const added = await this.db.from('camera_zoom_presets').insert(zooms);
+        if (added.error) throw dbError();
+      }
+    }
+    const rest = await this.db
+      .from('cameras')
+      .update({ rest_preset: value.restPreset })
+      .eq('id', cameraId);
+    if (rest.error) throw dbError();
   }
 }

@@ -39,6 +39,7 @@ function fakeRepo() {
     }),
     findCameraId: async () => null,
     setCameraKind: async () => undefined,
+    replaceZones: async () => undefined,
   };
   return { repo, users, rooms };
 }

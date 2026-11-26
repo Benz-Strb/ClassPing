@@ -95,22 +95,23 @@ export class CameraService {
     try {
       const { restPreset, zones } = await this.repo.zones(camera.id);
       if (!zones.length) return NO_PATROL;
-      const row = await this.repo.sessionRules(live.id);
-      const absentAfterMin = row
-        ? rulesFor(row.session, row.course ?? DEFAULT_RULES).absentAfterMin
-        : null;
-      return {
-        zones,
-        restPreset,
-        checkinUntil:
-          absentAfterMin === null
-            ? null
-            : new Date(live.startsAt.getTime() + absentAfterMin * MINUTE).toISOString(),
-      };
+      const until = await this.checkinUntil(live);
+      return { zones, restPreset, checkinUntil: until && until.toISOString() };
     } catch (error) {
       this.logger.warn(`อ่านโซนของกล้อง ${camera.id} ไม่ได้: ${String(error)}`);
       return NO_PATROL;
     }
+  }
+
+  // ช่วงหมุนเช็คชื่อจบเมื่อไหร่ (startsAt + เกณฑ์ขาด) null = หมุนทั้งคาบ
+  async checkinUntil(live: LiveSession): Promise<Date | null> {
+    const row = await this.repo.sessionRules(live.id);
+    const absentAfterMin = row
+      ? rulesFor(row.session, row.course ?? DEFAULT_RULES).absentAfterMin
+      : null;
+    return absentAfterMin === null
+      ? null
+      : new Date(live.startsAt.getTime() + absentAfterMin * MINUTE);
   }
 
   async acceptFrame(

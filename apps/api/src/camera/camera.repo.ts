@@ -90,6 +90,33 @@ interface RulesRow {
 
 const byPosition = (a: { position: number }, b: { position: number }) => a.position - b.position;
 
+// ใช้ร่วมกับหน้าแอดมิน (อ่านชุดเดิมไว้คืนค่าตอนบันทึกไม่สำเร็จ)
+export async function readZones(db: SupabaseClient, cameraId: string): Promise<CameraZones> {
+  const { data, error } = await db
+    .from('cameras')
+    .select(
+      'rest_preset, camera_zones(position, name, wide_preset, ' +
+        'camera_zoom_presets(position, name, preset, x1, y1, x2, y2))',
+    )
+    .eq('id', cameraId)
+    .maybeSingle();
+  if (error) throw dbError();
+  if (!data) return { restPreset: null, zones: [] };
+  const row = data as unknown as { rest_preset: string | null; camera_zones: ZoneRow[] | null };
+  return {
+    restPreset: row.rest_preset,
+    zones: [...(row.camera_zones ?? [])].sort(byPosition).map((z) => ({
+      name: z.name,
+      widePreset: z.wide_preset,
+      zooms: [...(z.camera_zoom_presets ?? [])].sort(byPosition).map((p) => ({
+        name: p.name,
+        preset: p.preset,
+        rect: { x1: p.x1, y1: p.y1, x2: p.x2, y2: p.y2 },
+      })),
+    })),
+  };
+}
+
 @Injectable()
 export class SupabaseCameraRepo implements CameraRepo {
   constructor(@Inject(SUPABASE_ADMIN) private readonly db: SupabaseClient) {}
@@ -160,30 +187,8 @@ export class SupabaseCameraRepo implements CameraRepo {
     };
   }
 
-  async zones(cameraId: string): Promise<CameraZones> {
-    const { data, error } = await this.db
-      .from('cameras')
-      .select(
-        'rest_preset, camera_zones(position, name, wide_preset, ' +
-          'camera_zoom_presets(position, name, preset, x1, y1, x2, y2))',
-      )
-      .eq('id', cameraId)
-      .maybeSingle();
-    if (error) throw dbError();
-    if (!data) return { restPreset: null, zones: [] };
-    const row = data as unknown as { rest_preset: string | null; camera_zones: ZoneRow[] | null };
-    return {
-      restPreset: row.rest_preset,
-      zones: [...(row.camera_zones ?? [])].sort(byPosition).map((z) => ({
-        name: z.name,
-        widePreset: z.wide_preset,
-        zooms: [...(z.camera_zoom_presets ?? [])].sort(byPosition).map((p) => ({
-          name: p.name,
-          preset: p.preset,
-          rect: { x1: p.x1, y1: p.y1, x2: p.x2, y2: p.y2 },
-        })),
-      })),
-    };
+  zones(cameraId: string): Promise<CameraZones> {
+    return readZones(this.db, cameraId);
   }
 
   async sessionRules(sessionId: string): Promise<SessionRulesRow | null> {
