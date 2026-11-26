@@ -27,6 +27,14 @@ POLL_SLOW_S = 30.0
 MAX_SNAPSHOT_BYTES = 1_900_000
 FRAME_POLL_S = 0.05
 JPEG_QUALITIES = (85, 70, 55)
+# ขีดจำกัดของ API (setup-commands.ts) ส่งเกินแล้ว API ตอบ 400 คำสั่งจะถูกส่งซ้ำจนหมดเวลา
+MAX_ERROR_CHARS = 200
+MAX_TOKEN_CHARS = 64
+MAX_NAME_CHARS = 128
+MAX_PRESETS = 300
+# ต่อรอบถามทำไม่เกินเท่านี้ ที่เหลือ API ส่งให้ใหม่ การเช็คชื่อ/การหมุนจะได้ไม่ค้างนาน
+MAX_BATCH_COMMANDS = 3
+BATCH_BUDGET_S = 15.0
 
 
 @dataclass(frozen=True)
@@ -94,6 +102,18 @@ def _why(error: Exception) -> str:
     return type(error).__name__
 
 
+def _fit_presets(presets) -> list[dict]:
+    """ให้ผ่านขีดจำกัดของ API: token ว่างหรือยาวเกินใช้อ้างถึงไม่ได้ จึงข้าม ชื่อตัดให้สั้นลง"""
+    out = []
+    for p in presets:
+        token = str(p.token)
+        if not token or len(token) > MAX_TOKEN_CHARS:
+            log.warning("ข้าม preset ที่ token ว่างหรือยาวเกิน %d ตัว", MAX_TOKEN_CHARS)
+            continue
+        out.append({"token": token, "name": str(p.name)[:MAX_NAME_CHARS]})
+    return out[:MAX_PRESETS]
+
+
 class SetupRunner:
     def __init__(
         self,
@@ -144,8 +164,10 @@ class SetupRunner:
             self.next_poll = now + timedelta(seconds=POLL_SLOW_S)
             return POLL_SLOW_S
         self._last_error = None
-        for command in poll.commands:
-            if self.stop():
+        started = self.clock()
+        for done, command in enumerate(poll.commands):
+            spent = (self.clock() - started).total_seconds()
+            if self.stop() or done >= MAX_BATCH_COMMANDS or spent >= BATCH_BUDGET_S:
                 break  # ไม่ตอบ API จะส่งให้ใหม่เองหลัง 60 วิ
             self._run(command)
         wait = POLL_FAST_S if poll.setup else POLL_SLOW_S
@@ -160,7 +182,7 @@ class SetupRunner:
                 presets = self.ptz().presets()
                 result = {
                     "ok": True,
-                    "presets": [{"token": p.token, "name": p.name} for p in presets],
+                    "presets": _fit_presets(presets),
                 }
             elif command.type in ("goto", "snapshot") and command.preset:
                 patrol = self.patrol()
@@ -178,6 +200,7 @@ class SetupRunner:
         except Exception as error:  # noqa: BLE001 คำสั่งพังห้ามทำให้วงหลักตาย
             result = {"ok": False, "error": f"ใช้กล้องหมุนไม่ได้ ({_why(error)})"}
         if not result["ok"]:
+            result["error"] = str(result["error"])[:MAX_ERROR_CHARS]
             log.warning("คำสั่งตั้งโซน %s ไม่สำเร็จ: %s", command.type, result["error"])
         try:
             if jpeg is not None:

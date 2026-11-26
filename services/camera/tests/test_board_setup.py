@@ -407,3 +407,46 @@ def test_unexpected_poll_error_does_not_stop_the_loop(caplog):
     with caplog.at_level(logging.INFO, logger="camera"):
         assert run.tick() == POLL_SLOW_S
     assert "KeyError" in caplog.text
+
+
+def test_results_fit_api_limits():
+    run, _clock, api, ptz, *_ = runner()
+
+    def long_fail(token):
+        raise PtzError("GotoPreset: " + "x" * 500)
+
+    ptz.goto = long_fail
+    ptz.presets = lambda: (
+        [Preset("", "ว่าง"), Preset("t" * 65, "ยาว"), Preset("1", "n" * 200)]
+        + [Preset(str(i), "p") for i in range(2, 400)]
+    )
+    api.queue = [Command("g", "goto", "1", False), Command("p", "presets", None, False)]
+    run.tick()
+    error = dict(api.results)["g"]["error"]
+    assert error.startswith("GotoPreset: ") and len(error) == 200
+    presets = dict(api.results)["p"]["presets"]
+    assert len(presets) == 300
+    assert presets[0] == {"token": "1", "name": "n" * 128}
+    assert all(0 < len(p["token"]) <= 64 for p in presets)
+
+
+def test_batch_stops_after_3_commands_or_15_seconds():
+    run, clock, api, ptz, *_ = runner()
+    api.setup = True
+    api.queue = [Command(f"g{i}", "goto", str(i), False) for i in range(5)]
+    run.tick()
+    assert [cid for cid, _ in api.results] == ["g0", "g1", "g2"]  # ที่เหลือ API ส่งให้ใหม่
+
+    # คำสั่งช้า (ภาพนิ่งรอภาพ) เกิน 15 วิ หยุดก่อนครบ 3
+    slow = ptz.wait_settled
+
+    def slow_settle(timeout_s, extra_s):
+        clock.advance(8)
+        return slow(timeout_s, extra_s)
+
+    ptz.wait_settled = slow_settle
+    clock.advance(POLL_FAST_S)
+    api.results.clear()
+    api.queue = [Command(f"s{i}", "goto", str(i), True) for i in range(3)]
+    run.tick()
+    assert [cid for cid, _ in api.results] == ["s0", "s1"]
