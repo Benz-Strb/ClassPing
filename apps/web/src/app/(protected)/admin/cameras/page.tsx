@@ -97,6 +97,7 @@ export default function AdminCamerasPage() {
             <button disabled={busy} onClick={() => issue(room, "door")} className="rounded-md border px-3 py-2 text-sm disabled:opacity-50">{busy ? "กำลังออก token..." : door?.hasToken ? "ออก token ประตูใหม่" : "ออก token ประตู"}</button>
             <button disabled={busy} onClick={() => issue(room, "overview")} className="rounded-md border px-3 py-2 text-sm disabled:opacity-50">{busy ? "กำลังออก token..." : overview?.hasToken ? "ออก token ภาพรวมใหม่" : "ออก token ภาพรวม"}</button>
             {front && !overview && <button disabled={busy} onClick={() => convert(room)} className="rounded-md border px-3 py-2 text-sm disabled:opacity-50">เปลี่ยนกล้องหน้าห้องเป็นภาพรวม</button>}
+            {front && overview && <Link href={`/admin/cameras/${front.id}/zones`} className="rounded-md border px-3 py-2 text-sm">ตั้งโซนกล้องเช็คชื่อ</Link>}
           </div>
         </li>;
       })}</ul>}
