@@ -7,6 +7,7 @@ import { CLOCK, type Clock } from '../common/clock.js';
 import { looksLike } from '../common/image-type.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { DEFAULT_RULES } from '../courses/courses.service.js';
+import type { Rules } from '../courses/courses.repo.js';
 import type { UploadedImage } from '../enrollment/enrollment.service.js';
 import { cameraPath } from '../media/media-path.js';
 import { signMediaToken } from '../media/media-token.js';
@@ -41,10 +42,12 @@ export interface CameraSession {
   restPreset: string | null;
   // หมุนถึงเวลานี้ (startsAt + เกณฑ์ขาด) แล้วไปพักที่ restPreset · null = หมุนทั้งคาบ
   checkinUntil: string | null;
+  // ก่อนเวลานี้ (startsAt + เกณฑ์สาย) อยู่ที่ restPreset (ประตู) ไม่หมุน · null = ไม่มีช่วงนี้
+  doorUntil: string | null;
 }
 
-type Patrol = Pick<CameraSession, 'zones' | 'restPreset' | 'checkinUntil'>;
-const NO_PATROL: Patrol = { zones: [], restPreset: null, checkinUntil: null };
+type Patrol = Pick<CameraSession, 'zones' | 'restPreset' | 'checkinUntil' | 'doorUntil'>;
+const NO_PATROL: Patrol = { zones: [], restPreset: null, checkinUntil: null, doorUntil: null };
 
 const FRAMES_PER_SECOND = 1;
 // วิดีโอดูสด/อัดเก็บ (กล้องหน้าห้องและกล้องประตู) วัดจากเว็บแคมจริงตอนแผน 7 Task 0 (1500 kbps ≈ 689 MB/ชม.)
@@ -95,8 +98,15 @@ export class CameraService {
     try {
       const { restPreset, zones } = await this.repo.zones(camera.id);
       if (!zones.length) return NO_PATROL;
-      const until = await this.checkinUntil(live);
-      return { zones, restPreset, checkinUntil: until && until.toISOString() };
+      const rules = await this.rulesOf(live);
+      const until = rules && this.afterStart(live, rules.absentAfterMin);
+      const door = rules && this.afterStart(live, rules.lateAfterMin);
+      return {
+        zones,
+        restPreset,
+        checkinUntil: until ? until.toISOString() : null,
+        doorUntil: door ? door.toISOString() : null,
+      };
     } catch (error) {
       this.logger.warn(`อ่านโซนของกล้อง ${camera.id} ไม่ได้: ${String(error)}`);
       return NO_PATROL;
@@ -105,13 +115,18 @@ export class CameraService {
 
   // ช่วงหมุนเช็คชื่อจบเมื่อไหร่ (startsAt + เกณฑ์ขาด) null = หมุนทั้งคาบ
   async checkinUntil(live: LiveSession): Promise<Date | null> {
+    const rules = await this.rulesOf(live);
+    return rules && this.afterStart(live, rules.absentAfterMin);
+  }
+
+  // เกณฑ์ของคาบนี้ (คาบสอบใช้ของคาบ คาบเรียนใช้ของวิชา) ไม่มีแถวคาบ = null
+  private async rulesOf(live: LiveSession): Promise<Rules | null> {
     const row = await this.repo.sessionRules(live.id);
-    const absentAfterMin = row
-      ? rulesFor(row.session, row.course ?? DEFAULT_RULES).absentAfterMin
-      : null;
-    return absentAfterMin === null
-      ? null
-      : new Date(live.startsAt.getTime() + absentAfterMin * MINUTE);
+    return row ? rulesFor(row.session, row.course ?? DEFAULT_RULES) : null;
+  }
+
+  private afterStart(live: LiveSession, minutes: number | null): Date | null {
+    return minutes === null ? null : new Date(live.startsAt.getTime() + minutes * MINUTE);
   }
 
   async acceptFrame(

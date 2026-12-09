@@ -148,6 +148,7 @@ describe('CameraService.currentSession', () => {
       zones: [],
       restPreset: null,
       checkinUntil: null,
+      doorUntil: null,
     });
   });
 
@@ -167,6 +168,7 @@ describe('CameraService.currentSession', () => {
       zones: [],
       restPreset: null,
       checkinUntil: null,
+      doorUntil: null,
     });
   });
 
@@ -417,6 +419,11 @@ describe('CameraService.currentSession (โซนของบอร์ดหม�
     expect(ruleCalls).toEqual(['s1']);
   });
 
+  it('front_session_returns_door_until (startsAt + lateAfterMin)', async () => {
+    const res = await setup({ zones, rules: classRules(30) }).service.currentSession(front);
+    expect(res.doorUntil).toBe('2026-10-22T02:15:00.000Z');
+  });
+
   it('absentAfterMin เป็น null = หมุนทั้งคาบ (checkinUntil null)', async () => {
     const res = await setup({ zones, rules: classRules(null) }).service.currentSession(front);
     expect(res).toMatchObject({ zones: zones.zones, restPreset: '9', checkinUntil: null });
@@ -429,6 +436,7 @@ describe('CameraService.currentSession (โซนของบอร์ดหม�
     };
     const res = await setup({ zones, rules }).service.currentSession(front);
     expect(res.checkinUntil).toBe('2026-10-22T02:45:00.000Z');
+    expect(res.doorUntil).toBe('2026-10-22T02:05:00.000Z');
     const noAbsent = await setup({
       zones,
       rules: { ...rules, session: { ...rules.session, absentAfterMin: null } },
@@ -442,6 +450,7 @@ describe('CameraService.currentSession (โซนของบอร์ดหม�
       rules: { session: classRules(30).session, course: null },
     }).service.currentSession(front);
     expect(res.checkinUntil).toBeNull();
+    expect(res.doorUntil).toBe('2026-10-22T02:15:00.000Z');
   });
 
   it('ยังไม่ตั้งโซน ได้ zones ว่าง restPreset null ไม่อ่านเกณฑ์', async () => {
@@ -450,6 +459,7 @@ describe('CameraService.currentSession (โซนของบอร์ดหม�
       zones: [],
       restPreset: null,
       checkinUntil: null,
+      doorUntil: null,
     });
     expect(ruleCalls).toEqual([]);
   });
@@ -461,6 +471,7 @@ describe('CameraService.currentSession (โซนของบอร์ดหม�
         zones: [],
         restPreset: null,
         checkinUntil: null,
+        doorUntil: null,
       });
     }
     const idle = setup({ zones, live: null });
