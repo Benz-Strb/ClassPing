@@ -15,7 +15,14 @@ import cv2
 
 from camera.api import ApiDown, BadToken, CameraApi, Session
 from camera.door import Crossing, DoorCounter
-from camera.loop import POLL_SECONDS, RETRY_SECONDS, STREAM_RETRY_SECONDS, CameraError, Streamer
+from camera.loop import (
+    POLL_SECONDS,
+    RETRY_SECONDS,
+    STREAM_RETRY_SECONDS,
+    CameraError,
+    StopSignal,
+    Streamer,
+)
 from camera.stream import Streamer as FfmpegStreamer
 from camera.webcam import Webcam
 
@@ -327,11 +334,33 @@ def _wait(seconds: float, preview: bool) -> None:
         _pump_window()
 
 
+def run_loop(loop, stop: StopSignal, preview: bool) -> None:
+    """วน tick() จนถูกสั่งปิด BadToken ส่งต่อให้คนเรียก"""
+    while not stop.requested:
+        started = time.monotonic()
+        try:
+            wait = loop.tick()
+        except BadToken:
+            raise
+        except Exception:
+            log.exception("เกิดข้อผิดพลาด ลองใหม่ใน %d วิ", RETRY_SECONDS)
+            wait = RETRY_SECONDS
+        if stop.requested:
+            return
+        # ไม่ประมวลผลเร็วเกิน 15 ภาพ/วินาที ที่วัดความแม่นยำไว้ เครื่องจะได้ไม่ร้อนเกินจำเป็น
+        # จำกัดเฉพาะตอนเพิ่งประมวลผลภาพ ตอนรอภาพใหม่ต้องรอสั้นเท่าเดิม ไม่งั้นพลาดภาพถัดไป
+        if wait == 0:
+            wait = max(0, MIN_FRAME_SECONDS - (time.monotonic() - started))
+        _wait(wait, preview)
+
+
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
     logging.getLogger("httpx").setLevel(logging.WARNING)
     signal.signal(signal.SIGINT, signal.default_int_handler)
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    # systemctl stop: ดู StopSignal ว่าทำไมต้องมีธง (SystemExit ถูก rknnlite กลืนได้)
+    stop = StopSignal()
+    signal.signal(signal.SIGTERM, stop)
 
     token = os.environ.get("DOOR_CAMERA_TOKEN", "").strip()
     if not token:
@@ -387,26 +416,16 @@ def main() -> int:
 
     log.info("รอคาบจาก %s (กล้องประตู %s)", api_url, index)
     try:
-        while True:
-            started = time.monotonic()
-            try:
-                wait = loop.tick()
-            except BadToken:
-                raise
-            except Exception:
-                log.exception("เกิดข้อผิดพลาด ลองใหม่ใน %d วิ", RETRY_SECONDS)
-                wait = RETRY_SECONDS
-            # ไม่ประมวลผลเร็วเกิน 15 ภาพ/วินาที ที่วัดความแม่นยำไว้ เครื่องจะได้ไม่ร้อนเกินจำเป็น
-            # จำกัดเฉพาะตอนเพิ่งประมวลผลภาพ ตอนรอภาพใหม่ต้องรอสั้นเท่าเดิม ไม่งั้นพลาดภาพถัดไป
-            if wait == 0:
-                wait = max(0, MIN_FRAME_SECONDS - (time.monotonic() - started))
-            _wait(wait, preview)
+        run_loop(loop, stop, preview)
+        log.info("ได้รับคำสั่งปิด ปิดกล้องประตู")
+        return 0
     except BadToken as error:
         log.error("%s", error)
         return 1
     except KeyboardInterrupt:
         return 0
     finally:
+        stop.closing = True
         # ปล่อยกล้องก่อน การรอ API ตอบต้องไม่ทำให้กล้องเปิดค้าง
         streamer.stop()
         camera.close()

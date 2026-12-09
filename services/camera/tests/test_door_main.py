@@ -404,3 +404,38 @@ def test_no_stream_without_url_from_api():
     poller.current = session()
     loop.tick()
     assert streamer.started == []
+
+
+# ---- ปิดโปรแกรม (systemctl stop) ----
+
+
+def test_stop_signal_raises_until_closing():
+    from camera.loop import StopSignal
+
+    stop = StopSignal()
+    with pytest.raises(SystemExit):
+        stop()
+    assert stop.requested
+    stop.closing = True
+    stop()  # ระหว่างปิดไม่โยนซ้ำ
+
+
+def test_run_loop_exits_when_sigterm_swallowed_by_npu():
+    # rknnlite ครอบ inference ด้วย except: เปล่า SystemExit จาก SIGTERM หายไป
+    # เหลือแค่ธง requested ลูปต้องดูธงเองแล้วออก ไม่วนต่อจน systemd ฆ่าทิ้ง
+    from camera.door_main import run_loop
+    from camera.loop import StopSignal
+
+    stop = StopSignal()
+
+    class SwallowingLoop:
+        ticks = 0
+
+        def tick(self) -> float:
+            self.ticks += 1
+            stop.requested = True  # SIGTERM มาระหว่าง inference แล้วถูกกลืน
+            return 0
+
+    loop = SwallowingLoop()
+    run_loop(loop, stop, preview=False)
+    assert loop.ticks == 1

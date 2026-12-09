@@ -26,7 +26,7 @@ from camera.board.patrol import Patrol, PatrolSettings, Ptz
 from camera.board.rknn_runner import RknnRunner
 from camera.board.setup import SetupRunner
 from camera.board_api import BoardApi
-from camera.loop import RETRY_SECONDS, CameraLoop
+from camera.loop import RETRY_SECONDS, CameraLoop, StopSignal
 from camera.rtsp import AnalyzingCamera, RtspCamera, mask_url
 from camera.stream import Streamer
 
@@ -42,24 +42,6 @@ CAMERA_CLOSE_SECONDS = 3
 RUNNER_CLOSE_SECONDS = 3
 # สั่งกล้องกลับ preset พัก ทำพร้อมกับขั้นอื่น รวมแล้วไม่เกิน 10 + 3 + 3 = 16 วิ
 PATROL_CLOSE_SECONDS = 3
-
-
-class StopSignal:
-    """ตัวรับ SIGTERM: จำไว้ว่าถูกสั่งปิด แล้วโยน SystemExit(0) ให้หลุดจากที่ทำอยู่
-
-    rknnlite ครอบ inference ด้วย except: เปล่า SystemExit ที่โยนตอน NPU ทำงานจึงถูกกลืนหาย
-    ลูปหลักต้องดูธง requested เองด้วย ไม่งั้นโปรแกรมทำงานต่อจน systemd ฆ่าทิ้ง
-    ระหว่างปิด (closing) ไม่โยนซ้ำ ไม่ให้การปิดกล้อง/NPU ขาดกลางทาง
-    """
-
-    def __init__(self) -> None:
-        self.requested = False
-        self.closing = False
-
-    def __call__(self, *_) -> None:
-        self.requested = True
-        if not self.closing:
-            raise SystemExit(0)
 
 
 def bounded(log: logging.Logger, name: str, fn, seconds: float) -> None:
