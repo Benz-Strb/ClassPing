@@ -59,6 +59,8 @@ const PUBLISH_TOKEN_MINUTES = 10;
 export const MAX_WAITING_FRAMES = 20;
 
 const MINUTE = 60_000;
+// บอร์ดเก็บข้ามเส้นที่ส่งไม่ได้ไว้ส่งซ้ำได้ไม่เกินนี้ (ต้องตรงกับ DOOR_RETRY_MAX_S ของบอร์ด)
+const DOOR_LATE_MAX_MS = 10 * MINUTE;
 
 @Injectable()
 export class CameraService {
@@ -212,6 +214,7 @@ export class CameraService {
     camera: CameraIdentity,
     direction: string | undefined,
     files: UploadedImage[],
+    at?: unknown,
   ): Promise<{ trip: TripResult | null }> {
     if (camera.kind !== 'door') {
       throw new AppError(403, 'NOT_DOOR_CAMERA', 'กล้องนี้ไม่ใช่กล้องประตู');
@@ -225,21 +228,31 @@ export class CameraService {
       throw new AppError(400, 'UNSUPPORTED_IMAGE', 'ส่งได้เฉพาะรูป JPG');
     }
 
-    const receivedAt = this.now();
-    const live = await this.liveSessionFor(camera, receivedAt);
+    const crossedAt = this.crossedAt(at);
+    const live = await this.liveSessionFor(camera, crossedAt);
     if (!live) throw new AppError(409, 'NO_LIVE_SESSION', 'ตอนนี้ห้องนี้ไม่มีคาบ');
 
     if (direction === 'in') {
-      this.doorEntries.add(live.id, receivedAt, live.endsAt);
-      await this.requestVisits(live.id, receivedAt);
+      this.doorEntries.add(live.id, crossedAt, live.endsAt);
+      await this.requestVisits(live.id, crossedAt);
       return { trip: null };
     }
     const trip = await this.door.handleOut(
       live.id,
       images.map((f) => f.buffer),
-      receivedAt,
+      crossedAt,
     );
     return { trip };
+  }
+
+  // เวลาที่บอร์ดเห็นคนข้ามเส้น (ส่งช้าได้ตอนเน็ตหลุด) ใช้ได้ถ้าไม่เก่าเกิน 10 นาที
+  // ไม่มี/อ่านไม่ได้/อนาคต (นาฬิกาบอร์ดเร็ว) ใช้เวลาที่ได้รับ
+  private crossedAt(at: unknown): Date {
+    const receivedAt = this.now();
+    if (typeof at !== 'string') return receivedAt;
+    const time = new Date(at);
+    const age = receivedAt.getTime() - time.getTime();
+    return age >= 0 && age <= DOOR_LATE_MAX_MS ? time : receivedAt;
   }
 
   // มีคนเข้าห้องขณะมีคนนอกห้อง ให้บอร์ดไปดูโซนล่าสุดของคนเหล่านั้น พังก็ไม่กระทบการจดเวลาเข้า

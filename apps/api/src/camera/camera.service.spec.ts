@@ -294,6 +294,38 @@ describe('CameraService.acceptDoorCrossing', () => {
     expect(outs).toEqual([{ sessionId: 's1', images: [file.buffer], outAt: NOW }]);
   });
 
+  it('ใช้เวลาข้ามเส้น at จากบอร์ด (ส่งช้าเพราะเน็ตหลุด) ทั้งหาคาบและเป็นเวลาออก', async () => {
+    const { service, outs, calls } = setup();
+    const at = new Date(NOW.getTime() - 9 * 60_000);
+    await service.acceptDoorCrossing(door, 'out', [], at.toISOString());
+    expect(outs[0].outAt).toEqual(at);
+    expect(calls[0].now).toEqual(at);
+  });
+
+  it('เข้า: at ใช้จดเวลาเข้า', async () => {
+    const { service, entries } = setup();
+    const at = new Date(NOW.getTime() - 60_000);
+    await service.acceptDoorCrossing(door, 'in', [], at.toISOString());
+    expect(entries.between('s1', at, NOW)).toEqual([at]);
+  });
+
+  it.each([
+    ['เก่าเกิน 10 นาที', new Date(NOW.getTime() - 10 * 60_000 - 1).toISOString()],
+    ['อนาคตเกิน 30 วิ', new Date(NOW.getTime() + 31_000).toISOString()],
+    ['อ่านไม่ได้', 'yesterday'],
+    ['ไม่ใช่ข้อความ', 12345],
+  ])('at %s ใช้เวลาที่รับแทน', async (_name, at) => {
+    const { service, outs } = setup();
+    await service.acceptDoorCrossing(door, 'out', [], at);
+    expect(outs[0].outAt).toEqual(NOW);
+  });
+
+  it('at ในอนาคตไม่เกิน 30 วิ (นาฬิกาบอร์ดเร็ว) ใช้เวลาที่รับ', async () => {
+    const { service, outs } = setup();
+    await service.acceptDoorCrossing(door, 'out', [], new Date(NOW.getTime() + 5_000).toISOString());
+    expect(outs[0].outAt).toEqual(NOW);
+  });
+
   it('ออกโดยไม่มีรูปก็รับ', async () => {
     const { service, outs } = setup();
     await service.acceptDoorCrossing(door, 'out', []);
