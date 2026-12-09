@@ -216,7 +216,13 @@ class Clock:
 
 
 def zone_session(
-    sid="s1", zones=ZONES, checkin_until=None, stream=False, rest="9", ends_in_h=3
+    sid="s1",
+    zones=ZONES,
+    checkin_until=None,
+    stream=False,
+    rest="9",
+    ends_in_h=3,
+    door_until=None,
 ) -> Session:
     return Session(
         id=sid,
@@ -227,6 +233,7 @@ def zone_session(
         checkin_until=checkin_until,
         zones=zones,
         rest_preset=rest,
+        door_until=door_until,
     )
 
 
@@ -417,6 +424,8 @@ def test_session_ended_by_api_returns_to_rest_and_repolls():
     [
         {"sid": "s2"},
         {"checkin_until": T0 + timedelta(minutes=30)},
+        # อาจารย์แก้เกณฑ์สายกลางคาบ (เวลาสายใหม่ผ่านไปแล้ว เริ่มหมุนเลย)
+        {"door_until": T0 - timedelta(minutes=1)},
         {"zones": ZONES[1:]},
     ],
 )

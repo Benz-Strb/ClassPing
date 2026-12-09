@@ -234,15 +234,21 @@ def test_session_parses_zones_rest_and_checkin_until():
             ],
             restPreset="9",
             checkinUntil="2026-10-23T05:30:00.000Z",
+            doorUntil="2026-10-23T05:15:00.000Z",
         )
     ).session()
     assert current.zones == (Zone("ซ้าย", "1", (ZoomPreset("หลัง", "2", Rect(0, 0, 0.5, 0.5)),)),)
     assert current.rest_preset == "9"
     assert current.checkin_until == datetime(2026, 10, 23, 5, 30, tzinfo=UTC)
+    assert current.door_until == datetime(2026, 10, 23, 5, 15, tzinfo=UTC)
 
 
 def test_session_without_zone_fields_has_defaults():
     # API เก่า หรือห้องที่ไม่ได้ตั้งโซน เว็บแคมทำงานเหมือนเดิม
-    for extra in ({}, {"zones": [], "restPreset": None, "checkinUntil": None}):
+    for extra in (
+        {},
+        {"zones": [], "restPreset": None, "checkinUntil": None, "doorUntil": None},
+    ):
         current = api_with(lambda r, e=extra: session_response(**e)).session()
         assert (current.zones, current.rest_preset, current.checkin_until) == ((), None, None)
+        assert current.door_until is None

@@ -96,7 +96,13 @@ def _patrol_key(session: Session | None) -> tuple | None:
     """สิ่งที่ถ้าเปลี่ยนต้องเริ่มหมุนใหม่ None = ไม่หมุน (ไม่มีคาบ/ไม่มีโซน/ไม่เช็คชื่อ)"""
     if session is None or not session.checkin or not session.zones:
         return None
-    return (session.id, session.zones, session.checkin_until, session.rest_preset)
+    return (
+        session.id,
+        session.zones,
+        session.checkin_until,
+        session.door_until,
+        session.rest_preset,
+    )
 
 
 class BoardLoop(CameraLoop):

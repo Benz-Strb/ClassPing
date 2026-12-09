@@ -102,13 +102,19 @@ class FakeApi:
         self.posts: list[dict] = []
         self.visits: dict[int, list[str]] = {}  # โพสต์ครั้งที่ n (นับจาก 1) ได้ visit นี้กลับ
         self.asked: list[str] = []
+        self.busy = False
 
     def post(self, result: dict) -> Posted:
         self.posts.append({**result, "at": self.clock()})
         self.log.append(("post", result["preset"], self.clock()))
         visit = self.visits.get(len(self.posts), [])
         return Posted(
-            "queued", result["frameId"], result["faces"], result["width"], result["height"], visit
+            "busy" if self.busy else "queued",
+            result["frameId"],
+            result["faces"],
+            result["width"],
+            result["height"],
+            visit,
         )
 
     def results(self, frame_id: str) -> FrameResults:
@@ -118,7 +124,12 @@ class FakeApi:
         return FrameResults(None if found is None else list(found), [])
 
 
-def session(checkin_until: datetime | None = None, rest: str | None = "9", zones=ZONES) -> Session:
+def session(
+    checkin_until: datetime | None = None,
+    rest: str | None = "9",
+    zones=ZONES,
+    door_until: datetime | None = None,
+) -> Session:
     return Session(
         id="s1",
         course="CS101",
@@ -127,6 +138,7 @@ def session(checkin_until: datetime | None = None, rest: str | None = "9", zones
         checkin_until=checkin_until,
         zones=zones,
         rest_preset=rest,
+        door_until=door_until,
     )
 
 
@@ -535,3 +547,66 @@ def test_rest_and_visit_views_get_no_decide_only():
     for p in api.posts:
         assert len(p["faces"]) == 1  # ไม่ตัดทิ้ง (ใหญ่กว่าเกณฑ์บันทึก 40)
         assert p["faces"][0]["decideOnly"] is False
+
+
+# ---- ช่วงเฝ้าประตูก่อนเวลาสาย (door_until) ----
+
+
+def test_door_until_stays_at_rest_preset_then_patrols():
+    door = T0 + timedelta(seconds=60)
+    patrol, clock, *_, api, log = build(
+        faces_at={"9": [face(500, 500)], "1": [face(250, 250)]},
+        results_at={"1": [SETTLED]},
+        door_until=door,
+    )
+    assert patrol.phase == "door"
+    run(patrol, clock, lambda: clock() >= door - timedelta(seconds=1))
+    assert gotos(log) == ["9"]
+    assert patrol.phase == "door"
+    rest = [p["at"] for p in api.posts if p["preset"] == "9"]
+    # ไม่เว้น 1 วิแบบช่วงพัก: วิเคราะห์ถี่ที่สุดที่ทำได้
+    assert len(rest) > 100
+    run(patrol, clock, lambda: len(gotos(log)) >= 3)
+    assert gotos(log)[:3] == ["9", "1", "4"]
+    assert patrol.phase == "patrol"
+
+
+def test_door_until_after_checkin_until_skips_patrol():
+    patrol, clock, *_, log = build(
+        faces_at={"9": [face(500, 500)]},
+        door_until=T0 + timedelta(seconds=120),
+        checkin_until=T0 + timedelta(seconds=60),
+    )
+    run(patrol, clock, lambda: clock() >= T0 + timedelta(seconds=300))
+    assert gotos(log) == ["9"]
+    assert patrol.phase == "rest"
+
+
+def test_started_after_door_until_patrols():
+    patrol, clock, *_, log = build(
+        faces_at={"1": [face(250, 250)]}, results_at={"1": [SETTLED]}, door_until=T0
+    )
+    assert patrol.phase == "patrol"
+    run(patrol, clock, lambda: len(gotos(log)) >= 1)
+    assert gotos(log)[0] == "1"
+
+
+def test_visit_during_door_returns_to_door():
+    patrol, clock, *_, api, log = build(
+        faces_at={"9": [face(500, 500)], "5": [face(500, 300)]},
+        door_until=T0 + timedelta(seconds=300),
+    )
+    api.visits[3] = ["5"]
+    run(patrol, clock, lambda: clock() >= T0 + timedelta(seconds=40))
+    assert gotos(log) == ["9", "5", "9"]
+    assert patrol.phase == "door"
+
+
+def test_door_backs_off_when_api_busy():
+    patrol, clock, *_, api, _log = build(
+        faces_at={"9": [face(500, 500)]}, door_until=T0 + timedelta(seconds=300)
+    )
+    api.busy = True
+    run(patrol, clock, lambda: clock() >= T0 + timedelta(seconds=30))
+    gaps = [(b["at"] - a["at"]).total_seconds() for a, b in itertools.pairwise(api.posts)]
+    assert gaps and min(gaps[1:]) >= 0.5  # API ยุ่ง เว้น BUSY_S ไม่ยิงรัว

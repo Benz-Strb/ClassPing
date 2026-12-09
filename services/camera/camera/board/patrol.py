@@ -1,5 +1,6 @@
 """หมุนกล้อง PTZ เช็คชื่อทีละโซน: มุมกว้าง -> ซูมเฉพาะกรอบที่ยังมีหน้าไม่มั่นใจ -> โซนถัดไป
 
+ก่อนเวลาสาย (door_until) อยู่ที่ preset พัก (ประตู) วิเคราะห์ต่อเนื่อง แล้วค่อยหมุน
 หลังเกณฑ์ขาด (checkin_until) ไปพักที่ preset พัก วิเคราะห์ราว 1 ภาพ/วิ และไปดูโซนที่ API ขอ (visit)
 step() ทำทีละขั้นแล้วคืนวินาทีที่ควรรอ ไม่ sleep เอง (ยกเว้นตอนรอกล้องนิ่งใน ptz.wait_settled)
 """
@@ -144,7 +145,10 @@ class Patrol:
         # ยังไม่ได้ตั้ง preset พัก ใช้มุมกว้างของโซนแรก กล้องต้องกลับที่พักได้เสมอ
         self.rest_preset = session.rest_preset or session.zones[0].wide_preset
         self.checkin_until = session.checkin_until
-        self.phase = "patrol"
+        self.door_until = session.door_until
+        # ช่วงเฝ้าประตู: ใช้กลไกช่วงพัก (phase door/visit) แต่ไม่เว้นระยะระหว่างภาพ
+        self._door = self.door_until is not None and clock() < self.door_until
+        self.phase = "door" if self._door else "patrol"
         # API ตอบว่าคาบจบแล้ว (409) ให้คนเรียกเลิกใช้ตัวนี้
         self.ended = False
         self.sent = 0
@@ -163,6 +167,13 @@ class Patrol:
         if self.ended:
             return RETRY_SECONDS
         now = self.clock()
+        if self._door and now >= self.door_until:
+            log.info("เลยเวลาสาย เลิกเฝ้าประตู เริ่มหมุนเช็คชื่อ")
+            self._door = False
+            self.phase = "patrol"
+            self._plan.clear()
+            self._stop = None
+            self._visits.queue.clear()
         if self.phase == "patrol" and self.checkin_until is not None and now >= self.checkin_until:
             log.info("เลยเกณฑ์ขาดแล้ว เลิกหมุน ไปพักที่ preset %s", self.rest_preset)
             self.phase = "rest"
@@ -292,7 +303,7 @@ class Patrol:
                 self.phase = "visit"
                 self._stop = _Stop("visit", preset)
             else:
-                self.phase = "rest"
+                self.phase = "door" if self._door else "rest"
                 self._stop = _Stop("rest", self.rest_preset)
         stop = self._stop
         if stop.kind == "visit":
@@ -308,6 +319,8 @@ class Patrol:
             return FRAME_POLL_S
         if self._visits.queue:
             self._stop = None  # ไปดูโซนที่ขอ แล้วกลับมาพักใหม่
+        if self._door:
+            return BUSY_S if posted.status == "busy" else 0
         spent = (self.clock() - started).total_seconds()
         return max(self.settings.rest_interval_s - spent, 0)
 

@@ -41,6 +41,8 @@ class Session:
     checkin_until: datetime | None = None
     zones: tuple[Zone, ...] = ()
     rest_preset: str | None = None
+    # ก่อนเวลานี้ (เวลาสาย) อยู่ที่ rest_preset (ประตู) ไม่หมุน None = ไม่มีช่วงนี้
+    door_until: datetime | None = None
 
 
 class CameraApi:
@@ -76,6 +78,7 @@ class CameraApi:
             else None,
             zones=parse_zones(data.get("zones")),
             rest_preset=data.get("restPreset") or None,
+            door_until=datetime.fromisoformat(data["doorUntil"]) if data.get("doorUntil") else None,
         )
 
     def send(self, frame: bytes) -> str:
