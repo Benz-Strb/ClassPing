@@ -168,6 +168,18 @@ def test_door_sends_direction_and_images():
     assert api_with(handler).door("out", [b"\xff\xd8a", b"\xff\xd8b"]) == "matched"
 
 
+def test_door_sends_crossing_time():
+    seen = {}
+
+    def handler(request: httpx.Request):
+        seen["body"] = request.read()
+        return httpx.Response(201, json={"data": {"trip": None}})
+
+    at = datetime(2026, 12, 9, 8, 14, 5, tzinfo=UTC)
+    api_with(handler).door("out", [b"\xff\xd8a"], at=at)
+    assert b'name="at"' in seen["body"] and b"2026-12-09T08:14:05+00:00" in seen["body"]
+
+
 def test_door_in_without_images_has_no_trip():
     api = api_with(lambda r: httpx.Response(201, json={"data": {"trip": None}}))
     assert api.door("in", []) is None

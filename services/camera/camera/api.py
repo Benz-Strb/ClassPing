@@ -88,12 +88,18 @@ class CameraApi:
         )
         return {409: "no_session", 429: "busy"}.get(res.status_code, "queued")
 
-    def door(self, direction: str, images: list[bytes]) -> str | None:
-        """ส่งการข้ามเส้นที่ประตู คืนผลรอบนอกห้อง (trip) หรือ None ถ้าไม่มีคาบ/ทิศเข้า"""
+    def door(self, direction: str, images: list[bytes], at: datetime | None = None) -> str | None:
+        """ส่งการข้ามเส้นที่ประตู คืนผลรอบนอกห้อง (trip) หรือ None ถ้าไม่มีคาบ/ทิศเข้า
+
+        at = เวลาที่เห็นข้ามเส้น API ใช้แทนเวลาที่ได้รับ (ส่งช้าเพราะเน็ตหลุดได้ไม่เกิน 10 นาที)
+        """
+        data = {"direction": direction}
+        if at is not None:
+            data["at"] = at.isoformat()
         res = self._request(
             "POST",
             "/camera/door",
-            data={"direction": direction},
+            data=data,
             files=[("images", ("crop.jpg", image, "image/jpeg")) for image in images],
             timeout=DOOR_TIMEOUT_SECONDS,
         )

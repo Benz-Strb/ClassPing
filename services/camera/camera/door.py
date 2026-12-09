@@ -2,6 +2,7 @@ import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import NamedTuple, Protocol
 
 import cv2
@@ -39,6 +40,7 @@ class Tracker(Protocol):
 class Crossing:
     direction: str  # "out" หรือ "in"
     images: list[bytes]  # JPEG ครอปตัวคน มีเฉพาะตอน out
+    at: datetime | None = None  # เวลาที่เห็นข้ามเส้น (DoorLoop ใส่ให้)
 
 
 class QuadCounter:

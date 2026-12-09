@@ -8,6 +8,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
@@ -28,8 +29,11 @@ from camera.webcam import Webcam
 
 log = logging.getLogger("camera")
 
-# ส่งไม่ผ่านเพราะเน็ต ลองซ้ำครั้งเดียวหลังเท่านี้ แล้วทิ้ง
-RETRY_WAIT_SECONDS = 2
+# ส่งไม่ผ่านเพราะเน็ต รอ 2, 4, 8, ... วิ (ไม่เกิน 30) แล้วลองใหม่เรื่อย ๆ
+RETRY_FIRST_S = 2
+RETRY_MAX_WAIT_S = 30
+# ข้ามเส้นที่เก่ากว่านี้ทิ้ง (API รับเวลาย้อนหลังได้ไม่เกิน 10 นาที)
+DOOR_RETRY_MAX_S = 600
 # ยังไม่มีภาพใหม่จากกล้อง รอก่อนถามอีกครั้ง
 IDLE_SECONDS = 0.02
 WINDOW = "door camera (q = quit)"
@@ -92,12 +96,24 @@ class Sender(Protocol):
 
 
 class DoorSender:
-    """ส่งการข้ามเส้นให้ API ใน thread แยก ไม่ให้การส่งทำให้ตกเฟรม"""
+    """ส่งการข้ามเส้นให้ API ใน thread แยก ไม่ให้การส่งทำให้ตกเฟรม
 
-    def __init__(self, api, sleep: Callable[[float], None] = time.sleep):
+    เน็ตหลุดก็เก็บไว้ส่งซ้ำตามลำดับ จนส่งได้ หรือเก่าเกิน DOOR_RETRY_MAX_S หรือปิดโปรแกรม
+    (เก็บในหน่วยความจำ บอร์ดดับระหว่างเน็ตหลุดจะหาย)
+    """
+
+    def __init__(
+        self,
+        api,
+        sleep: Callable[[float], object] | None = None,
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ):
         self.api = api
-        self.sleep = sleep
+        self.now = now
         self.bad_token = False
+        self._stopping = threading.Event()
+        # รอแบบปลุกได้ ปิดโปรแกรมแล้วไม่ต้องรอจนครบเวลา
+        self.sleep = sleep or self._stopping.wait
         self._queue: queue.Queue[Crossing | None] = queue.Queue()
         self._thread: threading.Thread | None = None
 
@@ -109,7 +125,8 @@ class DoorSender:
         self._queue.put(crossing)
 
     def stop(self) -> None:
-        """ส่งที่ค้างให้หมดก่อนปิด"""
+        """ส่งที่ค้างที่ส่งได้ทันทีให้หมดก่อนปิด ไม่รอเน็ตกลับ"""
+        self._stopping.set()
         self._queue.put(None)
         if self._thread is not None:
             self._thread.join(timeout=30)
@@ -123,19 +140,30 @@ class DoorSender:
                 log.exception("ส่งข้ามเส้น %s ไม่สำเร็จ ทิ้ง", crossing.direction)
 
     def send(self, crossing: Crossing) -> None:
-        for attempt in (1, 2):
+        crossed_at = crossing.at or self.now()
+        wait = RETRY_FIRST_S
+        while True:
             try:
-                trip = self.api.door(crossing.direction, crossing.images)
+                trip = self.api.door(crossing.direction, crossing.images, at=crossed_at)
             except BadToken:
                 self.bad_token = True
                 return
             except ApiDown as error:
-                if attempt == 1:
-                    log.warning("%s ลองใหม่ใน %d วิ", error, RETRY_WAIT_SECONDS)
-                    self.sleep(RETRY_WAIT_SECONDS)
-                    continue
-                log.warning("ข้ามเส้น %s ส่งไม่ได้ ทิ้ง", crossing.direction)
-                return
+                age = (self.now() - crossed_at).total_seconds()
+                if self._stopping.is_set():
+                    log.warning("ปิดโปรแกรม ข้ามเส้น %s ที่ยังส่งไม่ได้หาย", crossing.direction)
+                    return
+                if age + wait > DOOR_RETRY_MAX_S:
+                    log.warning(
+                        "ข้ามเส้น %s ส่งไม่ได้เกิน %d นาที ทิ้ง",
+                        crossing.direction,
+                        DOOR_RETRY_MAX_S // 60,
+                    )
+                    return
+                log.warning("%s ลองใหม่ใน %d วิ", error, wait)
+                self.sleep(wait)
+                wait = min(wait * 2, RETRY_MAX_WAIT_S)
+                continue
             log.info("ข้ามเส้น %s ผล %s", crossing.direction, trip or "-")
             return
 
@@ -247,7 +275,7 @@ class DoorLoop:
             return IDLE_SECONDS
         self._last_frame = frame
         for crossing in self.counter.feed(frame):
-            self.sender.submit(crossing)
+            self.sender.submit(replace(crossing, at=now))
         if self.on_frame is not None:
             self.on_frame(frame)
         self._count_fps(now)
