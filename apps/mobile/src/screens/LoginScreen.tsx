@@ -1,8 +1,9 @@
 import { colors } from '../ui/theme';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { AccessibilityInfo, ActivityIndicator, AppState, Animated, Easing, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, AppState, Animated, Easing, Image, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import { classPingLogo, LoginClockIntro } from '../ui/LoginClockIntro';
 import { Pressable, ScrollView, Text } from '../ui/primitives';
 import Constants from 'expo-constants';
 import * as Linking from 'expo-linking';
@@ -166,10 +167,7 @@ export function LoginScreen({ error: initialError, transitionZoom, preparing = f
             <Animated.View style={[styles.pingRing, { opacity: ping.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 0.45, 0] }), transform: [{ scale: ping.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1.45] }) }] }]} />
             <Animated.View style={[styles.emblem, { transform: waitingTransform }, transitionZoom && emblemPosition && { opacity: 0 }]}>
               <Animated.View style={transitionZoom ? { opacity: transitionZoom.interpolate({ inputRange: [0, 0.3, 1], outputRange: [1, 0, 0] }) } : undefined}>
-              <Svg width={66} height={66} viewBox="0 0 64 64" fill="none">
-                <Path d="M43 16a22 22 0 1 0 5 31" stroke={colors.ink} strokeWidth={7} strokeLinecap="round" />
-                <Path d="m24 31 8 8 19-22" stroke={colors.ink} strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" />
-              </Svg>
+              <Image source={classPingLogo} style={styles.logo} accessible={false} />
               </Animated.View>
             </Animated.View>
           </View>
@@ -194,12 +192,10 @@ export function LoginScreen({ error: initialError, transitionZoom, preparing = f
       </View>
       </ScrollView>
       </SafeAreaView>
+      {!motionReduced && <LoginClockIntro hidden={loading || !!error} />}
       {transitionZoom && emblemPosition && <Animated.View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.emblem, { position: 'absolute', left: emblemPosition.x, top: emblemPosition.y, transform: [...waitingTransform, { scale: transitionZoom.interpolate({ inputRange: [0, 1], outputRange: [1, Math.hypot(width, height) / 25] }) }] }]}>
         <Animated.View style={{ opacity: transitionZoom.interpolate({ inputRange: [0, 0.3, 1], outputRange: [1, 0, 0] }) }}>
-          <Svg width={66} height={66} viewBox="0 0 64 64" fill="none">
-            <Path d="M43 16a22 22 0 1 0 5 31" stroke={colors.ink} strokeWidth={7} strokeLinecap="round" />
-            <Path d="m24 31 8 8 19-22" stroke={colors.ink} strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" />
-          </Svg>
+          <Image source={classPingLogo} style={styles.logo} accessible={false} />
         </Animated.View>
       </Animated.View>}
     </View>
@@ -216,6 +212,7 @@ const styles = StyleSheet.create({
   emblemArea: { width: 180, height: 172, alignItems: 'center', justifyContent: 'center', marginBottom: 20 },
   pingRing: { position: 'absolute', width: 142, height: 142, borderRadius: 71, borderWidth: 2, borderColor: colors.action },
   emblem: { width: 112, height: 112, borderRadius: 32, backgroundColor: colors.actionFill, alignItems: 'center', justifyContent: 'center', shadowColor: colors.action, shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.18, shadowRadius: 20, elevation: 5, transform: [{ rotate: '-6deg' }] },
+  logo: { width: 104, height: 104 },
   form: { gap: 16, alignItems: 'stretch' },
   subtitle: { fontSize: 13, lineHeight: 22, color: colors.muted, textAlign: 'center' },
   domain: { fontSize: 13, color: colors.action, fontWeight: '500' },

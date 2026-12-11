@@ -8,6 +8,7 @@ import { useParams, useRouter } from "next/navigation";
 import { ApiError, apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
 import { bangkokTimeToIso, formatDate, formatTime } from "@/lib/time";
+import { badgeClass, ui } from "@/lib/ui";
 import type { AttendanceRow, AttendanceStatus, SessionAttendance } from "@/lib/types";
 import { Photo } from "./photo";
 import { ReassignForm, ReviewCard, type ReviewAction } from "./review-card";
@@ -163,53 +164,60 @@ export function CheckinView() {
   const count = (status: AttendanceStatus) => rows.filter((r) => r.status === status).length;
 
   return (
-    <section className="checkin-view space-y-6" onErrorCapture={reloadOnImageError}>
-      <div className="space-y-1">
-        <Link href={`/courses/${id}/checkin`} className="text-sm text-blue-600 underline">
-          คาบทั้งหมด
-        </Link>
-        <h2 className="font-medium">
-          {formatDate(session.onDate)} {formatTime(session.startsAt)}-{formatTime(session.endsAt)} ·{" "}
+    <section className="space-y-6 cp-enter" onErrorCapture={reloadOnImageError}>
+      <div className={`${ui.surface} space-y-3`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Link href={`/courses/${id}/checkin`} className={ui.backLink}>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m12 5-7 7 7 7M5 12h14" />
+            </svg>
+            คาบทั้งหมด
+          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {session.kind === "exam" && <ExamBadge title={session.title} />}
+            {!session.cancelled && session.status === "live" && (
+              <span className={badgeClass("live")}>
+                <span className="cp-live-dot size-1.5 rounded-full bg-current" aria-hidden="true" />
+                กำลังเรียน
+              </span>
+            )}
+            {!session.cancelled && session.status === "upcoming" && (
+              <span className={badgeClass("neutral")}>ยังไม่เริ่ม</span>
+            )}
+            {!session.cancelled && session.status === "ended" && (
+              <span className={badgeClass("neutral")}>จบแล้ว</span>
+            )}
+          </div>
+        </div>
+        <h2 className="text-xl font-semibold text-cp-ink">
+          {formatDate(session.onDate)} · {formatTime(session.startsAt)}–{formatTime(session.endsAt)} ·{" "}
           {session.roomName}
-          {session.kind === "exam" && (
-            <span className="ml-2">
-              <ExamBadge title={session.title} />
-            </span>
-          )}
-          {!session.cancelled && session.status === "live" && (
-            <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-800">
-              กำลังเรียน
-            </span>
-          )}
-          {!session.cancelled && session.status === "upcoming" && (
-            <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
-              ยังไม่เริ่ม
-            </span>
-          )}
         </h2>
-        <p className="text-sm text-gray-600">
+        <p className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-cp-border bg-cp-surface-subtle px-3.5 py-2 text-sm font-medium text-cp-ink tabular-nums">
           มา {count("present")} · สาย {count("late")} · ขาด {count("absent") + absentByTime} · ลา{" "}
           {count("leave")} · รอตรวจ {pending.length + tripReviews.length} · ยังไม่เห็น{" "}
           {unseen.length - absentByTime}
         </p>
         {session.cancelled ? (
-          <p className="text-sm text-red-700">คาบนี้ถูกลบแล้ว รายงานไม่นับคาบนี้</p>
+          <p role="alert" className="text-sm">คาบนี้ถูกลบแล้ว รายงานไม่นับคาบนี้</p>
         ) : (
           session.status === "ended" &&
           !session.recorded && (
-            <p className="text-sm text-yellow-700">
+            <p className={badgeClass("warning")}>
               คาบนี้ไม่มีข้อมูลจากกล้อง รายงานจึงยังไม่นับคาบนี้
             </p>
           )
         )}
       </div>
 
-      {(error ?? pollError) && <p className="text-red-600">{error ?? pollError}</p>}
+      {(error ?? pollError) && <p role="alert">{error ?? pollError}</p>}
 
       {(pending.length > 0 || tripReviews.length > 0) && (
-        <div className="space-y-3">
-          <h3 className="font-medium">รอตรวจ</h3>
-          <p className="text-sm text-gray-600">ระบบไม่แน่ใจว่าเป็นคนนี้ ดูรูปแล้วเลือก</p>
+        <div className="space-y-3 rounded-2xl border border-cp-warning-border bg-cp-warning-bg/45 p-5">
+          <div>
+            <h3 className="text-base font-semibold text-cp-ink">รอตรวจ</h3>
+            <p className="text-sm text-cp-muted">ระบบไม่แน่ใจว่าเป็นคนนี้ ดูรูปแล้วเลือก</p>
+          </div>
           {pending.map((row) => (
             <ReviewCard
               key={row.studentCode}
@@ -251,19 +259,19 @@ export function CheckinView() {
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-lg border">
+      <div className={ui.tableWrap}>
         <table className="w-full text-left text-sm">
-          <thead className="bg-gray-50 text-gray-600">
+          <thead>
             <tr>
-              <th className="px-4 py-2">รูป</th>
-              <th className="px-4 py-2">นักศึกษา</th>
-              <th className="px-4 py-2">เห็นตอน</th>
-              <th className="px-4 py-2">สถานะ</th>
-              <th className="px-4 py-2">นอกห้อง</th>
-              <th className="px-4 py-2">แก้</th>
+              <th className="px-4 py-3">รูป</th>
+              <th className="px-4 py-3">นักศึกษา</th>
+              <th className="px-4 py-3">เห็นตอน</th>
+              <th className="px-4 py-3">สถานะ</th>
+              <th className="px-4 py-3">นอกห้อง</th>
+              <th className="px-4 py-3">แก้</th>
             </tr>
           </thead>
-          <tbody className="divide-y">
+          <tbody>
             {rows.map((row) => (
               <StudentRow
                 key={row.studentCode}

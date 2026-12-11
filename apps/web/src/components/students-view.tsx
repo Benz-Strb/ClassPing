@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
+import { ui } from "@/lib/ui";
 import type { AddStudentsResult, RosterEntry } from "@/lib/types";
 import { Photo } from "./photo";
 
@@ -69,9 +70,9 @@ export function StudentsView() {
   }
 
   return (
-    <section className="roster-workspace space-y-6" onErrorCapture={reloadOnImageError}>
-      <form onSubmit={add} className="roster-create space-y-3 rounded-lg border p-4">
-        <h2 className="font-medium">เพิ่มนักศึกษาด้วยรหัส</h2>
+    <section className="grid grid-cols-1 gap-6 cp-enter" onErrorCapture={reloadOnImageError}>
+      <form onSubmit={add} className={`${ui.surface} max-w-[720px] space-y-3`}>
+        <h2 className="font-semibold">เพิ่มนักศึกษาด้วยรหัส</h2>
         <p className="text-sm text-gray-600">
           ใส่ได้หลายรหัส เว้นวรรคหรือขึ้นบรรทัดใหม่
         </p>
@@ -119,32 +120,32 @@ export function StudentsView() {
           <p>กำลังโหลด...</p>
         )
       ) : roster.length === 0 ? (
-        <p className="text-gray-600">ยังไม่มีนักศึกษาในวิชานี้</p>
+        <p className={ui.feedback}>ยังไม่มีนักศึกษาในวิชานี้</p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border">
+        <div className={ui.tableWrap}>
           <table className="w-full text-left text-sm">
-            <thead className="bg-gray-50 text-gray-600">
+            <thead>
               <tr>
-                <th className="px-4 py-2">รูป</th>
-                <th className="px-4 py-2">รหัส</th>
-                <th className="px-4 py-2">ชื่อ</th>
-                <th className="px-4 py-2">สถานะ</th>
-                <th className="px-4 py-2" />
+                <th className="px-4 py-3">รูป</th>
+                <th className="px-4 py-3">รหัส</th>
+                <th className="px-4 py-3">ชื่อ</th>
+                <th className="px-4 py-3">สถานะ</th>
+                <th className="px-4 py-3" />
               </tr>
             </thead>
-            <tbody className="divide-y">
+            <tbody>
               {roster.map((student) => (
                 <tr key={student.studentCode}>
-                  <td className="px-4 py-2">
+                  <td className="px-4 py-3">
                     {student.faceImageUrl ? (
-                      <Photo src={student.faceImageUrl} size="h-12 w-12" />
+                      <Photo src={student.faceImageUrl} size="h-12 w-12 rounded-xl object-cover" />
                     ) : (
-                      <div className="h-12 w-12 rounded-lg bg-gray-100" />
+                      <div className="h-12 w-12 rounded-xl bg-cp-bg-elevated" />
                     )}
                   </td>
-                  <td className="px-4 py-2 font-mono">{student.studentCode}</td>
-                  <td className="px-4 py-2">{student.fullName ?? "-"}</td>
-                  <td className="px-4 py-2">
+                  <td className="px-4 py-3 font-mono font-medium text-cp-ink">{student.studentCode}</td>
+                  <td className="px-4 py-3">{student.fullName ?? "-"}</td>
+                  <td className="px-4 py-3">
                     {!student.hasLoggedIn ? (
                       <Badge tone="gray">ยังไม่เคย login</Badge>
                     ) : !student.faceEnrolled ? (
@@ -153,10 +154,10 @@ export function StudentsView() {
                       <Badge tone="green">พร้อมเช็คชื่อ</Badge>
                     )}
                   </td>
-                  <td className="px-4 py-2 text-right">
+                  <td className="px-4 py-3 text-right">
                     <button
                       onClick={() => remove(student.studentCode)}
-                      className="text-red-600 hover:underline"
+                      className={ui.btnDangerSm}
                     >
                       เอาออก
                     </button>
@@ -165,7 +166,7 @@ export function StudentsView() {
               ))}
             </tbody>
           </table>
-          <p className="border-t px-4 py-2 text-sm text-gray-600">ทั้งหมด {roster.length} คน</p>
+          <p className="border-t border-cp-border bg-cp-surface-subtle px-4 py-2.5 text-sm font-medium text-cp-muted">ทั้งหมด {roster.length} คน</p>
         </div>
       )}
     </section>

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
 import { WEEKDAYS } from "@/lib/time";
+import { ui } from "@/lib/ui";
 import type { Course, Room } from "@/lib/types";
 
 interface Row {
@@ -57,17 +58,17 @@ export function TimetableImport({ courses }: { courses: Course[] }) {
     } catch (cause) { setError(await handleApiError(cause, router)); }
     finally { setBusy(null); }
   }
-  if (!open) return <button type="button" className="rounded-lg border px-4 py-2" onClick={() => setOpen(true)}>อัปโหลดตารางเรียน</button>;
-  return <section className="work-surface space-y-4" aria-label="นำเข้าตารางเรียน">
-    <div className="surface-heading"><h2>อัปโหลดตารางเรียน</h2><button type="button" disabled={!!busy} className="rounded-lg border px-4 py-2" onClick={() => setOpen(false)}>ปิด</button></div>
-    <p className="tool-note">เลือก PDF, JPG หรือ PNG ไม่เกิน 10 MB อ่านข้อมูลแล้วตรวจแก้ก่อนบันทึก เฉพาะรหัสวิชาและกลุ่มที่ตรงกับวิชานี้</p>
-    <label className="form-field"><span>นำเข้าตารางให้รายวิชา</span><select value={courseId} disabled={!!busy} onChange={event => { setCourseId(event.target.value); setRows([]); setResults([]); setWarnings([]); setOcrText(''); setError(null); }}><option value="">เลือกรายวิชา</option>{courses.map(course => <option key={course.id} value={course.id}>{course.code} · {course.name}{course.section ? ` · กลุ่ม ${course.section}` : ''}</option>)}</select></label>
-    {!courses.length && <p className="tool-note">กรุณาสร้างรายวิชาก่อนนำเข้าตารางเรียน</p>}
-    <label className="form-field"><span>ไฟล์ตารางเรียน</span><input type="file" accept="application/pdf,image/jpeg,image/png" disabled={!!busy} onChange={event => { setFile(event.target.files?.[0] ?? null); setRows([]); setResults([]); setOcrText(''); setWarnings([]); setError(null); }} /></label>
-    <button type="button" disabled={!file || !courseId || !!busy} className="rounded-lg border px-4 py-2" onClick={() => void read()}>{busy === 'read' ? 'กำลังอ่านตาราง…' : 'อ่านข้อมูลจากไฟล์'}</button>
-    {error && <p role="alert" className="surface-feedback">{error}</p>}
-    {busy && <p role="status" className="tool-note">{busy === 'read' ? 'กำลังอ่านข้อความ กรุณารอสักครู่' : 'กำลังบันทึกตาราง'}</p>}
-    {warnings.map(warning => <p className="tool-note" key={warning}>{warning}</p>)}
+  if (!open) return <button type="button" className={ui.btnSecondary} onClick={() => setOpen(true)}>อัปโหลดตารางเรียน</button>;
+  return <section className={`${ui.surface} space-y-4`} aria-label="นำเข้าตารางเรียน">
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-3"><h2>อัปโหลดตารางเรียน</h2><button type="button" disabled={!!busy} className={ui.btnSecondarySm} onClick={() => setOpen(false)}>ปิด</button></div>
+    <p className="text-xs leading-relaxed text-cp-muted">เลือก PDF, JPG หรือ PNG ไม่เกิน 10 MB อ่านข้อมูลแล้วตรวจแก้ก่อนบันทึก เฉพาะรหัสวิชาและกลุ่มที่ตรงกับวิชานี้</p>
+    <label className={ui.fieldLabel}><span>นำเข้าตารางให้รายวิชา</span><select value={courseId} disabled={!!busy} onChange={event => { setCourseId(event.target.value); setRows([]); setResults([]); setWarnings([]); setOcrText(''); setError(null); }}><option value="">เลือกรายวิชา</option>{courses.map(course => <option key={course.id} value={course.id}>{course.code} · {course.name}{course.section ? ` · กลุ่ม ${course.section}` : ''}</option>)}</select></label>
+    {!courses.length && <p className="text-xs text-cp-muted">กรุณาสร้างรายวิชาก่อนนำเข้าตารางเรียน</p>}
+    <label className={ui.fieldLabel}><span>ไฟล์ตารางเรียน</span><input type="file" accept="application/pdf,image/jpeg,image/png" disabled={!!busy} onChange={event => { setFile(event.target.files?.[0] ?? null); setRows([]); setResults([]); setOcrText(''); setWarnings([]); setError(null); }} /></label>
+    <button type="button" disabled={!file || !courseId || !!busy} className={ui.btnSecondary} onClick={() => void read()}>{busy === 'read' ? 'กำลังอ่านตาราง…' : 'อ่านข้อมูลจากไฟล์'}</button>
+    {error && <p role="alert" className={ui.feedback}>{error}</p>}
+    {busy && <p role="status" className="text-xs text-cp-muted">{busy === 'read' ? 'กำลังอ่านข้อความ กรุณารอสักครู่' : 'กำลังบันทึกตาราง'}</p>}
+    {warnings.map(warning => <p className="text-xs text-cp-muted" key={warning}>{warning}</p>)}
     {ocrText && <details><summary className="cursor-pointer">ข้อความที่อ่านได้</summary><pre className="max-h-60 overflow-auto whitespace-pre-wrap text-sm">{ocrText}</pre></details>}
     {rows.length > 0 && <div className="overflow-x-auto"><table>
       <caption className="text-left font-medium">ตรวจข้อมูลก่อนบันทึก</caption>

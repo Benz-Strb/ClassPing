@@ -5,6 +5,7 @@ import { RetryButton } from "@/components/retry-button";
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
+import { badgeClass, ui } from "@/lib/ui";
 import type { VideoView } from "@/lib/admin";
 import { addDays, bangkokDate, formatBuddhistDate, formatTime } from "@/lib/time";
 
@@ -38,28 +39,34 @@ export default function AdminVideoViewsPage() {
   }
 
   return (
-    <section aria-labelledby="video-views-title" className="space-y-4">
-      <h2 id="video-views-title" className="text-xl font-semibold">ประวัติการดูกล้อง</h2>
-      <div className="flex flex-wrap gap-4">
-        <label className="block text-sm font-medium">
-          ตั้งแต่วันที่
-          <input type="date" value={from} max={to} onChange={(event) => change(setFrom, event.target.value)} className="mt-1 block rounded-md border px-3 py-2" />
+    <section aria-labelledby="video-views-title" className="space-y-5 cp-enter">
+      <div className={ui.pageHeader}>
+        <div>
+          <h2 id="video-views-title">ประวัติการดูกล้อง</h2>
+          <p className="mt-1 text-sm text-cp-muted">ตรวจสอบรายการดูสด ดูย้อนหลัง และการดาวน์โหลดวิดีโอตามช่วงวันที่</p>
+        </div>
+        {rows && <span className={badgeClass("info")}>{rows.length} รายการ</span>}
+      </div>
+      <div className={`${ui.surface} flex flex-wrap gap-4 !p-4`}>
+        <label className={ui.fieldLabel}>
+          <span>ตั้งแต่วันที่</span>
+          <input type="date" value={from} max={to} onChange={(event) => change(setFrom, event.target.value)} />
         </label>
-        <label className="block text-sm font-medium">
-          ถึงวันที่
-          <input type="date" value={to} min={from} onChange={(event) => change(setTo, event.target.value)} className="mt-1 block rounded-md border px-3 py-2" />
+        <label className={ui.fieldLabel}>
+          <span>ถึงวันที่</span>
+          <input type="date" value={to} min={from} onChange={(event) => change(setTo, event.target.value)} />
         </label>
       </div>
-      {error && <p className="text-red-700" role="alert">{error}</p>}
+      {error && <p role="alert">{error}</p>}
       {rows === null ? (
-        error ? <RetryButton /> : <p role="status">กำลังโหลดประวัติ...</p>
+        error ? <RetryButton /> : <p role="status" className={ui.feedback}>กำลังโหลดประวัติ...</p>
       ) : rows.length === 0 ? (
-        <p className="text-gray-600">ไม่มีการดูกล้องในช่วงนี้</p>
+        <p className={ui.feedback}>ไม่มีการดูกล้องในช่วงนี้</p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border bg-white">
+        <div className={ui.tableWrap}>
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b">
+              <tr>
                 <th className="px-4 py-3">เวลา</th>
                 <th className="px-4 py-3">ผู้ดู</th>
                 <th className="px-4 py-3">การดู</th>
@@ -68,24 +75,26 @@ export default function AdminVideoViewsPage() {
                 <th className="px-4 py-3">คาบ</th>
               </tr>
             </thead>
-            <tbody className="divide-y">
+            <tbody>
               {rows.map((row, index) => (
-                <tr key={`${row.viewedAt}-${index}`} className={row.isTeacherOfCourse ? undefined : "bg-amber-50"}>
-                  <td className="px-4 py-3">
+                <tr key={`${row.viewedAt}-${index}`} className={row.isTeacherOfCourse ? undefined : "bg-cp-warning-bg/45"}>
+                  <td className="px-4 py-3 font-medium text-cp-ink">
                     {dateTime(row.viewedAt)}
                     {formatTime(row.until) !== formatTime(row.viewedAt) && `-${formatTime(row.until)}`}
                   </td>
                   <td className="px-4 py-3">
-                    {row.viewerName || row.viewerEmail}
-                    {row.viewerName && <span className="block text-gray-600">{row.viewerEmail}</span>}
-                    {!row.isTeacherOfCourse && <span className="block font-medium text-amber-800">ไม่ใช่ผู้สอนวิชานี้</span>}
+                    <span className="font-medium text-cp-ink">{row.viewerName || row.viewerEmail}</span>
+                    {row.viewerName && <span className="block text-xs text-cp-muted">{row.viewerEmail}</span>}
+                    {!row.isTeacherOfCourse && <span className={`mt-1 ${badgeClass("warning")}`}>ไม่ใช่ผู้สอนวิชานี้</span>}
                   </td>
-                  <td className="px-4 py-3">{KINDS[row.kind]}</td>
+                  <td className="px-4 py-3">
+                    <span className={badgeClass(row.kind === "download" ? "warning" : "info")}>{KINDS[row.kind]}</span>
+                  </td>
                   <td className="px-4 py-3">{row.courseCode} {row.courseName}</td>
-                  <td className="px-4 py-3">{row.roomName}</td>
+                  <td className="px-4 py-3 text-cp-muted">{row.roomName}</td>
                   <td className="px-4 py-3">
                     {dateTime(row.startsAt)}
-                    {row.sessionKind === "exam" && <span className="block text-gray-600">สอบ{row.sessionTitle ? ` · ${row.sessionTitle}` : ""}</span>}
+                    {row.sessionKind === "exam" && <span className="block text-xs text-cp-muted">สอบ{row.sessionTitle ? ` · ${row.sessionTitle}` : ""}</span>}
                   </td>
                 </tr>
               ))}

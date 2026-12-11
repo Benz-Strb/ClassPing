@@ -1,14 +1,3 @@
-export type CatalogKind = "curricula" | "reference";
-export interface CatalogEntry {
-  id: string;
-  kind: CatalogKind;
-  code: string | null;
-  name: string;
-  year: number | null;
-  category: string | null;
-  content: string;
-  active: boolean;
-}
 export type CameraKind = "front" | "door" | "overview";
 export interface Camera {
   id: string;

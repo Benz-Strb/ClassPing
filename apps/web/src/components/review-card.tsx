@@ -4,6 +4,7 @@ import { confirmAction } from "@/components/notifications";
 
 import { useState } from "react";
 import type { AttendanceRow } from "@/lib/types";
+import { badgeClass, ui } from "@/lib/ui";
 import { Photo } from "./photo";
 
 export type ReviewAction =
@@ -114,14 +115,14 @@ export function ReviewCard({
   }
 
   return (
-    <div className="flex flex-wrap gap-4 rounded-lg border p-4">
-      {imageUrl ? <Photo src={imageUrl} size="h-32 w-32" /> : <div className="h-32 w-32" />}
-      <div className="flex-1 space-y-2">
-        <p>
-          ระบบคิดว่าเป็น <span className="font-mono">{code}</span> {name ?? ""}
+    <div className="flex flex-wrap gap-4 rounded-2xl border border-cp-border bg-cp-surface p-4 shadow-cp-sm">
+      {imageUrl ? <Photo src={imageUrl} size="h-32 w-32 rounded-xl object-cover" /> : <div className="h-32 w-32 rounded-xl bg-cp-bg-elevated" />}
+      <div className="min-w-[200px] flex-1 space-y-2.5">
+        <p className="font-medium text-cp-ink">
+          ระบบคิดว่าเป็น <span className="font-mono font-semibold text-cp-action-hover">{code}</span> {name ?? ""}
         </p>
-        {spoof && <p className="text-sm font-medium text-yellow-700">สงสัยว่าเป็นรูปหรือจอ</p>}
-        <p className="text-sm text-gray-600">{detail}</p>
+        {spoof && <p className={badgeClass("warning")}>สงสัยว่าเป็นรูปหรือจอ</p>}
+        <p className="text-sm text-cp-muted">{detail}</p>
 
         {choosing ? (
           <ReassignForm
@@ -132,25 +133,25 @@ export function ReviewCard({
             onCancel={() => setChoosing(false)}
           />
         ) : (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 pt-1">
             <button
               disabled={busy}
               onClick={() => onReview({ action: "confirm" })}
-              className="rounded-lg action-filled px-4 py-2 disabled:opacity-50"
+              className="rounded-lg action-filled px-4 py-2 text-sm disabled:opacity-50"
             >
               ใช่
             </button>
             <button
               disabled={busy || candidates.length === 0}
               onClick={() => setChoosing(true)}
-              className="rounded-lg border px-4 py-2 disabled:opacity-50"
+              className={ui.btnSecondary}
             >
               เปลี่ยนคน
             </button>
             <button
               disabled={busy}
               onClick={reject}
-              className="rounded-lg border px-4 py-2 text-red-600 disabled:opacity-50"
+              className={ui.btnDanger}
             >
               {rejectLabel}
             </button>

@@ -9,6 +9,7 @@ import { handleApiError } from "@/lib/auth-error";
 import { buildReportQuery, formatRate, type ReportFilters } from "@/lib/reports";
 import { supabase } from "@/lib/supabase";
 import { bangkokDate, formatBuddhistDate } from "@/lib/time";
+import { badgeClass, ui } from "@/lib/ui";
 
 interface AttendanceCounts {
   present: number;
@@ -200,26 +201,24 @@ export default function CourseReportsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="space-y-6 cp-enter">
+      <div className={ui.pageHeader}>
         <div>
-          <h2 className="text-lg font-semibold text-gray-900">รายงานสรุปการเข้าเรียน</h2>
-          <p className="text-sm text-gray-500">
-            ดูสถิติการเข้าเรียน มา สาย ขาด ลา และส่งออกเป็น CSV หรือ PDF
-          </p>
+          <h2>รายงานสรุปการเข้าเรียน</h2>
+          <p className="mt-1 text-sm text-cp-muted">ดูสถิติการเข้าเรียน มา สาย ขาด ลา และส่งออกเป็น CSV หรือ PDF</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => handleDownload("csv")}
             disabled={downloading !== null || loading || !data}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+            className={`${ui.btnSecondary} !min-h-10 !px-3.5 text-sm`}
           >
             {downloading === "csv" ? "กำลังส่งออก..." : "ส่งออก CSV"}
           </button>
           <button
             onClick={() => handleDownload("pdf")}
             disabled={downloading !== null || loading || !data}
-            className="inline-flex items-center gap-1.5 rounded-lg action-filled px-3 py-1.5 text-sm font-medium disabled:opacity-50"
+            className="rounded-lg action-filled !min-h-10 px-4 py-2 text-sm disabled:opacity-50"
           >
             {downloading === "pdf" ? "กำลังส่งออก..." : "ส่งออก PDF"}
           </button>
@@ -229,14 +228,14 @@ export default function CourseReportsPage() {
       {/* Filter Card */}
       <form
         onSubmit={handleFilterSubmit}
-        className="grid grid-cols-1 gap-4 rounded-xl border border-gray-200 bg-gray-50/70 p-4 sm:grid-cols-5"
+        className="grid grid-cols-1 gap-4 rounded-2xl border border-cp-border bg-cp-surface p-5 shadow-cp-sm sm:grid-cols-2 lg:grid-cols-5"
       >
         <div>
-          <label className="block text-xs font-medium text-gray-600">ประเภทคาบ</label>
+          <label className="block text-xs font-semibold text-cp-muted">ประเภทคาบ</label>
           <select
             value={kind}
             onChange={(e) => handleKindChange(e.target.value as "all" | "class" | "exam")}
-            className="mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm shadow-sm focus:border-blue-500 focus:outline-none"
+            className="mt-1.5 block w-full text-sm"
           >
             <option value="all">ทั้งหมด (คาบเรียน + สอบ)</option>
             <option value="class">เฉพาะคาบเรียน</option>
@@ -245,11 +244,11 @@ export default function CourseReportsPage() {
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-gray-600">คาบเรียน</label>
+          <label className="block text-xs font-semibold text-cp-muted">คาบเรียน</label>
           <select
             value={sessionId}
             onChange={(e) => setSessionId(e.target.value)}
-            className="mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm shadow-sm focus:border-blue-500 focus:outline-none"
+            className="mt-1.5 block w-full text-sm"
           >
             <option value="">ทุกคาบ</option>
             {sessionOptions
@@ -263,38 +262,38 @@ export default function CourseReportsPage() {
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-gray-600">ตั้งแต่วันที่</label>
+          <label className="block text-xs font-semibold text-cp-muted">ตั้งแต่วันที่</label>
           <input
             type="date"
             value={startDate}
             onChange={(e) => setStartDate(e.target.value)}
-            className="mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm shadow-sm focus:border-blue-500 focus:outline-none"
+            className="mt-1.5 block w-full text-sm"
           />
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-gray-600">ถึงวันที่</label>
+          <label className="block text-xs font-semibold text-cp-muted">ถึงวันที่</label>
           <input
             type="date"
             value={endDate}
             onChange={(e) => setEndDate(e.target.value)}
-            className="mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm shadow-sm focus:border-blue-500 focus:outline-none"
+            className="mt-1.5 block w-full text-sm"
           />
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-gray-600">รหัสนักศึกษา</label>
-          <div className="mt-1 flex gap-2">
+          <label className="block text-xs font-semibold text-cp-muted">รหัสนักศึกษา</label>
+          <div className="mt-1.5 flex gap-2">
             <input
               type="text"
               placeholder="เช่น 66000001"
               value={studentCode}
               onChange={(e) => setStudentCode(e.target.value)}
-              className="block w-full rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm shadow-sm focus:border-blue-500 focus:outline-none"
+              className="block w-full text-sm"
             />
             <button
               type="submit"
-              className="rounded-md bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-800"
+              className="action-filled shrink-0 rounded-lg px-4 py-2 text-sm"
             >
               ค้นหา
             </button>
@@ -302,7 +301,7 @@ export default function CourseReportsPage() {
               <button
                 type="button"
                 onClick={handleReset}
-                className="rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm text-gray-600 hover:bg-gray-100"
+                className={`${ui.btnSecondary} !px-3 text-sm`}
               >
                 ล้าง
               </button>
@@ -311,134 +310,134 @@ export default function CourseReportsPage() {
         </div>
       </form>
 
-      {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-600">{error}</p>}
+      {error && <p role="alert">{error}</p>}
 
       {loading ? (
-        <div className="py-12 text-center text-sm text-gray-500">กำลังคำนวณรายงาน...</div>
+        <div role="status" className={`${ui.feedback} py-10 text-center`}>กำลังคำนวณรายงาน...</div>
       ) : !data ? (
-        <div className="py-12 text-center text-sm text-gray-500">ไม่พบข้อมูลรายงาน</div>
+        <div className={`${ui.feedback} py-10 text-center`}>ไม่พบข้อมูลรายงาน</div>
       ) : (
         <>
           {/* Summary Metric Cards */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-6">
-            <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-              <span className="text-xs font-medium text-gray-500">อัตราเข้าเรียน</span>
-              <p className="mt-1 text-2xl font-bold text-gray-900">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="rounded-2xl border border-cp-selected-strong bg-cp-selected p-4 shadow-cp-sm">
+              <span className="text-xs font-semibold text-cp-action-hover">อัตราเข้าเรียน</span>
+              <p className="mt-1.5 text-2xl font-bold text-cp-ink tabular-nums">
                 {formatRate(data.summary.counts, data.summary.attendanceRate)}
               </p>
-              <span className="text-xs text-gray-400">
+              <span className="mt-1 block text-xs text-cp-muted">
                 {data.summary.totalStudents} คน · {data.summary.totalSessions} คาบที่เริ่มแล้ว
               </span>
             </div>
 
-            <div className="rounded-xl border border-green-100 bg-green-50/50 p-4">
-              <span className="text-xs font-medium text-green-700">มาเรียน (Present)</span>
-              <p className="mt-1 text-2xl font-bold text-green-800">
+            <div className="rounded-2xl border border-cp-success-border bg-cp-success-bg/60 p-4">
+              <span className="text-xs font-semibold text-cp-success">มาเรียน (Present)</span>
+              <p className="mt-1.5 text-2xl font-bold text-cp-success tabular-nums">
                 {data.summary.counts.present}
               </p>
             </div>
 
-            <div className="rounded-xl border border-yellow-100 bg-yellow-50/50 p-4">
-              <span className="text-xs font-medium text-yellow-700">สาย (Late)</span>
-              <p className="mt-1 text-2xl font-bold text-yellow-800">
+            <div className="rounded-2xl border border-cp-warning-border bg-cp-warning-bg/65 p-4">
+              <span className="text-xs font-semibold text-cp-warning">สาย (Late)</span>
+              <p className="mt-1.5 text-2xl font-bold text-cp-warning tabular-nums">
                 {data.summary.counts.late}
               </p>
             </div>
 
-            <div className="rounded-xl border border-red-100 bg-red-50/50 p-4">
-              <span className="text-xs font-medium text-red-700">ขาดเรียน (Absent)</span>
-              <p className="mt-1 text-2xl font-bold text-red-800">
+            <div className="rounded-2xl border border-cp-danger-border bg-cp-danger-bg/65 p-4">
+              <span className="text-xs font-semibold text-cp-danger">ขาดเรียน (Absent)</span>
+              <p className="mt-1.5 text-2xl font-bold text-cp-danger tabular-nums">
                 {data.summary.counts.absent}
               </p>
             </div>
 
-            <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4">
-              <span className="text-xs font-medium text-blue-700">ลา (Leave)</span>
-              <p className="mt-1 text-2xl font-bold text-blue-800">
+            <div className="rounded-2xl border border-cp-border bg-cp-surface p-4 shadow-cp-sm">
+              <span className="text-xs font-semibold text-cp-action-hover">ลา (Leave)</span>
+              <p className="mt-1.5 text-2xl font-bold text-cp-ink tabular-nums">
                 {data.summary.counts.leave}
               </p>
             </div>
 
-            <div className="rounded-xl border border-orange-100 bg-orange-50/50 p-4">
-              <span className="text-xs font-medium text-orange-700">รอตรวจ (Pending)</span>
-              <p className="mt-1 text-2xl font-bold text-orange-800">
+            <div className="rounded-2xl border border-cp-border bg-cp-surface p-4 shadow-cp-sm">
+              <span className="text-xs font-semibold text-cp-muted">รอตรวจ (Pending)</span>
+              <p className="mt-1.5 text-2xl font-bold text-cp-ink tabular-nums">
                 {data.summary.counts.pending}
               </p>
             </div>
           </div>
 
           {/* Student Breakdown Table */}
-          <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
-            <div className="border-b border-gray-200 px-4 py-3">
-              <h3 className="text-sm font-semibold text-gray-800">
+          <div className={ui.tableWrap}>
+            <div className="border-b border-cp-border bg-cp-surface px-5 py-3.5">
+              <h3 className="text-sm font-semibold text-cp-ink">
                 สถิติรายบุคคล ({data.students.length} คน)
               </h3>
             </div>
 
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200 text-left text-sm">
-                <thead className="bg-gray-50 text-xs font-medium text-gray-500">
+              <table className="min-w-full text-left text-sm">
+                <thead>
                   <tr>
-                    <th className="px-4 py-2.5">รหัสนักศึกษา</th>
-                    <th className="px-4 py-2.5">ชื่อ-นามสกุล</th>
-                    <th className="px-3 py-2.5 text-center text-green-700">มา</th>
-                    <th className="px-3 py-2.5 text-center text-yellow-700">สาย</th>
-                    <th className="px-3 py-2.5 text-center text-red-700">ขาด</th>
-                    <th className="px-3 py-2.5 text-center text-blue-700">ลา</th>
-                    <th className="px-3 py-2.5 text-center text-orange-700">รอตรวจ</th>
-                    <th className="px-4 py-2.5 text-right">อัตราเข้าเรียน</th>
-                    <th className="px-4 py-2.5 text-right">นอกห้อง (นาที)</th>
+                    <th className="px-4 py-3">รหัสนักศึกษา</th>
+                    <th className="px-4 py-3">ชื่อ-นามสกุล</th>
+                    <th className="px-3 py-3 text-center text-cp-success">มา</th>
+                    <th className="px-3 py-3 text-center text-cp-warning">สาย</th>
+                    <th className="px-3 py-3 text-center text-cp-danger">ขาด</th>
+                    <th className="px-3 py-3 text-center text-cp-action-hover">ลา</th>
+                    <th className="px-3 py-3 text-center text-cp-muted">รอตรวจ</th>
+                    <th className="px-4 py-3 text-right">อัตราเข้าเรียน</th>
+                    <th className="px-4 py-3 text-right">นอกห้อง (นาที)</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody>
                   {data.students.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="py-8 text-center text-gray-400">
+                      <td colSpan={9} className="py-10 text-center text-cp-muted">
                         ไม่พบข้อมูลนักศึกษาที่ตรงตามเงื่อนไข
                       </td>
                     </tr>
                   ) : (
                     data.students.map((student) => (
-                      <tr key={student.studentCode} className="hover:bg-gray-50/80">
-                        <td className="px-4 py-2.5 font-medium text-gray-900">
+                      <tr key={student.studentCode}>
+                        <td className="px-4 py-3 font-mono font-medium text-cp-ink">
                           {student.studentCode}
                         </td>
-                        <td className="px-4 py-2.5 text-gray-600">
+                        <td className="px-4 py-3 text-cp-muted">
                           {student.fullName ?? (
-                            <span className="italic text-gray-400">ยังไม่เข้าสู่ระบบ</span>
+                            <span className="italic text-cp-muted">ยังไม่เข้าสู่ระบบ</span>
                           )}
                         </td>
-                        <td className="px-3 py-2.5 text-center font-medium text-green-700">
+                        <td className="px-3 py-3 text-center font-semibold text-cp-success">
                           {student.counts.present}
                         </td>
-                        <td className="px-3 py-2.5 text-center font-medium text-yellow-700">
+                        <td className="px-3 py-3 text-center font-semibold text-cp-warning">
                           {student.counts.late}
                         </td>
-                        <td className="px-3 py-2.5 text-center font-medium text-red-700">
+                        <td className="px-3 py-3 text-center font-semibold text-cp-danger">
                           {student.counts.absent}
                         </td>
-                        <td className="px-3 py-2.5 text-center font-medium text-blue-700">
+                        <td className="px-3 py-3 text-center font-semibold text-cp-action-hover">
                           {student.counts.leave}
                         </td>
-                        <td className="px-3 py-2.5 text-center font-medium text-orange-700">
+                        <td className="px-3 py-3 text-center font-semibold text-cp-muted">
                           {student.counts.pending}
                         </td>
-                        <td className="px-4 py-2.5 text-right font-semibold">
+                        <td className="px-4 py-3 text-right font-semibold">
                           <span
                             className={
                               student.counts.total - student.counts.pending <= 0
-                                ? "text-gray-400"
+                                ? "text-cp-muted"
                                 : student.attendanceRate >= 80
-                                ? "text-green-600"
+                                ? "text-cp-success"
                                 : student.attendanceRate >= 50
-                                  ? "text-yellow-600"
-                                  : "text-red-600"
+                                  ? "text-cp-warning"
+                                  : "text-cp-danger"
                             }
                           >
                             {formatRate(student.counts, student.attendanceRate)}
                           </span>
                         </td>
-                        <td className="px-4 py-2.5 text-right text-gray-600">
+                        <td className="px-4 py-3 text-right text-cp-muted">
                           {Math.floor(student.outOfRoomSeconds / 60)}
                         </td>
                       </tr>
@@ -451,56 +450,56 @@ export default function CourseReportsPage() {
 
           {/* Session Summary Table */}
           {data.sessions.length > 0 && (
-            <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
-              <div className="border-b border-gray-200 px-4 py-3">
-                <h3 className="text-sm font-semibold text-gray-800">
+            <div className={ui.tableWrap}>
+              <div className="border-b border-cp-border bg-cp-surface px-5 py-3.5">
+                <h3 className="text-sm font-semibold text-cp-ink">
                   สรุปรายคาบ ({data.sessions.length} คาบ)
                 </h3>
               </div>
 
               <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200 text-left text-sm">
-                  <thead className="bg-gray-50 text-xs font-medium text-gray-500">
+                <table className="min-w-full text-left text-sm">
+                  <thead>
                     <tr>
-                      <th className="px-4 py-2.5">วันที่</th>
-                      <th className="px-4 py-2.5">ประเภท</th>
-                      <th className="px-4 py-2.5">ห้องเรียน</th>
-                      <th className="px-3 py-2.5 text-center text-green-700">มา</th>
-                      <th className="px-3 py-2.5 text-center text-yellow-700">สาย</th>
-                      <th className="px-3 py-2.5 text-center text-red-700">ขาด</th>
-                      <th className="px-3 py-2.5 text-center text-blue-700">ลา</th>
-                      <th className="px-3 py-2.5 text-center text-orange-700">รอตรวจ</th>
+                      <th className="px-4 py-3">วันที่</th>
+                      <th className="px-4 py-3">ประเภท</th>
+                      <th className="px-4 py-3">ห้องเรียน</th>
+                      <th className="px-3 py-3 text-center text-cp-success">มา</th>
+                      <th className="px-3 py-3 text-center text-cp-warning">สาย</th>
+                      <th className="px-3 py-3 text-center text-cp-danger">ขาด</th>
+                      <th className="px-3 py-3 text-center text-cp-action-hover">ลา</th>
+                      <th className="px-3 py-3 text-center text-cp-muted">รอตรวจ</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100">
+                  <tbody>
                     {data.sessions.map((sess) => (
-                      <tr key={sess.sessionId} className="hover:bg-gray-50/80">
-                        <td className="px-4 py-2.5 font-medium text-gray-900">{formatBuddhistDate(sess.onDate)}</td>
-                        <td className="px-4 py-2.5">
+                      <tr key={sess.sessionId}>
+                        <td className="px-4 py-3 font-medium text-cp-ink">{formatBuddhistDate(sess.onDate)}</td>
+                        <td className="px-4 py-3">
                           {sess.kind === "exam" ? (
-                            <span className="inline-flex items-center rounded-full bg-purple-100 px-2 py-0.5 text-xs font-medium text-purple-800">
+                            <span className={badgeClass("info")}>
                               สอบ: {sess.title ?? "สอบ"}
                             </span>
                           ) : (
-                            <span className="inline-flex items-center rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">
+                            <span className={badgeClass("neutral")}>
                               คาบเรียน
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-2.5 text-gray-600">{sess.roomName}</td>
-                        <td className="px-3 py-2.5 text-center font-medium text-green-700">
+                        <td className="px-4 py-3 text-cp-muted">{sess.roomName}</td>
+                        <td className="px-3 py-3 text-center font-semibold text-cp-success">
                           {sess.counts.present}
                         </td>
-                        <td className="px-3 py-2.5 text-center font-medium text-yellow-700">
+                        <td className="px-3 py-3 text-center font-semibold text-cp-warning">
                           {sess.counts.late}
                         </td>
-                        <td className="px-3 py-2.5 text-center font-medium text-red-700">
+                        <td className="px-3 py-3 text-center font-semibold text-cp-danger">
                           {sess.counts.absent}
                         </td>
-                        <td className="px-3 py-2.5 text-center font-medium text-blue-700">
+                        <td className="px-3 py-3 text-center font-semibold text-cp-action-hover">
                           {sess.counts.leave}
                         </td>
-                        <td className="px-3 py-2.5 text-center font-medium text-orange-700">
+                        <td className="px-3 py-3 text-center font-semibold text-cp-muted">
                           {sess.counts.pending}
                         </td>
                       </tr>

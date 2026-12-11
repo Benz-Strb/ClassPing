@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { readAdminText } from "./admin.ts";
 
 test("reads UTF-8 including Thai and strips the BOM", async () => {

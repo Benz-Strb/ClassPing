@@ -2,7 +2,7 @@ import type { Role } from './types.ts';
 
 const COMMON = [{ href: '/', label: 'หน้าหลัก' }, { href: '/me', label: 'บัญชี' }];
 const STAFF = [{ href: '/courses', label: 'รายวิชา' }, { href: '/live', label: 'กล้อง' }];
-const TEACHER = [...STAFF, { href: '/leave/review', label: 'ตรวจใบลา' }, { href: '/teacher/curricula', label: 'หลักสูตร' }];
+const TEACHER = [...STAFF, { href: '/leave/review', label: 'ตรวจใบลา' }];
 const ADMIN = [
   { href: '/admin', label: 'ภาพรวม' },
   { href: '/admin/users', label: 'ผู้ใช้' },

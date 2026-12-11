@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
+import { ui } from "@/lib/ui";
 import type { Rules } from "@/lib/types";
 
 interface Form {
@@ -61,8 +62,11 @@ export function RulesView() {
   if (!form) return error ? <p className="text-red-600">{error}</p> : <p>กำลังโหลด...</p>;
 
   return (
-    <form onSubmit={save} className="max-w-md space-y-5">
-      <p className="text-sm text-gray-600">นับจากเวลาเริ่มคาบ</p>
+    <form onSubmit={save} className={`${ui.surface} max-w-lg space-y-5 cp-enter`}>
+      <div>
+        <h2 className="text-lg font-semibold text-cp-ink">เกณฑ์การเช็คชื่อ</h2>
+        <p className="mt-1 text-sm text-cp-muted">นับจากเวลาเริ่มคาบ</p>
+      </div>
 
       <label className="block space-y-1">
         <span className="font-medium">ตัดสาย (นาที)</span>

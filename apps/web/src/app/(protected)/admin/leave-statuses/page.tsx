@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
 import { STATUS_LABEL, formatSubmittedAt } from "@/lib/leave";
+import { badgeClass, ui } from "@/lib/ui";
 
 interface LeaveStatus {
   id: string;
@@ -23,17 +24,28 @@ export default function LeaveStatusesPage() {
       .catch(async (value: unknown) => setError(await handleApiError(value, router)));
   }, [router]);
 
-  return <section className="space-y-4" aria-labelledby="leave-statuses-title">
-    <h2 id="leave-statuses-title" className="text-xl font-semibold">สถานะการลา</h2>
-    <p className="text-sm text-gray-600">สถานะคำขอล่าสุดไม่เกิน 100 รายการ</p>
-    {error ? <p role="alert" className="text-red-700">{error}</p>
-      : rows === null ? <p role="status">กำลังโหลด...</p>
-      : rows.length === 0 ? <p>ยังไม่มีคำขอลา</p>
-      : <ul className="space-y-3">{rows.map((row) => <li key={row.id} className="space-y-1 rounded-lg border p-4">
-        <p className="break-all text-sm">คำขอ {row.id}</p>
-        <p className="font-medium">{STATUS_LABEL[row.status]}</p>
-        <p className="text-sm text-gray-600">ส่งเมื่อ {formatSubmittedAt(row.createdAt)}</p>
-        {row.reviewedAt && <p className="text-sm text-gray-600">พิจารณาเมื่อ {formatSubmittedAt(row.reviewedAt)}</p>}
+  return <section className="space-y-5 cp-enter" aria-labelledby="leave-statuses-title">
+    <div className={ui.pageHeader}>
+      <div>
+        <h2 id="leave-statuses-title">สถานะการลา</h2>
+        <p className="mt-1 text-sm text-cp-muted">สถานะคำขอล่าสุดไม่เกิน 100 รายการ</p>
+      </div>
+      {rows && <span className={badgeClass("info")}>{rows.length} รายการ</span>}
+    </div>
+    {error ? <p role="alert">{error}</p>
+      : rows === null ? <p role="status" className={ui.feedback}>กำลังโหลด...</p>
+      : rows.length === 0 ? <p className={ui.feedback}>ยังไม่มีคำขอลา</p>
+      : <ul className="grid gap-3 md:grid-cols-2">{rows.map((row) => <li key={row.id} className={`${ui.surface} space-y-2`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="break-all font-mono text-xs text-cp-muted">คำขอ {row.id}</p>
+          <span
+            className={badgeClass(row.status === "approved" ? "success" : row.status === "rejected" ? "danger" : "warning")}
+          >
+            {STATUS_LABEL[row.status]}
+          </span>
+        </div>
+        <p className="text-sm text-cp-muted">ส่งเมื่อ {formatSubmittedAt(row.createdAt)}</p>
+        {row.reviewedAt && <p className="text-sm text-cp-muted">พิจารณาเมื่อ {formatSubmittedAt(row.reviewedAt)}</p>}
       </li>)}</ul>}
   </section>;
 }

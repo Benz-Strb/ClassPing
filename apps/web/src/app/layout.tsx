@@ -14,11 +14,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="th">
       <body>
         <Notifications />
-        <a href="#main-content" className="skip-link">ข้ามไปเนื้อหา</a>
+        <a
+          href="#main-content"
+          className="fixed left-4 -top-20 z-[100] rounded-lg bg-cp-action px-4 py-3 font-medium text-white no-underline focus:top-4"
+        >
+          ข้ามไปเนื้อหา
+        </a>
         <LoginTransition>
-        <Suspense fallback={<p role="status" className="p-6">กำลังโหลด...</p>}>
-          {children}
-        </Suspense>
+          <Suspense fallback={<p role="status" className="p-6">กำลังโหลด...</p>}>
+            {children}
+          </Suspense>
         </LoginTransition>
       </body>
     </html>

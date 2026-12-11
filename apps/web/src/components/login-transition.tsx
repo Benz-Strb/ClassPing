@@ -1,5 +1,6 @@
 "use client";
 
+import Image from 'next/image';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
 type Phase = 'idle' | 'fold' | 'cover' | 'reveal';
@@ -33,10 +34,30 @@ export function LoginTransition({ children }: { children: ReactNode }) {
     timers.current = [setTimeout(() => setPhase('idle'), 750)];
   }, []);
 
-  return <TransitionContext.Provider value={{ begin, arrive }}>
-    <div className="auth-stage" data-phase={phase}>{children}</div>
-    {phase !== 'idle' && <div className="auth-transition-cover" data-phase={phase} role="status" aria-live="polite"><span className="auth-transition-mark" aria-hidden="true">C</span><span className="sr-only">กำลังเปิดหน้าแรก...</span></div>}
-  </TransitionContext.Provider>;
+  return (
+    <TransitionContext.Provider value={{ begin, arrive }}>
+      <div className="auth-stage contents" data-phase={phase}>{children}</div>
+      {phase !== 'idle' && (
+        <div
+          className="auth-transition-cover pointer-events-auto fixed inset-0 z-90 grid place-items-center bg-cp-bg"
+          data-phase={phase}
+          role="status"
+          aria-live="polite"
+        >
+          <Image
+            src="/login/classping-logo.png"
+            alt=""
+            width={88}
+            height={88}
+            unoptimized
+            aria-hidden="true"
+            className="size-[88px] object-contain"
+          />
+          <span className="sr-only">กำลังเปิดหน้าแรก...</span>
+        </div>
+      )}
+    </TransitionContext.Provider>
+  );
 }
 
 export function LoginArrival() {

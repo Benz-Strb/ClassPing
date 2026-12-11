@@ -7,6 +7,7 @@ import { RetryButton } from "@/components/retry-button";
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
+import { badgeClass, ui } from "@/lib/ui";
 import type { AdminUser, Role } from "@/lib/types";
 
 const ROLE_LABEL: Record<Role, string> = {
@@ -118,29 +119,33 @@ export default function AdminUsersPage() {
   }
 
   return (
-    <section aria-labelledby="users-title" className="admin-users">
-      <div className="admin-users-heading">
-        <h2 id="users-title">
+    <section aria-labelledby="users-title" className="grid min-w-0 gap-4 cp-enter">
+      <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-2">
+        <h2 id="users-title" className="text-[clamp(21px,2.4vw,26px)] font-semibold">
           ผู้ใช้ทั้งหมด
         </h2>
-        {users && <p>{users.length.toLocaleString("th-TH")} คน</p>}
+        {users && (
+          <p className="rounded-full bg-cp-selected px-2.5 py-0.5 text-[13px] font-semibold text-cp-action-hover tabular-nums">
+            {users.length.toLocaleString("th-TH")} คน
+          </p>
+        )}
       </div>
       {error && (
-        <p className="text-red-700" role="alert">
+        <p role="alert">
           {error}
         </p>
       )}
-      {status && <p role="status">{status}</p>}
+      {status && <p role="status" className={badgeClass("success")}>{status}</p>}
       {users === null ? (
-        error ? <RetryButton /> : <p role="status">กำลังโหลดผู้ใช้...</p>
+        error ? <RetryButton /> : <p role="status" className={ui.feedback}>กำลังโหลดผู้ใช้...</p>
       ) : users.length === 0 ? (
-        <p className="text-gray-600">ยังไม่มีผู้ใช้</p>
+        <p className={ui.feedback}>ยังไม่มีผู้ใช้</p>
       ) : (
-        <div className="admin-users-table" role="region" aria-labelledby="users-title" tabIndex={0}>
-          <table>
+        <div className={ui.tableWrap} role="region" aria-labelledby="users-title" tabIndex={0}>
+          <table className="w-full min-w-[640px] text-left text-sm">
             <thead>
               <tr>
-                <th scope="col" className="px-4 py-3 font-medium">
+                <th scope="col" className="w-[34%] px-4 py-3 font-medium">
                   ผู้ใช้
                 </th>
                 <th scope="col" className="px-4 py-3 font-medium">
@@ -157,13 +162,13 @@ export default function AdminUsersPage() {
             <tbody>
               {users.map((user) => (
                 <tr key={user.id} aria-busy={busyIds.has(user.id)}>
-                  <td className="px-4 py-3">
-                    <span className="admin-users-name">
+                  <td className="px-4 py-3 align-middle">
+                    <span className="block font-semibold text-cp-ink [overflow-wrap:anywhere]">
                       {user.fullName ?? "ไม่ระบุชื่อ"}
                     </span>
-                    <span className="admin-users-email">{user.email}</span>
+                    <span className="block text-[13px] text-cp-muted [overflow-wrap:anywhere]">{user.email}</span>
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3 align-middle">
                     <label className="sr-only" htmlFor={`role-${user.id}`}>
                       บทบาทของ {user.email}
                     </label>
@@ -174,7 +179,7 @@ export default function AdminUsersPage() {
                       onChange={(event) =>
                         void changeRole(user, event.target.value as Role)
                       }
-                      className="admin-users-role"
+                      className="admin-users-role min-h-[42px] w-full min-w-[112px] max-w-[144px] rounded-[9px] border border-cp-border-strong bg-cp-surface px-3 py-2 font-medium text-cp-ink enabled:cursor-pointer enabled:hover:border-cp-action enabled:hover:bg-cp-selected disabled:opacity-65"
                     >
                       {(Object.keys(ROLE_LABEL) as Role[]).map((role) => (
                         <option key={role} value={role}>
@@ -183,17 +188,22 @@ export default function AdminUsersPage() {
                       ))}
                     </select>
                   </td>
-                  <td className="px-4 py-3">
-                    <span className="admin-users-status" data-registered={user.hasFace}>
+                  <td className="px-4 py-3 align-middle">
+                    <span
+                      className={badgeClass(user.hasFace ? "success" : "neutral")}
+                      data-registered={user.hasFace}
+                    >
+                      <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
                       {user.hasFace ? "ลงทะเบียนแล้ว" : "ยังไม่ลงทะเบียน"}
                     </span>
                   </td>
-                  <td className="px-4 py-3">
-                    <div className="admin-users-actions">
+                  <td className="px-4 py-3 align-middle">
+                    <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
                         disabled={!user.hasFace || busyIds.has(user.id)}
                         onClick={() => void resetFace(user)}
+                        className={ui.btnSecondarySm}
                       >
                         รีเซ็ตใบหน้า
                       </button>
@@ -201,7 +211,7 @@ export default function AdminUsersPage() {
                         type="button"
                         disabled={busyIds.has(user.id)}
                         onClick={() => void withdrawConsent(user)}
-                        className="admin-users-withdraw"
+                        className={ui.btnDangerSm}
                       >
                         ถอนความยินยอม
                       </button>

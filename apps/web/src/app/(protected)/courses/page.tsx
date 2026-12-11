@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
+import { badgeClass, ui } from "@/lib/ui";
 import type { Course, Me } from "@/lib/types";
 import { RetryButton } from "@/components/retry-button";
 import { TimetableImport } from "@/components/timetable-import";
@@ -46,77 +47,123 @@ export default function CoursesPage() {
   }
 
   return (
-    <main className="courses-workspace flex flex-col gap-8">
-      {error && <p role="alert" className="surface-feedback text-red-600">{error}</p>}
-      <div className="workspace-columns">
-      <div className="workspace-primary">
-      <section className="work-surface" aria-labelledby="my-courses-title">
-      <div className="surface-heading"><h2 id="my-courses-title">รายวิชา</h2><span className="tool-note">{courses ? `${courses.length} รายวิชา` : ""}</span></div>
-      {courses === null ? (
-        error ? <RetryButton /> : <p role="status" className="surface-feedback text-gray-600">กำลังโหลดรายวิชา...</p>
-      ) : courses.length === 0 ? (
-        <p className="surface-feedback text-gray-600">ยังไม่มีวิชา</p>
-      ) : (
-        <ul className="course-grid">
-          {courses.map((course) => (
-            <li key={course.id} className="course-card course-list-row">
-              <Link
-                href={`/courses/${course.id}/students`}
-                className="course-entry"
-              >
-                <span className="course-code">{course.code}</span><span className="course-detail"><h2>{course.name}</h2>{course.section && <small>กลุ่ม {course.section}</small>}</span>
-                <span className="course-open" aria-hidden="true">&rsaquo;</span>
-              </Link>
-              <DeleteCourseButton course={course} onDeleted={() => setCourses(value => value?.filter(item => item.id !== course.id) ?? null)} onError={setError} />
-            </li>
-          ))}
-        </ul>
-      )}
-      </section>
-      </div>
-      <aside className="workspace-tools course-tools" aria-label="เครื่องมือรายวิชา">
-      <section className="work-surface"><h2 className="mb-4">งานที่ต้องตรวจ</h2><Link href="/leave/review" className="tool-link">ตรวจคำขอลา<span aria-hidden="true">&rsaquo;</span></Link><Link href="/live" className="tool-link">คาบเรียนและกล้อง<span aria-hidden="true">&rsaquo;</span></Link></section>
-      <section className="work-surface space-y-4">
-        <h2 className="font-medium">สร้างวิชา</h2>
-      {courses && <TimetableImport courses={courses} />}
-      <form onSubmit={create} className="space-y-4">
-        <div className="grid gap-4">
-          <label className="form-field"><span>รหัสวิชา</span>
-          <input
-            required
-            aria-label="รหัสวิชา"
-            placeholder="รหัสวิชา เช่น CS101"
-            value={form.code}
-            onChange={(e) => setForm({ ...form, code: e.target.value })}
-            className="rounded-lg border px-3 py-2"
-          /></label>
-          <label className="form-field"><span>ชื่อวิชา</span>
-          <input
-            required
-            aria-label="ชื่อวิชา"
-            placeholder="ชื่อวิชา"
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-            className="rounded-lg border px-3 py-2"
-          /></label>
-          <label className="form-field"><span>กลุ่มเรียน</span>
-          <input
-            aria-label="กลุ่มเรียน"
-            placeholder="กลุ่มเรียน"
-            value={form.section}
-            onChange={(e) => setForm({ ...form, section: e.target.value })}
-            className="rounded-lg border px-3 py-2"
-          /></label>
+    <main className="flex flex-col gap-6 xl:h-full xl:overflow-hidden cp-enter">
+      <header className={`${ui.pageHeader} shrink-0`}>
+        <div>
+          <h1>รายวิชาของฉัน</h1>
+          <p className="mt-1 text-sm text-cp-muted">จัดการรายวิชา ตารางเรียน รายชื่อนักศึกษา และการเช็คชื่อ</p>
         </div>
-        <button
-          disabled={saving}
-          className="rounded-lg action-filled px-4 py-2 disabled:opacity-50"
+        {courses && <span className={badgeClass("info")}>{courses.length} รายวิชา</span>}
+      </header>
+
+      {error && <p role="alert">{error}</p>}
+
+      <div className="grid items-start gap-6 xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-stretch xl:overflow-hidden">
+        <div className="grid min-w-0 gap-6 xl:min-h-0 xl:content-start xl:overflow-y-auto xl:overscroll-y-contain">
+          <section className={ui.surface} aria-labelledby="my-courses-title">
+            <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
+              <h2 id="my-courses-title">รายวิชา</h2>
+              <span className="text-xs font-medium text-cp-muted">{courses ? `${courses.length} รายวิชา` : ""}</span>
+            </div>
+            {courses === null ? (
+              error ? <RetryButton /> : <p role="status" className={ui.feedback}>กำลังโหลดรายวิชา...</p>
+            ) : courses.length === 0 ? (
+              <p className={ui.feedback}>ยังไม่มีวิชา</p>
+            ) : (
+              <ul className="divide-y divide-cp-border">
+                {courses.map((course) => (
+                  <li key={course.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[10px] px-2 hover:bg-cp-surface-subtle">
+                    <Link
+                      href={`/courses/${course.id}/students`}
+                      className="grid min-h-12 grid-cols-[72px_minmax(0,1fr)_16px] items-center gap-2.5 py-4.5 px-1 text-cp-ink no-underline sm:grid-cols-[88px_minmax(0,1fr)_auto] sm:gap-4"
+                    >
+                      <span className={ui.codePill}>{course.code}</span>
+                      <span className="grid gap-0.5 min-w-0">
+                        <h2 className="text-base font-semibold text-cp-ink [overflow-wrap:anywhere]">{course.name}</h2>
+                        {course.section && <small className="text-xs text-cp-muted">กลุ่ม {course.section}</small>}
+                      </span>
+                      <span className="text-xl text-cp-action" aria-hidden="true">&rsaquo;</span>
+                    </Link>
+                    <div className="flex items-center gap-1">
+                      <Link href={`/courses/${course.id}/checkin`} className={ui.btnSecondarySm}>
+                        เช็คชื่อ
+                      </Link>
+                      <DeleteCourseButton
+                        course={course}
+                        onDeleted={() => setCourses(value => value?.filter(item => item.id !== course.id) ?? null)}
+                        onError={setError}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+
+        <aside
+          className="grid min-w-0 gap-5 sm:grid-cols-2 xl:min-h-0 xl:grid-cols-1 xl:content-start xl:overflow-y-auto xl:overscroll-y-contain"
+          aria-label="เครื่องมือรายวิชา"
         >
-          {saving ? "กำลังสร้าง..." : "สร้างวิชา"}
-        </button>
-      </form>
-      </section>
-      </aside>
+          <section className={ui.surface}>
+            <h2 className="mb-3">งานที่ต้องตรวจ</h2>
+            <Link href="/leave/review" className={ui.toolLink}>
+              <span>ตรวจคำขอลา</span>
+              <span aria-hidden="true" className="text-cp-action">&rsaquo;</span>
+            </Link>
+            <Link href="/live" className={ui.toolLink}>
+              <span>คาบเรียนและกล้อง</span>
+              <span aria-hidden="true" className="text-cp-action">&rsaquo;</span>
+            </Link>
+          </section>
+
+          <section className={`${ui.surface} space-y-4`}>
+            <div>
+              <h2>สร้างวิชา</h2>
+              <p className="mt-1 text-[13.5px] leading-relaxed text-cp-muted">เพิ่มรายวิชาใหม่หรือนำเข้าตารางจากเอกสาร</p>
+            </div>
+            {courses && <TimetableImport courses={courses} />}
+            <form onSubmit={create} className="space-y-4 border-t border-cp-border pt-3">
+              <div className="grid gap-3">
+                <label className={ui.fieldLabel}>
+                  <span>รหัสวิชา</span>
+                  <input
+                    required
+                    aria-label="รหัสวิชา"
+                    placeholder="รหัสวิชา เช่น CS101"
+                    value={form.code}
+                    onChange={(e) => setForm({ ...form, code: e.target.value })}
+                  />
+                </label>
+                <label className={ui.fieldLabel}>
+                  <span>ชื่อวิชา</span>
+                  <input
+                    required
+                    aria-label="ชื่อวิชา"
+                    placeholder="ชื่อวิชา"
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  />
+                </label>
+                <label className={ui.fieldLabel}>
+                  <span>กลุ่มเรียน</span>
+                  <input
+                    aria-label="กลุ่มเรียน"
+                    placeholder="กลุ่มเรียน"
+                    value={form.section}
+                    onChange={(e) => setForm({ ...form, section: e.target.value })}
+                  />
+                </label>
+              </div>
+              <button
+                disabled={saving}
+                className="w-full rounded-lg action-filled px-4 py-2.5 disabled:opacity-50"
+              >
+                {saving ? "กำลังสร้าง..." : "สร้างวิชา"}
+              </button>
+            </form>
+          </section>
+        </aside>
       </div>
     </main>
   );

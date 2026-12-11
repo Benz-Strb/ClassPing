@@ -197,6 +197,26 @@ describe('Admin HTTP RBAC', () => {
     expect(response.body.data).toEqual({ content: 'ข้อความหลักสูตร' });
     expect(catalog.create).not.toHaveBeenCalled();
   });
+  it('lists users, rooms and cameras for an admin', async () => {
+    const server = app.getHttpServer();
+    for (const path of ['users', 'rooms', 'cameras']) {
+      await request(server).get(`/admin/${path}`).set('x-role', 'admin').expect(200, { data: [] });
+    }
+    expect(admin.listUsers).toHaveBeenCalledOnce();
+    expect(admin.listRooms).toHaveBeenCalledOnce();
+    expect(admin.listCameras).toHaveBeenCalledOnce();
+  });
+
+  it('dispatches role changes and room creation for an admin', async () => {
+    const server = app.getHttpServer();
+    const role = { role: 'teacher' };
+    const room = { name: 'ห้อง 101' };
+    await request(server).patch('/admin/users/user/role').set('x-role', 'admin').send(role).expect(200);
+    await request(server).post('/admin/rooms').set('x-role', 'admin').send(room).expect(201);
+    expect(admin.changeRole).toHaveBeenCalledExactlyOnceWith('user', role);
+    expect(admin.createRoom).toHaveBeenCalledExactlyOnceWith(room);
+  });
+
   it('allows admin and dispatches writes to the intended handler', async () => {
     await request(app.getHttpServer())
       .get('/admin/catalog/reference')

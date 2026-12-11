@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
+import { badgeClass, ui } from "@/lib/ui";
 import type { Camera, CameraKind, CameraToken, ConvertedCamera } from "@/lib/admin";
 import type { Room } from "@/lib/types";
 
@@ -66,38 +67,51 @@ export default function AdminCamerasPage() {
     catch { setError("คัดลอกอัตโนมัติไม่ได้ กรุณาเลือกและคัดลอก token เอง"); }
   }
 
-  return <section className="space-y-4" aria-labelledby="cameras-title">
-    <div><h2 id="cameras-title" className="text-xl font-semibold">กล้องประจำห้อง</h2>
-      <p className="text-sm text-gray-600">ตรวจการติดต่อของกล้องและออก token กล้องหน้าห้อง กล้องประตู และกล้องภาพรวม</p></div>
-    {error && <p role="alert" className="text-red-700">{error}</p>}
-    {status && <p role="status" className="text-green-800">{status}</p>}
-    {secret && <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4" aria-label="token ที่ออกใหม่">
-      <p className="font-medium">เก็บ token นี้ไว้ที่กล้องก่อนปิด แสดงเฉพาะครั้งนี้</p>
-      <p className="text-sm">รหัสห้อง: {secret.roomId}</p>
-      <label htmlFor="camera-token" className="block text-sm">Token</label>
-      <input id="camera-token" readOnly value={secret.token} onFocus={(event) => event.target.select()} className="w-full rounded border bg-white p-2 font-mono text-sm" />
-      <div className="flex gap-3"><button onClick={copyToken} className="rounded border bg-white px-3 py-2">คัดลอก token</button>
-        <button onClick={() => { setSecret(null); setStatus(""); }} className="rounded border bg-white px-3 py-2">ปิดและซ่อน token</button></div>
+  return <section className="space-y-5 cp-enter" aria-labelledby="cameras-title">
+    <div className={ui.pageHeader}>
+      <div>
+        <h2 id="cameras-title">กล้องประจำห้อง</h2>
+        <p className="mt-1 text-sm text-cp-muted">ตรวจการติดต่อของกล้องและออก token กล้องหน้าห้อง กล้องประตู และกล้องภาพรวม</p>
+      </div>
+    </div>
+    {error && <p role="alert">{error}</p>}
+    {status && <p role="status" className={badgeClass("success")}>{status}</p>}
+    {secret && <div className="space-y-3 rounded-2xl border border-cp-warning-border bg-cp-warning-bg p-5 shadow-cp-sm" aria-label="token ที่ออกใหม่">
+      <p className="font-semibold text-cp-warning">เก็บ token นี้ไว้ที่กล้องก่อนปิด แสดงเฉพาะครั้งนี้</p>
+      <p className="text-sm text-cp-ink">รหัสห้อง: <span className="font-mono">{secret.roomId}</span></p>
+      <label htmlFor="camera-token" className="block text-sm font-medium text-cp-ink">Token</label>
+      <input id="camera-token" readOnly value={secret.token} onFocus={(event) => event.target.select()} className="w-full font-mono text-sm" />
+      <div className="flex flex-wrap gap-2.5">
+        <button onClick={copyToken} className="action-filled rounded-lg px-4 py-2 text-sm">คัดลอก token</button>
+        <button onClick={() => { setSecret(null); setStatus(""); }} className={ui.btnSecondary}>ปิดและซ่อน token</button>
+      </div>
     </div>}
-    {!data ? !error && <p role="status">กำลังโหลดกล้อง...</p> : !data.rooms.length ? <p>ยังไม่มีห้องเรียน <Link href="/admin/rooms" className="text-blue-700 underline">เพิ่มห้องเรียน</Link></p> :
-      <ul className="divide-y rounded-lg border bg-white">{data.rooms.map((room) => {
+    {!data ? !error && <p role="status" className={ui.feedback}>กำลังโหลดกล้อง...</p> : !data.rooms.length ? <p className={ui.feedback}>ยังไม่มีห้องเรียน <Link href="/admin/rooms" className="font-medium text-cp-action-hover underline">เพิ่มห้องเรียน</Link></p> :
+      <ul className="divide-y divide-cp-border overflow-hidden rounded-2xl border border-cp-border bg-cp-surface shadow-cp-sm">{data.rooms.map((room) => {
         const cameras = data.cameras.filter((camera) => camera.roomId === room.id);
         const front = cameras.find((camera) => camera.kind === "front");
         const door = cameras.find((camera) => camera.kind === "door");
         const overview = cameras.find((camera) => camera.kind === "overview");
-        return <li key={room.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
-          <div className="space-y-1"><h3 className="font-medium">{room.name}</h3>
-            {!cameras.length && <p className="text-sm text-gray-600">ยังไม่มีกล้อง</p>}
-            {cameras.map((camera) => <p key={camera.id} className="text-sm text-gray-600">
-              {kindLabel[camera.kind]} · {camera.hasToken ? "มี token" : "ยังไม่มี token"} · ติดต่อครั้งล่าสุด: {camera.lastSeenAt ? new Date(camera.lastSeenAt).toLocaleString("th-TH", { timeZone: "Asia/Bangkok" }) : "ยังไม่เคยติดต่อ"}
-            </p>)}
+        return <li key={room.id} className="flex flex-wrap items-center justify-between gap-4 p-5 hover:bg-cp-surface-subtle">
+          <div className="space-y-1.5">
+            <h3 className="text-base font-semibold text-cp-ink">{room.name}</h3>
+            {!cameras.length && <p className="text-sm text-cp-muted">ยังไม่มีกล้อง</p>}
+            {cameras.map((camera) => (
+              <div key={camera.id} className="flex flex-wrap items-center gap-2 text-sm text-cp-muted">
+                <span className="font-medium text-cp-ink">{kindLabel[camera.kind]}</span>
+                <span className={badgeClass(camera.hasToken ? "success" : "neutral")}>
+                  {camera.hasToken ? "มี token" : "ยังไม่มี token"}
+                </span>
+                <span>· ติดต่อครั้งล่าสุด: {camera.lastSeenAt ? new Date(camera.lastSeenAt).toLocaleString("th-TH", { timeZone: "Asia/Bangkok" }) : "ยังไม่เคยติดต่อ"}</span>
+              </div>
+            ))}
           </div>
           <div className="flex flex-wrap gap-2">
-            <button disabled={busy} onClick={() => issue(room, "front")} className="rounded-md border px-3 py-2 text-sm disabled:opacity-50">{busy ? "กำลังออก token..." : front?.hasToken ? "ออก token หน้าห้องใหม่" : "ออก token หน้าห้อง"}</button>
-            <button disabled={busy} onClick={() => issue(room, "door")} className="rounded-md border px-3 py-2 text-sm disabled:opacity-50">{busy ? "กำลังออก token..." : door?.hasToken ? "ออก token ประตูใหม่" : "ออก token ประตู"}</button>
-            <button disabled={busy} onClick={() => issue(room, "overview")} className="rounded-md border px-3 py-2 text-sm disabled:opacity-50">{busy ? "กำลังออก token..." : overview?.hasToken ? "ออก token ภาพรวมใหม่" : "ออก token ภาพรวม"}</button>
-            {front && !overview && <button disabled={busy} onClick={() => convert(room)} className="rounded-md border px-3 py-2 text-sm disabled:opacity-50">เปลี่ยนกล้องหน้าห้องเป็นภาพรวม</button>}
-            {front && overview && <Link href={`/admin/cameras/${front.id}/zones`} className="rounded-md border px-3 py-2 text-sm">ตั้งโซนกล้องเช็คชื่อ</Link>}
+            <button disabled={busy} onClick={() => issue(room, "front")} className={`${ui.btnSecondary} !min-h-10 !px-3.5 text-sm`}>{busy ? "กำลังออก token..." : front?.hasToken ? "ออก token หน้าห้องใหม่" : "ออก token หน้าห้อง"}</button>
+            <button disabled={busy} onClick={() => issue(room, "door")} className={`${ui.btnSecondary} !min-h-10 !px-3.5 text-sm`}>{busy ? "กำลังออก token..." : door?.hasToken ? "ออก token ประตูใหม่" : "ออก token ประตู"}</button>
+            <button disabled={busy} onClick={() => issue(room, "overview")} className={`${ui.btnSecondary} !min-h-10 !px-3.5 text-sm`}>{busy ? "กำลังออก token..." : overview?.hasToken ? "ออก token ภาพรวมใหม่" : "ออก token ภาพรวม"}</button>
+            {front && !overview && <button disabled={busy} onClick={() => convert(room)} className={`${ui.btnSecondary} !min-h-10 !px-3.5 text-sm`}>เปลี่ยนกล้องหน้าห้องเป็นภาพรวม</button>}
+            {front && overview && <Link href={`/admin/cameras/${front.id}/zones`} className={`${ui.btnSecondary} !min-h-10 !px-3.5 text-sm`}>ตั้งโซนกล้องเช็คชื่อ</Link>}
           </div>
         </li>;
       })}</ul>}

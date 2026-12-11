@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
 import { LeaveAccess } from "@/components/leave-access";
+import { badgeClass, ui } from "@/lib/ui";
 import {
   DOCUMENT_FIELDS,
   formatSession,
@@ -79,65 +80,77 @@ function TeacherLeaveReviewPage() {
   }
 
   return (
-    <main className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-semibold">ตรวจคำขอลา</h1>
-        <p className="mt-1 text-sm text-gray-600">
-          ตรวจข้อมูลคาบ ข้อความ OCR และหลักฐานก่อนตัดสินใจ
-        </p>
-      </div>
+    <main className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6 cp-enter">
+      <header className={ui.pageHeader}>
+        <div>
+          <h1>ตรวจคำขอลา</h1>
+          <p className="mt-1 text-sm text-cp-muted">ตรวจข้อมูลคาบ ข้อความ OCR และหลักฐานก่อนตัดสินใจ</p>
+        </div>
+        {requests && (
+          <span className={badgeClass(requests.some((r) => r.status === "pending") ? "warning" : "info")}>
+            รอตรวจ {requests.filter((r) => r.status === "pending").length} รายการ
+          </span>
+        )}
+      </header>
       {error && (
-        <p
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-700"
-        >
+        <p role="alert">
           {error}
         </p>
       )}
       {requests === null ? (
-        error ? <RetryButton /> : <p role="status">กำลังโหลด...</p>
+        error ? <RetryButton /> : <p role="status" className={ui.feedback}>กำลังโหลด...</p>
       ) : requests.length === 0 ? (
-        <p className="rounded-lg border p-4 text-gray-600">ไม่มีคำขอลา</p>
+        <p className={ui.feedback}>ไม่มีคำขอลา</p>
       ) : (
         <ul className="space-y-4">
           {requests.map((request) => (
             <li
               key={request.id}
               id={`request-${request.id}`}
-              className="space-y-3 rounded-lg border bg-white p-4"
+              className={`${ui.surface} space-y-4`}
             >
-              <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="font-medium">
+                  <h2 className="text-lg font-semibold text-cp-ink">
                     {formatSession(request.session)}
                   </h2>
-                  <p className="text-sm text-gray-600">
+                  <p className="mt-1 text-sm font-medium text-cp-muted">
                     {request.student.fullName || "ไม่พบชื่อ"}
                     {request.student.studentId
                       ? ` · ${request.student.studentId}`
                       : ""}
                   </p>
                 </div>
-                <span className="rounded-full border px-2 py-1 text-sm">
+                <span
+                  className={badgeClass(
+                    request.status === "approved"
+                      ? "success"
+                      : request.status === "rejected"
+                        ? "danger"
+                        : "warning",
+                  )}
+                >
                   {STATUS_LABEL[request.status]}
                 </span>
               </div>
-              <div className="space-y-1 text-sm">
+              <div className="space-y-2 rounded-xl border border-cp-border bg-cp-surface-subtle p-4 text-sm">
                 <p>
-                  <strong>เหตุผล:</strong> {request.reason}
+                  <strong className="text-cp-ink">เหตุผล:</strong>{" "}
+                  <span className="text-cp-ink">{request.reason}</span>
                 </p>
                 {DOCUMENT_FIELDS.map(([key, label]) => request.documentDetails?.[key] ? (
-                  <p key={key}><strong>{label}:</strong> {request.documentDetails[key]}</p>
+                  <p key={key}><strong className="text-cp-ink">{label}:</strong> {request.documentDetails[key]}</p>
                 ) : null)}
                 <p>
-                  <strong>OCR:</strong> {OCR_STATUS_LABEL[request.ocrStatus]}
+                  <strong className="text-cp-ink">OCR:</strong>{" "}
+                  <span className="text-cp-muted">{OCR_STATUS_LABEL[request.ocrStatus]}</span>
                 </p>
                 {request.ocrText && (
-                  <p className="whitespace-pre-wrap text-gray-700">
+                  <p className="whitespace-pre-wrap rounded-lg border border-cp-border bg-cp-surface p-3 text-xs leading-relaxed text-cp-muted">
                     {request.ocrText}
                   </p>
                 )}
-                <p className="text-gray-500">
+                <p className="text-xs text-cp-muted">
                   ส่งเมื่อ {formatSubmittedAt(request.createdAt)}
                 </p>
               </div>
@@ -146,20 +159,22 @@ function TeacherLeaveReviewPage() {
                   type="button"
                   disabled={busy === request.id}
                   onClick={() => void openEvidence(request.id)}
-                  className="text-sm text-blue-700 underline disabled:opacity-50"
+                  className={`${ui.btnSecondary} !min-h-10 !px-3.5 text-sm disabled:opacity-50`}
                 >
                   เปิดหลักฐาน: {request.attachments[0].fileName}
                 </button>
               )}
               {request.reviewNote && (
-                <p className="text-sm">หมายเหตุที่บันทึก: {request.reviewNote}</p>
+                <p className="rounded-lg bg-cp-selected px-3.5 py-2 text-sm text-cp-action-hover">
+                  หมายเหตุที่บันทึก: {request.reviewNote}
+                </p>
               )}
-                <div className="space-y-3 border-t pt-3">
+                <div className="space-y-3 border-t border-cp-border pt-4">
                   <label
                     htmlFor={`review-note-${request.id}`}
                     className="block"
                   >
-                    <span className="mb-1 block text-sm font-medium">
+                    <span className="mb-1.5 block text-sm font-medium text-cp-ink">
                       หมายเหตุถึงนักศึกษา (ถ้ามี)
                     </span>
                     <textarea
@@ -175,12 +190,12 @@ function TeacherLeaveReviewPage() {
                       className="min-h-20 w-full rounded-lg border px-3 py-2"
                     />
                   </label>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-2.5">
                     {request.status !== "approved" && <button
                       type="button"
                       disabled={busy === request.id}
                       onClick={() => void review(request.id, "approved")}
-                      className="rounded-lg bg-green-700 px-3 py-2 text-white disabled:opacity-50"
+                      className="rounded-lg bg-cp-success px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-[#0b5d3f] disabled:opacity-50"
                     >
                       {busy === request.id ? "กำลังบันทึก..." : request.status === "rejected" ? "เปลี่ยนเป็นอนุมัติ" : "อนุมัติ"}
                     </button>}
@@ -188,7 +203,7 @@ function TeacherLeaveReviewPage() {
                       type="button"
                       disabled={busy === request.id}
                       onClick={() => void review(request.id, "rejected")}
-                      className="rounded-lg bg-red-700 px-3 py-2 text-white disabled:opacity-50"
+                      className="rounded-lg bg-cp-danger px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-[#961f1f] disabled:opacity-50"
                     >
                       {request.status === "approved" ? "ยกเลิกการอนุมัติ" : "ปฏิเสธ"}
                     </button>}
