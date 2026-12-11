@@ -7,7 +7,7 @@ import { CoursesService } from '../courses/courses.service.js';
 import { RosterService } from '../courses/roster.service.js';
 import { DoorEntries } from '../door/door-entries.js';
 import { DOOR_REPO, type DoorRepo, type StoredTrip } from '../door/door.repo.js';
-import { inSession, outOfRoom, tripSeconds, type OutLabel } from '../door/out-of-room.js';
+import { inSession, isBrief, outOfRoom, tripSeconds, type OutLabel } from '../door/out-of-room.js';
 import { statusWithoutRow } from '../reports/report-status.js';
 import type { SessionView } from '../sessions/sessions.service.js';
 import type { AppUser } from '../users/users.service.js';
@@ -133,7 +133,7 @@ export class AttendanceService {
       tripsByUser.set(t.userId, [...(tripsByUser.get(t.userId) ?? []), t]);
     }
     const reviews = trips
-      .filter((t) => t.status === 'pending')
+      .filter((t) => t.status === 'pending' && !isBrief(t))
       .sort((a, b) => b.outAt.getTime() - a.outAt.getTime());
     // คนที่ออกจากรายชื่อไปแล้วแต่ยังมีรอบรอตรวจ ต้องยังเห็นและจัดการได้
     const rosterIds = new Set(entries.flatMap((e) => (e.userId ? [e.userId] : [])));

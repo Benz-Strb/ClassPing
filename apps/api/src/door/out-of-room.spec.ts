@@ -227,3 +227,19 @@ describe('นับเฉพาะเวลาในคาบ', () => {
     expect(outOfRoom([inside], start, end, 15, end)).toMatchObject({ minutes: 30, label: 'gone' });
   });
 });
+
+describe('รอบที่กลับเร็วมาก (เดินไปหน้าประตูแล้วหันกลับ)', () => {
+  it('ไม่ถึง 10 วินาทีไม่นับและไม่แสดง ครบ 10 วินาทีนับ', () => {
+    expect(inSession([trip(0, 9), trip(0, 10, 5)], startsAt)).toEqual([trip(0, 10, 5)]);
+    expect(outOfRoom([trip(0, 8), trip(0, 5, 1)], startsAt, endsAt, 15, endsAt)).toEqual({
+      totalSeconds: 0,
+      minutes: 0,
+      label: null,
+    });
+  });
+
+  it('รอบที่ยังไม่กลับนับเสมอ', () => {
+    const open = { outAt: t('00:00'), backAt: null };
+    expect(inSession([open], startsAt)).toEqual([open]);
+  });
+});

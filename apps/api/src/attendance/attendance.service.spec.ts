@@ -638,6 +638,22 @@ describe('AttendanceService.view รอบนอกห้อง', () => {
     expect(repo.userLookups).toEqual([['u9']]);
   });
 
+  it('รอบที่กลับภายใน 10 วินาที ไม่ขึ้นทั้งในแถวและรอตรวจ', async () => {
+    const { service, doorTrips } = setup();
+    const back = (sec: number) => new Date(at(7).getTime() + sec * 1000);
+    doorTrips.list = [
+      trip({ id: 'p1', status: 'pending', userId: 'u2', outAt: at(7), backAt: back(8) }),
+      trip({ id: 'p2', status: 'pending', userId: 'u2', outAt: at(7), backAt: back(40) }),
+      trip({ id: 'c1', outAt: at(7), backAt: back(5), backBy: 'front' }),
+    ];
+    const view = await service.view(teacher, SESSION_ID);
+    expect(view.tripReviews.map((r) => r.id)).toEqual(['p2']);
+    expect(view.rows.find((r) => r.studentCode === '66000001')!.outOfRoom).toMatchObject({
+      label: null,
+      trips: [],
+    });
+  });
+
   it('ไม่มี pending นอกรายชื่อ ไม่ถามบัญชีเพิ่ม', async () => {
     const { service, doorTrips, repo } = setup();
     doorTrips.list = [trip({ id: 'p2', status: 'pending', userId: 'u2' })];

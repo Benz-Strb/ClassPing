@@ -11,9 +11,17 @@ export interface OutOfRoom {
   label: OutLabel | null;
 }
 
-// รอบที่กลับก่อนหรือพอดีเวลาเริ่มคาบอยู่นอกคาบ ไม่นับและไม่แสดง
+// กล้องประตูไม่เห็นตัวประตู คนที่เดินไปหน้าประตูแล้วหันกลับจึงถูกจดว่าออก (วัดได้ 5 และ 8 วินาที)
+const BRIEF_MS = 10_000;
+
+// รอบที่กลับเร็วมาก ถือว่าไม่ได้ออก แถวยังอยู่ในฐานข้อมูล
+export function isBrief(trip: TripTimes): boolean {
+  return trip.backAt !== null && trip.backAt.getTime() - trip.outAt.getTime() < BRIEF_MS;
+}
+
+// รอบที่กลับก่อนหรือพอดีเวลาเริ่มคาบอยู่นอกคาบ ไม่นับและไม่แสดง รอบที่กลับเร็วมากก็เช่นกัน
 export function inSession<T extends TripTimes>(trips: T[], startsAt: Date): T[] {
-  return trips.filter((t) => !t.backAt || t.backAt.getTime() > startsAt.getTime());
+  return trips.filter((t) => !t.backAt || (t.backAt.getTime() > startsAt.getTime() && !isBrief(t)));
 }
 
 // นับเฉพาะส่วนที่อยู่ในคาบ: จากที่หลังกว่าของเวลาออกกับเวลาเริ่มคาบ
