@@ -53,6 +53,16 @@ const CACHE_MS = 60_000;
 // face service ไม่ตอบ เว้นนาน ส่วนตอบแล้วแต่ไม่ผ่าน (ไม่เจอหน้า/ไม่ตรง) เว้นสั้น ๆ จะได้ไม่มาสายเกินจริง
 export const VERIFY_DOWN_BACKOFF_MS = 30_000;
 export const VERIFY_FAIL_BACKOFF_MS = 5_000;
+// คนที่มีรอบเปิดยืนอยู่หน้าประตูนาน ๆ ไม่ต้องตรวจครอปซ้ำทุกเฟรม
+const DOOR_VERIFY_MS = 30_000;
+
+// คนที่มีรอบเปิดและเห็นหน้าจากมุมประตู รอให้กล้องประตูเห็นคนเดินเข้า
+interface AtDoor {
+  seenAt: Date;
+  verifiedAt: number;
+  // ขาเข้าที่ลองปิดรอบแล้วไม่ได้ (ก่อนเวลาออก) ไม่ต้องถามฐานข้อมูลซ้ำ
+  tried: number | null;
+}
 
 type Matching = { gallery: GalleryEntry[]; thresholds: { acceptMin: number; reviewMin: number } };
 // problem = null คือผ่าน, waiting = ยังอยู่ในช่วงเว้น ไม่ได้ตรวจจริง
@@ -77,6 +87,7 @@ export class FrameProcessor {
   private readonly unknowns = new Map<string, { endsAt: Date; embeddings: number[][] }>();
   // คนที่ตรวจครอปไม่ผ่าน -> เวลาที่ตรวจใหม่ได้ แยกตามคาบ
   private readonly verifyWaits = new Map<string, { endsAt: Date; until: Map<string, number> }>();
+  private readonly doorWaits = new Map<string, { endsAt: Date; byUser: Map<string, AtDoor> }>();
 
   constructor(
     @Inject(ATTENDANCE_REPO) private readonly repo: AttendanceRepo,
@@ -113,6 +124,8 @@ export class FrameProcessor {
     const results: FaceResult[] = [];
     const seenAt = new Date(job.receivedAt);
     const live: LiveFace[] = [];
+    // ขาเข้าอาจมาถึงหลังภาพที่เห็นหน้า จึงลองทุกเฟรมแม้ไม่มีหน้าแล้ว
+    if (board) await this.closeAtDoor(job.sessionId);
     if (!faces.length) {
       this.liveFaces.set(job.sessionId, seenAt, live, !board);
       if (frameId) this.faceResults.put(job.cameraId, frameId, results);
@@ -181,7 +194,11 @@ export class FrameProcessor {
             })
           : null;
         if (verdict.kind === 'match' && liveness !== 'spoof') {
-          await this.closeTripIfOut(job.sessionId, verdict.userId, seenAt, verify);
+          if (board && job.atDoor && verify) {
+            await this.seenAtDoor(job.sessionId, context.endsAt, verdict.userId, seenAt, verify);
+          } else {
+            await this.closeTripIfOut(job.sessionId, verdict.userId, seenAt, verify);
+          }
         }
         await this.record(job.sessionId, context, verdict, face, seenAt, liveness, verify);
         outcome[verdict.kind === 'match' ? 'matched' : 'review']++;
@@ -242,6 +259,56 @@ export class FrameProcessor {
       if (closed) await this.openTrips.remove(sessionId, userId);
     } catch (error) {
       this.logger.warn(`ปิดรอบนอกห้องของ ${userId} ไม่สำเร็จ: ${String(error)}`);
+    }
+  }
+
+  // มุมประตูเห็นทะลุออกไปนอกห้อง เห็นหน้าอย่างเดียวจึงยังไม่ถือว่ากลับมา
+  private async seenAtDoor(
+    sessionId: string,
+    endsAt: Date,
+    userId: string,
+    seenAt: Date,
+    verify: () => Promise<Verification>,
+  ) {
+    try {
+      if (!(await this.openTrips.has(sessionId, userId))) return;
+      const waits = this.doorWaits.get(sessionId) ?? { endsAt, byUser: new Map() };
+      const last = waits.byUser.get(userId);
+      let verifiedAt = last?.verifiedAt ?? -Infinity;
+      if (seenAt.getTime() - verifiedAt >= DOOR_VERIFY_MS) {
+        if ((await verify()).problem !== null) return;
+        verifiedAt = seenAt.getTime();
+      }
+      waits.byUser.set(userId, { seenAt, verifiedAt, tried: last?.tried ?? null });
+      this.doorWaits.set(sessionId, waits);
+    } catch (error) {
+      this.logger.warn(`ดูรอบนอกห้องของ ${userId} ไม่สำเร็จ: ${String(error)}`);
+      return;
+    }
+    await this.closeAtDoor(sessionId);
+  }
+
+  // ปิดรอบของคนที่เห็นหน้าประตู เมื่อกล้องประตูเห็นคนเดินเข้าในช่วงเดียวกัน
+  private async closeAtDoor(sessionId: string) {
+    const waits = this.doorWaits.get(sessionId);
+    if (!waits) return;
+    for (const [userId, wait] of waits.byUser) {
+      try {
+        if (!(await this.openTrips.has(sessionId, userId))) {
+          waits.byUser.delete(userId);
+          continue;
+        }
+        const entry = this.visits.entryNear(sessionId, wait.seenAt);
+        if (!entry || entry.getTime() === wait.tried) continue;
+        if (await this.door.closeTrip(sessionId, userId, entry, 'front')) {
+          await this.openTrips.remove(sessionId, userId);
+          waits.byUser.delete(userId);
+        } else {
+          wait.tried = entry.getTime();
+        }
+      } catch (error) {
+        this.logger.warn(`ปิดรอบนอกห้องของ ${userId} ไม่สำเร็จ: ${String(error)}`);
+      }
     }
   }
 
@@ -422,7 +489,7 @@ export class FrameProcessor {
   private forgetEndedSessions() {
     const now = this.now();
     this.streaks.forgetEnded(now);
-    for (const map of [this.unknowns, this.verifyWaits]) {
+    for (const map of [this.unknowns, this.verifyWaits, this.doorWaits]) {
       for (const [sessionId, entry] of map) {
         if (entry.endsAt <= now) map.delete(sessionId);
       }

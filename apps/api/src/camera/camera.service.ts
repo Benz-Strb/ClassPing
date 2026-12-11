@@ -61,10 +61,13 @@ export const MAX_WAITING_FRAMES = 20;
 const MINUTE = 60_000;
 // บอร์ดเก็บข้ามเส้นที่ส่งไม่ได้ไว้ส่งซ้ำได้ไม่เกินนี้ (ต้องตรงกับ DOOR_RETRY_MAX_S ของบอร์ด)
 const DOOR_LATE_MAX_MS = 10 * MINUTE;
+// แอดมินแก้ preset พักกลางคาบ มีผลภายในเวลานี้
+const REST_PRESET_CACHE_MS = MINUTE;
 
 @Injectable()
 export class CameraService {
   private readonly logger = new Logger(CameraService.name);
+  private readonly restPresets = new Map<string, { preset: string | null; loadedAt: number }>();
 
   constructor(
     @Inject(CAMERA_REPO) private readonly repo: CameraRepo,
@@ -187,9 +190,26 @@ export class CameraService {
       // บอร์ดรุ่นเดิมไม่มี frameId งานหน้าตาเหมือนเดิม
       ...(frameId && { frameId, flags }),
       ...(preset && { preset }),
+      ...(preset && (await this.isRestPreset(camera.id, preset)) && { atDoor: true as const }),
     });
     if (!frameId) return { queued: true };
     return { queued: true, visit: await this.zoneVisits.due(live.id, receivedAt) };
+  }
+
+  // preset พักคือมุมที่มองประตู ไม่ได้ตั้งไว้บอร์ดใช้โซนแรก
+  private async isRestPreset(cameraId: string, preset: string): Promise<boolean> {
+    const now = this.now().getTime();
+    let hit = this.restPresets.get(cameraId);
+    if (!hit || now - hit.loadedAt >= REST_PRESET_CACHE_MS) {
+      try {
+        const { restPreset, zones } = await this.repo.zones(cameraId);
+        hit = { preset: restPreset ?? zones[0]?.widePreset ?? null, loadedAt: now };
+        this.restPresets.set(cameraId, hit);
+      } catch (error) {
+        this.logger.warn(`อ่าน preset พักของกล้อง ${cameraId} ไม่ได้: ${String(error)}`);
+      }
+    }
+    return hit?.preset === preset;
   }
 
   // ผลรายหน้าของเฟรมที่บอร์ดส่งมา null = ยังไม่ประมวลผล หรือไม่ใช่เฟรมของกล้องนี้

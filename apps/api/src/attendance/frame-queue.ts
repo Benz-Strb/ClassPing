@@ -10,13 +10,20 @@ export const FRAMES_QUEUE_NAME = 'frames';
 // หนึ่งเฟรมจากกล้องหน้าห้อง receivedAt คือเวลาที่ API รับ ใช้เป็นเวลาที่เห็นหน้า
 // image = ภาพให้ face service ตรวจ, result = บอร์ดตรวจหน้ามาแล้ว
 // บอร์ดหมุนโซนส่ง frameId (เก็บผลรายหน้าให้บอร์ดถาม), preset และป้ายต่อหน้าตามลำดับหน้า
+// atDoor = ถ่ายตอนมองประตู อาจเห็นคนที่ยืนอยู่นอกห้อง
 export type FrameJob = {
   sessionId: string;
   cameraId: string;
   receivedAt: string;
 } & (
   | { image: string }
-  | { result: DetectResult; frameId?: string; preset?: string; flags?: FaceFlags[] }
+  | {
+      result: DetectResult;
+      frameId?: string;
+      preset?: string;
+      atDoor?: true;
+      flags?: FaceFlags[];
+    }
 );
 
 export interface FrameQueue {

@@ -8,6 +8,9 @@ import { StudentZones, ZONE_TTL_MS } from './student-zones.js';
 export const REVISIT_MS = 90_000;
 // เห็นตัวภายใน 3 นาทีหลังขาเข้า เวลากลับ = เวลาขาเข้า
 export const ENTRY_BACK_MS = 3 * 60_000;
+// กล้องมองประตูเห็นหน้าคนเดินเข้าราว 10 วิหลังข้ามเส้น และอาจเห็นก่อนข้ามเล็กน้อย
+const DOOR_SEEN_AFTER_MS = 15_000;
+const DOOR_SEEN_BEFORE_MS = 5_000;
 
 // preset ที่บอร์ดควรไปเยี่ยมเพราะมีคนนอกห้อง (ขาเข้าประตู หรือครบ 90 วิ)
 export interface ZoneVisitSource {
@@ -100,6 +103,13 @@ export class ZoneVisits implements ZoneVisitSource {
   entryFor(sessionId: string, seenAt: Date): Date | null {
     const from = new Date(seenAt.getTime() - ENTRY_BACK_MS);
     return this.entries.between(sessionId, from, seenAt).at(-1) ?? null;
+  }
+
+  // ขาเข้าล่าสุดที่ใกล้กับตอนเห็นหน้าจากมุมประตู ไม่มี = คนนี้อาจยังยืนอยู่นอกห้อง
+  entryNear(sessionId: string, seenAt: Date): Date | null {
+    const from = new Date(seenAt.getTime() - DOOR_SEEN_AFTER_MS);
+    const to = new Date(seenAt.getTime() + DOOR_SEEN_BEFORE_MS);
+    return this.entries.between(sessionId, from, to).at(-1) ?? null;
   }
 
   // จำนวนคาบที่จำอยู่ ไว้เทสต์

@@ -322,7 +322,12 @@ describe('CameraService.acceptDoorCrossing', () => {
 
   it('at ในอนาคตไม่เกิน 30 วิ (นาฬิกาบอร์ดเร็ว) ใช้เวลาที่รับ', async () => {
     const { service, outs } = setup();
-    await service.acceptDoorCrossing(door, 'out', [], new Date(NOW.getTime() + 5_000).toISOString());
+    await service.acceptDoorCrossing(
+      door,
+      'out',
+      [],
+      new Date(NOW.getTime() + 5_000).toISOString(),
+    );
     expect(outs[0].outAt).toEqual(NOW);
   });
 
@@ -631,6 +636,35 @@ describe('CameraService ผลรายหน้า (บอร์ดหมุน
       frameId: FRAME_ID,
       preset: 'p1',
       flags: [{ decideOnly: true, smallFace: false }],
+    });
+  });
+
+  describe('เฟรมตอนกล้องมองประตู (preset พัก)', () => {
+    const zone = (widePreset: string) => ({ name: widePreset, widePreset, zooms: [] });
+    const atDoor = async (preset: string, opts: Parameters<typeof setup>[0]) => {
+      const t = setup(opts);
+      await t.service.acceptFaces(front, body({ frameId: FRAME_ID, preset }));
+      await t.service.acceptFaces(front, body({ frameId: FRAME_ID, preset }));
+      return { t, marks: t.added.map((j) => 'atDoor' in j && j.atDoor) };
+    };
+
+    it('ติด atDoor เฉพาะ preset พัก และอ่านโซนครั้งเดียว', async () => {
+      const zones = { restPreset: '26', zones: [zone('27'), zone('26')] };
+      const door = await atDoor('26', { zones });
+      expect(door.marks).toEqual([true, true]);
+      expect(door.t.zoneCalls).toEqual(['cam1']);
+      expect((await atDoor('27', { zones })).marks).toEqual([false, false]);
+    });
+
+    it('ไม่ได้ตั้ง preset พัก ใช้โซนแรกเหมือนบอร์ด', async () => {
+      const zones = { restPreset: null, zones: [zone('5'), zone('6')] };
+      expect((await atDoor('5', { zones })).marks).toEqual([true, true]);
+    });
+
+    it('อ่านโซนไม่ได้ ยังรับเฟรม', async () => {
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      expect((await atDoor('26', { zonesFail: true })).marks).toEqual([false, false]);
+      warn.mockRestore();
     });
   });
 
