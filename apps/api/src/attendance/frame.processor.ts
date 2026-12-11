@@ -21,11 +21,14 @@ import {
   type Liveness,
   type Verdict,
 } from './decide.js';
+import { FaceResults, type FaceResult } from './face-results.js';
 import type { FrameJob } from './frame-queue.js';
 import { bestTwo, loadCourseGallery, type GalleryEntry } from './gallery.js';
 import { LiveFaces, type LiveFace } from './live-faces.js';
 import { LiveStreaks } from './live-streaks.js';
 import { RejectedGuesses } from './rejected-guesses.js';
+import { StudentZones } from './student-zones.js';
+import { ZoneVisits } from './zone-visits.js';
 
 // ของที่ต้องใช้จาก module อื่น แยกออกมาให้เทสต์ใส่ของปลอมได้ง่าย
 export interface FrameDeps {
@@ -50,6 +53,15 @@ const CACHE_MS = 60_000;
 // face service ไม่ตอบ เว้นนาน ส่วนตอบแล้วแต่ไม่ผ่าน (ไม่เจอหน้า/ไม่ตรง) เว้นสั้น ๆ จะได้ไม่มาสายเกินจริง
 export const VERIFY_DOWN_BACKOFF_MS = 30_000;
 export const VERIFY_FAIL_BACKOFF_MS = 5_000;
+// คนที่มีรอบเปิดยืนอยู่หน้าประตูนาน ๆ ไม่ต้องตรวจครอปซ้ำทุกเฟรม
+const DOOR_VERIFY_MS = 30_000;
+
+// คนที่มีรอบเปิดและเห็นหน้าจากมุมประตู รอให้กล้องประตูเห็นคนเดินเข้า
+interface AtDoor {
+  seenAt: Date;
+  verifiedAt: number;
+  outAt: Date;
+}
 
 type Matching = { gallery: GalleryEntry[]; thresholds: { acceptMin: number; reviewMin: number } };
 // problem = null คือผ่าน, waiting = ยังอยู่ในช่วงเว้น ไม่ได้ตรวจจริง
@@ -74,6 +86,7 @@ export class FrameProcessor {
   private readonly unknowns = new Map<string, { endsAt: Date; embeddings: number[][] }>();
   // คนที่ตรวจครอปไม่ผ่าน -> เวลาที่ตรวจใหม่ได้ แยกตามคาบ
   private readonly verifyWaits = new Map<string, { endsAt: Date; until: Map<string, number> }>();
+  private readonly doorWaits = new Map<string, { endsAt: Date; byUser: Map<string, AtDoor> }>();
 
   constructor(
     @Inject(ATTENDANCE_REPO) private readonly repo: AttendanceRepo,
@@ -85,6 +98,9 @@ export class FrameProcessor {
     private readonly streaks: LiveStreaks,
     private readonly openTrips: OpenTrips,
     @Inject(DOOR_REPO) private readonly door: DoorRepo,
+    private readonly faceResults: FaceResults,
+    private readonly zones: StudentZones,
+    private readonly visits: ZoneVisits,
   ) {}
 
   async process(job: FrameJob): Promise<FrameOutcome> {
@@ -100,10 +116,18 @@ export class FrameProcessor {
     const { faces, width, height } = board
       ? job.result
       : await this.deps.detect(Buffer.from(job.image, 'base64'), 'image/jpeg', { crops: true });
+    // บอร์ดหมุนโซนเท่านั้นที่มี frameId/preset/ป้าย งานภาพจากเว็บแคมไม่มี
+    const frameId = board ? job.frameId : undefined;
+    const preset = board ? job.preset : undefined;
+    const flags = board ? job.flags : undefined;
+    const results: FaceResult[] = [];
     const seenAt = new Date(job.receivedAt);
     const live: LiveFace[] = [];
     if (!faces.length) {
+      // ขาเข้าอาจมาถึงหลังภาพที่เห็นหน้า จึงลองทุกเฟรมแม้ไม่มีหน้าแล้ว
+      if (board) await this.closeAtDoor(job.sessionId);
       this.liveFaces.set(job.sessionId, seenAt, live, !board);
+      if (frameId) this.faceResults.put(job.cameraId, frameId, results);
       return outcome;
     }
 
@@ -123,7 +147,7 @@ export class FrameProcessor {
       reviewMin: this.config.matchReviewMin,
     };
 
-    for (const face of faces) {
+    for (const [i, face] of faces.entries()) {
       const best = bestTwo(face.embedding, gallery);
       let verdict = classify(best, thresholds);
       if (verdict.kind === 'review' && this.rejected.isRejected(job.sessionId, verdict.userId)) {
@@ -146,32 +170,80 @@ export class FrameProcessor {
         kind: verdict.kind !== 'unknown' && liveness === 'spoof' ? 'review' : verdict.kind,
       });
 
-      if (verdict.kind === 'unknown') {
+      // ผลตรวจครอปซ้ำของหน้านี้ (ถ้าได้ตรวจ) ใช้ตัดสินผลรายหน้าและโซน
+      const checked: { verification?: Verification } = {};
+      // decideOnly: หน้าเล็กในกรอบซูม ให้บอร์ดตัดสินซูมอย่างเดียว ไม่บันทึก ไม่ปิดรอบ ไม่ตรวจครอป
+      const decideOnly = flags?.[i]?.decideOnly === true;
+      if (!decideOnly && verdict.kind === 'unknown') {
         await this.saveUnknown(job.sessionId, context.endsAt, face, seenAt);
         outcome.unknown++;
-      } else {
+      } else if (!decideOnly && verdict.kind !== 'unknown') {
         // ผลจากบอร์ดตรวจครอปซ้ำครั้งเดียวต่อหน้า ใช้ทั้งปิดรอบนอกห้องและเขียนมา/สาย
         const verify = board
-          ? once(() =>
-              this.verifyBoard(job.sessionId, context.endsAt, face, verdict.userId, seenAt, {
-                gallery,
-                thresholds,
-              }),
-            )
+          ? once(async () => {
+              checked.verification = await this.verifyBoard(
+                job.sessionId,
+                context.endsAt,
+                face,
+                verdict.userId,
+                seenAt,
+                { gallery, thresholds },
+              );
+              return checked.verification;
+            })
           : null;
         if (verdict.kind === 'match' && liveness !== 'spoof') {
-          await this.closeTripIfOut(job.sessionId, verdict.userId, seenAt, verify);
+          if (board && job.atDoor && verify) {
+            await this.seenAtDoor(job.sessionId, context.endsAt, verdict.userId, seenAt, verify);
+          } else {
+            await this.closeTripIfOut(job.sessionId, verdict.userId, seenAt, verify);
+          }
         }
         await this.record(job.sessionId, context, verdict, face, seenAt, liveness, verify);
         outcome[verdict.kind === 'match' ? 'matched' : 'review']++;
       }
+
+      // match ที่ลงเป็นรอตรวจ (spoof หรือตรวจครอปไม่ผ่าน) บอกบอร์ดเป็น review
+      const verifyFailed =
+        checked.verification !== undefined && checked.verification.problem !== null;
+      const matched =
+        verdict.kind === 'match' && liveness !== 'spoof' && !verifyFailed ? verdict.userId : null;
+      const kind = matched ? 'match' : verdict.kind === 'match' ? 'review' : verdict.kind;
+      // จำโซนเฉพาะ match ที่ตรวจครอปผ่านในเฟรมนี้ (ไม่ตรวจครอปทุกเฟรมเพื่อจำโซนอย่างเดียว)
+      if (matched && preset && checked.verification?.problem === null) {
+        this.zones.set(job.sessionId, matched, preset);
+      }
+      if (frameId) {
+        results.push({
+          kind,
+          settled: matched !== null && (await this.isSettled(job.sessionId, matched)),
+          liveness: flags?.[i]?.smallFace ? 'unchecked' : liveness,
+        });
+      }
     }
+    // ดูครบทุกหน้าในเฟรมก่อน จะได้รู้ว่ามีใครยืนรออยู่บ้าง
+    if (board) await this.closeAtDoor(job.sessionId);
     this.liveFaces.set(job.sessionId, seenAt, live, !board);
+    if (frameId) this.faceResults.put(job.cameraId, frameId, results);
     return outcome;
   }
 
+  // มีแถวมา/สายแล้ว และไม่มีรอบนอกห้องเปิด อ่านไม่ได้ถือว่ายังไม่มั่นใจ (บอร์ดซูมดูอีกที)
+  private async isSettled(sessionId: string, userId: string): Promise<boolean> {
+    try {
+      const row = await this.repo.find(sessionId, userId);
+      if (row?.status !== 'present' && row?.status !== 'late') return false;
+      return !(await this.openTrips.has(sessionId, userId));
+    } catch (error) {
+      this.logger.warn(`อ่านสถานะของ ${userId} ไม่ได้: ${String(error)}`);
+      return false;
+    }
+  }
+
   // เห็นคนที่ออกนอกห้องอยู่ด้วยความมั่นใจ ปิดรอบ ถ้า repo ไม่ปิดให้ก็ปล่อยไว้
-  // ผลจากบอร์ดต้องตรวจครอปผ่านก่อน พังตรงนี้ไม่กระทบการเช็คชื่อ
+  // ผลจากบอร์ดต้องตรวจครอปผ่านก่อน และใช้เวลาขาเข้าประตูภายใน 3 นาทีเป็นเวลากลับถ้ามี
+  // (ขาเข้านั้นอาจก่อนเวลาออก repo จะไม่ปิดให้ จึงลองใหม่ด้วยเวลาที่เห็น)
+  // พังตรงนี้ไม่กระทบการเช็คชื่อ
   private async closeTripIfOut(
     sessionId: string,
     userId: string,
@@ -181,11 +253,92 @@ export class FrameProcessor {
     try {
       if (!(await this.openTrips.has(sessionId, userId))) return;
       if (verify && (await verify()).problem !== null) return;
-      if (await this.door.closeTrip(sessionId, userId, seenAt, 'front')) {
-        await this.openTrips.remove(sessionId, userId);
-      }
+      const entry = verify ? this.visits.entryFor(sessionId, seenAt) : null;
+      const byEntry =
+        entry !== null && (await this.door.closeTrip(sessionId, userId, entry, 'front'));
+      if (entry && byEntry) this.visits.useEntry(entry);
+      const closed = byEntry || (await this.door.closeTrip(sessionId, userId, seenAt, 'front'));
+      if (closed) await this.openTrips.remove(sessionId, userId);
     } catch (error) {
       this.logger.warn(`ปิดรอบนอกห้องของ ${userId} ไม่สำเร็จ: ${String(error)}`);
+    }
+  }
+
+  // มุมประตูเห็นทะลุออกไปนอกห้อง เห็นหน้าอย่างเดียวจึงยังไม่ถือว่ากลับมา
+  private async seenAtDoor(
+    sessionId: string,
+    endsAt: Date,
+    userId: string,
+    seenAt: Date,
+    verify: () => Promise<Verification>,
+  ) {
+    try {
+      if (!(await this.openTrips.has(sessionId, userId))) return;
+      const waits = this.doorWaits.get(sessionId) ?? { endsAt, byUser: new Map() };
+      let wait = waits.byUser.get(userId);
+      if (!wait || seenAt.getTime() - wait.verifiedAt >= DOOR_VERIFY_MS) {
+        if ((await verify()).problem !== null) return;
+        const trip = (await this.door.listTrips(sessionId)).find(
+          (t) => t.userId === userId && t.backAt === null,
+        );
+        if (!trip) return;
+        wait = { seenAt, verifiedAt: seenAt.getTime(), outAt: trip.outAt };
+      }
+      waits.byUser.set(userId, { ...wait, seenAt });
+      this.doorWaits.set(sessionId, waits);
+    } catch (error) {
+      this.logger.warn(`ดูรอบนอกห้องของ ${userId} ไม่สำเร็จ: ${String(error)}`);
+    }
+  }
+
+  // ปิดรอบของคนที่เห็นหน้าประตู เมื่อกล้องประตูเห็นคนเดินเข้าในช่วงเดียวกัน
+  // คนเดินเข้า 1 ครั้งปิดได้รอบเดียว คนรอมากกว่าคนเข้า = ไม่รู้ว่าใครเข้า ยังไม่ปิดให้ใคร
+  // (คนที่ยังยืนอยู่จะถูกเห็นต่อจนเลยช่วงของขาเข้านั้น เหลือคนที่เข้าไปแล้ว)
+  private async closeAtDoor(sessionId: string) {
+    const waits = this.doorWaits.get(sessionId);
+    if (!waits) return;
+    let open: Set<string>;
+    try {
+      open = new Set(await this.openTrips.list(sessionId));
+    } catch (error) {
+      this.logger.warn(`อ่านรอบนอกห้องของคาบ ${sessionId} ไม่ได้: ${String(error)}`);
+      return;
+    }
+    const choices = new Map<string, Date[]>();
+    for (const [userId, wait] of waits.byUser) {
+      // ปิดด้วยทางอื่นไปแล้ว (อาจารย์กรอก หรือเห็นในห้อง) ไม่นับว่ารออยู่
+      if (!open.has(userId)) {
+        waits.byUser.delete(userId);
+        continue;
+      }
+      const entries = this.visits
+        .entriesNear(sessionId, wait.seenAt)
+        .filter((entry) => entry > wait.outAt);
+      if (entries.length) choices.set(userId, entries);
+    }
+    // คนที่มีตัวเลือกน้อยเลือกก่อน คนอื่นจะได้ไม่แย่งขาเข้าเดียวที่เขามี
+    const order = [...choices.keys()].sort(
+      (a, b) => choices.get(a)!.length - choices.get(b)!.length,
+    );
+    const used = new Set<Date>();
+    const free = (userId: string) => choices.get(userId)!.filter((entry) => !used.has(entry));
+    for (const userId of order) {
+      const mine = free(userId);
+      const rivals = [...choices.keys()].filter((u) => free(u).some((e) => mine.includes(e)));
+      const pool = new Set(rivals.flatMap(free));
+      if (!mine.length || rivals.length > pool.size) continue;
+      const entry = mine.at(-1)!;
+      try {
+        if (await this.door.closeTrip(sessionId, userId, entry, 'front')) {
+          this.visits.useEntry(entry);
+          used.add(entry);
+          await this.openTrips.remove(sessionId, userId);
+        }
+        waits.byUser.delete(userId);
+        choices.delete(userId);
+      } catch (error) {
+        this.logger.warn(`ปิดรอบนอกห้องของ ${userId} ไม่สำเร็จ: ${String(error)}`);
+      }
     }
   }
 
@@ -366,7 +519,7 @@ export class FrameProcessor {
   private forgetEndedSessions() {
     const now = this.now();
     this.streaks.forgetEnded(now);
-    for (const map of [this.unknowns, this.verifyWaits]) {
+    for (const map of [this.unknowns, this.verifyWaits, this.doorWaits]) {
       for (const [sessionId, entry] of map) {
         if (entry.endsAt <= now) map.delete(sessionId);
       }

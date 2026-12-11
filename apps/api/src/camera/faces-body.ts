@@ -17,7 +17,14 @@ const face = z.object({
   embedding: z.array(z.number()).length(EMBEDDING_SIZE),
   liveness: z.number().min(0).max(1).nullable(),
   crop: z.string().nullable(),
+  // บอร์ดหมุนโซน: ใช้ตัดสินซูมอย่างเดียว ไม่บันทึก · หน้าเล็กเกินตรวจ liveness
+  decideOnly: z.boolean().optional(),
+  smallFace: z.boolean().optional(),
 });
+
+// ไม่มี = บอร์ดรุ่นเดิม ไม่เก็บผลรายหน้า
+const frameId = z.uuid();
+export const MAX_PRESET_LENGTH = 64;
 
 // ISO พร้อม timezone ถ้าไม่ใช่ถือว่าไม่มี ไม่ปฏิเสธทั้งเฟรม
 const capturedAt = z.string().datetime({ offset: true }).optional().catch(undefined);
@@ -30,7 +37,22 @@ const schema = z.object({
   height: z.number().positive(),
   skippedSmall: z.number().int().min(0).default(0),
   faces: z.array(face).max(MAX_FACES),
+  frameId: frameId.optional(),
+  preset: z.string().min(1).max(MAX_PRESET_LENGTH).nullable().optional(),
 });
+
+export interface FaceFlags {
+  decideOnly: boolean;
+  smallFace: boolean;
+}
+
+export interface BoardFaces {
+  result: DetectResult;
+  frameId: string | null;
+  preset: string | null;
+  // ป้ายของแต่ละหน้า ตามลำดับเดียวกับ result.faces
+  flags: FaceFlags[];
+}
 
 function invalid(): never {
   throw new AppError(400, 'INVALID_FACES', MESSAGE);
@@ -38,6 +60,11 @@ function invalid(): never {
 
 // ตรวจผลหน้าที่บอร์ดคำนวณมาแล้ว แล้วแปลงเป็นรูปเดียวกับที่ face service คืน
 export function parseFacesBody(body: unknown, model: string): DetectResult {
+  return parseBoardFaces(body, model).result;
+}
+
+// เหมือน parseFacesBody พร้อม frameId, preset และป้ายต่อหน้าของบอร์ดหมุนโซน
+export function parseBoardFaces(body: unknown, model: string): BoardFaces {
   const parsed = schema.safeParse(body);
   if (!parsed.success) invalid();
   const data = parsed.data;
@@ -68,7 +95,21 @@ export function parseFacesBody(body: unknown, model: string): DetectResult {
       crop: f.crop,
     };
   });
-  return { width: data.width, height: data.height, faces, skippedSmall: data.skippedSmall };
+  return {
+    result: { width: data.width, height: data.height, faces, skippedSmall: data.skippedSmall },
+    frameId: data.frameId ?? null,
+    preset: data.preset ?? null,
+    flags: data.faces.map((f) => ({
+      decideOnly: f.decideOnly === true,
+      smallFace: f.smallFace === true,
+    })),
+  };
+}
+
+export function parseFrameId(value: unknown): string {
+  const parsed = frameId.safeParse(value);
+  if (!parsed.success) throw new AppError(400, 'INVALID_FRAME_ID', 'frameId ไม่ถูกต้อง');
+  return parsed.data;
 }
 
 // เวลาที่บอร์ดบอกว่าจับภาพ ไว้ log อย่างเดียว ไม่ใช้เป็นเวลาที่เห็นหน้า

@@ -18,7 +18,8 @@ class Webcam:
     ภาพอยู่ในหน่วยความจำเท่านั้น ไม่บันทึกลงดิสก์
     """
 
-    def __init__(self, index: int, max_width: int, size: tuple[int, int] = (1920, 1080)):
+    def __init__(self, index: int | str, max_width: int, size: tuple[int, int] = (1920, 1080)):
+        # index เป็นหมายเลข หรือ path ของกล้อง เช่น /dev/v4l/by-path/... (Linux ชื่อไม่สลับตอนรีบูต)
         self.index = index
         self.size = size
         self.max_width = max_width
@@ -30,10 +31,18 @@ class Webcam:
         self._thread: threading.Thread | None = None
 
     def open(self) -> None:
-        backend = cv2.CAP_AVFOUNDATION if sys.platform == "darwin" else cv2.CAP_ANY
+        if sys.platform == "darwin":
+            backend = cv2.CAP_AVFOUNDATION
+        elif sys.platform.startswith("linux"):
+            backend = cv2.CAP_V4L2
+        else:
+            backend = cv2.CAP_ANY
         cap = cv2.VideoCapture(self.index, backend)
         if not cap.isOpened():
-            raise RuntimeError(f"เปิดกล้องหมายเลข {self.index} ไม่ได้")
+            raise RuntimeError(f"เปิดกล้อง {self.index} ไม่ได้")
+        if backend == cv2.CAP_V4L2:
+            # ค่าเริ่มต้นของ OpenCV บน Linux เป็น YUYV ที่ 1080p ได้แค่ 5 ภาพ/วิ และกิน USB เยอะ
+            cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.size[0])
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.size[1])
         self._cap = cap
@@ -53,7 +62,7 @@ class Webcam:
                 continue
             fails += 1
             if fails == FAILS_BEFORE_WARNING:
-                log.warning("อ่านภาพจากกล้องหมายเลข %d ไม่ได้ ตรวจสายกล้อง", self.index)
+                log.warning("อ่านภาพจากกล้อง %s ไม่ได้ ตรวจสายกล้อง", self.index)
             # กล้องหลุดแล้ว read() คืนทันที ถ้าไม่พักจะกิน CPU เต็ม
             time.sleep(0.1)
 

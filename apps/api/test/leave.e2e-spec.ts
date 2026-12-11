@@ -18,6 +18,7 @@ import { PreviewLimitGuard, SubmitLimitGuard } from './../src/leave/preview-limi
 import {
   LEAVE_REPO,
   type LeaveRepo,
+  type LeaveBatchInput,
   type LeaveRequestInput,
   type LeaveRequestView,
   type LeaveSessionOption,
@@ -37,6 +38,14 @@ const SESSION: LeaveSessionOption = {
   endsAt: '2026-10-28T05:00:00.000Z',
   roomName: 'LAB 1',
   cancelled: false,
+};
+
+const NEXT_SESSION: LeaveSessionOption = {
+  ...SESSION,
+  id: '11111111-1111-4111-8111-111111111112',
+  onDate: '2026-10-29',
+  startsAt: '2026-10-29T02:00:00.000Z',
+  endsAt: '2026-10-29T05:00:00.000Z',
 };
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
@@ -73,13 +82,21 @@ class MemoryLeaveRepo implements LeaveRepo {
   }
 
   async studentCanRequest(_studentId: string, sessionId: string) {
-    return sessionId === SESSION.id;
+    return sessionId === SESSION.id || sessionId === NEXT_SESSION.id;
   }
 
   async hasActiveRequest(_studentId: string, sessionId: string) {
     return this.requests.some(
       (item) => item.sessionId === sessionId && item.status !== 'rejected',
     );
+  }
+
+  async createBatch(input: LeaveBatchInput) {
+    return Promise.all(input.sessionIds.map(async sessionId => {
+      const request = await this.createRequest({ ...input, sessionId });
+      await this.createAttachment({ ...input, requestId: request.id });
+      return request;
+    }));
   }
 
   async createRequest(input: LeaveRequestInput) {
@@ -95,7 +112,7 @@ class MemoryLeaveRepo implements LeaveRepo {
     this.requests.push({
       id,
       sessionId: input.sessionId,
-      session: SESSION,
+      session: input.sessionId === NEXT_SESSION.id ? NEXT_SESSION : SESSION,
       student: {
         id: input.studentId,
         studentId: '66000001',
@@ -157,13 +174,16 @@ class MemoryLeaveRepo implements LeaveRepo {
     if (!item) throw new Error('LEAVE_REQUEST_NOT_FOUND');
     if (teacherId !== 'teacher-user')
       throw new Error('LEAVE_REQUEST_FORBIDDEN');
-    if (item.status !== 'pending') throw new Error('LEAVE_REQUEST_NOT_PENDING');
+    if (item.status === decision) throw new Error('LEAVE_REQUEST_NOT_PENDING');
+    const wasApproved = item.status === 'approved';
     item.status = decision;
     item.reviewedBy = teacherId;
     item.reviewedAt = '2026-10-28T03:00:00.000Z';
     item.reviewNote = reviewNote;
     if (decision === 'approved')
       this.attendance.set(`${item.sessionId}:${item.student.id}`, 'leave');
+    else if (wasApproved && this.attendance.get(`${item.sessionId}:${item.student.id}`) === 'leave')
+      this.attendance.delete(`${item.sessionId}:${item.student.id}`);
   }
 
   async listByStudent(studentId: string) {
@@ -271,6 +291,20 @@ describe('ระบบลา (e2e)', () => {
       .attach('evidence', PNG, { filename: 'ใบรับรองแพทย์.png', contentType: 'image/png' })
       .expect(201);
     expect(repo.requests[0].attachments[0].fileName).toBe('ใบรับรองแพทย์.png');
+  });
+
+  it('ยื่นลาสองวันในคำขอเดียวและปฏิเสธทั้งชุดเมื่อมีคาบซ้ำ', async () => {
+    const submit = () => request(app.getHttpServer()).post('/leave-requests')
+      .set('x-role', 'student').field('sessionIds', JSON.stringify([SESSION.id, NEXT_SESSION.id]))
+      .field('reason', 'ลาป่วย')
+      .attach('evidence', PNG, { filename: 'leave.png', contentType: 'image/png' });
+
+    const response = await submit().expect(201);
+    expect(response.body.data.requestIds).toEqual(repo.requests.map(item => item.id));
+    expect(repo.requests.map(item => item.session.onDate)).toEqual([SESSION.onDate, NEXT_SESSION.onDate]);
+    expect(repo.requests.every(item => item.attachments.length === 1)).toBe(true);
+    await submit().expect(409);
+    expect(repo.requests).toHaveLength(2);
   });
 
   it('ยื่นคาบเดิมซ้ำได้ 409 แต่ยื่นใหม่ได้หลังถูกปฏิเสธ', async () => {
@@ -441,6 +475,24 @@ describe('ระบบลา (e2e)', () => {
       .expect({ data: [] });
   });
 
+  it('reverses a leave decision and synchronizes attendance', async () => {
+    const server = app.getHttpServer();
+    await request(server).post('/leave-requests').set('x-role', 'student')
+      .field('sessionId', SESSION.id).field('reason', 'sick')
+      .attach('evidence', PNG, { filename: 'leave.png', contentType: 'image/png' })
+      .expect(201);
+
+    const review = (decision: 'approved' | 'rejected') => request(server)
+      .post(`/leave-requests/${repo.requests[0].id}/review`).set('x-role', 'teacher')
+      .send({ decision });
+    const key = `${SESSION.id}:student-user`;
+    await review('approved').expect(200);
+    await review('rejected').expect(200);
+    expect(repo.attendance.has(key)).toBe(false);
+    await review('approved').expect(200);
+    expect(repo.attendance.get(key)).toBe('leave');
+  });
+
   it('อาจารย์ปฏิเสธคำขอโดยไม่เปลี่ยน attendance', async () => {
     const server = app.getHttpServer();
     await request(server)
@@ -546,7 +598,7 @@ describe('ระบบลา (e2e)', () => {
     await request(server)
       .post(reviewPath)
       .set('x-role', 'teacher')
-      .send({ decision: 'approved' })
+      .send({ decision: 'rejected' })
       .expect(409);
   });
 });

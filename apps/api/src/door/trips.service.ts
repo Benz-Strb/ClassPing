@@ -16,7 +16,7 @@ import { RosterService } from '../courses/roster.service.js';
 import type { AppUser } from '../users/users.service.js';
 import { DOOR_REPO, type DoorRepo, type StoredTrip } from './door.repo.js';
 import { OpenTrips } from './open-trips.js';
-import { inSession, outOfRoom, type OutLabel } from './out-of-room.js';
+import { inSession, isBrief, outOfRoom, type OutLabel } from './out-of-room.js';
 
 export interface OutOfRoomReportRow {
   sessionId: string;
@@ -25,7 +25,8 @@ export interface OutOfRoomReportRow {
   studentCode: string;
   totalSeconds: number;
   label: OutLabel | null;
-  trips: { outAt: string; backAt: string | null }[];
+  // brief = กลับภายใน 10 วินาที ไม่รวมใน totalSeconds
+  trips: { outAt: string; backAt: string | null; brief: boolean }[];
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -194,6 +195,7 @@ export class TripsService {
           trips: trips.map((t) => ({
             outAt: t.outAt.toISOString(),
             backAt: t.backAt?.toISOString() ?? null,
+            brief: isBrief(t),
           })),
         };
       })

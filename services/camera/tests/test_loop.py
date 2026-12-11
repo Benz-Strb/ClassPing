@@ -11,13 +11,16 @@ START = datetime(2026, 10, 23, 5, 0, tzinfo=UTC)
 STREAM = Stream(url="rtsp://media:8554/cam/c1?token=tok", fps=15, bitrate_kbps=1500)
 
 
-def session(minutes: int = 180, fps: float = 1.0, stream: Stream | None = None) -> Session:
+def session(
+    minutes: int = 180, fps: float = 1.0, stream: Stream | None = None, checkin: bool = True
+) -> Session:
     return Session(
         id="s1",
         course="EXAMPLE101 test",
         ends_at=START + timedelta(minutes=minutes),
         fps=fps,
         stream=stream,
+        checkin=checkin,
     )
 
 
@@ -47,6 +50,7 @@ class FakeCamera:
         self.fail_open = False
         self.opened = 0
         self.closed = 0
+        self.reads = 0
         self.is_open = False
 
     def open(self):
@@ -56,6 +60,7 @@ class FakeCamera:
         self.is_open = True
 
     def read(self):
+        self.reads += 1
         return b"jpeg" if self.is_open else None
 
     def close(self):
@@ -221,6 +226,25 @@ def test_stream_starts_with_session_and_stops_at_end(streaming):
     loop.tick()
     assert streamer.stopped == 1
     assert cam.closed == 1
+
+
+def test_loop_streams_only_when_checkin_false(streaming):
+    api, cam, clock, streamer, loop = streaming
+    api.current = session(stream=STREAM, checkin=False)
+    wait = loop.tick()
+    clock.advance(1)
+    loop.tick()
+    assert streamer.started == [STREAM.url]
+    assert cam.is_open
+    assert cam.reads == 0
+    assert api.sent == []
+    assert wait == 1.0
+    # วิดีโอตายยังถูกเริ่มใหม่ตามปกติ
+    streamer.alive = False
+    clock.advance(STREAM_RETRY_SECONDS)
+    loop.tick()
+    assert streamer.started == [STREAM.url, STREAM.url]
+    assert api.sent == []
 
 
 def test_stream_restarts_after_ffmpeg_dies_and_frames_keep_going(streaming):

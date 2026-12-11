@@ -7,7 +7,7 @@ import { CoursesService } from '../courses/courses.service.js';
 import { RosterService } from '../courses/roster.service.js';
 import { DoorEntries } from '../door/door-entries.js';
 import { DOOR_REPO, type DoorRepo, type StoredTrip } from '../door/door.repo.js';
-import { inSession, outOfRoom, tripSeconds, type OutLabel } from '../door/out-of-room.js';
+import { inSession, isBrief, outOfRoom, tripSeconds, type OutLabel } from '../door/out-of-room.js';
 import { statusWithoutRow } from '../reports/report-status.js';
 import type { SessionView } from '../sessions/sessions.service.js';
 import type { AppUser } from '../users/users.service.js';
@@ -49,6 +49,8 @@ export interface TripView {
   backAt: string | null;
   backBy: 'front' | 'teacher' | null;
   seconds: number;
+  // กลับภายใน 10 วินาที แสดงแต่ไม่รวมในเวลานอกห้อง
+  brief: boolean;
   imageUrl: string | null;
   // เวลาที่กล้องประตูเห็นเข้าห้องครั้งแรกหลังออก เสนอเป็นเวลากลับ เฉพาะรอบที่ยังไม่กลับ
   suggestedBackAt: string | null;
@@ -66,6 +68,7 @@ export interface SessionAttendance {
     guessName: string | null;
     score: number | null;
     outAt: string;
+    brief: boolean;
     imageUrl: string | null;
   }[];
   unknownTrips: { id: string; outAt: string; imageUrl: string | null }[];
@@ -216,6 +219,7 @@ export class AttendanceService {
             guessName: guess ? guess.fullName : (left?.fullName ?? null),
             score: t.confidence,
             outAt: t.outAt.toISOString(),
+            brief: isBrief(t),
             imageUrl: (t.imagePath && urls.get(t.imagePath)) || null,
           },
         ];
@@ -247,6 +251,7 @@ export class AttendanceService {
         backAt: t.backAt?.toISOString() ?? null,
         backBy: t.backBy,
         seconds: tripSeconds(t, session.startsAt, session.endsAt, now),
+        brief: isBrief(t),
         imageUrl: (t.imagePath && urls.get(t.imagePath)) || null,
         suggestedBackAt: t.backAt
           ? null

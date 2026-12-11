@@ -234,6 +234,7 @@ describe('LiveService.faces', () => {
       false,
     );
     expect(await service.faces(owner, S1)).toEqual({
+      mode: 'boxes',
       at: new Date(NOW.getTime() - 500).toISOString(),
       mirrored: false,
       faces: [
@@ -259,11 +260,68 @@ describe('LiveService.faces', () => {
 
   it('ยังไม่มีผลหรือผลเก่าเกิน ได้รายการว่าง', async () => {
     const { service } = setup([make({})]);
-    expect(await service.faces(owner, S1)).toEqual({ at: null, mirrored: true, faces: [] });
+    expect(await service.faces(owner, S1)).toEqual({
+      mode: 'boxes',
+      at: null,
+      mirrored: true,
+      faces: [],
+    });
   });
 
   it('ไม่มีสิทธิ์ดูคาบนี้ได้ 404', async () => {
     const { service } = setup([make({})]);
     expect((await rejection(service.faces(other, S1))).code).toBe('SESSION_NOT_FOUND');
+  });
+
+  it('live_faces_response_has_mode_boxes_or_list: ห้องมีกล้องภาพรวมได้รายชื่อ 60 วิ ไม่มีกรอบ', async () => {
+    const faces = [
+      { box: [0.1, 0.2, 0.2, 0.3], userId: 'ua', kind: 'match' },
+      { box: [0.6, 0.2, 0.7, 0.3], userId: null, kind: 'unknown' },
+    ] as const;
+    const seen = new Date(NOW.getTime() - 40_000);
+    const last = new Date(NOW.getTime() - 500);
+
+    // ห้องเดิม: กรอบเหมือนเดิม ไม่มีรายชื่อ
+    const plain = setup([make({})]);
+    plain.liveFaces.set(
+      S1,
+      last,
+      faces.map((f) => ({ ...f, box: [...f.box] })),
+      true,
+    );
+    const boxes = await plain.service.faces(owner, S1);
+    expect(boxes.mode).toBe('boxes');
+    expect(boxes.faces).toHaveLength(2);
+    expect(boxes).not.toHaveProperty('recent');
+
+    // ห้องมีกล้องภาพรวม: ไม่ส่งกรอบ ส่งรายชื่อคนที่เห็นใน 60 วิ ล่าสุดก่อน
+    const wide = setup([make({ hasOverview: true })]);
+    wide.liveFaces.set(S1, seen, [{ box: [0, 0, 0.1, 0.1], userId: 'ub', kind: 'review' }], false);
+    wide.liveFaces.set(
+      S1,
+      last,
+      faces.map((f) => ({ ...f, box: [...f.box] })),
+      false,
+    );
+    expect(await wide.service.faces(owner, S1)).toEqual({
+      mode: 'list',
+      at: last.toISOString(),
+      mirrored: false,
+      faces: [],
+      recent: [
+        { kind: 'match', at: last.toISOString(), name: 'สมชาย ใจดี', studentCode: '66000001' },
+        { kind: 'review', at: seen.toISOString(), name: null, studentCode: null },
+      ],
+    });
+
+    // กล้องหยุดส่งเกิน 5 วิ ยังเห็นรายชื่อที่อยู่ใน 60 วิ
+    const quiet = setup([make({ hasOverview: true })]);
+    quiet.liveFaces.set(S1, seen, [{ box: [0, 0, 0.1, 0.1], userId: 'ua', kind: 'match' }], false);
+    expect(await quiet.service.faces(owner, S1)).toMatchObject({
+      mode: 'list',
+      at: null,
+      faces: [],
+      recent: [{ kind: 'match', name: 'สมชาย ใจดี' }],
+    });
   });
 });

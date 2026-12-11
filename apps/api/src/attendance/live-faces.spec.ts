@@ -23,4 +23,37 @@ describe('LiveFaces', () => {
     expect(store.get('s1', at(5.1))).toBeNull();
     expect(store.get('s1', at(1))).toBeNull();
   });
+
+  it('recent_list_keeps_60s_and_dedupes_users: เก็บคนที่เห็นใน 60 วิล่าสุด คนละหนึ่งแถว', () => {
+    const store = new LiveFaces();
+    store.set(
+      's1',
+      T0,
+      [
+        { box: [0, 0, 0.1, 0.1], userId: 'a', kind: 'review' },
+        { box: [0.2, 0, 0.3, 0.1], userId: 'b', kind: 'match' },
+        { box: [0.4, 0, 0.5, 0.1], userId: null, kind: 'unknown' },
+      ],
+      false,
+    );
+    store.set('s1', at(30), [{ box: [0, 0, 0.1, 0.1], userId: 'a', kind: 'match' }], false);
+    store.set('s2', at(30), [{ box: [0, 0, 0.1, 0.1], userId: 'c', kind: 'match' }], false);
+    // ล่าสุดก่อน คนเดิมเก็บเวลาและชนิดล่าสุด ไม่รู้จักไม่เก็บ
+    expect(store.recent('s1', at(30))).toEqual([
+      { userId: 'a', kind: 'match', at: at(30) },
+      { userId: 'b', kind: 'match', at: T0 },
+    ]);
+    expect(store.recent('s1', at(60))).toHaveLength(2);
+    expect(store.recent('s1', at(60.1))).toEqual([{ userId: 'a', kind: 'match', at: at(30) }]);
+    expect(store.recent('s1', at(91))).toEqual([]);
+    expect(store.recent('s2', at(30))).toEqual([{ userId: 'c', kind: 'match', at: at(30) }]);
+    expect(store.recent('none', at(30))).toEqual([]);
+  });
+
+  it('เฟรมเก่ามาช้าไม่ทับเวลาที่เห็นล่าสุด', () => {
+    const store = new LiveFaces();
+    store.set('s1', at(10), [{ box: [0, 0, 0.1, 0.1], userId: 'a', kind: 'match' }], false);
+    store.set('s1', at(5), [{ box: [0, 0, 0.1, 0.1], userId: 'a', kind: 'review' }], false);
+    expect(store.recent('s1', at(10))).toEqual([{ userId: 'a', kind: 'match', at: at(10) }]);
+  });
 });

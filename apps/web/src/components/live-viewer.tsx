@@ -7,6 +7,7 @@ import { useParams, useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
 import { bangkokDate, formatDate, formatTime } from "@/lib/time";
+import { clock } from "@/lib/cctv";
 import type { LiveFaces, Recording } from "@/lib/types";
 import { CctvPlayer } from "./cctv-player";
 import { ExamBadge } from "./exam-badge";
@@ -32,6 +33,9 @@ export function LiveViewer() {
   // เว็บแคมกลับภาพก่อนส่งแต่กรอบมาจากภาพที่ยังไม่กลับ ต้องกลับกรอบเอง ส่วนกล้องบอร์ดไม่กลับ
   const [mirrored, setMirrored] = useState(true);
   const [showBoxes, setShowBoxes] = useState(true);
+  // ห้องมีกล้องภาพรวม: ภาพสดกับกล้องเช็คชื่อคนละมุม ไม่วาดกรอบ แสดงคนที่เห็นใน 60 วิแทน
+  const [mode, setMode] = useState<"boxes" | "list">("boxes");
+  const [recent, setRecent] = useState<NonNullable<LiveFaces["recent"]>>([]);
   const onFrontLive = useCallback((live: boolean) => setFrontLive(live), []);
 
   // รู้ก่อนว่าคาบนี้เวลาไหน ห้องมีกล้องอะไร และดาวน์โหลดได้ไหม
@@ -60,10 +64,16 @@ export function LiveViewer() {
       return apiFetch<LiveFaces>(`/sessions/${sessionId}/live/faces`)
         .then((data) => {
           if (stop) return;
+          setMode(data.mode === "list" ? "list" : "boxes");
           setMirrored(data.mirrored !== false);
           setFaces(data.faces);
+          setRecent(data.recent ?? []);
         })
-        .catch(() => !stop && setFaces([]))
+        .catch(() => {
+          if (stop) return;
+          setFaces([]);
+          setRecent([]);
+        })
         .finally(() => {
           running = false;
         });
@@ -74,11 +84,13 @@ export function LiveViewer() {
       stop = true;
       clearInterval(timer);
       setFaces([]);
+      setRecent([]);
     };
   }, [frontLive, sessionId]);
 
   const boxes =
     showBoxes &&
+    mode === "boxes" &&
     faces.map((face) => (
       <div
         key={face.n}
@@ -142,12 +154,50 @@ export function LiveViewer() {
             canDownload={info.canDownload}
             ready={ready}
             onFrontLive={onFrontLive}
-            frontOverlay={boxes}
+            frontOverlay={mode === "boxes" ? boxes : undefined}
           />
           {/* สูงเท่าตัวเล่น รายชื่อยาวเลื่อนในกล่องเอง */}
           <aside className="relative min-h-0">
             <div className="space-y-2 xl:absolute xl:inset-0 xl:overflow-y-auto xl:pr-1">
-              {info.cameras.includes("front") && (
+              {info.cameras.includes("front") && mode === "list" && (
+                <>
+                  <h2 className="font-medium">เห็นใน 60 วินาทีล่าสุด</h2>
+                  {!frontLive ? (
+                    <p className="text-sm text-gray-500">แสดงเฉพาะตอนดูสด</p>
+                  ) : recent.length === 0 ? (
+                    <p className="text-sm text-gray-500">
+                      กล้องเช็คชื่อยังไม่เห็นใคร
+                    </p>
+                  ) : (
+                    <ol className="grid divide-y rounded-lg border text-sm sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-1 xl:divide-y">
+                      {recent.map((person, i) => (
+                        <li
+                          key={`${person.studentCode ?? "?"}-${i}`}
+                          className="flex items-start justify-between gap-2 px-3 py-2"
+                        >
+                          <span>
+                            {person.name ?? "ยังไม่มีชื่อ"}
+                            <span className="block text-gray-500">
+                              {person.studentCode}
+                              {person.kind === "match"
+                                ? " · จำได้"
+                                : ` · ${KIND.review.label}`}
+                            </span>
+                          </span>
+                          <span className="tabular-nums text-gray-500">
+                            {clock(Date.parse(person.at))}
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                  <p className="text-xs text-gray-500">
+                    กล้องเช็คชื่อหมุนดูทีละโซน
+                    ภาพหน้าห้องเป็นกล้องภาพรวมจึงไม่มีกรอบ
+                  </p>
+                </>
+              )}
+              {info.cameras.includes("front") && mode === "boxes" && (
                 <>
                   <div className="flex items-center justify-between">
                     <h2 className="font-medium">คนในภาพหน้าห้อง</h2>

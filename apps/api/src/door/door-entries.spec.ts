@@ -33,4 +33,14 @@ describe('DoorEntries', () => {
     setNow(new Date(t('05:00').getTime() + 24 * 60 * 60 * 1000));
     expect(entries.between('s1', t('02:00'), t('06:00'))).toEqual([]);
   });
+
+  it('unused ไม่คืนขาเข้าที่ใช้แล้ว แม้อีกคนเข้าเวลาเดียวกัน', () => {
+    const { entries } = setup();
+    entries.add('s1', t('02:10'), t('05:00'));
+    entries.add('s1', t('02:10'), t('05:00'));
+    const range = ['s1', t('02:00'), t('03:00')] as const;
+    entries.use(entries.unused(...range)[0]);
+    expect(entries.unused(...range)).toEqual([t('02:10')]);
+    expect(entries.between(...range)).toHaveLength(2);
+  });
 });

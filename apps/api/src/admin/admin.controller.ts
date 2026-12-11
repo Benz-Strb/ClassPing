@@ -14,10 +14,7 @@ export class AdminController {
   }
 
   @Patch('users/:id/role')
-  changeRole(
-    @Param('id') id: string,
-    @Body() body: unknown,
-  ): Promise<AdminUser> {
+  changeRole(@Param('id') id: string, @Body() body: unknown): Promise<AdminUser> {
     return this.admin.changeRole(id, body);
   }
 
@@ -47,5 +44,15 @@ export class AdminController {
     @Body() body: unknown,
   ): Promise<{ cameraId: string; roomId: string; token: string }> {
     return this.admin.createCameraToken(roomId, body);
+  }
+
+  @Post('cameras/:roomId/convert-to-overview')
+  convertToOverview(@Param('roomId') roomId: string): Promise<{
+    cameraId: string;
+    roomId: string;
+    token: string;
+    overviewCameraId: string;
+  }> {
+    return this.admin.convertFrontToOverview(roomId);
   }
 }

@@ -87,6 +87,7 @@ export class SupabaseLiveRepo implements LiveRepo {
   private async withCameras(rows: Row[]): Promise<WatchableSession[]> {
     const roomIds = [...new Set(rows.map((r) => r.room_id))];
     const cameras = new Map<string, string>();
+    const overviews = new Map<string, string>();
     const doors = new Map<string, string>();
     if (roomIds.length) {
       const { data, error } = await this.db
@@ -95,7 +96,8 @@ export class SupabaseLiveRepo implements LiveRepo {
         .in('room_id', roomIds);
       if (error) throw dbError();
       for (const c of data as { id: string; room_id: string; kind: string }[]) {
-        (c.kind === 'door' ? doors : cameras).set(c.room_id, c.id);
+        const target = c.kind === 'door' ? doors : c.kind === 'overview' ? overviews : cameras;
+        target.set(c.room_id, c.id);
       }
     }
     return rows.map((r) => ({
@@ -111,8 +113,10 @@ export class SupabaseLiveRepo implements LiveRepo {
       startsAt: new Date(r.starts_at),
       endsAt: new Date(r.ends_at),
       proctorIds: r.session_proctors.map((p) => p.user_id),
-      cameraId: cameras.get(r.room_id) ?? null,
+      // ห้องที่มีกล้องภาพรวม ภาพหน้าห้องคือกล้องภาพรวม (บอร์ดไม่ส่งวิดีโอ)
+      cameraId: overviews.get(r.room_id) ?? cameras.get(r.room_id) ?? null,
       doorCameraId: doors.get(r.room_id) ?? null,
+      hasOverview: overviews.has(r.room_id),
       cancelledAt: r.cancelled_at ? new Date(r.cancelled_at) : null,
     }));
   }

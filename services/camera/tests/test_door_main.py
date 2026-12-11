@@ -7,8 +7,8 @@ import pytest
 from camera.api import ApiDown, BadToken, Session
 from camera.door import Crossing
 from camera.door_main import (
+    DOOR_RETRY_MAX_S,
     FPS_LOG_SECONDS,
-    RETRY_WAIT_SECONDS,
     DoorLoop,
     DoorSender,
     SessionPoller,
@@ -169,6 +169,7 @@ def test_feeds_each_new_frame_once_and_submits_crossings():
     loop.tick()  # ภาพเดิม ไม่ประมวลผลซ้ำ
     assert counter.fed == [camera.frame]
     assert [c.direction for c in sender.submitted] == ["out"]
+    assert sender.submitted[0].at == START  # เวลาที่เห็นข้ามเส้น ส่งช้าก็ยังถูก
 
 
 def test_on_frame_called_after_feed():
@@ -263,9 +264,11 @@ class DoorApi:
     def __init__(self, *outcomes):
         self.outcomes = list(outcomes)
         self.calls = []
+        self.ats = []
 
-    def door(self, direction, images):
+    def door(self, direction, images, at=None):
         self.calls.append((direction, images))
+        self.ats.append(at)
         outcome = self.outcomes.pop(0)
         if isinstance(outcome, Exception):
             raise outcome
@@ -278,12 +281,46 @@ def test_sender_409_is_not_an_error():
     assert api.calls == [("out", [b"a"])]
 
 
-def test_sender_retries_once_after_2_seconds_then_gives_up():
-    waits = []
-    api = DoorApi(ApiDown("ล่ม"), ApiDown("ล่ม"))
-    DoorSender(api, sleep=waits.append).send(Crossing("in", []))
-    assert len(api.calls) == 2
-    assert waits == [RETRY_WAIT_SECONDS] == [2]
+def test_sender_keeps_retrying_with_backoff_until_sent():
+    clock, waits = Clock(), []
+
+    def sleep(seconds):
+        waits.append(seconds)
+        clock.advance(seconds)
+
+    api = DoorApi(*[ApiDown("ล่ม")] * 6, "matched")
+    DoorSender(api, sleep=sleep, now=clock).send(Crossing("out", [b"a"], at=START))
+    assert len(api.calls) == 7
+    assert waits == [2, 4, 8, 16, 30, 30]
+    assert api.ats == [START] * 7
+
+
+def test_sender_drops_crossing_older_than_10_minutes():
+    clock, waits = Clock(), []
+    clock.advance(DOOR_RETRY_MAX_S - 1)
+
+    def sleep(seconds):
+        waits.append(seconds)
+        clock.advance(seconds)
+
+    api = DoorApi(*[ApiDown("ล่ม")] * 10)
+    DoorSender(api, sleep=sleep, now=clock).send(Crossing("in", [], at=START))
+    assert DOOR_RETRY_MAX_S == 600
+    # รอบหน้าจะเลย 10 นาที API จะไม่ใช้เวลานี้แล้ว (ได้เวลาผิด) จึงทิ้งเลย ไม่รอ
+    assert len(api.calls) == 1
+    assert waits == []
+
+
+def test_sender_stop_while_api_down_returns_quickly():
+    api = DoorApi(*[ApiDown("ล่ม")] * 100)
+    sender = DoorSender(api)
+    sender.start()
+    sender.submit(Crossing("out", [b"a"], at=START))
+    time.sleep(0.05)
+    started = time.monotonic()
+    sender.stop()
+    assert time.monotonic() - started < 1
+    assert not sender._thread.is_alive()
 
 
 def test_sender_retry_succeeds():
@@ -404,3 +441,38 @@ def test_no_stream_without_url_from_api():
     poller.current = session()
     loop.tick()
     assert streamer.started == []
+
+
+# ---- ปิดโปรแกรม (systemctl stop) ----
+
+
+def test_stop_signal_raises_until_closing():
+    from camera.loop import StopSignal
+
+    stop = StopSignal()
+    with pytest.raises(SystemExit):
+        stop()
+    assert stop.requested
+    stop.closing = True
+    stop()  # ระหว่างปิดไม่โยนซ้ำ
+
+
+def test_run_loop_exits_when_sigterm_swallowed_by_npu():
+    # rknnlite ครอบ inference ด้วย except: เปล่า SystemExit จาก SIGTERM หายไป
+    # เหลือแค่ธง requested ลูปต้องดูธงเองแล้วออก ไม่วนต่อจน systemd ฆ่าทิ้ง
+    from camera.door_main import run_loop
+    from camera.loop import StopSignal
+
+    stop = StopSignal()
+
+    class SwallowingLoop:
+        ticks = 0
+
+        def tick(self) -> float:
+            self.ticks += 1
+            stop.requested = True  # SIGTERM มาระหว่าง inference แล้วถูกกลืน
+            return 0
+
+    loop = SwallowingLoop()
+    run_loop(loop, stop, preview=False)
+    assert loop.ticks == 1

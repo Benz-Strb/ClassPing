@@ -37,6 +37,9 @@ export interface LiveSessionView {
 }
 
 export interface LiveFacesView {
+  // boxes = วาดกรอบบนภาพหน้าห้องเหมือนเดิม · list = ห้องมีกล้องภาพรวม ภาพสดกับกล้องเช็คชื่อคนละมุม
+  // ไม่ส่งกรอบ ส่งรายชื่อคนที่เห็นใน 60 วิล่าสุดแทน
+  mode: 'boxes' | 'list';
   // เวลาของเฟรมที่ตรวจ null = ยังไม่มีผล / กล้องหยุดส่ง
   at: string | null;
   // วิดีโอสดของคาบนี้กลับซ้ายขวาอยู่ไหม (กรอบเป็นพิกัดภาพที่ไม่กลับ)
@@ -46,6 +49,13 @@ export interface LiveFacesView {
     n: number;
     box: [number, number, number, number];
     kind: 'match' | 'review' | 'unknown';
+    name: string | null;
+    studentCode: string | null;
+  }[];
+  // เฉพาะ mode list ล่าสุดก่อน คนละหนึ่งแถว
+  recent?: {
+    kind: 'match' | 'review';
+    at: string;
     name: string | null;
     studentCode: string | null;
   }[];
@@ -77,7 +87,7 @@ export class LiveService {
     @Inject(LIVE_REPO) private readonly repo: LiveRepo,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(CLOCK) private readonly now: Clock,
-    @Inject(LiveFaces) private readonly liveFaces: Pick<LiveFaces, 'get'>,
+    @Inject(LiveFaces) private readonly liveFaces: Pick<LiveFaces, 'get' | 'recent'>,
     @Inject(RosterService) private readonly roster: Pick<RosterService, 'entries'>,
     @Inject(CameraService) private readonly cameras: Pick<CameraService, 'liveSessionFor'>,
   ) {}
@@ -125,8 +135,9 @@ export class LiveService {
   // กรอบหน้าล่าสุดจากกล้องเช็คชื่อ ไม่บันทึกการเปิดดูซ้ำ (บันทึกตอนขอดูสดแล้ว)
   async faces(user: AppUser, sessionId: string): Promise<LiveFacesView> {
     const session = await this.watchable(user, sessionId);
+    if (session.hasOverview) return this.recentFaces(session);
     const latest = this.liveFaces.get(session.id, this.now());
-    if (!latest) return { at: null, mirrored: true, faces: [] };
+    if (!latest) return { mode: 'boxes', at: null, mirrored: true, faces: [] };
     const people = await this.peopleOf(session.courseId);
     const faces = [...latest.faces]
       .sort((a, b) => a.box[0] + a.box[2] - (b.box[0] + b.box[2]))
@@ -140,7 +151,30 @@ export class LiveService {
           studentCode: person?.studentCode ?? null,
         };
       });
-    return { at: latest.at.toISOString(), mirrored: latest.mirrored, faces };
+    return { mode: 'boxes', at: latest.at.toISOString(), mirrored: latest.mirrored, faces };
+  }
+
+  // ห้องมีกล้องภาพรวม: กล้องเช็คชื่อหมุนไปทีละโซน กรอบไม่ตรงภาพสด แสดงรายชื่อแทน
+  private async recentFaces(session: WatchableSession): Promise<LiveFacesView> {
+    const now = this.now();
+    const latest = this.liveFaces.get(session.id, now);
+    const seen = this.liveFaces.recent(session.id, now);
+    const people: People = seen.length ? await this.peopleOf(session.courseId) : new Map();
+    return {
+      mode: 'list',
+      at: latest?.at.toISOString() ?? null,
+      mirrored: false,
+      faces: [],
+      recent: seen.map((p) => {
+        const person = people.get(p.userId);
+        return {
+          kind: p.kind,
+          at: p.at.toISOString(),
+          name: person?.name ?? null,
+          studentCode: person?.studentCode ?? null,
+        };
+      }),
+    };
   }
 
   private async watchable(user: AppUser, sessionId: string): Promise<WatchableSession> {

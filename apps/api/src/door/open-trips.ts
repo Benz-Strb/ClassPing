@@ -24,6 +24,10 @@ export class OpenTrips {
     return (await this.load(sessionId)).userIds.has(userId);
   }
 
+  async list(sessionId: string): Promise<string[]> {
+    return [...(await this.load(sessionId)).userIds];
+  }
+
   async add(sessionId: string, userId: string): Promise<void> {
     (await this.load(sessionId)).userIds.add(userId);
   }

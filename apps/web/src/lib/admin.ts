@@ -9,15 +9,17 @@ export interface CatalogEntry {
   content: string;
   active: boolean;
 }
+export type CameraKind = "front" | "door" | "overview";
 export interface Camera {
   id: string;
   roomId: string;
   roomName: string;
-  kind: "front" | "door";
+  kind: CameraKind;
   lastSeenAt: string | null;
   hasToken: boolean;
 }
 export interface CameraToken { cameraId: string; roomId: string; token: string }
+export interface ConvertedCamera extends CameraToken { overviewCameraId: string }
 
 export async function readAdminText(file: File): Promise<string> {
   if (file.size > 200_000) throw new Error("ไฟล์ต้องไม่เกิน 200 KB");

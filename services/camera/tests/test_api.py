@@ -127,6 +127,36 @@ def test_session_without_stream_field_is_none():
     assert current is not None and current.stream is None
 
 
+def test_session_parses_checkin_default_true():
+    def reply(extra: dict):
+        def handler(request: httpx.Request):
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "session": {
+                            "id": "s1",
+                            "courseCode": "X",
+                            "courseName": "",
+                            "startsAt": "2026-10-23T05:00:00.000Z",
+                            "endsAt": "2026-10-23T11:00:00.000Z",
+                        },
+                        "fps": 1,
+                        **extra,
+                    }
+                },
+            )
+
+        return handler
+
+    old = api_with(reply({})).session()
+    wide = api_with(reply({"checkin": False})).session()
+    board = api_with(reply({"checkin": True})).session()
+    assert old is not None and old.checkin is True
+    assert wide is not None and wide.checkin is False
+    assert board is not None and board.checkin is True
+
+
 def test_door_sends_direction_and_images():
     def handler(request: httpx.Request):
         body = request.read()
@@ -136,6 +166,18 @@ def test_door_sends_direction_and_images():
         return httpx.Response(201, json={"data": {"trip": "matched"}})
 
     assert api_with(handler).door("out", [b"\xff\xd8a", b"\xff\xd8b"]) == "matched"
+
+
+def test_door_sends_crossing_time():
+    seen = {}
+
+    def handler(request: httpx.Request):
+        seen["body"] = request.read()
+        return httpx.Response(201, json={"data": {"trip": None}})
+
+    at = datetime(2026, 12, 9, 8, 14, 5, tzinfo=UTC)
+    api_with(handler).door("out", [b"\xff\xd8a"], at=at)
+    assert b'name="at"' in seen["body"] and b"2026-12-09T08:14:05+00:00" in seen["body"]
 
 
 def test_door_in_without_images_has_no_trip():
@@ -163,3 +205,62 @@ def test_door_uses_longer_timeout():
 
     api_with(handler).door("in", [])
     assert seen["read"] == 30
+
+
+def session_response(**extra):
+    return httpx.Response(
+        200,
+        json={
+            "data": {
+                "session": {
+                    "id": "s1",
+                    "courseCode": "EXAMPLE101",
+                    "courseName": "test",
+                    "startsAt": "2026-10-23T05:00:00.000Z",
+                    "endsAt": "2026-10-23T11:00:00.000Z",
+                },
+                "fps": 1,
+                **extra,
+            }
+        },
+    )
+
+
+def test_session_parses_zones_rest_and_checkin_until():
+    from camera.board.zones import Rect, Zone, ZoomPreset
+
+    current = api_with(
+        lambda r: session_response(
+            zones=[
+                {
+                    "name": "ซ้าย",
+                    "widePreset": "1",
+                    "zooms": [
+                        {
+                            "name": "หลัง",
+                            "preset": "2",
+                            "rect": {"x1": 0, "y1": 0, "x2": 0.5, "y2": 0.5},
+                        }
+                    ],
+                }
+            ],
+            restPreset="9",
+            checkinUntil="2026-10-23T05:30:00.000Z",
+            doorUntil="2026-10-23T05:15:00.000Z",
+        )
+    ).session()
+    assert current.zones == (Zone("ซ้าย", "1", (ZoomPreset("หลัง", "2", Rect(0, 0, 0.5, 0.5)),)),)
+    assert current.rest_preset == "9"
+    assert current.checkin_until == datetime(2026, 10, 23, 5, 30, tzinfo=UTC)
+    assert current.door_until == datetime(2026, 10, 23, 5, 15, tzinfo=UTC)
+
+
+def test_session_without_zone_fields_has_defaults():
+    # API เก่า หรือห้องที่ไม่ได้ตั้งโซน เว็บแคมทำงานเหมือนเดิม
+    for extra in (
+        {},
+        {"zones": [], "restPreset": None, "checkinUntil": None, "doorUntil": None},
+    ):
+        current = api_with(lambda r, e=extra: session_response(**e)).session()
+        assert (current.zones, current.rest_preset, current.checkin_until) == ((), None, None)
+        assert current.door_until is None

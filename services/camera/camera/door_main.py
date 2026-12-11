@@ -8,6 +8,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
@@ -15,14 +16,24 @@ import cv2
 
 from camera.api import ApiDown, BadToken, CameraApi, Session
 from camera.door import Crossing, DoorCounter
-from camera.loop import POLL_SECONDS, RETRY_SECONDS, STREAM_RETRY_SECONDS, CameraError, Streamer
+from camera.loop import (
+    POLL_SECONDS,
+    RETRY_SECONDS,
+    STREAM_RETRY_SECONDS,
+    CameraError,
+    StopSignal,
+    Streamer,
+)
 from camera.stream import Streamer as FfmpegStreamer
 from camera.webcam import Webcam
 
 log = logging.getLogger("camera")
 
-# ส่งไม่ผ่านเพราะเน็ต ลองซ้ำครั้งเดียวหลังเท่านี้ แล้วทิ้ง
-RETRY_WAIT_SECONDS = 2
+# ส่งไม่ผ่านเพราะเน็ต รอ 2, 4, 8, ... วิ (ไม่เกิน 30) แล้วลองใหม่เรื่อย ๆ
+RETRY_FIRST_S = 2
+RETRY_MAX_WAIT_S = 30
+# ข้ามเส้นที่เก่ากว่านี้ทิ้ง (API รับเวลาย้อนหลังได้ไม่เกิน 10 นาที)
+DOOR_RETRY_MAX_S = 600
 # ยังไม่มีภาพใหม่จากกล้อง รอก่อนถามอีกครั้ง
 IDLE_SECONDS = 0.02
 WINDOW = "door camera (q = quit)"
@@ -31,6 +42,9 @@ NO_SESSION_WAIT_SECONDS = 1
 # log ความเร็วที่ประมวลผลได้ทุกเท่านี้ จะได้เห็นถ้าช้าลง
 FPS_LOG_SECONDS = 30
 MIN_FRAME_SECONDS = 1 / 15
+# วัดในห้อง 593 ที่ 1280x720 หน้าตอนเดินออกกว้าง 60-71 px คะแนนมักไม่ถึงเกณฑ์ ที่ขนาดนี้ได้ 91-110 px
+# ตัวหาคนย่อภาพเองอยู่แล้ว ความเร็วจึงเท่าเดิม
+CAMERA_SIZE = (1920, 1080)
 
 
 def _cross(o, a, b) -> float:
@@ -85,12 +99,24 @@ class Sender(Protocol):
 
 
 class DoorSender:
-    """ส่งการข้ามเส้นให้ API ใน thread แยก ไม่ให้การส่งทำให้ตกเฟรม"""
+    """ส่งการข้ามเส้นให้ API ใน thread แยก ไม่ให้การส่งทำให้ตกเฟรม
 
-    def __init__(self, api, sleep: Callable[[float], None] = time.sleep):
+    เน็ตหลุดก็เก็บไว้ส่งซ้ำตามลำดับ จนส่งได้ หรือเก่าเกิน DOOR_RETRY_MAX_S หรือปิดโปรแกรม
+    (เก็บในหน่วยความจำ บอร์ดดับระหว่างเน็ตหลุดจะหาย)
+    """
+
+    def __init__(
+        self,
+        api,
+        sleep: Callable[[float], object] | None = None,
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ):
         self.api = api
-        self.sleep = sleep
+        self.now = now
         self.bad_token = False
+        self._stopping = threading.Event()
+        # รอแบบปลุกได้ ปิดโปรแกรมแล้วไม่ต้องรอจนครบเวลา
+        self.sleep = sleep or self._stopping.wait
         self._queue: queue.Queue[Crossing | None] = queue.Queue()
         self._thread: threading.Thread | None = None
 
@@ -102,7 +128,8 @@ class DoorSender:
         self._queue.put(crossing)
 
     def stop(self) -> None:
-        """ส่งที่ค้างให้หมดก่อนปิด"""
+        """ส่งที่ค้างที่ส่งได้ทันทีให้หมดก่อนปิด ไม่รอเน็ตกลับ"""
+        self._stopping.set()
         self._queue.put(None)
         if self._thread is not None:
             self._thread.join(timeout=30)
@@ -116,19 +143,30 @@ class DoorSender:
                 log.exception("ส่งข้ามเส้น %s ไม่สำเร็จ ทิ้ง", crossing.direction)
 
     def send(self, crossing: Crossing) -> None:
-        for attempt in (1, 2):
+        crossed_at = crossing.at or self.now()
+        wait = RETRY_FIRST_S
+        while True:
             try:
-                trip = self.api.door(crossing.direction, crossing.images)
+                trip = self.api.door(crossing.direction, crossing.images, at=crossed_at)
             except BadToken:
                 self.bad_token = True
                 return
             except ApiDown as error:
-                if attempt == 1:
-                    log.warning("%s ลองใหม่ใน %d วิ", error, RETRY_WAIT_SECONDS)
-                    self.sleep(RETRY_WAIT_SECONDS)
-                    continue
-                log.warning("ข้ามเส้น %s ส่งไม่ได้ ทิ้ง", crossing.direction)
-                return
+                age = (self.now() - crossed_at).total_seconds()
+                if self._stopping.is_set():
+                    log.warning("ปิดโปรแกรม ข้ามเส้น %s ที่ยังส่งไม่ได้หาย", crossing.direction)
+                    return
+                if age + wait > DOOR_RETRY_MAX_S:
+                    log.warning(
+                        "ข้ามเส้น %s ส่งไม่ได้เกิน %d นาที ทิ้ง",
+                        crossing.direction,
+                        DOOR_RETRY_MAX_S // 60,
+                    )
+                    return
+                log.warning("%s ลองใหม่ใน %d วิ", error, wait)
+                self.sleep(wait)
+                wait = min(wait * 2, RETRY_MAX_WAIT_S)
+                continue
             log.info("ข้ามเส้น %s ผล %s", crossing.direction, trip or "-")
             return
 
@@ -240,7 +278,7 @@ class DoorLoop:
             return IDLE_SECONDS
         self._last_frame = frame
         for crossing in self.counter.feed(frame):
-            self.sender.submit(crossing)
+            self.sender.submit(replace(crossing, at=now))
         if self.on_frame is not None:
             self.on_frame(frame)
         self._count_fps(now)
@@ -327,11 +365,33 @@ def _wait(seconds: float, preview: bool) -> None:
         _pump_window()
 
 
+def run_loop(loop, stop: StopSignal, preview: bool) -> None:
+    """วน tick() จนถูกสั่งปิด BadToken ส่งต่อให้คนเรียก"""
+    while not stop.requested:
+        started = time.monotonic()
+        try:
+            wait = loop.tick()
+        except BadToken:
+            raise
+        except Exception:
+            log.exception("เกิดข้อผิดพลาด ลองใหม่ใน %d วิ", RETRY_SECONDS)
+            wait = RETRY_SECONDS
+        if stop.requested:
+            return
+        # ไม่ประมวลผลเร็วเกิน 15 ภาพ/วินาที ที่วัดความแม่นยำไว้ เครื่องจะได้ไม่ร้อนเกินจำเป็น
+        # จำกัดเฉพาะตอนเพิ่งประมวลผลภาพ ตอนรอภาพใหม่ต้องรอสั้นเท่าเดิม ไม่งั้นพลาดภาพถัดไป
+        if wait == 0:
+            wait = max(0, MIN_FRAME_SECONDS - (time.monotonic() - started))
+        _wait(wait, preview)
+
+
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
     logging.getLogger("httpx").setLevel(logging.WARNING)
     signal.signal(signal.SIGINT, signal.default_int_handler)
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    # systemctl stop: ดู StopSignal ว่าทำไมต้องมีธง (SystemExit ถูก rknnlite กลืนได้)
+    stop = StopSignal()
+    signal.signal(signal.SIGTERM, stop)
 
     token = os.environ.get("DOOR_CAMERA_TOKEN", "").strip()
     if not token:
@@ -339,7 +399,7 @@ def main() -> int:
         return 1
     model_path = os.environ.get("DOOR_MODEL_PATH", "").strip()
     if not model_path or not os.path.isfile(model_path):
-        log.error("ยังไม่ได้ตั้ง DOOR_MODEL_PATH หรือหาไฟล์ yolox_s.onnx ไม่เจอ")
+        log.error("ยังไม่ได้ตั้ง DOOR_MODEL_PATH หรือหาไฟล์โมเดล (yolox_s.onnx หรือ .rknn) ไม่เจอ")
         return 1
     try:
         quad = parse_quad(os.environ.get("DOOR_QUAD", "").strip())
@@ -348,18 +408,27 @@ def main() -> int:
         return 1
 
     # ต้องตั้งเอง ไม่งั้นจะไปเปิดกล้องหมายเลข 0 ซึ่งมักเป็นกล้องหน้าห้อง
-    try:
-        index = int(os.environ.get("DOOR_CAMERA_INDEX", "").strip())
-    except ValueError:
-        log.error("ยังไม่ได้ตั้ง DOOR_CAMERA_INDEX หรือไม่ใช่ตัวเลข (หมายเลขกล้องประตู)")
-        return 1
+    # DOOR_CAMERA_DEVICE (path เช่น /dev/v4l/by-path/...) มาก่อน DOOR_CAMERA_INDEX
+    index: int | str = os.environ.get("DOOR_CAMERA_DEVICE", "").strip()
+    if not index:
+        try:
+            index = int(os.environ.get("DOOR_CAMERA_INDEX", "").strip())
+        except ValueError:
+            log.error("ยังไม่ได้ตั้ง DOOR_CAMERA_DEVICE หรือ DOOR_CAMERA_INDEX (กล้องประตู)")
+            return 1
 
     # โหลดตอนนี้ (ไม่ใช่ตอน import) เพื่อให้เทสต์ไม่ต้องใช้โมเดล
     from camera.person import ByteTrack, YoloxDetector
 
+    try:
+        detector = YoloxDetector(model_path)
+    except RuntimeError as error:
+        log.error("%s", error)
+        return 1
+
     api_url = os.environ.get("API_URL", "").strip() or "http://127.0.0.1:3001"
-    camera = Webcam(index=index, max_width=1280, size=(1280, 720))
-    counter = DoorCounter(YoloxDetector(model_path), ByteTrack(), quad)
+    camera = Webcam(index=index, max_width=CAMERA_SIZE[0], size=CAMERA_SIZE)
+    counter = DoorCounter(detector, ByteTrack(), quad)
     api = CameraApi(api_url, token)
     sender = DoorSender(api)
     poller = SessionPoller(api)
@@ -376,33 +445,24 @@ def main() -> int:
     sender.start()
     poller.start()
 
-    log.info("รอคาบจาก %s (กล้องประตูหมายเลข %d)", api_url, index)
+    log.info("รอคาบจาก %s (กล้องประตู %s)", api_url, index)
     try:
-        while True:
-            started = time.monotonic()
-            try:
-                wait = loop.tick()
-            except BadToken:
-                raise
-            except Exception:
-                log.exception("เกิดข้อผิดพลาด ลองใหม่ใน %d วิ", RETRY_SECONDS)
-                wait = RETRY_SECONDS
-            # ไม่ประมวลผลเร็วเกิน 15 ภาพ/วินาที ที่วัดความแม่นยำไว้ เครื่องจะได้ไม่ร้อนเกินจำเป็น
-            # จำกัดเฉพาะตอนเพิ่งประมวลผลภาพ ตอนรอภาพใหม่ต้องรอสั้นเท่าเดิม ไม่งั้นพลาดภาพถัดไป
-            if wait == 0:
-                wait = max(0, MIN_FRAME_SECONDS - (time.monotonic() - started))
-            _wait(wait, preview)
+        run_loop(loop, stop, preview)
+        log.info("ได้รับคำสั่งปิด ปิดกล้องประตู")
+        return 0
     except BadToken as error:
         log.error("%s", error)
         return 1
     except KeyboardInterrupt:
         return 0
     finally:
+        stop.closing = True
         # ปล่อยกล้องก่อน การรอ API ตอบต้องไม่ทำให้กล้องเปิดค้าง
         streamer.stop()
         camera.close()
         poller.stop()
         sender.stop()
+        detector.close()
         cv2.destroyAllWindows()
 
 

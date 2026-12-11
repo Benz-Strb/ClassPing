@@ -84,6 +84,13 @@ class CameraLoop:
 
         self._keep_streaming(now)
         interval = 1 / self.session.fps
+        if not self.session.checkin:
+            # กล้องภาพรวมส่งแค่วิดีโอ ไม่อ่านภาพและไม่เรียก API เช็คชื่อ
+            return interval
+        return self._send_frame(interval)
+
+    def _send_frame(self, interval: float) -> float:
+        """อ่านภาพหนึ่งภาพแล้วส่ง คืนวินาทีที่ควรรอ (บอร์ดกล้องหมุนแทนที่ตรงนี้)"""
         started = self.now()
         frame = self.camera.read()
         if frame is None:
@@ -134,3 +141,21 @@ class CameraLoop:
             log.info("เริ่มส่งภาพ %s (ถึง %s)", session.course, session.ends_at.astimezone())
             self.sent = 0
         self.session = session
+
+
+class StopSignal:
+    """ตัวรับ SIGTERM: จำไว้ว่าถูกสั่งปิด แล้วโยน SystemExit(0) ให้หลุดจากที่ทำอยู่
+
+    rknnlite ครอบ inference ด้วย except: เปล่า SystemExit ที่โยนตอน NPU ทำงานจึงถูกกลืนหาย
+    ลูปหลักต้องดูธง requested เองด้วย ไม่งั้นโปรแกรมทำงานต่อจน systemd ฆ่าทิ้ง
+    ระหว่างปิด (closing) ไม่โยนซ้ำ ไม่ให้การปิดกล้อง/NPU ขาดกลางทาง
+    """
+
+    def __init__(self) -> None:
+        self.requested = False
+        self.closing = False
+
+    def __call__(self, *_) -> None:
+        self.requested = True
+        if not self.closing:
+            raise SystemExit(0)

@@ -3,6 +3,8 @@ from datetime import datetime
 
 import httpx
 
+from camera.board.zones import Zone, parse_zones
+
 TIMEOUT_SECONDS = 10
 # กล้องประตูให้ API ตรวจหน้าได้สูงสุด 3 รูป ใช้เวลานานกว่าปกติ ไม่ให้หมดเวลาแล้วส่งซ้ำ
 DOOR_TIMEOUT_SECONDS = 30
@@ -32,6 +34,15 @@ class Session:
     ends_at: datetime
     fps: float
     stream: Stream | None = None
+    # False = กล้องภาพรวม ส่งแค่วิดีโอ ไม่ส่งภาพเช็คชื่อ (API เก่าไม่มีฟิลด์นี้ = เช็คชื่อ)
+    checkin: bool = True
+    # บอร์ดหมุนโซน: หมุนถึง checkin_until (None = ทั้งคาบ) แล้วพักที่ rest_preset
+    # API เก่าหรือกล้องที่ไม่ได้ตั้งโซน = ไม่มีโซน
+    checkin_until: datetime | None = None
+    zones: tuple[Zone, ...] = ()
+    rest_preset: str | None = None
+    # ก่อนเวลานี้ (เวลาสาย) อยู่ที่ rest_preset (ประตู) ไม่หมุน None = ไม่มีช่วงนี้
+    door_until: datetime | None = None
 
 
 class CameraApi:
@@ -61,6 +72,13 @@ class CameraApi:
             )
             if stream
             else None,
+            checkin=bool(data.get("checkin", True)),
+            checkin_until=datetime.fromisoformat(data["checkinUntil"])
+            if data.get("checkinUntil")
+            else None,
+            zones=parse_zones(data.get("zones")),
+            rest_preset=data.get("restPreset") or None,
+            door_until=datetime.fromisoformat(data["doorUntil"]) if data.get("doorUntil") else None,
         )
 
     def send(self, frame: bytes) -> str:
@@ -70,12 +88,18 @@ class CameraApi:
         )
         return {409: "no_session", 429: "busy"}.get(res.status_code, "queued")
 
-    def door(self, direction: str, images: list[bytes]) -> str | None:
-        """ส่งการข้ามเส้นที่ประตู คืนผลรอบนอกห้อง (trip) หรือ None ถ้าไม่มีคาบ/ทิศเข้า"""
+    def door(self, direction: str, images: list[bytes], at: datetime | None = None) -> str | None:
+        """ส่งการข้ามเส้นที่ประตู คืนผลรอบนอกห้อง (trip) หรือ None ถ้าไม่มีคาบ/ทิศเข้า
+
+        at = เวลาที่เห็นข้ามเส้น API ใช้แทนเวลาที่ได้รับ (ส่งช้าเพราะเน็ตหลุดได้ไม่เกิน 10 นาที)
+        """
+        data = {"direction": direction}
+        if at is not None:
+            data["at"] = at.isoformat()
         res = self._request(
             "POST",
             "/camera/door",
-            data={"direction": direction},
+            data=data,
             files=[("images", ("crop.jpg", image, "image/jpeg")) for image in images],
             timeout=DOOR_TIMEOUT_SECONDS,
         )

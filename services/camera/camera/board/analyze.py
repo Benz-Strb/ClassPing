@@ -1,7 +1,7 @@
 import base64
 import logging
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Protocol
 
 import cv2
@@ -106,6 +106,18 @@ class FaceAnalyzer:
     def __init__(self, runner: NpuRunner, settings: AnalyzerSettings | None = None):
         self._runner = runner
         self._settings = settings or AnalyzerSettings()
+
+    @property
+    def min_face_px(self) -> int:
+        return self._settings.min_face_px
+
+    @property
+    def liveness_min_face_px(self) -> int:
+        return self._settings.liveness_min_face_px
+
+    def set_min_face_px(self, px: int) -> None:
+        """เปลี่ยนเกณฑ์หน้าเล็กสุดที่ตรวจ (กล้องหมุนใช้ค่าต่ำกว่าเดิม) ไม่ต้องโหลดโมเดลใหม่"""
+        self._settings = replace(self._settings, min_face_px=px)
 
     def analyze(self, frame_bgr: np.ndarray) -> dict:
         height, width = frame_bgr.shape[:2]
