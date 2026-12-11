@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inSession, outOfRoom, tripSeconds } from './out-of-room.js';
+import { inSession, isBrief, outOfRoom, tripSeconds } from './out-of-room.js';
 
 const startsAt = new Date('2026-10-26T01:00:00Z');
 const endsAt = new Date('2026-10-26T04:00:00Z');
@@ -229,8 +229,12 @@ describe('นับเฉพาะเวลาในคาบ', () => {
 });
 
 describe('รอบที่กลับเร็วมาก (เดินไปหน้าประตูแล้วหันกลับ)', () => {
-  it('ไม่ถึง 10 วินาทีไม่นับและไม่แสดง ครบ 10 วินาทีนับ', () => {
-    expect(inSession([trip(0, 9), trip(0, 10, 5)], startsAt)).toEqual([trip(0, 10, 5)]);
+  it('ไม่ถึง 10 วินาทีไม่รวมในเวลา แต่ยังอยู่ในรายการ ครบ 10 วินาทีนับ', () => {
+    expect([trip(0, 9), trip(0, 10)].map(isBrief)).toEqual([true, false]);
+    expect(inSession([trip(0, 9)], startsAt)).toEqual([trip(0, 9)]);
+    expect(outOfRoom([trip(0, 9), trip(0, 10, 5)], startsAt, endsAt, 15, endsAt).totalSeconds).toBe(
+      10,
+    );
     expect(outOfRoom([trip(0, 8), trip(0, 5, 1)], startsAt, endsAt, 15, endsAt)).toEqual({
       totalSeconds: 0,
       minutes: 0,
@@ -240,6 +244,6 @@ describe('รอบที่กลับเร็วมาก (เดินไ�
 
   it('รอบที่ยังไม่กลับนับเสมอ', () => {
     const open = { outAt: t('00:00'), backAt: null };
-    expect(inSession([open], startsAt)).toEqual([open]);
+    expect(isBrief(open)).toBe(false);
   });
 });

@@ -60,8 +60,7 @@ const DOOR_VERIFY_MS = 30_000;
 interface AtDoor {
   seenAt: Date;
   verifiedAt: number;
-  // ขาเข้าที่ลองปิดรอบแล้วไม่ได้ (ก่อนเวลาออก) ไม่ต้องถามฐานข้อมูลซ้ำ
-  tried: number | null;
+  outAt: Date;
 }
 
 type Matching = { gallery: GalleryEntry[]; thresholds: { acceptMin: number; reviewMin: number } };
@@ -124,9 +123,9 @@ export class FrameProcessor {
     const results: FaceResult[] = [];
     const seenAt = new Date(job.receivedAt);
     const live: LiveFace[] = [];
-    // ขาเข้าอาจมาถึงหลังภาพที่เห็นหน้า จึงลองทุกเฟรมแม้ไม่มีหน้าแล้ว
-    if (board) await this.closeAtDoor(job.sessionId);
     if (!faces.length) {
+      // ขาเข้าอาจมาถึงหลังภาพที่เห็นหน้า จึงลองทุกเฟรมแม้ไม่มีหน้าแล้ว
+      if (board) await this.closeAtDoor(job.sessionId);
       this.liveFaces.set(job.sessionId, seenAt, live, !board);
       if (frameId) this.faceResults.put(job.cameraId, frameId, results);
       return outcome;
@@ -222,6 +221,8 @@ export class FrameProcessor {
         });
       }
     }
+    // ดูครบทุกหน้าในเฟรมก่อน จะได้รู้ว่ามีใครยืนรออยู่บ้าง
+    if (board) await this.closeAtDoor(job.sessionId);
     this.liveFaces.set(job.sessionId, seenAt, live, !board);
     if (frameId) this.faceResults.put(job.cameraId, frameId, results);
     return outcome;
@@ -253,9 +254,10 @@ export class FrameProcessor {
       if (!(await this.openTrips.has(sessionId, userId))) return;
       if (verify && (await verify()).problem !== null) return;
       const entry = verify ? this.visits.entryFor(sessionId, seenAt) : null;
-      const closed =
-        (entry !== null && (await this.door.closeTrip(sessionId, userId, entry, 'front'))) ||
-        (await this.door.closeTrip(sessionId, userId, seenAt, 'front'));
+      const byEntry =
+        entry !== null && (await this.door.closeTrip(sessionId, userId, entry, 'front'));
+      if (entry && byEntry) this.visits.useEntry(entry);
+      const closed = byEntry || (await this.door.closeTrip(sessionId, userId, seenAt, 'front'));
       if (closed) await this.openTrips.remove(sessionId, userId);
     } catch (error) {
       this.logger.warn(`ปิดรอบนอกห้องของ ${userId} ไม่สำเร็จ: ${String(error)}`);
@@ -273,39 +275,67 @@ export class FrameProcessor {
     try {
       if (!(await this.openTrips.has(sessionId, userId))) return;
       const waits = this.doorWaits.get(sessionId) ?? { endsAt, byUser: new Map() };
-      const last = waits.byUser.get(userId);
-      let verifiedAt = last?.verifiedAt ?? -Infinity;
-      if (seenAt.getTime() - verifiedAt >= DOOR_VERIFY_MS) {
+      let wait = waits.byUser.get(userId);
+      if (!wait || seenAt.getTime() - wait.verifiedAt >= DOOR_VERIFY_MS) {
         if ((await verify()).problem !== null) return;
-        verifiedAt = seenAt.getTime();
+        const trip = (await this.door.listTrips(sessionId)).find(
+          (t) => t.userId === userId && t.backAt === null,
+        );
+        if (!trip) return;
+        wait = { seenAt, verifiedAt: seenAt.getTime(), outAt: trip.outAt };
       }
-      waits.byUser.set(userId, { seenAt, verifiedAt, tried: last?.tried ?? null });
+      waits.byUser.set(userId, { ...wait, seenAt });
       this.doorWaits.set(sessionId, waits);
     } catch (error) {
       this.logger.warn(`ดูรอบนอกห้องของ ${userId} ไม่สำเร็จ: ${String(error)}`);
-      return;
     }
-    await this.closeAtDoor(sessionId);
   }
 
   // ปิดรอบของคนที่เห็นหน้าประตู เมื่อกล้องประตูเห็นคนเดินเข้าในช่วงเดียวกัน
+  // คนเดินเข้า 1 ครั้งปิดได้รอบเดียว คนรอมากกว่าคนเข้า = ไม่รู้ว่าใครเข้า ยังไม่ปิดให้ใคร
+  // (คนที่ยังยืนอยู่จะถูกเห็นต่อจนเลยช่วงของขาเข้านั้น เหลือคนที่เข้าไปแล้ว)
   private async closeAtDoor(sessionId: string) {
     const waits = this.doorWaits.get(sessionId);
     if (!waits) return;
+    let open: Set<string>;
+    try {
+      open = new Set(await this.openTrips.list(sessionId));
+    } catch (error) {
+      this.logger.warn(`อ่านรอบนอกห้องของคาบ ${sessionId} ไม่ได้: ${String(error)}`);
+      return;
+    }
+    const choices = new Map<string, Date[]>();
     for (const [userId, wait] of waits.byUser) {
+      // ปิดด้วยทางอื่นไปแล้ว (อาจารย์กรอก หรือเห็นในห้อง) ไม่นับว่ารออยู่
+      if (!open.has(userId)) {
+        waits.byUser.delete(userId);
+        continue;
+      }
+      const entries = this.visits
+        .entriesNear(sessionId, wait.seenAt)
+        .filter((entry) => entry > wait.outAt);
+      if (entries.length) choices.set(userId, entries);
+    }
+    // คนที่มีตัวเลือกน้อยเลือกก่อน คนอื่นจะได้ไม่แย่งขาเข้าเดียวที่เขามี
+    const order = [...choices.keys()].sort(
+      (a, b) => choices.get(a)!.length - choices.get(b)!.length,
+    );
+    const used = new Set<Date>();
+    const free = (userId: string) => choices.get(userId)!.filter((entry) => !used.has(entry));
+    for (const userId of order) {
+      const mine = free(userId);
+      const rivals = [...choices.keys()].filter((u) => free(u).some((e) => mine.includes(e)));
+      const pool = new Set(rivals.flatMap(free));
+      if (!mine.length || rivals.length > pool.size) continue;
+      const entry = mine.at(-1)!;
       try {
-        if (!(await this.openTrips.has(sessionId, userId))) {
-          waits.byUser.delete(userId);
-          continue;
-        }
-        const entry = this.visits.entryNear(sessionId, wait.seenAt);
-        if (!entry || entry.getTime() === wait.tried) continue;
         if (await this.door.closeTrip(sessionId, userId, entry, 'front')) {
+          this.visits.useEntry(entry);
+          used.add(entry);
           await this.openTrips.remove(sessionId, userId);
-          waits.byUser.delete(userId);
-        } else {
-          wait.tried = entry.getTime();
         }
+        waits.byUser.delete(userId);
+        choices.delete(userId);
       } catch (error) {
         this.logger.warn(`ปิดรอบนอกห้องของ ${userId} ไม่สำเร็จ: ${String(error)}`);
       }

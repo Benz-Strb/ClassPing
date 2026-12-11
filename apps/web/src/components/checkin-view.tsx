@@ -239,7 +239,7 @@ export function CheckinView() {
               name={t.guessName}
               detail={`ออกตอน ${formatTime(t.outAt)}${
                 t.score !== null ? ` · ความเหมือน ${Math.round(t.score * 100)}%` : ""
-              }`}
+              }${t.brief ? " · กลับภายใน 10 วินาที" : ""}`}
               rejectLabel="ไม่ใช่ ลบรอบนี้"
               rejectMessage="ลบรอบนี้ใช่ไหม รอบนี้จะหายไปจากการนับเวลานอกห้อง"
               candidates={rows}

@@ -14,14 +14,15 @@ export interface OutOfRoom {
 // กล้องประตูไม่เห็นตัวประตู คนที่เดินไปหน้าประตูแล้วหันกลับจึงถูกจดว่าออก (วัดได้ 5 และ 8 วินาที)
 const BRIEF_MS = 10_000;
 
-// รอบที่กลับเร็วมาก ถือว่าไม่ได้ออก แถวยังอยู่ในฐานข้อมูล
+// รอบที่กลับเร็วมาก ไม่รวมในเวลานอกห้อง แต่ต้องแสดงให้อาจารย์เห็นเสมอ
+// (เวลากลับมาจากกล้องประตูที่ไม่รู้ว่าใครเดินเข้า จึงอาจเป็นคนอื่น)
 export function isBrief(trip: TripTimes): boolean {
   return trip.backAt !== null && trip.backAt.getTime() - trip.outAt.getTime() < BRIEF_MS;
 }
 
-// รอบที่กลับก่อนหรือพอดีเวลาเริ่มคาบอยู่นอกคาบ ไม่นับและไม่แสดง รอบที่กลับเร็วมากก็เช่นกัน
+// รอบที่กลับก่อนหรือพอดีเวลาเริ่มคาบอยู่นอกคาบ ไม่นับและไม่แสดง
 export function inSession<T extends TripTimes>(trips: T[], startsAt: Date): T[] {
-  return trips.filter((t) => !t.backAt || (t.backAt.getTime() > startsAt.getTime() && !isBrief(t)));
+  return trips.filter((t) => !t.backAt || t.backAt.getTime() > startsAt.getTime());
 }
 
 // นับเฉพาะส่วนที่อยู่ในคาบ: จากที่หลังกว่าของเวลาออกกับเวลาเริ่มคาบ
@@ -41,7 +42,7 @@ export function outOfRoom(
   limitMin: number,
   now: Date,
 ): OutOfRoom {
-  const trips = inSession(all, startsAt);
+  const trips = inSession(all, startsAt).filter((t) => !isBrief(t));
   if (trips.length === 0) return { totalSeconds: 0, minutes: 0, label: null };
   const totalSeconds = trips.reduce((sum, t) => sum + tripSeconds(t, startsAt, endsAt, now), 0);
   const minutes = Math.floor(totalSeconds / 60);

@@ -73,6 +73,11 @@ export function TripDialog({
         </div>
         {trip.imageUrl && <Photo src={trip.imageUrl} size="h-48 w-48" />}
         <p className="text-sm">ออกตอน {formatTime(trip.outAt)}</p>
+        {trip.brief && (
+          <p className="text-xs text-gray-600">
+            กลับภายใน 10 วินาที ไม่รวมในเวลานอกห้อง ถ้าออกไปจริงให้แก้เวลากลับ
+          </p>
+        )}
         <label className="flex items-center gap-2 text-sm">
           เวลากลับ
           <input

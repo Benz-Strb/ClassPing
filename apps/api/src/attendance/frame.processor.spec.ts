@@ -94,6 +94,7 @@ function setup(
     liveness?: boolean;
     matchLog?: boolean;
     openTrips?: string[];
+    outAt?: Date;
     faceServiceDown?: boolean;
     verify?: (crop: Buffer) => Promise<number[] | null>;
   } = {},
@@ -114,6 +115,7 @@ function setup(
   let failClose: string | null = null;
   let failLoad = false;
   const modelsAsked: string[] = [];
+  const tripLists = { n: 0 };
 
   const embeddings: FaceEmbedding[] = [];
   for (const [userId, vector] of [
@@ -179,7 +181,19 @@ function setup(
       closes.push({ userId, backAt, by });
       return closeWhen ? closeWhen(backAt) : closeResult;
     },
-    listTrips: async () => [],
+    listTrips: async () => {
+      tripLists.n++;
+      return (opts.openTrips ?? []).map((userId) => ({
+        id: userId,
+        userId,
+        status: 'confirmed' as const,
+        outAt: opts.outAt ?? START,
+        backAt: null,
+        backBy: null,
+        confidence: null,
+        imagePath: null,
+      }));
+    },
     setBack: async () => false,
     deleteTrip: async () => false,
     identify: async () => false,
@@ -238,6 +252,7 @@ function setup(
     zones,
     entries,
     closes,
+    tripLists,
     openTrips,
     closeReturns: (value: boolean) => (closeResult = value),
     closeWhen: (fn: (backAt: Date) => boolean) => (closeWhen = fn),
@@ -1017,17 +1032,68 @@ describe('FrameProcessor กล้องหน้าห้องปิดรอ�
       expect(t.closes).toHaveLength(0);
     });
 
-    it('ขาเข้าก่อนเวลาออก ไม่ใช้เวลาที่เห็นแทน และไม่ถามฐานข้อมูลซ้ำทุกเฟรม', async () => {
-      const t = setup({ openTrips: ['a'] });
-      t.closeWhen((backAt) => backAt.getTime() > at(595).getTime()); // ออกที่ 595
+    it('ขาเข้าก่อนเวลาออก ไม่ใช้ และไม่ใช้เวลาที่เห็นแทน', async () => {
+      const t = setup({ openTrips: ['a'], outAt: at(595) });
       enter(t, 590);
       await t.processor.process(doorJob(600, [face(A)]));
       await t.processor.process(doorJob(601, [face(A)]));
-      expect(t.closes.map((c) => c.backAt)).toEqual([at(590)]);
+      expect(t.closes).toHaveLength(0);
+      expect(t.tripLists.n).toBe(1); // ไม่ถามฐานข้อมูลทุกเฟรม
       enter(t, 640);
       await t.processor.process(doorJob(641, [face(A)]));
-      expect(t.closes.map((c) => c.backAt)).toEqual([at(590), at(640)]);
-      await expect(t.openTrips.has('s1', 'a')).resolves.toBe(false);
+      expect(t.closes.map((c) => c.backAt)).toEqual([at(640)]);
+    });
+
+    const verifyBoth = async (crop: Buffer) => (crop.toString() === 'b' ? B : A);
+    const faceB = face(B, Buffer.from('b').toString('base64'));
+
+    it('รอสองคน เดินเข้าครั้งเดียว ยังไม่ปิดให้ใคร แล้วปิดให้คนที่ไม่ได้ยืนอยู่ต่อ', async () => {
+      const t = setup({ openTrips: ['a', 'b'], verify: verifyBoth });
+      await t.processor.process(doorJob(600, [face(A), faceB]));
+      enter(t, 602);
+      await t.processor.process(doorJob(603, [face(A), faceB]));
+      expect(t.closes).toHaveLength(0);
+      // a ยังยืนอยู่นอกห้อง ส่วน b เข้าไปแล้ว
+      for (let s = 604; s < 625; s++) await t.processor.process(doorJob(s, [face(A)]));
+      expect(t.closes).toEqual([{ userId: 'b', backAt: at(602), by: 'front' }]);
+      await expect(t.openTrips.has('s1', 'a')).resolves.toBe(true);
+    });
+
+    it('เข้าสองคนติดกัน ปิดคนละขาเข้า', async () => {
+      const t = setup({ openTrips: ['a', 'b'], verify: verifyBoth });
+      enter(t, 598);
+      enter(t, 599);
+      await t.processor.process(doorJob(600, [face(A), faceB]));
+      expect(t.closes.map((c) => c.userId).sort()).toEqual(['a', 'b']);
+      expect(t.closes.map((c) => c.backAt.getTime()).sort()).toEqual([
+        at(598).getTime(),
+        at(599).getTime(),
+      ]);
+    });
+
+    it('ขาเข้าที่ปิดรอบคนหนึ่งไปแล้ว ใช้ปิดให้อีกคนไม่ได้', async () => {
+      const t = setup({ openTrips: ['a', 'b'], verify: verifyBoth });
+      enter(t, 598);
+      await t.processor.process(doorJob(600, [face(A)]));
+      await t.processor.process(doorJob(601, [faceB]));
+      expect(t.closes.map((c) => c.userId)).toEqual(['a']);
+    });
+
+    it('คนที่อาจารย์ปิดรอบให้แล้ว ไม่ทำให้อีกคนค้าง', async () => {
+      const t = setup({ openTrips: ['a', 'b'], verify: verifyBoth });
+      await t.processor.process(doorJob(600, [face(A), faceB]));
+      await t.openTrips.remove('s1', 'a');
+      enter(t, 602);
+      await t.processor.process(doorJob(603, []));
+      expect(t.closes).toEqual([{ userId: 'b', backAt: at(602), by: 'front' }]);
+    });
+
+    it('ขาเข้าของคนที่เห็นในห้องแล้ว ใช้ปิดให้คนหน้าประตูไม่ได้', async () => {
+      const t = setup({ openTrips: ['a', 'b'], verify: verifyBoth });
+      enter(t, 598);
+      await t.processor.process(boardJob(10, [face(A)], { preset: '27' }));
+      await t.processor.process(doorJob(601, [faceB]));
+      expect(t.closes).toEqual([{ userId: 'a', backAt: at(598), by: 'front' }]);
     });
 
     it('ยืนนอกประตูนาน ตรวจครอปซ้ำไม่เกินทุก 30 วิ', async () => {

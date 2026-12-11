@@ -514,6 +514,7 @@ describe('AttendanceService.view รอบนอกห้อง', () => {
         backAt: at(13).toISOString(),
         backBy: 'front',
         seconds: 480,
+        brief: false,
         imageUrl: `https://signed/${SESSION_ID}/door/a.jpg`,
         suggestedBackAt: null,
       },
@@ -616,6 +617,7 @@ describe('AttendanceService.view รอบนอกห้อง', () => {
         guessName: 'สอง',
         score: 0.42,
         outAt: at(7).toISOString(),
+        brief: false,
         imageUrl: `https://signed/${SESSION_ID}/door/p1.jpg`,
       },
     ]);
@@ -638,7 +640,7 @@ describe('AttendanceService.view รอบนอกห้อง', () => {
     expect(repo.userLookups).toEqual([['u9']]);
   });
 
-  it('รอบที่กลับภายใน 10 วินาที ไม่ขึ้นทั้งในแถวและรอตรวจ', async () => {
+  it('รอบที่กลับภายใน 10 วินาที ยังแสดงพร้อม brief แต่ไม่รวมเวลา', async () => {
     const { service, doorTrips } = setup();
     const back = (sec: number) => new Date(at(7).getTime() + sec * 1000);
     doorTrips.list = [
@@ -647,10 +649,14 @@ describe('AttendanceService.view รอบนอกห้อง', () => {
       trip({ id: 'c1', outAt: at(7), backAt: back(5), backBy: 'front' }),
     ];
     const view = await service.view(teacher, SESSION_ID);
-    expect(view.tripReviews.map((r) => r.id)).toEqual(['p2']);
+    expect(view.tripReviews.map((r) => [r.id, r.brief])).toEqual([
+      ['p1', true],
+      ['p2', false],
+    ]);
     expect(view.rows.find((r) => r.studentCode === '66000001')!.outOfRoom).toMatchObject({
       label: null,
-      trips: [],
+      totalSeconds: 0,
+      trips: [{ id: 'c1', brief: true, seconds: 5 }],
     });
   });
 

@@ -49,6 +49,8 @@ export interface TripView {
   backAt: string | null;
   backBy: 'front' | 'teacher' | null;
   seconds: number;
+  // กลับภายใน 10 วินาที แสดงแต่ไม่รวมในเวลานอกห้อง
+  brief: boolean;
   imageUrl: string | null;
   // เวลาที่กล้องประตูเห็นเข้าห้องครั้งแรกหลังออก เสนอเป็นเวลากลับ เฉพาะรอบที่ยังไม่กลับ
   suggestedBackAt: string | null;
@@ -66,6 +68,7 @@ export interface SessionAttendance {
     guessName: string | null;
     score: number | null;
     outAt: string;
+    brief: boolean;
     imageUrl: string | null;
   }[];
   unknownTrips: { id: string; outAt: string; imageUrl: string | null }[];
@@ -133,7 +136,7 @@ export class AttendanceService {
       tripsByUser.set(t.userId, [...(tripsByUser.get(t.userId) ?? []), t]);
     }
     const reviews = trips
-      .filter((t) => t.status === 'pending' && !isBrief(t))
+      .filter((t) => t.status === 'pending')
       .sort((a, b) => b.outAt.getTime() - a.outAt.getTime());
     // คนที่ออกจากรายชื่อไปแล้วแต่ยังมีรอบรอตรวจ ต้องยังเห็นและจัดการได้
     const rosterIds = new Set(entries.flatMap((e) => (e.userId ? [e.userId] : [])));
@@ -216,6 +219,7 @@ export class AttendanceService {
             guessName: guess ? guess.fullName : (left?.fullName ?? null),
             score: t.confidence,
             outAt: t.outAt.toISOString(),
+            brief: isBrief(t),
             imageUrl: (t.imagePath && urls.get(t.imagePath)) || null,
           },
         ];
@@ -247,6 +251,7 @@ export class AttendanceService {
         backAt: t.backAt?.toISOString() ?? null,
         backBy: t.backBy,
         seconds: tripSeconds(t, session.startsAt, session.endsAt, now),
+        brief: isBrief(t),
         imageUrl: (t.imagePath && urls.get(t.imagePath)) || null,
         suggestedBackAt: t.backAt
           ? null

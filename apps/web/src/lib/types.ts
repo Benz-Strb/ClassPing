@@ -209,6 +209,8 @@ export interface TripView {
   backAt: string | null;
   backBy: "front" | "teacher" | null;
   seconds: number;
+  // กลับภายใน 10 วินาที แสดงแต่ไม่รวมในเวลานอกห้อง
+  brief: boolean;
   imageUrl: string | null;
   // เวลาที่กล้องประตูเห็นเข้าห้องหลังออก ใช้เป็นค่าเริ่มต้นของเวลากลับ
   suggestedBackAt: string | null;
@@ -225,6 +227,7 @@ export interface SessionAttendance {
     guessName: string | null;
     score: number | null;
     outAt: string;
+    brief: boolean;
     imageUrl: string | null;
   }[];
   unknownTrips: { id: string; outAt: string; imageUrl: string | null }[];

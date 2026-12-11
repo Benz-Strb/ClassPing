@@ -744,7 +744,7 @@ describe('TripsService.report', () => {
         studentCode: '66000001',
         totalSeconds: 1800,
         label: 'gone',
-        trips: [{ outAt: at(10).toISOString(), backAt: at(40).toISOString() }],
+        trips: [{ outAt: at(10).toISOString(), backAt: at(40).toISOString(), brief: false }],
       },
       {
         sessionId: 's1',
@@ -754,8 +754,8 @@ describe('TripsService.report', () => {
         totalSeconds: 600 + 80 * 60,
         label: 'gone_no_return',
         trips: [
-          { outAt: at(10).toISOString(), backAt: at(20).toISOString() },
-          { outAt: at(100).toISOString(), backAt: null },
+          { outAt: at(10).toISOString(), backAt: at(20).toISOString(), brief: false },
+          { outAt: at(100).toISOString(), backAt: null, brief: false },
         ],
       },
       {
@@ -765,7 +765,7 @@ describe('TripsService.report', () => {
         studentCode: '66000002',
         totalSeconds: 300,
         label: 'out',
-        trips: [{ outAt: at(10).toISOString(), backAt: at(15).toISOString() }],
+        trips: [{ outAt: at(10).toISOString(), backAt: at(15).toISOString(), brief: false }],
       },
     ]);
   });
@@ -809,7 +809,9 @@ describe('TripsService.report', () => {
     const out = await service.report(teacher, 'c1', { from: '2026-10-01', to: '2026-10-31' });
     expect(out).toHaveLength(1);
     expect(out[0]).toMatchObject({ totalSeconds: 600, label: 'out' });
-    expect(out[0].trips).toEqual([{ outAt: at(-5).toISOString(), backAt: at(10).toISOString() }]);
+    expect(out[0].trips).toEqual([
+      { outAt: at(-5).toISOString(), backAt: at(10).toISOString(), brief: false },
+    ]);
   });
 
   it('ออกก่อนคาบไม่กลับ นับถึงหมดคาบ ป้ายไม่กลับ', async () => {
@@ -829,7 +831,9 @@ describe('TripsService.report', () => {
     const out = await service.report(teacher, 'c1', { from: '2026-10-01', to: '2026-10-31' });
     expect(out.map((r) => r.studentCode)).toEqual(['66000002']);
     expect(out[0]).toMatchObject({ totalSeconds: 300, label: 'out' });
-    expect(out[0].trips).toEqual([{ outAt: at(10).toISOString(), backAt: at(15).toISOString() }]);
+    expect(out[0].trips).toEqual([
+      { outAt: at(10).toISOString(), backAt: at(15).toISOString(), brief: false },
+    ]);
   });
 
   it('นักศึกษาที่ออกจากรายชื่อแล้วไม่อยู่ในรายงาน (เหมือนรายงานเช็คชื่อ)', async () => {

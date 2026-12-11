@@ -9,6 +9,8 @@ const KEEP_AFTER_END_MS = 24 * 60 * 60 * 1000;
 @Injectable()
 export class DoorEntries {
   private readonly sessions = new Map<string, { endsAt: Date; times: Date[] }>();
+  // ขาเข้าที่ปิดรอบไปแล้ว จำเป็นตัว ไม่ใช่ตามเวลา (สองคนเข้าพร้อมกันได้เวลาเดียวกัน)
+  private readonly used = new WeakSet<Date>();
 
   constructor(@Inject(CLOCK) private readonly now: Clock) {}
 
@@ -25,6 +27,15 @@ export class DoorEntries {
     return (this.sessions.get(sessionId)?.times ?? [])
       .filter((t) => t >= from && t <= to)
       .sort((a, b) => a.getTime() - b.getTime());
+  }
+
+  // คนเดินเข้า 1 ครั้งเป็นของคนเดียว at ต้องเป็นตัวที่ได้จาก between/unused
+  use(at: Date): void {
+    this.used.add(at);
+  }
+
+  unused(sessionId: string, from: Date, to: Date): Date[] {
+    return this.between(sessionId, from, to).filter((t) => !this.used.has(t));
   }
 
   private forgetEnded() {

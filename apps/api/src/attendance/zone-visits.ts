@@ -105,11 +105,15 @@ export class ZoneVisits implements ZoneVisitSource {
     return this.entries.between(sessionId, from, seenAt).at(-1) ?? null;
   }
 
-  // ขาเข้าล่าสุดที่ใกล้กับตอนเห็นหน้าจากมุมประตู ไม่มี = คนนี้อาจยังยืนอยู่นอกห้อง
-  entryNear(sessionId: string, seenAt: Date): Date | null {
+  // ขาเข้าที่ยังไม่ได้ใช้และใกล้กับตอนเห็นหน้าจากมุมประตู ไม่มี = คนนี้อาจยังยืนอยู่นอกห้อง
+  entriesNear(sessionId: string, seenAt: Date): Date[] {
     const from = new Date(seenAt.getTime() - DOOR_SEEN_AFTER_MS);
     const to = new Date(seenAt.getTime() + DOOR_SEEN_BEFORE_MS);
-    return this.entries.between(sessionId, from, to).at(-1) ?? null;
+    return this.entries.unused(sessionId, from, to);
+  }
+
+  useEntry(entry: Date): void {
+    this.entries.use(entry);
   }
 
   // จำนวนคาบที่จำอยู่ ไว้เทสต์
