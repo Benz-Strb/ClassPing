@@ -42,6 +42,9 @@ NO_SESSION_WAIT_SECONDS = 1
 # log ความเร็วที่ประมวลผลได้ทุกเท่านี้ จะได้เห็นถ้าช้าลง
 FPS_LOG_SECONDS = 30
 MIN_FRAME_SECONDS = 1 / 15
+# วัดในห้อง 593 ที่ 1280x720 หน้าตอนเดินออกกว้าง 60-71 px คะแนนมักไม่ถึงเกณฑ์ ที่ขนาดนี้ได้ 91-110 px
+# ตัวหาคนย่อภาพเองอยู่แล้ว ความเร็วจึงเท่าเดิม
+CAMERA_SIZE = (1920, 1080)
 
 
 def _cross(o, a, b) -> float:
@@ -424,7 +427,7 @@ def main() -> int:
         return 1
 
     api_url = os.environ.get("API_URL", "").strip() or "http://127.0.0.1:3001"
-    camera = Webcam(index=index, max_width=1280, size=(1280, 720))
+    camera = Webcam(index=index, max_width=CAMERA_SIZE[0], size=CAMERA_SIZE)
     counter = DoorCounter(detector, ByteTrack(), quad)
     api = CameraApi(api_url, token)
     sender = DoorSender(api)
