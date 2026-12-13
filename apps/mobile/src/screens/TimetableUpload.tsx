@@ -8,6 +8,7 @@ import { File } from 'expo-file-system';
 import { Pressable, Text, TextInput } from '../ui/primitives';
 import { SelectField } from '../ui/SelectField';
 import { colors } from '../ui/theme';
+import { courseKey } from '../lib/uploaded-courses';
 import { apiFetch } from '../lib/api';
 
 interface Row {
@@ -33,8 +34,6 @@ export function TimetableUpload({ onImported }: { onImported: () => void }) {
   const [matches, setMatches] = useState<Match[] | null>(null);
   const [results, setResults] = useState<Result[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
-  const [ocrText, setOcrText] = useState('');
-  const [showText, setShowText] = useState(false);
   const [busy, setBusy] = useState<string | null>('กำลังโหลดตารางที่บันทึก…');
   const [error, setError] = useState<string | null>(null);
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
@@ -67,6 +66,42 @@ export function TimetableUpload({ onImported }: { onImported: () => void }) {
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'บันทึกไม่สำเร็จ กรุณาลองใหม่'); }
     finally { setBusy(null); }
   }
+  async function resetUpload() {
+    if (busy) return;
+    setBusy('กำลังรีเซ็ตตารางเรียน…');
+    setError(null);
+    try {
+      await apiFetch('/me/timetable', { method: 'DELETE' });
+      setIdentity(null);
+      setOwnershipProof(null);
+      setHasRead(false);
+      setEditing(null);
+      setRows([]);
+      setMatches(null);
+      setResults([]);
+      setWarnings([]);
+      setExpiresAt(null);
+      setPersisted(false);
+      onImported();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'รีเซ็ตไม่สำเร็จ กรุณาลองใหม่');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function confirmReset() {
+    const message = 'ตารางที่อัปโหลดและการแก้ไขจะถูกลบจากบัญชี รายวิชาที่เข้าร่วมและประวัติการเข้าเรียนจะยังอยู่';
+    if (Platform.OS === 'web') {
+      if (window.confirm(message)) void resetUpload();
+      return;
+    }
+    Alert.alert('รีเซ็ตตารางเรียน?', message, [
+      { text: 'ยกเลิก', style: 'cancel' },
+      { text: 'รีเซ็ต', style: 'destructive', onPress: () => void resetUpload() },
+    ]);
+  }
+
   function upload() {
     if (busy || persisted) return;
     if (Platform.OS === 'web') { void choose('file'); return; }
@@ -94,11 +129,11 @@ export function TimetableUpload({ onImported }: { onImported: () => void }) {
         file = new File(picked.assets[0].uri);
       }
       if (file.size > 10 * 1024 * 1024) throw new Error('ไฟล์ต้องไม่เกิน 10 MB กรุณาเลือกรูปหรือไฟล์ที่เล็กลง');
-      setEditing(null); setShowText(false);
+      setEditing(null);
       setBusy('กำลังอ่านตารางเรียน…');
       const body = new FormData(); body.append('document', file);
-      const draft = await apiFetch<{ identity: TimetableIdentity | null; ownershipProof: string | null; rows: Row[]; matches: Match[]; warnings: string[]; ocrText: string; savedTimetable?: SavedTimetable | null; saveError?: string | null }>('/me/timetable/preview', { method: 'POST', body }, 120_000);
-      setIdentity(draft.identity); setOwnershipProof(draft.ownershipProof); setRows(draft.rows); setMatches(draft.matches); setWarnings(draft.warnings); setOcrText(draft.ocrText); setResults([]); setHasRead(true); setPersisted(!!draft.savedTimetable); setExpiresAt(draft.savedTimetable?.expiresAt ?? null); setError(draft.saveError ?? null);
+      const draft = await apiFetch<{ identity: TimetableIdentity | null; ownershipProof: string | null; rows: Row[]; matches: Match[]; warnings: string[]; savedTimetable?: SavedTimetable | null; saveError?: string | null }>('/me/timetable/preview', { method: 'POST', body }, 120_000);
+      setIdentity(draft.identity); setOwnershipProof(draft.ownershipProof); setRows(draft.rows); setMatches(draft.matches); setWarnings(draft.warnings); setResults([]); setHasRead(true); setPersisted(!!draft.savedTimetable); setExpiresAt(draft.savedTimetable?.expiresAt ?? null); setError(draft.saveError ?? null);
       if (draft.savedTimetable) onImported();
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'อ่านตารางเรียนไม่สำเร็จ'); }
     finally {
@@ -123,15 +158,19 @@ export function TimetableUpload({ onImported }: { onImported: () => void }) {
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'บันทึกไม่สำเร็จ'); }
     finally { setBusy(null); }
   }
-  const matchedCount = matches?.filter(item => item.status === 'matched').length ?? 0;
+  const matchedCount = new Set(matches?.flatMap(item => item.status === 'matched' && item.course ? [item.course.id] : [])).size;
   const saved = results.length > 0 && !results.some(result => result.status === 'failed');
   return <View style={[styles.panel, !hasRead && styles.emptyPanel]}>
     {identity && <View style={styles.identityHeader}><Text style={styles.heading}>{identity.fullName}</Text><Text selectable style={styles.label}>เลขนักศึกษา {identity.studentId}</Text><Text style={styles.note}>{ownershipProof ? 'ตรวจสอบตรงกับบัญชีแล้ว' : 'ข้อมูลที่อ่านจากเอกสาร · ยังไม่ได้ตรวจสอบกับบัญชี'}</Text></View>}
+    {hasRead && <Pressable style={styles.reset} disabled={!!busy} onPress={confirmReset}>
+      <Text style={styles.resetText}>รีเซ็ตตารางเรียนที่อัปโหลด</Text>
+    </Pressable>}
+    {!hasRead && !busy && <Text style={styles.note}>ใช้ใบรายงานการลงทะเบียนหรือตารางรายสัปดาห์ที่เห็นชื่อและเลขทะเบียนครบ หากข้อความถูกตัด ให้ใช้ใบรายงานการลงทะเบียน</Text>}
     {!persisted && <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!busy }}
       style={({ pressed }) => [styles.primary, styles.upload, pressed && styles.pressed, !!busy && styles.disabled]}
       disabled={!!busy} onPress={upload}>
       <Svg width={22} height={22} viewBox="0 0 24 24" accessibilityElementsHidden>
-        <Path d="M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4" stroke={colors.ink} strokeWidth={1.8} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <Path d="M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4" stroke={busy ? colors.muted : colors.onAction} strokeWidth={1.8} fill="none" strokeLinecap="round" strokeLinejoin="round" />
       </Svg>
       <Text style={styles.primaryText}>{hasRead ? 'อัปโหลดตารางเรียนใหม่' : 'อัปโหลดตารางเรียน'}</Text>
     </Pressable>}
@@ -142,9 +181,9 @@ export function TimetableUpload({ onImported }: { onImported: () => void }) {
       {persisted && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.label}>บันทึกตารางเรียนไว้กับบัญชีแล้ว</Text><Text style={styles.note}>{expiresAt ? `เก็บถึง ${new Date(expiresAt).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'long', year: 'numeric' })} · ไม่ต้องอัปโหลดซ้ำระหว่างเทอม` : 'เก็บไว้ 5 เดือน · ไม่ต้องอัปโหลดซ้ำระหว่างเทอม'}</Text></View>}
       <View style={styles.summary}>
         <Text accessibilityRole="header" style={styles.heading}>รายวิชาที่อ่านได้</Text>
-        <Text style={styles.count}>{new Set(rows.map(row => `${row.courseCode}:${row.section}`)).size} วิชา · {rows.length} ช่วงเรียน</Text>
+        <Text style={styles.count}>{new Set(rows.map(row => courseKey(row.courseCode, row.section))).size} วิชา · {rows.length} ช่วงเรียน</Text>
       </View>
-      <Text style={styles.note}>ตรวจข้อมูลทั้ง 7 รายการก่อนยืนยัน แตะแก้ไขหากข้อมูลไม่ตรงกับต้นฉบับ</Text>
+      <Text style={styles.note}>ตรวจรหัสวิชาและเลขกลุ่มเรียนก่อนยืนยัน</Text>
       {warnings.map(warning => <Text key={warning} style={styles.note}>{warning}</Text>)}
       {!rows.length && <View style={styles.feedback}><Text style={styles.label}>ยังไม่พบรายวิชาในไฟล์นี้</Text><Text style={styles.note}>ลองอัปโหลดรูปที่ชัดขึ้น ให้เห็นรหัสวิชาและรายละเอียดครบทั้งตาราง</Text></View>}
       {rows.map((row, index) => {
@@ -152,7 +191,7 @@ export function TimetableUpload({ onImported }: { onImported: () => void }) {
         const matched = matches?.[index]?.status === 'matched';
         return <View key={index} style={styles.row}>
           <View style={styles.cardTop}>
-            <Text style={styles.code}>{row.courseCode || 'ไม่พบรหัสวิชา'}</Text>
+            <Text style={styles.code}>{row.courseCode || 'ไม่พบรหัสวิชา'} · กลุ่ม {row.section || 'ยังไม่ระบุ'}</Text>
             <Text style={[styles.badge, !matched && !persisted && styles.warningBadge]}>{persisted ? 'บันทึกแล้ว' : matched ? 'จับคู่ได้' : 'ตรวจสอบข้อมูล'}</Text>
           </View>
           <Text accessibilityRole="header" style={styles.courseTitle}>{row.courseName || 'ไม่พบชื่อวิชา'}</Text>
@@ -161,7 +200,6 @@ export function TimetableUpload({ onImported }: { onImported: () => void }) {
             <Text style={styles.scheduleText}>{row.startTime && row.endTime ? `${row.startTime} – ${row.endTime}` : 'ยังไม่ระบุเวลา'}</Text>
           </View>
           <View style={styles.details}>
-            <View style={styles.detail}><Text style={styles.note}>กลุ่มเรียน</Text><Text style={styles.detailValue}>{row.section || 'ยังไม่ระบุ'}</Text></View>
             <View style={styles.detail}><Text style={styles.note}>ห้องเรียน</Text><Text style={styles.detailValue}>{row.roomName || 'ยังไม่ระบุ'}</Text></View>
           </View>
           <View style={styles.field}><Text style={styles.note}>อาจารย์ผู้สอน</Text><Text style={styles.detailValue}>{row.teacherName || 'ยังไม่ระบุ'}</Text></View>
@@ -182,11 +220,10 @@ export function TimetableUpload({ onImported }: { onImported: () => void }) {
           {persisted && <Pressable disabled={!!busy} style={styles.editButton} onPress={() => { setPersisted(false); setEditing(null); }}><Text style={styles.link}>แก้ไข</Text></Pressable>}
         </View>
         <Text style={styles.note}>บันทึกอัตโนมัติ 5 เดือนหลังอัปโหลด หากแก้ไขข้อมูลให้กดบันทึกการแก้ไข</Text>
-        {matches === null && <Pressable accessibilityRole="button" disabled={!!busy} style={[styles.primary, !!busy && styles.disabled]} onPress={() => void match()}><Text style={styles.primaryText}>ตรวจสอบข้อมูลที่แก้ไข</Text></Pressable>}
+        {matches === null && <Pressable accessibilityRole="button" disabled={!!busy} style={[styles.primary, !!busy && styles.disabled]} onPress={() => void match()}><Text style={styles.primaryText}>ตรวจรหัสวิชาและกลุ่มเรียน</Text></Pressable>}
         {matchedCount > 0 && !!ownershipProof && <Pressable accessibilityRole="button" disabled={!!busy || saved} style={[styles.primary, (!!busy || saved) && styles.disabled]} onPress={() => void confirm()}><Text style={styles.primaryText}>{saved ? 'ยืนยันรายวิชาแล้ว' : `ยืนยันเพิ่ม ${matchedCount} วิชาที่จับคู่ได้`}</Text></Pressable>}
-        <Text style={styles.note}>ระบบเพิ่มเฉพาะวิชาที่ตรงกับตารางของอาจารย์ในระบบ</Text>
+        <Text style={styles.note}>ระบบจับคู่ด้วยรหัสวิชาและเลขกลุ่มเรียนเท่านั้น</Text>
       </View>}
-      {!!ocrText && <><Pressable accessibilityRole="button" accessibilityState={{ expanded: showText }} style={styles.textButton} onPress={() => setShowText(value => !value)}><Text style={styles.link}>{showText ? 'ซ่อนข้อความต้นฉบับ' : 'ดูข้อความต้นฉบับที่อ่านได้'}</Text></Pressable>{showText && <Text selectable style={styles.note}>{ocrText}</Text>}</>}
     </>}
   </View>;
 }
@@ -195,7 +232,9 @@ const styles = StyleSheet.create({
   identityHeader: { gap: 4, paddingBottom: 16, borderBottomWidth: 1, borderColor: colors.border },
   panel: { gap: 16, paddingVertical: 16 }, emptyPanel: { flexGrow: 1, justifyContent: 'center' },
   row: { gap: 14, padding: 20, borderWidth: 1, borderColor: colors.border, borderRadius: 16, backgroundColor: colors.surface },
-  upload: { flexDirection: 'row', gap: 10, minHeight: 56 }, pressed: { backgroundColor: colors.actionFillPressed },
+  reset: { minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.dangerBg },
+  resetText: { color: colors.danger, fontSize: 15, fontWeight: '500' },
+  upload: { flexDirection: 'row', gap: 10, minHeight: 56 }, pressed: { backgroundColor: colors.actionHover },
   summary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginTop: 12 },
   saveActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   saveButton: { flex: 1 },
@@ -219,8 +258,8 @@ const styles = StyleSheet.create({
   heading: { color: colors.identity, fontSize: 18, lineHeight: 28, fontWeight: '600' },
   label: { color: colors.ink, fontSize: 16, lineHeight: 26 }, note: { color: colors.muted, fontSize: 14, lineHeight: 24 },
   field: { gap: 6 }, input: { minHeight: 48, borderWidth: 1, borderColor: colors.outline, borderRadius: 12, padding: 12, fontSize: 16, color: colors.ink },
-  link: { color: colors.action, fontSize: 16, lineHeight: 24 }, primary: { minHeight: 48, padding: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.actionFill, borderRadius: 12 },
-  primaryText: { color: colors.ink, fontSize: 16, fontWeight: '600' }, disabled: { opacity: 0.5 },
+  link: { color: colors.action, fontSize: 16, lineHeight: 24 }, primary: { minHeight: 48, padding: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.action, borderRadius: 12 },
+  primaryText: { color: colors.onAction, fontSize: 16, fontWeight: '600' }, disabled: { opacity: 0.5 },
   error: { color: colors.danger, fontSize: 16, lineHeight: 24 }, busy: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   feedback: { padding: 12, gap: 8, borderRadius: 12, backgroundColor: colors.selected },
 });

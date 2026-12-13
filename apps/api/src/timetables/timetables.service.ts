@@ -16,7 +16,7 @@ import {
   extractTimetable,
   importSchema,
   normalizeCode,
-  normalizeName,
+  draftRowSchema,
   normalizeSection,
   type TimetableRow,
 } from './timetable-draft.js';
@@ -48,53 +48,31 @@ export interface MatchResult {
     teacherName: string;
   } | null;
 }
+const matchSchema = importSchema.extend({
+  rows: draftRowSchema.pick({ courseCode: true, section: true }).array().min(1).max(100),
+});
+
 export function matchTimetableRow(
-  row: TimetableRow,
+  row: Pick<TimetableRow, 'courseCode' | 'section'>,
   candidates: MatchCourse[],
 ): MatchResult {
-  if (
-    !row.courseCode ||
-    !normalizeName(row.teacherName) ||
-    row.weekday === null ||
-    !/^\d{2}:\d{2}$/.test(row.startTime) ||
-    !/^\d{2}:\d{2}$/.test(row.endTime) ||
-    row.startTime >= row.endTime
-  ) {
-    return {
-      status: 'unmatched',
-      message: 'ข้อมูลรหัสวิชา อาจารย์ วัน หรือเวลาไม่ครบ',
-      course: null,
-    };
-  }
-  const matches = candidates.filter(
-    (c) =>
-      normalizeCode(c.code) === normalizeCode(row.courseCode) &&
-      normalizeName(c.teacherName) === normalizeName(row.teacherName) &&
-      (!row.section ||
-        normalizeSection(c.section ?? '') === normalizeSection(row.section)) &&
-      c.schedules.some(
-        (s) =>
-          s.weekday === row.weekday &&
-          s.startTime === row.startTime &&
-          s.endTime === row.endTime &&
-          (!row.roomName ||
-            normalizeCode(s.roomName) === normalizeCode(row.roomName)),
-      ),
+  const code = normalizeCode(row.courseCode);
+  const section = normalizeSection(row.section);
+  if (!code || !section)
+    return { status: 'unmatched', message: 'กรุณาระบุรหัสวิชาและเลขกลุ่มเรียนให้ครบ', course: null };
+
+  const matches = candidates.filter(course =>
+    normalizeCode(course.code) === code && normalizeSection(course.section ?? '') === section,
   );
   if (matches.length !== 1)
     return {
       status: matches.length ? 'ambiguous' : 'unmatched',
       message: matches.length
-        ? 'ตรงกับหลายกลุ่ม กรุณาระบุกลุ่มเรียนหรือห้องให้ชัดเจน'
-        : 'ยังไม่พบวิชาที่อาจารย์ กลุ่ม วันและเวลาตรงกัน',
+        ? 'พบหลายรายวิชาที่มีรหัสและกลุ่มเดียวกัน กรุณาติดต่ออาจารย์'
+        : 'ยังไม่พบรายวิชาที่มีรหัสและกลุ่มเรียนตรงกัน',
       course: null,
     };
-  const { schedules: _schedules, ...course } = matches[0];
-  return {
-    status: 'matched',
-    message: 'ข้อมูลตรงกัน พร้อมเพิ่มเข้ารายวิชา',
-    course,
-  };
+  return { status: 'matched', message: 'รหัสวิชาและกลุ่มเรียนตรงกัน', course: matches[0] };
 }
 
 @Injectable()
@@ -122,6 +100,12 @@ export class TimetablesService {
     if (user.role !== 'teacher' && user.role !== 'admin')
       throw new AppError(403, 'FORBIDDEN', 'เฉพาะอาจารย์และผู้ดูแลระบบ');
   }
+  async reset(user: AppUser) {
+    this.student(user);
+    await this.repo.reset(user.id);
+    return { reset: true };
+  }
+
   async saved(user: AppUser) {
     this.student(user);
     const saved = await this.repo.saved(user.id);
@@ -153,11 +137,7 @@ export class TimetablesService {
     const identity = verifyTimetableIdentity(user, ownershipProof, this.config.supabaseServiceRoleKey);
     return { identity, ownershipProof };
   }
-  async preview(user: AppUser, file?: TimetableFile, courseId?: string) {
-    if (courseId) {
-      this.staff(user);
-      await this.courses.getOwned(user, courseId);
-    } else this.student(user);
+  private async readDocument(file?: TimetableFile) {
     if (!file)
       throw new AppError(400, 'DOCUMENT_REQUIRED', 'กรุณาเลือกไฟล์ตารางเรียน');
     if (
@@ -178,10 +158,75 @@ export class TimetablesService {
       );
     const ocr = await this.ocr.readTimetableDocument(file.buffer, file.mimetype);
     const draft = extractTimetable(ocr.lines);
+    return draft;
+  }
+
+  private requireTeacher(user: AppUser) {
+    if (user.role !== 'teacher') throw new AppError(403, 'FORBIDDEN', 'เฉพาะบัญชีอาจารย์');
+  }
+
+  async teachingRows(user: AppUser) {
+    this.requireTeacher(user);
+    const rows = await this.repo.teachingRows(user.id);
+    return rows.map(row => ({ ...row, teacherName: user.fullName ?? '' }));
+  }
+
+  async previewTeaching(user: AppUser, file?: TimetableFile) {
+    this.requireTeacher(user);
+    const { rows, warnings } = await this.readDocument(file);
+    return { rows, warnings };
+  }
+
+  async importTeaching(user: AppUser, body: unknown) {
+    this.requireTeacher(user);
+    const { rows } = parseBody(importSchema, body);
+    const owned = await this.courses.listFor(user);
+    const groups = new Map<string, number[]>();
+    const results: { index: number; status: string; message: string; courseId?: string }[] = [];
+    for (const [index, row] of rows.entries()) {
+      const key = JSON.stringify([normalizeCode(row.courseCode), normalizeSection(row.section)]);
+      const indices = groups.get(key) ?? [];
+      indices.push(index);
+      groups.set(key, indices);
+    }
+
+    for (const indices of groups.values()) {
+      const group = indices.map(index => rows[index]);
+      const { courseCode: code, section, courseName: name } = group[0];
+      let courseId: string | undefined;
+      try {
+        if (!code || !section) throw new AppError(400, 'MISSING_KEY', 'กรุณากรอกรหัสวิชาและกลุ่มเรียน');
+        const matches = owned.filter(item => normalizeCode(item.code) === normalizeCode(code)
+          && normalizeSection(item.section ?? '') === normalizeSection(section));
+        if (matches.length > 1) throw new AppError(409, 'DUPLICATE_COURSE', 'พบหลายวิชาที่มีรหัสและกลุ่มเดียวกัน กรุณาเลือกวิชาโดยตรง');
+        if (!matches.length && group.some(row => row.courseName !== name))
+          throw new AppError(400, 'NAME_CONFLICT', 'กรุณาใช้ชื่อเดียวกันทุกคาบของวิชานี้');
+        const course = matches[0] ?? await this.courses.create(user, { code, name, section });
+        courseId = course.id;
+        const prefix = matches.length ? 'ใช้วิชาเดิม' : 'สร้างวิชาแล้ว';
+        const { results: slots } = await this.importCourse(user, course.id, { rows: group });
+        for (const slot of slots) {
+          results.push({ ...slot, index: indices[slot.index], courseId, message: prefix + ' · ' + slot.message });
+        }
+      } catch (error) {
+        if (!(error instanceof AppError)) throw error;
+        const message = courseId ? 'มีรายวิชาแล้ว · ' + error.message : error.message;
+        for (const index of indices) results.push({ index, status: 'failed', courseId, message });
+      }
+    }
+    return { results: results.sort((a, b) => a.index - b.index) };
+  }
+
+  async preview(user: AppUser, file?: TimetableFile, courseId?: string) {
+    if (courseId) {
+      this.staff(user);
+      await this.courses.getOwned(user, courseId);
+    } else this.student(user);
+    const draft = await this.readDocument(file);
     await writeOcrTextLog(
       courseId && draft.identity ? { ...user, ...draft.identity } : user,
       'ตารางเรียน',
-      ocr.lines.map((line) => line.text).join('\n'),
+      draft.ocrText,
     );
     if (!courseId) checkTimetableIdentity(user, draft.identity);
     const matches = courseId ? [] : await this.matches(user, { rows: draft.rows }, true);
@@ -210,7 +255,7 @@ export class TimetablesService {
     this.student(user);
     if (allowEmpty && (body as { rows: unknown[] }).rows.length === 0)
       return [];
-    const { rows } = parseBody(importSchema, body);
+    const { rows } = parseBody(matchSchema, body);
     const candidates = await this.repo.candidates(
       rows.map((row) => row.courseCode),
     );
@@ -220,8 +265,7 @@ export class TimetablesService {
     const studentCode = this.student(user);
     const { ownershipProof } = parseBody(saveTimetableSchema.pick({ ownershipProof: true }), body);
     const { courses } = readTimetableProof(user, ownershipProof, this.config.supabaseServiceRoleKey);
-    const { rows } = parseBody(importSchema, body);
-    const matches = await this.matches(user, { rows });
+    const matches = await this.matches(user, body);
     const completed = new Set<string>();
     const results: {
       index: number;

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Post,
@@ -26,10 +27,42 @@ export class TimetablesController {
     return this.timetables.saved(user);
   }
 
+  @Delete('me/timetable')
+  @Roles('student')
+  reset(@CurrentUser() user: AppUser) {
+    return this.timetables.reset(user);
+  }
+
   @Put('me/timetable')
   @Roles('student')
   save(@CurrentUser() user: AppUser, @Body() body: unknown) {
     return this.timetables.save(user, body);
+  }
+
+  @Get('teacher/timetable')
+  @Roles('teacher')
+  teachingRows(@CurrentUser() user: AppUser) {
+    return this.timetables.teachingRows(user);
+  }
+
+  @Post('teacher/timetable/preview')
+  @Roles('teacher')
+  @UseGuards(TimetablePreviewLimitGuard)
+  @UseInterceptors(
+    DocumentUploadErrorsInterceptor,
+    FileInterceptor('document', {
+      limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+      defParamCharset: 'utf8',
+    }),
+  )
+  previewTeaching(@CurrentUser() user: AppUser, @UploadedFile() file?: TimetableFile) {
+    return this.timetables.previewTeaching(user, file);
+  }
+
+  @Post('teacher/timetable/import')
+  @Roles('teacher')
+  importTeaching(@CurrentUser() user: AppUser, @Body() body: unknown) {
+    return this.timetables.importTeaching(user, body);
   }
 
   @Post('courses/:id/timetable/preview')

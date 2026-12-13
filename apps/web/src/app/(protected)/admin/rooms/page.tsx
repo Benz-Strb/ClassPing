@@ -1,6 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { RoomDirectory } from "@/components/room-directory";
+import { RoomImport } from "@/components/room-import";
 import { RetryButton } from "@/components/retry-button";
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
@@ -68,39 +70,38 @@ export default function AdminRoomsPage() {
         ) : rooms.length === 0 ? (
           <p className={ui.feedback}>ยังไม่มีห้องเรียน</p>
         ) : (
-          <ul className="divide-y divide-cp-border overflow-hidden rounded-2xl border border-cp-border bg-cp-surface shadow-cp-sm">
-            {rooms.map((room) => (
-              <li key={room.id} className="flex items-center justify-between px-5 py-3.5 font-medium text-cp-ink hover:bg-cp-surface-subtle">
-                <span>{room.name}</span>
-              </li>
-            ))}
-          </ul>
+          <RoomDirectory rooms={rooms} />
         )}
       </div>
 
-      <form
-        onSubmit={createRoom}
-        className={`${ui.surface} h-fit space-y-4`}
-      >
-        <h3 className="text-lg font-semibold text-cp-ink">เพิ่มห้องเรียน</h3>
-        <label htmlFor="room-name" className={ui.fieldLabel}>
-          <span>ชื่อห้อง</span>
-          <input
-            id="room-name"
-            required
-            maxLength={100}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="เช่น ห้อง 301"
-          />
-        </label>
-        <button
-          disabled={saving}
-          className="w-full rounded-lg action-filled px-4 py-2.5 text-sm disabled:opacity-50"
+      <aside className="min-w-0 space-y-5">
+        {rooms && <RoomImport rooms={rooms} onAdded={added => setRooms(current =>
+          [...(current ?? []), ...added].sort((a, b) => a.name.localeCompare(b.name, "th"))
+        )} />}
+        <form
+          onSubmit={createRoom}
+          className={`${ui.surface} h-fit space-y-4`}
         >
-          {saving ? "กำลังเพิ่ม..." : "เพิ่มห้องเรียน"}
-        </button>
-      </form>
+          <h3 className="text-lg font-semibold text-cp-ink">เพิ่มห้องเรียน</h3>
+          <label htmlFor="room-name" className={ui.fieldLabel}>
+            <span>ชื่อห้อง</span>
+            <input
+              id="room-name"
+              required
+              maxLength={100}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="เช่น ห้อง 301"
+            />
+          </label>
+          <button
+            disabled={saving}
+            className="w-full rounded-lg action-filled px-4 py-2.5 text-sm disabled:opacity-50"
+          >
+            {saving ? "กำลังเพิ่ม..." : "เพิ่มห้องเรียน"}
+          </button>
+        </form>
+      </aside>
     </section>
   );
 }

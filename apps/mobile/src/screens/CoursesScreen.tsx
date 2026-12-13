@@ -1,9 +1,10 @@
 import { uploadedCourses } from '../lib/uploaded-courses';
 import type { TimetableEntry } from '../lib/timetable-grid';
 import { AppIcon } from '../ui/AppIcon';
-import { colors, typography } from '../ui/theme';
+import { cardSurface, colors, typography } from '../ui/theme';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, BackHandler, RefreshControl, StyleSheet, View } from 'react-native';
+import { StudySkeleton } from '../ui/StudyFeedback';
+import { BackHandler, RefreshControl, StyleSheet, View } from 'react-native';
 import { Pressable, ScrollView, Text, TextInput } from '../ui/primitives';
 import { apiFetch } from '../lib/api';
 import type { StudentStudies } from '../lib/types';
@@ -144,7 +145,7 @@ export function CoursesScreen({ active, refreshTick = 0, onEnrollmentChanged }: 
     </>}
     {error && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.error}>{error}</Text><Pressable accessibilityRole="button" style={styles.back} onPress={() => setReload((value) => value + 1)}><Text style={styles.link}>ลองใหม่</Text></Pressable></View>}
     {!course && mode === 'timetable' && <SavedTimetableSection active={active} refreshTick={refreshTick + reload} />}
-    {!data ? loading && <ActivityIndicator accessibilityLabel="กำลังโหลดรายวิชา" color={colors.ink} /> : course ? <>
+    {!data ? loading && <StudySkeleton label="กำลังโหลดรายวิชา" /> : course ? <>
       <AttendanceCourseSection key={course.id} courseId={course.id} />
       <Text style={styles.heading}>คาบเรียนและสอบ · 7 วัน</Text>
       {sessionList()}
@@ -183,7 +184,7 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, padding: 24, gap: 16, width: '100%', maxWidth: 800, alignSelf: 'center' },
   modes: { flexDirection: 'row', gap: 4, backgroundColor: colors.selected, borderRadius: 14, padding: 4 },
   mode: { flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center', borderRadius: 10 },
-  modeSelected: { backgroundColor: colors.surface },
+  modeSelected: { backgroundColor: colors.surface, boxShadow: '0 2px 5px rgba(22,42,62,0.12)' },
   modeText: { fontSize: 15, color: colors.muted },
   modeSelectedText: { color: colors.action, fontWeight: '600' },
   title: { ...typography.pageTitle },
@@ -196,7 +197,7 @@ const styles = StyleSheet.create({
   courseTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   courseSymbol: { width: 36, height: 36, borderRadius: 12, backgroundColor: colors.selected, justifyContent: 'center', alignItems: 'center' },
   courseName: { fontSize: 18, lineHeight: 28, fontWeight: '500', color: colors.ink },
-  course: { padding: 20, gap: 8, backgroundColor: colors.surface, borderRadius: 16 },
+  course: { ...cardSurface, padding: 18, gap: 8 },
   code: { flex: 1, fontSize: 15, lineHeight: 24, color: colors.action, fontWeight: '600' },
   link: { fontSize: 14, lineHeight: 22, color: colors.action, textDecorationLine: 'underline' },
   back: { minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start', paddingHorizontal: 8 },
@@ -205,17 +206,17 @@ const styles = StyleSheet.create({
   dayStrip: { flexGrow: 0 },
   days: { gap: 8 },
   day: { minHeight: 48, padding: 12, borderRadius: 12, backgroundColor: colors.surface, justifyContent: 'center' },
-  daySelected: { backgroundColor: colors.selected },
+  daySelected: { backgroundColor: colors.action },
   dayText: { fontSize: 14, color: colors.ink },
-  daySelectedText: { color: colors.onSelected, fontWeight: '600' },
-  session: { padding: 18, gap: 12, flexDirection: 'row', flexWrap: 'wrap', backgroundColor: colors.surface, borderRadius: 16 },
+  daySelectedText: { color: colors.onAction, fontWeight: '600' },
+  session: { ...cardSurface, padding: 16, gap: 10, flexDirection: 'row', flexWrap: 'wrap' },
   time: { minWidth: 112, fontSize: 15, lineHeight: 28, color: colors.ink, fontWeight: '600', fontVariant: ['tabular-nums'] },
   sessionBody: { gap: 4, flex: 1, minWidth: 160 },
   courseLink: { minHeight: 48, justifyContent: 'center', gap: 4 },
-  empty: { paddingVertical: 32, fontSize: 16, lineHeight: 26, color: colors.muted, textAlign: 'center' },
+  empty: { ...cardSurface, paddingHorizontal: 14, paddingVertical: 32, fontSize: 16, lineHeight: 26, color: colors.muted, textAlign: 'center' },
   feedback: { gap: 8 },
   error: { fontSize: 16, lineHeight: 24, color: colors.danger },
-  action: { minHeight: 48, backgroundColor: colors.actionFill, padding: 16, alignItems: 'center', borderRadius: 12 },
-  actionText: { fontSize: 16, fontWeight: '600', color: colors.ink },
+  action: { minHeight: 48, backgroundColor: colors.action, padding: 16, alignItems: 'center', borderRadius: 12 },
+  actionText: { fontSize: 16, fontWeight: '600', color: colors.onAction },
   pressed: { opacity: 0.9 },
 });

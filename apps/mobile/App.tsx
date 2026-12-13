@@ -37,7 +37,7 @@ export default function App() {
       ) : (
         <LoginScreen key={loginError ?? ''} error={loginError} />
       )}
-      <StatusBar style="dark" />
+      <StatusBar style={session === null ? 'light' : 'dark'} />
     </SafeAreaView>
     </SafeAreaProvider>
   );

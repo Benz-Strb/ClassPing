@@ -200,10 +200,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: 24,
     gap: 10,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.background,
   },
   title: { fontSize: 20, fontWeight: "600" },
-  error: { color: colors.danger },
+  error: { color: colors.danger, backgroundColor: colors.dangerBg, padding: 16, borderRadius: 12 },
   ok: { color: colors.action, marginTop: 8 },
   pending: { color: colors.muted, marginTop: 8 },
   primary: {
@@ -215,6 +215,8 @@ const styles = StyleSheet.create({
   },
   primaryText: { color: colors.ink, fontSize: 16 },
   button: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
     borderWidth: 1,
     borderRadius: 12,
     padding: 12,

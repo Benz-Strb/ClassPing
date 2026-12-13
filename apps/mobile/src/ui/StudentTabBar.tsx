@@ -13,7 +13,7 @@ export const TABS = [
 export type Tab = typeof TABS[number]['key'];
 
 const iconWidth = 56;
-const tabTop = 6;
+const tabTop = 9;
 
 function TabItem({item, selected, localIndicator, wide, motion, onPress, onLayout}: {
   item: typeof TABS[number];
@@ -50,7 +50,7 @@ function TabItem({item, selected, localIndicator, wide, motion, onPress, onLayou
     style={[styles.tab, wide && styles.railTab]}
   >
     <Animated.View style={[styles.icon, localIndicator && selected && styles.selectedIcon, {transform: [{scale: press}]}]}>
-      <Svg width={23} height={23} viewBox="0 0 24 24" fill="none" stroke={selected ? colors.action : colors.muted} strokeWidth={selected ? 2 : 1.7} strokeLinecap="round" strokeLinejoin="round"><Path d={item.path}/></Svg>
+      <Svg width={23} height={23} viewBox="0 0 24 24" fill="none" stroke={selected ? colors.onAction : colors.muted} strokeWidth={selected ? 2 : 1.7} strokeLinecap="round" strokeLinejoin="round"><Path d={item.path}/></Svg>
     </Animated.View>
     <Text maxFontSizeMultiplier={1.3} style={[styles.label, selected && styles.selectedLabel]}>{item.label}</Text>
   </Pressable>;
@@ -128,7 +128,7 @@ export function StudentTabBar({tab, wide, bottom, onNavigate}: {tab: Tab; wide: 
 }
 
 const styles = StyleSheet.create({
-  navigation: {flexDirection: 'row', flexShrink: 0, borderTopWidth: 1, borderColor: workspace.divider, backgroundColor: colors.surface, paddingHorizontal: 12, gap: 4},
+  navigation: {boxShadow: '0 -4px 18px rgba(22,42,62,0.05)', flexDirection: 'row', flexShrink: 0, borderTopWidth: 1, borderColor: workspace.divider, backgroundColor: colors.surface, paddingHorizontal: 12, gap: 4},
   rail: {width: 112, flexDirection: 'column', borderTopWidth: 0, borderRightWidth: 1},
   scroll: {flex: 1},
   railContent: {paddingTop: 24},
@@ -137,7 +137,7 @@ const styles = StyleSheet.create({
   railTab: {flex: 0, marginBottom: 8, paddingVertical: 12},
   icon: {width: iconWidth, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center'},
   indicator: {position: 'absolute', top: tabTop, left: 0, width: iconWidth, height: 30, borderRadius: 15},
-  selectedIcon: {backgroundColor: colors.selected},
+  selectedIcon: {backgroundColor: colors.action},
   label: {maxWidth: '100%', fontSize: 12, lineHeight: 18, color: colors.muted, textAlign: 'center'},
   selectedLabel: {color: colors.onSelected, fontWeight: '600'},
 });

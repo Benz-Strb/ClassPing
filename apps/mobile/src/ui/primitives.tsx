@@ -1,4 +1,4 @@
-import { Children, cloneElement, isValidElement, forwardRef, createContext, useContext, type ComponentRef } from 'react';
+import { Children, cloneElement, isValidElement, forwardRef, createContext, useContext, useState, type ComponentRef } from 'react';
 import {
   Text as NativeText, TextInput as NativeTextInput, ScrollView as NativeScrollView, Pressable as NativePressable,
   ActivityIndicator, StyleSheet, useWindowDimensions, type ActivityIndicatorProps, type TextProps, type TextInputProps, type ScrollViewProps, type PressableProps,
@@ -35,18 +35,22 @@ export const Pressable = forwardRef<ComponentRef<typeof NativePressable>, Pressa
   </NativePressable>;
 });
 
-export const TextInput = forwardRef<ComponentRef<typeof NativeTextInput>, TextInputProps>(function TextInput({ style, placeholderTextColor = colors.muted, ...props }, ref) {
-  return <NativeTextInput ref={ref} {...props} placeholderTextColor={placeholderTextColor} selectionColor={colors.action} style={[styles.input, style, fontStyle(style)]} />;
+export const TextInput = forwardRef<ComponentRef<typeof NativeTextInput>, TextInputProps>(function TextInput({ style, onFocus, onBlur, placeholderTextColor = colors.muted, ...props }, ref) {
+  const [focused, setFocused] = useState(false);
+  return <NativeTextInput ref={ref}
+    onFocus={event => { setFocused(true); onFocus?.(event); }}
+    onBlur={event => { setFocused(false); onBlur?.(event); }} {...props} placeholderTextColor={placeholderTextColor} selectionColor={colors.action} style={[styles.input, style, focused && styles.focused, fontStyle(style)]} />;
 });
 
 export const ScrollView = forwardRef<ComponentRef<typeof NativeScrollView>, ScrollViewProps>(function ScrollView({ contentContainerStyle, style, horizontal, ...props }, ref) {
   const { width } = useWindowDimensions();
-  const gutter = width < layout.compact ? 16 : width < layout.tablet ? 24 : 32;
+  const gutter = width < layout.compact ? 14 : width < layout.tablet ? 18 : 32;
   return <NativeScrollView ref={ref} keyboardShouldPersistTaps="handled" {...props} horizontal={horizontal} style={[styles.scroll, style]} contentContainerStyle={horizontal ? contentContainerStyle : [styles.content, contentContainerStyle, { paddingHorizontal: gutter }]} />;
 });
 
 const styles = StyleSheet.create({
-  pressed: { opacity: 0.72 },
+  focused: { borderColor: colors.action, boxShadow: '0 0 0 3px rgba(39,83,128,0.16)' },
+  pressed: { opacity: 0.8 },
   target: { minHeight: layout.target, minWidth: 0 },
   disabled: { opacity: 1, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.outline },
   text: { color: colors.ink, fontSize: 16, lineHeight: 25, flexShrink: 1 },

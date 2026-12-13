@@ -141,22 +141,22 @@ export function LoginScreen({ error: initialError, transitionZoom, preparing = f
         <Svg width="100%" height="100%" viewBox="0 0 400 850" preserveAspectRatio="xMidYMid slice">
           <Defs>
             <LinearGradient id="loginSky" x1="0" y1="0" x2="1" y2="1">
-              <Stop offset="0" stopColor="#D6E7F7" />
-              <Stop offset="0.48" stopColor={colors.background} />
-              <Stop offset="1" stopColor="#E6F0FA" />
+              <Stop offset="0" stopColor="#284968" />
+              <Stop offset="0.48" stopColor="#102133" />
+              <Stop offset="1" stopColor="#081522" />
             </LinearGradient>
             <LinearGradient id="loginArc" x1="0" y1="0" x2="1" y2="1">
-              <Stop offset="0" stopColor={colors.action} stopOpacity="0.12" />
-              <Stop offset="1" stopColor={colors.action} stopOpacity="0.02" />
+              <Stop offset="0" stopColor="#B8D6F2" stopOpacity="0.12" />
+              <Stop offset="1" stopColor="#B8D6F2" stopOpacity="0.02" />
             </LinearGradient>
           </Defs>
           <Rect width="400" height="850" fill="url(#loginSky)" />
           <Circle cx="365" cy="70" r="180" fill="none" stroke="url(#loginArc)" strokeWidth="32" />
-          <Circle cx="365" cy="70" r="224" fill="none" stroke={colors.action} strokeOpacity="0.08" strokeWidth="1" />
+          <Circle cx="365" cy="70" r="224" fill="none" stroke="#B8D6F2" strokeOpacity="0.08" strokeWidth="1" />
           <Circle cx="-85" cy="780" r="205" fill="none" stroke="url(#loginArc)" strokeWidth="42" />
-          <Circle cx="-85" cy="780" r="260" fill="none" stroke={colors.action} strokeOpacity="0.09" strokeWidth="1" />
-          <Circle cx="50" cy="190" r="4" fill={colors.action} fillOpacity="0.22" />
-          <Circle cx="350" cy="660" r="6" fill={colors.action} fillOpacity="0.16" />
+          <Circle cx="-85" cy="780" r="260" fill="none" stroke="#B8D6F2" strokeOpacity="0.09" strokeWidth="1" />
+          <Circle cx="50" cy="190" r="4" fill="#B8D6F2" fillOpacity="0.22" />
+          <Circle cx="350" cy="660" r="6" fill="#B8D6F2" fillOpacity="0.16" />
         </Svg>
       </View>
       <SafeAreaView style={styles.safeContent}>
@@ -204,21 +204,21 @@ export function LoginScreen({ error: initialError, transitionZoom, preparing = f
 
 const styles = StyleSheet.create({
   safeContent: { flex: 1 },
-  screen: { flex: 1, backgroundColor: colors.background, overflow: 'hidden' },
+  screen: { flex: 1, backgroundColor: '#102133', overflow: 'hidden' },
   container: { flexGrow: 1, justifyContent: 'center', paddingVertical: 28 },
-  content: { width: '100%', maxWidth: 380, alignSelf: 'center' },
-  brand: { fontSize: 32, lineHeight: 44, fontWeight: '700', color: colors.action, letterSpacing: -1 },
-  hero: { zIndex: 1, paddingBottom: 48, alignItems: 'center' },
-  emblemArea: { width: 180, height: 172, alignItems: 'center', justifyContent: 'center', marginBottom: 20 },
-  pingRing: { position: 'absolute', width: 142, height: 142, borderRadius: 71, borderWidth: 2, borderColor: colors.action },
+  content: { width: '100%', maxWidth: 420, paddingHorizontal: 20, paddingVertical: 32, borderWidth: 1, borderColor: 'rgba(205,225,245,0.24)', backgroundColor: 'rgba(13,29,47,0.84)', borderRadius: 26, boxShadow: '0 20px 48px rgba(6,16,28,0.45)', alignSelf: 'center' },
+  brand: { fontSize: 32, lineHeight: 44, fontWeight: '700', color: colors.surface, letterSpacing: -1 },
+  hero: { zIndex: 1, paddingBottom: 28, alignItems: 'center' },
+  emblemArea: { width: 180, height: 148, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
+  pingRing: { position: 'absolute', width: 142, height: 142, borderRadius: 71, borderWidth: 2, borderColor: colors.actionFill },
   emblem: { width: 112, height: 112, borderRadius: 32, backgroundColor: colors.actionFill, alignItems: 'center', justifyContent: 'center', shadowColor: colors.action, shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.18, shadowRadius: 20, elevation: 5, transform: [{ rotate: '-6deg' }] },
   logo: { width: 104, height: 104 },
   form: { gap: 16, alignItems: 'stretch' },
-  subtitle: { fontSize: 13, lineHeight: 22, color: colors.muted, textAlign: 'center' },
-  domain: { fontSize: 13, color: colors.action, fontWeight: '500' },
+  subtitle: { fontSize: 13, lineHeight: 22, color: '#C5D7E9', textAlign: 'center' },
+  domain: { fontSize: 13, color: colors.surface, fontWeight: '500' },
   errorBox: { padding: 12, backgroundColor: colors.dangerBg, borderRadius: 12 },
   error: { fontSize: 15, lineHeight: 24, color: colors.danger },
-  button: { minHeight: 60, flexDirection: 'row', gap: 12, backgroundColor: colors.actionFill, borderRadius: 16, padding: 14, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
+  button: { minHeight: 60, flexDirection: 'row', gap: 10, backgroundColor: colors.surface, borderRadius: 16, padding: 14, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
   pressed: { opacity: 0.85 },
   googleMark: { width: 32, height: 32, borderRadius: 9, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   buttonText: { color: colors.ink, fontSize: 16, fontWeight: '600', textAlign: 'center' },

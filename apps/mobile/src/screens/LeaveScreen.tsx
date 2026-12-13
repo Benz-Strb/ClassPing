@@ -1,5 +1,5 @@
 import { SelectField } from '../ui/SelectField';
-import { colors, typography, workspace } from '../ui/theme';
+import { cardSurface, colors, typography, workspace } from '../ui/theme';
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, RefreshControl, StyleSheet, View } from 'react-native';
 import { Pressable, ScrollView, Text, TextInput } from '../ui/primitives';
@@ -400,7 +400,7 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
               <Text style={styles.requestTitle}>
                 {request.session.courseCode}
               </Text>
-              <Text style={styles.status}>
+              <Text style={[styles.status, styles[request.status]]}>
                 {LEAVE_STATUS_LABEL[request.status]}
               </Text>
             </View>
@@ -448,11 +448,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   card: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 16,
-    padding: 20,
+    ...cardSurface,
+    padding: 16,
     gap: 14,
   },
   input: {
@@ -466,12 +463,12 @@ const styles = StyleSheet.create({
   },
   primary: {
     minHeight: 48, justifyContent: "center",
-    backgroundColor: colors.actionFill,
+    backgroundColor: colors.action,
     borderRadius: 12,
     padding: 14,
     alignItems: "center",
   },
-  primaryText: { color: colors.ink, fontSize: 16, fontWeight: "500" },
+  primaryText: { color: colors.onAction, fontSize: 16, fontWeight: "500" },
   secondary: {
     minHeight: 48, justifyContent: "center",
     borderWidth: 1,
@@ -490,9 +487,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   requestTitle: { fontSize: 16, fontWeight: "600" },
+  approved: { color: colors.success, backgroundColor: colors.successBg },
+  pending: { color: colors.warning, backgroundColor: colors.warningBg },
+  rejected: { color: colors.danger, backgroundColor: colors.dangerBg },
   status: {
-    borderWidth: 1,
-    borderColor: colors.border,
+    fontSize: 14,
+    fontWeight: "500",
     borderRadius: 999,
     paddingHorizontal: 9,
     paddingVertical: 4,

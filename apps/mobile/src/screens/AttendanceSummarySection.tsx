@@ -1,7 +1,8 @@
 import { SectionHeading } from '../ui/SectionHeading';
 import { colors, workspace } from '../ui/theme';
 import { useEffect, useState } from "react";
-import { ActivityIndicator, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StudySkeleton, AttendanceMeter } from '../ui/StudyFeedback';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Pressable, Text } from '../ui/primitives';
 import { ApiError, apiFetch } from "../lib/api";
 import { formatRate } from "../lib/attendance";
@@ -22,12 +23,17 @@ const STATUSES: {
   { key: "pending", label: "รอตรวจ" },
 ];
 
+const statusBackground = {
+  present: colors.successBg, late: colors.warningBg, absent: colors.dangerBg,
+  leave: colors.selected, pending: workspace.background,
+};
+
 function StatusCounts({ counts }: { counts: AttendanceCounts }) {
   const {fontScale} = useWindowDimensions();
   return (
     <View style={styles.statsRow}>
       {STATUSES.map((status) => (
-        <View key={status.key} style={[styles.statItem, fontScale > 1.6 && styles.largeStatItem]}>
+        <View key={status.key} style={[styles.statItem, { backgroundColor: statusBackground[status.key] }, fontScale > 1.6 && styles.largeStatItem]}>
           <Text style={[styles.statNumber, styles[status.key]]}>
             {counts[status.key]}
           </Text>
@@ -100,8 +106,7 @@ export function AttendanceSummarySection({
         </View>
       ) : !data ? (
         <View style={[styles.messageCard, onOpenAccount && styles.homeMessage]}>
-          <ActivityIndicator accessibilityLabel="กำลังโหลดสถิติการเข้าเรียน" />
-          <Text style={styles.muted}>กำลังโหลดสถิติ...</Text>
+          <StudySkeleton label="กำลังโหลดสถิติการเข้าเรียน" />
         </View>
       ) : data.courses.length === 0 ? (
         <View style={[styles.messageCard, onOpenAccount && styles.homeMessage]}>
@@ -111,6 +116,7 @@ export function AttendanceSummarySection({
         <>
           {mode === "summary" && <View style={styles.overallCard}>
             <View style={styles.overallHeading}><Text style={styles.cardLabel}>อัตราการเข้าเรียนรวม</Text><Text style={styles.rate}>{formatRate(data.summary.counts, data.summary.attendanceRate)}</Text></View>
+            <AttendanceMeter rate={data.summary.attendanceRate} confirmed={data.summary.counts.total - data.summary.counts.pending} />
             <StatusCounts counts={data.summary.counts} />
             <Text style={styles.muted}>
               รอตรวจยังไม่ใช่ผลยืนยันการเข้าเรียน
@@ -164,7 +170,6 @@ const styles = StyleSheet.create({
   },
   homeMessage: { borderWidth: 0, padding: 0, minHeight: 0 },
   overallCard: {
-    paddingVertical: 8,
     gap: 8,
   },
   courseCard: {
@@ -182,7 +187,7 @@ const styles = StyleSheet.create({
   statItem: { flex: 1, minWidth: 44, alignItems: "center", gap: 4, paddingVertical: 12, backgroundColor: workspace.background, borderRadius: 12 },
   largeStatItem: { minWidth: 96 },
   statNumber: { fontSize: 20, lineHeight: 28, fontWeight: "600", fontVariant: ["tabular-nums"] },
-  present: { color: colors.action },
+  present: { color: colors.success },
   late: { color: colors.warning },
   absent: { color: colors.danger },
   leave: { color: colors.ink },

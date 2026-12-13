@@ -1,4 +1,4 @@
-import { layout, colors, typography, workspace } from '../ui/theme';
+import { layout, cardSurface, colors, typography, workspace } from '../ui/theme';
 import { AppIcon } from '../ui/AppIcon';
 import { ProfileAvatar } from '../ui/ProfileAvatar';
 import { useEffect, useState } from 'react';
@@ -84,12 +84,12 @@ export function StudentNavigator({ me, face, onEnroll, onRefresh, onSignOut }: {
           </View>
           {enrollBanner}
           <View style={[styles.dashboard, wide && styles.dashboardWide]}>
-            <View style={[styles.panel, styles.schedulePanel, wide && styles.widePanel]}><HomeStudies refreshTick={focusTick + pullTick} onOpenCourses={() => navigate('courses')} onOpenAccount={() => navigate('account')} /></View>
+            <View style={[styles.panel, wide && styles.widePanel]}><HomeStudies refreshTick={focusTick + pullTick} onOpenCourses={() => navigate('courses')} onOpenAccount={() => navigate('account')} /></View>
             <View style={[styles.panel, wide && styles.widePanel]}><AttendanceSummarySection active={tab === 'home'} refreshTick={focusTick + pullTick} onSettled={() => setPulling(false)} onOpenAccount={() => navigate('account')} /></View>
           </View>
           <View style={styles.shortcuts}>
             {(['courses', 'leave'] as const).map((key) => <Pressable key={key} onPress={() => navigate(key)} style={[styles.shortcut, key === 'courses' && styles.primaryShortcut]}>
-              <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={key === 'courses' ? colors.ink : colors.action} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><Path d={TABS.find(item => item.key === key)!.path} /></Svg>
+              <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={key === 'courses' ? colors.onAction : colors.action} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><Path d={TABS.find(item => item.key === key)!.path} /></Svg>
               <Text style={[styles.shortcutText, key === 'courses' && styles.primaryShortcutText]}>{key === 'courses' ? 'รายวิชาของฉัน' : 'เอกสารของฉัน'}</Text>
             </Pressable>)}
           </View>
@@ -117,23 +117,22 @@ const styles = StyleSheet.create({
   avatarButton: { width: 48, height: 48, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
   avatar: { width: 44, height: 44, flexShrink: 0, borderRadius: 22, backgroundColor: colors.selected, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: colors.action, fontWeight: '600', fontSize: 18 },
-  greeting: { gap: 3, padding: 20, borderRadius: 16, backgroundColor: workspace.tint },
+  greeting: { gap: 3, padding: 16, borderRadius: 20, backgroundColor: workspace.tint },
   homeName: { ...typography.pageTitle, fontSize: 30, lineHeight: 42, color: colors.ink },
   studentName: { fontSize: 16, color: colors.muted },
-  dateRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
+  dateRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10, alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20, backgroundColor: colors.surface },
   date: { fontSize: 14, color: colors.muted },
   shortcuts: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   shortcut: { flex: 1, minWidth: 130, minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  primaryShortcut: { backgroundColor: colors.actionFill, borderColor: colors.actionFill },
+  primaryShortcut: { backgroundColor: colors.action, borderColor: colors.action },
   shortcutText: { fontSize: 14, color: colors.action, fontWeight: '500' },
-  primaryShortcutText: { color: colors.ink },
+  primaryShortcutText: { color: colors.onAction },
   dashboard: { gap: 16 },
   dashboardWide: { flexDirection: 'row', alignItems: 'flex-start' },
-  panel: { flexGrow: 1, minWidth: 0, backgroundColor: colors.surface, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: workspace.divider },
-  schedulePanel: { flexGrow: 2 },
+  panel: { ...cardSurface, minWidth: 0, padding: 16 },
   widePanel: { flex: 1 },
   secondary: { fontSize: 16, color: colors.muted, lineHeight: 24 },
   banner: { gap: 10, padding: 16, borderRadius: 16, backgroundColor: workspace.tint },
-  action: { minHeight: 48, padding: 12, borderRadius: 12, backgroundColor: colors.actionFill, alignItems: 'center', justifyContent: 'center' },
-  actionText: { fontSize: 16, color: colors.ink, fontWeight: '500' },
+  action: { minHeight: 48, padding: 12, borderRadius: 12, backgroundColor: colors.action, alignItems: 'center', justifyContent: 'center' },
+  actionText: { fontSize: 16, color: colors.onAction, fontWeight: '500' },
 });

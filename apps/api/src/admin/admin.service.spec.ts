@@ -26,6 +26,11 @@ function fakeRepo() {
       return user;
     },
     listRooms: async () => rooms,
+    importRooms: async names => {
+      const added = names.map(name => ({ name, id: name }));
+      rooms.push(...added);
+      return added;
+    },
     createRoom: async (name) => {
       const room = { id: '33333333-3333-4333-8333-333333333333', name };
       rooms.push(room);
@@ -84,6 +89,23 @@ describe('AdminService', () => {
         role: 'teacher',
       }),
     ).rejects.toMatchObject({ status: 404, code: 'USER_NOT_FOUND' });
+  });
+
+  it('imports room numbers once, preserving letters and leading zeroes', async () => {
+    const { repo } = fakeRepo();
+    const service = new AdminService(repo);
+    const names = [' 213A ', '213a', '001', '1C', 'ห้อง 101'];
+    const result = await service.importRooms({ names });
+    expect(result.added.map(room => room.name)).toEqual(['213A', '001', '1C']);
+    expect(result.skipped).toBe(2);
+    expect(await service.importRooms({ names })).toEqual({ added: [], skipped: 5 });
+  });
+
+  it('validates the entire room batch before inserting', async () => {
+    const { repo } = fakeRepo();
+    const service = new AdminService(repo);
+    await expect(service.importRooms({ names: ['213B', ' '] })).rejects.toMatchObject({ status: 400 });
+    expect(await service.listRooms()).toHaveLength(1);
   });
 
   it('เพิ่มห้องโดยตัดช่องว่าง และไม่รับชื่อว่าง', async () => {

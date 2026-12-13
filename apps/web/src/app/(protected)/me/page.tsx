@@ -1,6 +1,10 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { apiFetch } from "@/lib/api";
+import { WeeklyTimetable, type TimetableEntry } from "@/components/weekly-timetable";
 import Link from "next/link";
+import { TimetableImport } from "@/components/timetable-import";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { useRouter } from "next/navigation";
 import { useWebUser } from "@/components/web-access";
@@ -25,6 +29,18 @@ const ROLE_LABEL: Record<Me["role"], string> = {
 export default function MePage() {
   const router = useRouter();
   const me = useWebUser();
+
+  const [rows, setRows] = useState<TimetableEntry[]>([]);
+  const [revision, setRevision] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
+  useEffect(() => {
+    if (me?.role !== "teacher") return;
+    let active = true;
+    apiFetch<TimetableEntry[]>("/teacher/timetable").then(value => {
+      if (active) { setRows(value); setLoadFailed(false); }
+    }).catch(() => { if (active) setLoadFailed(true); });
+    return () => { active = false; };
+  }, [me?.role, me?.id, revision]);
 
   async function signOut() {
     await supabase.auth.signOut();
@@ -64,6 +80,14 @@ export default function MePage() {
           </div>
         )}
       </dl>
+      {me.role === "teacher" && <section className={`${ui.surface} space-y-4`}>
+        <h2>ตารางสอนของฉัน</h2>
+        <p className="text-sm text-cp-muted">นำเข้าตารางสอนเพื่อสร้างรายวิชาและคาบเรียนจากไฟล์เดียว</p>
+        {loadFailed ? <button className={ui.btnSecondarySm} onClick={() => setRevision(v => v + 1)}>โหลดตารางสอนอีกครั้ง</button>
+          : <WeeklyTimetable title="ตารางสอนที่บันทึกแล้ว" rows={rows} />}
+        <TimetableImport onImported={() => setRevision(v => v + 1)} />
+        <Link href="/courses" className="block text-sm font-medium text-cp-action">เพิ่มหรือแก้ไขรายวิชา →</Link>
+      </section>}
       <div className="flex flex-wrap gap-3">
         {me.role === "admin" && (
           <Link href="/admin" className={ui.btnPrimary}>

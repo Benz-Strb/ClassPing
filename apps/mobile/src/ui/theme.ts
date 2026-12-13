@@ -1,10 +1,19 @@
 export const colors = {
-  background: '#F6FAFD', surface: '#FFFFFF', ink: '#223A51', muted: '#4B6075',
-  border: '#D5E2EE', outline: '#4B6075', action: '#365E83', actionHover: '#294E71',
-  selected: '#E6F0FA', onAction: '#FFFFFF', danger: '#AE2929', dangerBg: '#FFF0EE',
-  warning: '#765000', warningBg: '#FFF3D5', info: '#294E71', infoBg: '#EAF3FB',
+  background: '#F3F6FA', surface: '#FFFFFF', ink: '#162A3E', muted: '#51667C',
+  border: '#DCE5F0', outline: '#8299B2', action: '#275380', actionHover: '#1D4166',
+  selected: '#E6F0FA', onAction: '#FFFFFF', danger: '#B82828', dangerBg: '#FDECEC',
+  success: '#0F7A53', successBg: '#E9F7F1',
+  warning: '#92580A', warningBg: '#FEF5E4', info: '#1D4166', infoBg: '#EAF3FB',
   actionFill: '#AACCEB', actionFillPressed: '#99BFE3',
-  identity: '#223A51', subtle: '#EDF5FC', onSelected: '#294E71',
+  identity: '#162A3E', subtle: '#F8FAFD', onSelected: '#1D4166',
+} as const;
+
+export const cardSurface = {
+  backgroundColor: colors.surface,
+  borderRadius: 18,
+  borderWidth: 1,
+  borderColor: colors.border,
+  boxShadow: '0 1px 3px rgba(22,42,62,0.04), 0 8px 24px -6px rgba(22,42,62,0.07)',
 } as const;
 
 export const layout = { compact: 360, tablet: 768, desktop: 1024, content: 1040, form: 560, target: 48 } as const;
@@ -21,10 +30,10 @@ export const fontAssets = {
 };
 
 export const workspace = {
-  background: '#F6FAFD',
-  tint: '#D6E7F7',
-  divider: '#E2ECF5',
-  title: '#223A51',
+  background: '#F3F6FA',
+  tint: '#DCE8F6',
+  divider: '#DCE5F0',
+  title: '#162A3E',
   camera: '#142638',
   cameraActive: '#AACCEB',
   cameraComplete: '#82D9BC',
@@ -32,6 +41,6 @@ export const workspace = {
 } as const;
 
 export const typography = {
-  pageTitle: { fontSize: 24, lineHeight: 34, fontWeight: '600', color: workspace.title },
-  sectionTitle: { fontSize: 18, lineHeight: 28, fontWeight: '500', color: workspace.title },
+  pageTitle: { fontSize: 26, lineHeight: 38, fontWeight: '600', color: workspace.title },
+  sectionTitle: { fontSize: 18, lineHeight: 28, fontWeight: '600', color: workspace.title },
 } as const;

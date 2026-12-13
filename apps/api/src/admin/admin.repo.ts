@@ -53,6 +53,7 @@ export interface AdminRepo {
   countTaughtCourses(id: string): Promise<number>;
   updateUserRole(id: string, role: Role): Promise<AdminUser | null>;
   listRooms(): Promise<RoomView[]>;
+  importRooms(names: string[]): Promise<RoomView[]>;
   createRoom(name: string): Promise<RoomView>;
   findRoom(id: string): Promise<RoomView | null>;
   listCameras(): Promise<CameraView[]>;
@@ -240,6 +241,14 @@ export class SupabaseAdminRepo implements AdminRepo {
   async listRooms(): Promise<RoomView[]> {
     const { data, error } = await this.db.from('rooms').select('id, name').order('name');
     if (error) throw dbError();
+    return data as RoomView[];
+  }
+
+  async importRooms(names: string[]): Promise<RoomView[]> {
+    const { data, error } = await this.db.from('rooms')
+      .upsert(names.map(name => ({ name })), { onConflict: 'name', ignoreDuplicates: true })
+      .select('id, name');
+    if (error || !data) throw dbError();
     return data as RoomView[];
   }
 

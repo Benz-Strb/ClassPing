@@ -1,4 +1,5 @@
-import { colors, typography, workspace } from '../ui/theme';
+import { AttendanceMeter } from '../ui/StudyFeedback';
+import { cardSurface, colors, typography, workspace } from '../ui/theme';
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
 import { Pressable, Text, TextInput } from '../ui/primitives';
@@ -78,7 +79,7 @@ export function AttendanceCourseSection({ courseId }: { courseId: string }) {
 
   const sessions = data?.student.sessions.filter(session => !statusFilter || session.status === statusFilter) ?? [];
   const summaries = [
-    { key: 'present', label: 'มาเรียน', color: colors.action },
+    { key: 'present', label: 'มาเรียน', color: colors.success },
     { key: 'late', label: 'มาสาย', color: colors.warning },
     { key: 'absent', label: 'ขาด', color: colors.danger },
     { key: 'leave', label: 'ลา', color: colors.ink },
@@ -89,6 +90,7 @@ export function AttendanceCourseSection({ courseId }: { courseId: string }) {
       <Text accessibilityRole="header" style={styles.heading}>ผลเข้าเรียนของฉัน</Text>
       {data && <View style={styles.summary}>
         <Text style={styles.rate}>อัตราเข้าเรียน {formatRate(data.student.counts, data.student.attendanceRate)}</Text>
+        <AttendanceMeter rate={data.student.attendanceRate} confirmed={data.student.counts.total - data.student.counts.pending} />
         <View style={styles.stats}>
           {summaries.map(item => <Pressable key={item.key} accessibilityLabel={`${item.label} ${data.student.counts[item.key]} คาบ`} accessibilityState={{ selected: statusFilter === item.key }} onPress={() => setStatusFilter(current => current === item.key ? null : item.key)} style={[styles.stat, statusFilter === item.key && styles.selectedStat]}>
             <Text style={[styles.count, { color: item.color }]}>{data.student.counts[item.key]}</Text><Text style={styles.statLabel}>{item.label}</Text>
@@ -198,7 +200,7 @@ export function AttendanceCourseSection({ courseId }: { courseId: string }) {
                 {time(session.startsAt)}–{time(session.endsAt)} · ห้อง{" "}
                 {session.roomName ?? "-"}
               </Text>
-              <Text style={[styles.status, { color: session.status === 'absent' ? colors.danger : session.status === 'late' ? colors.warning : session.status === 'present' ? colors.action : colors.ink }]}>{STATUS[session.status]}</Text>
+              <Text style={[styles.status, { color: session.status === 'absent' ? colors.danger : session.status === 'late' ? colors.warning : session.status === 'present' ? colors.success : colors.ink }]}>{STATUS[session.status]}</Text>
               {formatOutOfRoom(session.outOfRoomSeconds ?? 0) && (
                 <Text>{formatOutOfRoom(session.outOfRoomSeconds ?? 0)}</Text>
               )}
@@ -227,7 +229,7 @@ export function AttendanceCourseSection({ courseId }: { courseId: string }) {
 
 const styles = StyleSheet.create({
   heading: { ...typography.sectionTitle },
-  summary: { padding: 16, borderRadius: 16, backgroundColor: colors.surface, gap: 16 },
+  summary: { ...cardSurface, padding: 16, gap: 12 },
   rate: { color: colors.ink, fontSize: 16, fontWeight: '500' },
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   stat: { flex: 1, minWidth: 64, minHeight: 80, padding: 8, alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: workspace.background, borderRadius: 12, borderWidth: 1, borderColor: 'transparent' },

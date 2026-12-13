@@ -4,7 +4,7 @@ import type {ReactNode} from 'react';
 import {ProfileAvatar} from '../ui/ProfileAvatar';
 import {StyleSheet, View} from 'react-native';
 import {Pressable, ScrollView, Text} from '../ui/primitives';
-import {colors, typography, workspace} from '../ui/theme';
+import {cardSurface, colors, typography, workspace} from '../ui/theme';
 import type {FaceStatus, Me} from '../lib/types';
 
 const DETAIL_ICONS: Record<string, AppIconName> = { 'บทบาท': 'user', 'รหัสนักศึกษา': 'card', 'คณะ': 'school', 'สาขา': 'book', 'ลงทะเบียนใบหน้า': 'check' };
@@ -36,10 +36,10 @@ export function AccountScreen({me, face, banner, onSignOut}: {me: Me; face: Face
 }
 
 const styles = StyleSheet.create({
-  content: {padding: 24, gap: 24, maxWidth: 800, width: '100%', alignSelf: 'center'},
+  content: {padding: 20, gap: 16, maxWidth: 800, width: '100%', alignSelf: 'center'},
   title: {...typography.pageTitle},
   profile: {flexDirection: 'row', alignItems: 'center', gap: 16, padding: 20, backgroundColor: workspace.tint, borderRadius: 16},
-  avatar: {width: 64, height: 64, borderRadius: 24, backgroundColor: colors.selected, alignItems: 'center', justifyContent: 'center'},
+  avatar: {width: 64, height: 64, borderRadius: 32, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center'},
   initial: {fontSize: 24, fontWeight: '500', color: colors.identity},
   profileStacked: {flexDirection: 'column', alignItems: 'flex-start'},
   identityStacked: {flex: 0, width: '100%'},
@@ -48,7 +48,7 @@ const styles = StyleSheet.create({
   identity: {flex: 1, minWidth: 0, gap: 4},
   name: {fontSize: 20, lineHeight: 30, fontWeight: '500'},
   muted: {fontSize: 14, lineHeight: 23, color: colors.muted},
-  details: {backgroundColor: colors.surface, borderRadius: 16, paddingHorizontal: 20, overflow: 'hidden'},
+  details: {...cardSurface, paddingHorizontal: 18},
   row: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12, paddingVertical: 16, borderBottomWidth: 1, borderColor: workspace.divider},
   value: {fontSize: 15, fontWeight: '500', flexShrink: 1},
   signOut: {flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', minHeight: 48, backgroundColor: colors.dangerBg, borderRadius: 12, padding: 12},

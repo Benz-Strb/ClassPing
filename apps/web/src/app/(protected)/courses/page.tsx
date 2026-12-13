@@ -17,6 +17,7 @@ export default function CoursesPage() {
   const [courses, setCourses] = useState<Course[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({ code: "", name: "", section: "" });
+  const [editing, setEditing] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const [version, setVersion] = useState(0);
@@ -35,8 +36,9 @@ export default function CoursesPage() {
     setSaving(true);
     setError(null);
     try {
-      await apiFetch<Course>("/courses", { method: "POST", body: JSON.stringify(form) });
-      notify(`สร้างวิชา ${form.code} แล้ว`);
+      await apiFetch<Course>(editing ? `/courses/${editing}` : "/courses", { method: editing ? "PATCH" : "POST", body: JSON.stringify(form) });
+      notify(`${editing ? "แก้ไข" : "สร้าง"}วิชา ${form.code} แล้ว`);
+      setEditing(null);
       setForm({ code: "", name: "", section: "" });
       setVersion((v) => v + 1);
     } catch (e) {
@@ -84,7 +86,12 @@ export default function CoursesPage() {
                       </span>
                       <span className="text-xl text-cp-action" aria-hidden="true">&rsaquo;</span>
                     </Link>
-                    <div className="flex items-center gap-1">
+                    <div className="flex flex-wrap items-center justify-end gap-1">
+                      <button className={ui.btnSecondarySm} disabled={saving} aria-label={`แก้ไขวิชา ${course.code}`} onClick={() => {
+                        setEditing(course.id);
+                        setForm({ code: course.code, name: course.name, section: course.section ?? "" });
+                        document.getElementById("course-code")?.focus();
+                      }}>แก้ไข</button>
                       <Link href={`/courses/${course.id}/checkin`} className={ui.btnSecondarySm}>
                         เช็คชื่อ
                       </Link>
@@ -119,16 +126,17 @@ export default function CoursesPage() {
 
           <section className={`${ui.surface} space-y-4`}>
             <div>
-              <h2>สร้างวิชา</h2>
+              <h2>{editing ? "แก้ไขวิชา" : "สร้างวิชา"}</h2>
               <p className="mt-1 text-[13.5px] leading-relaxed text-cp-muted">เพิ่มรายวิชาใหม่หรือนำเข้าตารางจากเอกสาร</p>
             </div>
-            {courses && <TimetableImport courses={courses} />}
+            {courses && <TimetableImport courses={courses} onImported={() => setVersion(v => v + 1)} />}
             <form onSubmit={create} className="space-y-4 border-t border-cp-border pt-3">
               <div className="grid gap-3">
                 <label className={ui.fieldLabel}>
                   <span>รหัสวิชา</span>
                   <input
                     required
+                    id="course-code"
                     aria-label="รหัสวิชา"
                     placeholder="รหัสวิชา เช่น CS101"
                     value={form.code}
@@ -159,8 +167,11 @@ export default function CoursesPage() {
                 disabled={saving}
                 className="w-full rounded-lg action-filled px-4 py-2.5 disabled:opacity-50"
               >
-                {saving ? "กำลังสร้าง..." : "สร้างวิชา"}
+                {saving ? "กำลังบันทึก..." : editing ? "บันทึกการแก้ไข" : "สร้างวิชา"}
               </button>
+              {editing && <button type="button" className={ui.btnSecondary} disabled={saving} onClick={() => {
+                setEditing(null); setForm({ code: "", name: "", section: "" });
+              }}>ยกเลิกการแก้ไข</button>}
             </form>
           </section>
         </aside>

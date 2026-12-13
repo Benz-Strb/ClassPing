@@ -108,6 +108,20 @@ export class AdminService {
     return await this.repo.createRoom(name);
   }
 
+  async importRooms(body: unknown) {
+    const { names } = parseBody(z.object({ names: roomSchema.shape.name.array().min(1).max(1000) }), body);
+    const key = (name: string) => name.trim().normalize('NFKC').toUpperCase();
+    const seen = new Set((await this.repo.listRooms()).map(room => key(room.name)));
+    const pending = names.filter(name => {
+      const id = key(name);
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+    const added = pending.length ? await this.repo.importRooms(pending) : [];
+    return { added, skipped: names.length - added.length };
+  }
+
   listCameras(): Promise<CameraView[]> {
     return this.repo.listCameras();
   }

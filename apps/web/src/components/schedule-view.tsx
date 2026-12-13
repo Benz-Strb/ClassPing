@@ -7,10 +7,13 @@ import { useParams, useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
 import { addDays, bangkokDate, formatDate, formatTime, WEEKDAYS } from "@/lib/time";
-import type { Override, Room, Schedule, SessionView } from "@/lib/types";
+import type { Course, Override, Room, Schedule, SessionView } from "@/lib/types";
+import { useWebUser } from "./web-access";
+import { WeeklyTimetable } from "./weekly-timetable";
 import { ExamBadge } from "./exam-badge";
 
 interface Data {
+  course: Course;
   schedules: Schedule[];
   rooms: Room[];
   sessions: SessionView[];
@@ -40,6 +43,7 @@ const STATUS = {
 export function ScheduleView() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const user = useWebUser();
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -55,13 +59,14 @@ export function ScheduleView() {
     const to = addDays(from, 6);
     const range = `from=${from}&to=${to}`;
     Promise.all([
+      apiFetch<Course>(`/courses/${id}`),
       apiFetch<Schedule[]>(`/courses/${id}/schedules`),
       apiFetch<Room[]>("/rooms"),
       apiFetch<SessionView[]>(`/courses/${id}/sessions?${range}`),
       apiFetch<Override[]>(`/courses/${id}/overrides?${range}`),
     ])
-      .then(([schedules, rooms, sessions, overrides]) =>
-        setData({ schedules, rooms, sessions, overrides }),
+      .then(([course, schedules, rooms, sessions, overrides]) =>
+        setData({ course, schedules, rooms, sessions, overrides }),
       )
       .catch(async (e: unknown) => setError(await handleApiError(e, router)));
   }, [id, router, version]);
@@ -170,9 +175,17 @@ export function ScheduleView() {
     <section className="schedule-view space-y-8">
       {error && <p className="text-red-600">{error}</p>}
 
+      <WeeklyTimetable title="ตารางเรียนรายสัปดาห์" rows={data.schedules.map(slot => ({
+        ...slot,
+        courseCode: data.course.code,
+        courseName: data.course.name,
+        section: data.course.section ?? "",
+        teacherName: user?.role === "teacher" ? user.fullName ?? "" : "",
+      }))} />
+
       <div className="space-y-3">
         <h2 className="font-medium">ตารางประจำ</h2>
-        {data.schedules.length === 0 && <p className="text-gray-600">ยังไม่มีตารางเรียน</p>}
+        {data.schedules.length === 0 && <p className="text-gray-600">ยังไม่มีคาบที่บันทึก หากนำเข้าวิชาแล้ว ให้ตรวจห้องเรียนและเวลา หรือกดเพิ่มตาราง</p>}
         {data.schedules.length > 0 && <div className="overflow-x-auto rounded-lg border"><table>
           <thead><tr><th scope="col">วัน</th><th scope="col">เวลาเริ่ม</th><th scope="col">เวลาจบ</th><th scope="col">ห้อง</th><th scope="col">จัดการ</th></tr></thead>
           <tbody>{[...data.schedules].sort((a, b) => (a.weekday + 6) % 7 - (b.weekday + 6) % 7 || a.startTime.localeCompare(b.startTime)).map((schedule) => (

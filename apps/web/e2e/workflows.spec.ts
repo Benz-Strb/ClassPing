@@ -320,3 +320,121 @@ test('a teacher cannot load a different teacher’s course when the API returns 
   await expect(page.getByText(message, { exact: true }).first()).toBeVisible();
   await expect(page.getByText(student.fullName, { exact: true })).toHaveCount(0);
 });
+
+test('teacher reviews OCR on the account page, then edits an imported course', async ({ page, context }) => {
+  await setSession(context, 'teacher');
+  const row = { courseCode: 'CS101', courseName: 'ชื่อจากไฟล์', section: '001', teacherName: '', weekday: 1, startTime: '09:00', endTime: '10:30', roomName: '101' };
+  const imported = { ...course, section: '001' };
+  await page.route(backend + '/rooms', route => route.fulfill({ json: { data: [{ id: 'room', name: '101' }] } }));
+  await page.route(backend + '/teacher/timetable', route => route.fulfill({ json: { data: [row] } }));
+  await page.route(backend + '/teacher/timetable/preview', route => route.fulfill({ json: { data: { rows: [row], warnings: [] } } }));
+  await page.route(backend + '/teacher/timetable/import', route => {
+    expect(route.request().postDataJSON().rows).toEqual([{ ...row, courseName: course.name }]);
+    return route.fulfill({ json: { data: { results: [{ index: 0, status: 'imported', message: 'สร้างวิชาแล้ว' }] } } });
+  });
+  await page.route(backend + '/courses', route => route.fulfill({ json: { data: [imported] } }));
+  await page.route(backend + '/courses/' + course.id, route => {
+    expect(route.request().method()).toBe('PATCH');
+    imported.name = route.request().postDataJSON().name;
+    return route.fulfill({ json: { data: imported } });
+  });
+  await page.goto('/me');
+  await page.getByRole('button', { name: 'อัปโหลดตารางเรียน' }).click();
+  await page.getByLabel('ไฟล์ตารางเรียน').setInputFiles({ name: 'test.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-test') });
+  await expect(page.getByRole('img', { name: 'ตารางสอนที่บันทึกแล้ว' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'ภาพตัวอย่างก่อนบันทึก' })).toBeVisible();
+  await page.getByLabel('ชื่อวิชา').fill(course.name);
+  await page.getByRole('button', { name: 'ยืนยันสร้างวิชาและบันทึกคาบ' }).click();
+  await expect(page.getByText('สร้างวิชาแล้ว', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'ดูรายวิชาของฉัน' }).click();
+  await page.getByRole('button', { name: 'แก้ไขวิชา CS101' }).click();
+  await page.getByRole('textbox', { name: 'ชื่อวิชา', exact: true }).fill('ชื่อใหม่');
+  await page.getByRole('button', { name: 'บันทึกการแก้ไข' }).click();
+  await expect(page.getByRole('heading', { name: 'ชื่อใหม่' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'สร้างวิชา', exact: true })).toBeVisible();
+});
+
+test('teacher weekly timetable displays saved slots and opens a larger image', async ({ page, context }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  const base = backend + '/courses/' + course.id;
+  for (const url of [backend + '/rooms', base + '/sessions?*', base + '/overrides?*']) {
+    await page.route(url, route => route.fulfill({ json: { data: [] } }));
+  }
+  await page.route(base + '/schedules', route => route.fulfill({ json: { data: [
+    { id: 's1', weekday: 3, startTime: '09:00', endTime: '12:00', roomName: '51103', courseId: course.id },
+  ] } }));
+  await page.goto('/courses/' + course.id + '/schedule');
+  const img = page.getByRole('img', { name: 'ตารางเรียนรายสัปดาห์' });
+  await expect(img).toBeVisible();
+  await expect.poll(() => img.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  const xml = decodeURIComponent(await img.getAttribute('src') ?? '');
+  for (const text of [course.code, course.name, '51103', '09:00 – 12:00']) expect(xml).toContain(text);
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'ดาวน์โหลด PNG' }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe('ClassPing-timetable.png');
+  expect((await readFile(await download.path())).subarray(1, 4).toString()).toBe('PNG');
+  await page.getByRole('button', { name: 'ขยายตาราง' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).not.toBeVisible();
+});
+
+test('admin previews the DPU room workbook and skips existing rooms', async ({ page, context }) => {
+  const file = process.env.ROOM_IMPORT_TEST_FILE;
+  test.skip(!file, 'Provide an Excel file matching the DPU 245-room sample');
+  await setSession(context, 'admin');
+  let calls = 0;
+  await page.route(backend + '/admin/rooms', route => route.fulfill({ json: { data: [{ id: '1', name: '141' }] } }));
+  await page.route(backend + '/admin/rooms/import', route => {
+    calls++;
+    const names: string[] = route.request().postDataJSON().names;
+    expect(names).toHaveLength(244);
+    expect(names).not.toContain('141');
+    expect(names).toEqual(expect.arrayContaining(['213A', '213B', '1A', '1B', '1C']));
+    return route.fulfill({ json: { data: { added: names.map(name => ({ id: name, name })), skipped: 0 } } });
+  });
+  await page.goto('/admin/rooms');
+  const input = page.getByLabel('ไฟล์เลขห้อง');
+  await input.setInputFiles(file!);
+  const save = page.getByRole('button', { name: 'ยืนยันเพิ่ม 244 ห้อง' });
+  await expect(save).toBeVisible();
+  expect(calls).toBe(0);
+  await save.click();
+  await expect(page.getByText('เพิ่มแล้ว 244 ห้อง · ข้าม 1 รายการ')).toBeVisible();
+  await input.setInputFiles(file!);
+  await expect(page.getByRole('button', { name: 'ยืนยันเพิ่ม 0 ห้อง' })).toBeDisabled();
+  expect(calls).toBe(1);
+});
+
+test('admin browses building floors and searches for lettered rooms', async ({ page, context }) => {
+  await setSession(context, 'admin');
+  await page.route(backend + '/admin/rooms', route => route.fulfill({ json: { data:
+    ['141', '3102', '351', '213A', '1C'].map(name => ({ id: name, name })) } }));
+  await page.goto('/admin/rooms');
+  await page.locator('summary').filter({ hasText: 'ตึก 3' }).click();
+  await page.locator('summary').filter({ hasText: 'ชั้น 10' }).click();
+  await expect(page.getByText('3102', { exact: true })).toBeVisible();
+  await page.getByRole('searchbox').fill('213a');
+  await expect(page.getByText('ลำดับ 3A')).toBeVisible();
+  await expect(page.getByText('3102', { exact: true })).toHaveCount(0);
+});
+
+test('admin filters academic year and staff groups', async ({ page, context }) => {
+  await setSession(context, 'admin');
+  const users = ['student', 'teacher', 'admin'].map((role, i) => ({
+    role, id: role, email: role + '@example.test', fullName: role, studentId: i ? null : '66112126', hasFace: false,
+  }));
+  await page.route(backend + '/admin/users', route => route.fulfill({ json: { data: users } }));
+  await page.goto('/admin/users');
+  await page.getByLabel('ปีการศึกษา').selectOption('2569');
+  await expect(page.getByText(/นักศึกษา · ชั้นปีที่ 4/)).toBeVisible();
+  await page.getByLabel('ปีการศึกษา').selectOption('2568');
+  await expect(page.getByText(/นักศึกษา · ชั้นปีที่ 3/)).toBeVisible();
+  await page.getByRole('button', { name: /อาจารย์ 1/ }).click();
+  await expect(page.getByText('teacher@example.test', { exact: true })).toBeVisible();
+  await expect(page.getByText('66112126')).toHaveCount(0);
+  await page.getByRole('button', { name: /ผู้ดูแล 1/ }).click();
+  await expect(page.getByText('admin@example.test', { exact: true }).first()).toBeVisible();
+});

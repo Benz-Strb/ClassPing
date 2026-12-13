@@ -3,15 +3,33 @@ import type { TimetableIdentity } from './timetable-identity.js';
 
 export function readTimetableIdentity(text: string): TimetableIdentity | null {
   const normalized = text.replace(/<[^>]+>/g, ' ').replace(/[|\t]/g, ' ');
-  const labeled = [...normalized.matchAll(/เลขทะเบียน\s*[:：]?\s*(\d{7,12})\s+([^\r\n]+)/gu)];
-  const detached = /เลขทะเบียน/u.test(normalized)
-    ? [...normalized.matchAll(/^\s*(\d{7,12})\s+((?:นาย|นางสาว|นาง|น\.ส\.)[^\r\n]+)/gmu)] : [];
-  const found = [...labeled, ...detached];
-  if (new Set(found.map(match => `${match[1]}:${match[2].normalize('NFKC').replace(/\s+/g, '')}`)).size > 1) return null;
-  const match = found[0];
-  if (!match) return null;
-  const fullName = match[2].split(/\s+(?:หลักสูตร|ประเภท|ระดับการศึกษา|Track)\s*[:：]/u)[0].trim();
-  return fullName ? { studentId: match[1], fullName } : null;
+  // ตารางรายสัปดาห์วางชื่อก่อนเลขทะเบียน ส่วนใบลงทะเบียนวางชื่อหลังเลข
+  const identities = new Map<string, TimetableIdentity>();
+  function add(studentId: string, value: string) {
+    const fullName = value.split(/\s+(?:หลักสูตร|ประเภท|ระดับการศึกษา|Track)\s*[:：]/u)[0].trim();
+    const key = fullName.normalize('NFKC').replace(/\s+/g, '');
+    if (key) identities.set(`${studentId}:${key}`, { studentId, fullName });
+  }
+
+  for (const match of normalized.matchAll(/เลขทะเบียน\s*[:：]?\s*(\d{7,12})(?!\d)/gu)) {
+    const studentId = match[1];
+    const before = normalized.slice(Math.max(0, match.index - 160), match.index).trimEnd();
+    const name = before.match(/(?:นาย|นางสาว|นาง|น\.ส\.)[^\r\n\d]{2,120}$/u)?.[0];
+    if (name) add(studentId, name);
+
+    const after = normalized.slice(match.index + match[0].length);
+    const next = after.match(/^\s+([^\s][^\r\n]*)/u)?.[1];
+    if (next && !/^(?:วิทยาลัย|มหาวิทยาลัย|คณะ|หลักสูตร|สาขาวิชา|เลขทะเบียน)/u.test(next)) {
+      add(studentId, next);
+    }
+  }
+  if (/เลขทะเบียน/u.test(normalized)) {
+    for (const match of normalized.matchAll(/^\s*(\d{7,12})\s+((?:นาย|นางสาว|นาง|น\.ส\.)[^\r\n]+)/gmu)) {
+      add(match[1], match[2]);
+    }
+  }
+  if (identities.size !== 1) return null;
+  return identities.values().next().value ?? null;
 }
 
 
@@ -163,16 +181,47 @@ function registrationRows(text: string): TimetableRow[] | null {
   return rows.length ? rows : null;
 }
 
+function weeklyRows(source: string): TimetableRow[] | null {
+  const rows: TimetableRow[] = [];
+  for (const line of source.split(/\r?\n/)) {
+    const cells = line.split(/[|\t]/);
+    const dayIndex = cells.findIndex(cell => clean(cell));
+    if (dayIndex < 0) continue;
+    const weekday = readWeekday(clean(cells[dayIndex]));
+    if (weekday === null) continue;
+    for (const cell of cells.slice(dayIndex + 1)) {
+      const [heading, ...details] = cell.split(/<br\s*\/?\s*>/i).map(clean).filter(Boolean);
+      const course = heading?.match(/^([a-z]{2,6}\s*\d{2,4})\s*\((\d{1,3})\)\s*(.*)$/i);
+      if (!course) continue;
+      const timeIndex = details.findIndex(part => timePattern.test(part));
+      if (timeIndex < 0) continue;
+      const [startTime, endTime] = timePair(details[timeIndex]);
+      const location = course[3];
+      const roomName = location.includes('ออนไลน์') ? 'ออนไลน์'
+        : location.match(/^(?:R\.?|ห้อง)\s*(\d{3,6})$/i)?.[1] ?? '';
+      rows.push({
+        courseCode: normalizeCode(course[1]), section: course[2], roomName,
+        courseName: details.slice(0, timeIndex).join(' '),
+        teacherName: details.slice(timeIndex + 1).join(' '),
+        weekday, startTime, endTime,
+      });
+    }
+  }
+  return rows.length ? rows : null;
+}
+
 export function extractTimetable(lines: { text: string }[]) {
   const ocrText = lines
     .map((line) => line.text)
     .join('\n')
     .slice(0, 200_000);
   const source = ocrText
+    .replace(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi, (_, body: string) => '\n' + body.replace(/[\r\n]+/g, ' ') + '\n')
     .replace(/<tr\b[^>]*>/gi, '\n')
     .replace(/<\/tr>/gi, '\n')
     .replace(/<\/(?:td|th)>/gi, '|')
-    .replace(/<br\s*\/?\s*>/gi, ' ');
+    .replace(/<\/table>/gi, '\n');
+  const grid = weeklyRows(source);
   const rows: TimetableRow[] = [];
   let columns: (string | undefined)[] = [];
   let pending = '';
@@ -188,6 +237,7 @@ export function extractTimetable(lines: { text: string }[]) {
     const line = clean(value);
     const code = line.match(codePattern)?.[0];
     if (!code) return;
+    if (columns.includes('courseCode') && cells.length === columns.length && !codePattern.test(cells[columns.indexOf('courseCode')])) return;
     const labeled = labeledFields(line);
     const field = (name: string) =>
       (columns.length === cells.length
@@ -226,7 +276,13 @@ export function extractTimetable(lines: { text: string }[]) {
     const slots = meetings(field('time') || field('roomName') || line);
     rows.push(...(slots.length ? slots.map(slot => ({ ...row, ...slot, roomName: slot.roomName || row.roomName })) : [row]));
   }
-  for (const line of source.split(/\r?\n/).filter((v) => v.trim())) {
+  for (const line of source.replace(/<br\s*\/?\s*>/gi, ' ').split(/\r?\n/)) {
+    if (/^\s*(?:รายวิชาที่ลงทะเบียนทั้งหมด|หมายเหตุ)/u.test(clean(line))) {
+      if (pending) parse(pending);
+      pending = '';
+      continue;
+    }
+    if (!line.trim() || /เลขทะเบียน|เลขนักศึกษา|รหัสนักศึกษา/u.test(line)) continue;
     if (/^[\s|:–-]+$/.test(line)) continue;
     if (
       line.match(codePattern) ||
@@ -238,13 +294,15 @@ export function extractTimetable(lines: { text: string }[]) {
   }
   if (pending) parse(pending);
   const unique = [
-    ...new Map((registrationRows(ocrText) ?? rows).map((row) => [JSON.stringify(row), row])).values(),
+    ...new Map((grid ?? registrationRows(ocrText) ?? rows).map((row) => [JSON.stringify(row), row])).values(),
   ].slice(0, 100);
   return {
     identity: readTimetableIdentity(ocrText),
     rows: unique,
     ocrText,
-    warnings: unique.length
+    warnings: grid?.some(row => !row.roomName)
+      ? ['อ่านเลขห้องได้ไม่ครบ กรุณาตรวจชื่อวิชาและผู้สอน แล้วแก้ไขห้องเรียนหรือใช้ใบรายงานการลงทะเบียน']
+      : unique.length
       ? ['ตรวจรหัสวิชา ชื่อวิชา กลุ่มเรียน ห้องเรียน วัน เวลาเรียน และอาจารย์ผู้สอนให้ตรงกับเอกสารก่อนยืนยัน']
       : ['ยังแยกตารางจากเอกสารไม่ได้ กรุณาเพิ่มแถวและกรอกข้อมูลจากต้นฉบับ'],
   };

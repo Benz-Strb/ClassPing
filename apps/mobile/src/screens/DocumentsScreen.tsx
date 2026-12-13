@@ -26,7 +26,7 @@ export function DocumentsScreen({
           {(
             [
               { key: "leave", label: "การลา" },
-              { key: "timetable", label: "อัพโหลดตารางเรียน" },
+              { key: "timetable", label: "อัปโหลดตารางเรียน" },
             ] as const
           ).map((item) => (
             <Pressable
@@ -79,7 +79,7 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   timetable: { padding: 24, flexGrow: 1, width: "100%", maxWidth: 800, alignSelf: "center" },
   hidden: { display: "none" },
-  heading: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 4, gap: 20, width: "100%", maxWidth: 800, alignSelf: "center" },
+  heading: { paddingHorizontal: 18, paddingTop: 20, paddingBottom: 4, gap: 20, width: "100%", maxWidth: 800, alignSelf: "center" },
   title: { ...typography.pageTitle },
   tabs: { flexDirection: "row", gap: 4, backgroundColor: colors.selected, borderRadius: 14, padding: 4 },
   tab: {
@@ -90,6 +90,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: 10,
   },
-  selected: { backgroundColor: colors.surface },
+  selected: { backgroundColor: colors.surface, boxShadow: '0 2px 5px rgba(22,42,62,0.12)' },
   selectedText: { color: colors.action, fontWeight: "600" },
 });

@@ -28,6 +28,11 @@ export class AdminController {
     return this.admin.createRoom(body);
   }
 
+  @Post('rooms/import')
+  importRooms(@Body() body: unknown) {
+    return this.admin.importRooms(body);
+  }
+
   @Get('video-views')
   listVideoViews(@Query() query: unknown): Promise<VideoViewRow[]> {
     return this.admin.listVideoViews(query);

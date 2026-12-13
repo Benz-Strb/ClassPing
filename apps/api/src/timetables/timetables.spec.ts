@@ -33,9 +33,6 @@ const course: MatchCourse = {
   name: 'Software',
   section: '001',
   teacherName: 'สมชาย ใจดี',
-  schedules: [
-    { weekday: 1, startTime: '09:00', endTime: '12:00', roomName: '101' },
-  ],
 };
 const student = {
   id: 'student-1',
@@ -48,6 +45,30 @@ const ownershipProof = signTimetableIdentity(student.id, identity, '2099-01-01T0
 const teacher = { id: 'teacher-1', role: 'teacher' } as AppUser;
 
 describe('timetable extraction', () => {
+  it('reads weekly cells separately and skips student numbers, hour headings and clipped rooms', () => {
+    const { rows, warnings } = extractTimetable([{ text: `นายสมชาย ใจดี เลขทะเบียน 65000001
+วิทยาลัยวิศวกรรมศาสตร์และเทคโนโลยี
+<table><tr><td>08:00 - 9.00</td><td>09:00 - 10:00</td></tr>
+<tr><td>จ.</td><td></td><td>CE360 (511) R.5...<br/>เทคโนโลยีบล็อกเช...<br/>09:00 - 10:30<br/>ดร.สมชาย ใจดี</td></tr>
+<tr><td>พฤ.</td><td>CE498 (315) (ออนไลน์)<br>โครงงาน 1<br>09:00 - 12:00<br>อ.สมชาย ใจดี</td>
+<td>IG342 (501) R.61102<br>พัฒนาแอป 1<br>13:00 - 16:00<br>อ.สมชาย ใจดี</td></tr></table>` }]);
+    expect(rows).toEqual([
+      { ...row, courseName: 'เทคโนโลยีบล็อกเช...', section: '511', roomName: '', teacherName: 'ดร.สมชาย ใจดี', endTime: '10:30' },
+      { ...row, courseCode: 'CE498', courseName: 'โครงงาน 1', section: '315', weekday: 4, roomName: 'ออนไลน์', teacherName: 'อ.สมชาย ใจดี' },
+      { ...row, courseCode: 'IG342', courseName: 'พัฒนาแอป 1', section: '501', weekday: 4, roomName: '61102', teacherName: 'อ.สมชาย ใจดี', startTime: '13:00', endTime: '16:00' },
+    ]);
+    expect(warnings[0]).toContain('เลขห้อง');
+  });
+
+  it('keeps registration report columns aligned through the final row and ignores the footer', () => {
+    const { rows } = extractTimetable([{ text: `เลขทะเบียน : 65000001 นายสมชาย ใจดี
+<table><tr><td>No.</td><td>รหัสวิชา</td><td>ชื่อวิชา</td><td>กลุ่มเรียน</td><td>ห้องเรียน/ วันเวลาเรียน</td><td>รหัส Class room</td><td>อาจารย์ผู้สอน</td></tr>
+<tr><td>1</td><td>CE498</td><td>โครงงาน 1</td><td>315</td><td>พฤ. 09:00-12:00<br/>(ออนไลน์)</td><td></td><td>อ.สมชาย ใจดี</td></tr></table>
+รายวิชาที่ลงทะเบียนทั้งหมด 1 รายวิชา
+หมายเหตุ : ทดสอบ` }]);
+    expect(rows).toEqual([{ ...row, courseCode: 'CE498', courseName: 'โครงงาน 1', section: '315', weekday: 4, roomName: 'ออนไลน์', teacherName: 'อ.สมชาย ใจดี' }]);
+  });
+
   it('extracts all seven fields and both CE360 meetings from the DPU registration report', () => {
     const text = readFileSync(new URL('./fixtures/dpu-registration.txt', import.meta.url), 'utf8');
     const draft = extractTimetable(text.split('\n').map(text => ({ text })));
@@ -131,51 +152,27 @@ describe('timetable extraction', () => {
   });
 });
 
-describe('strict student timetable matching', () => {
-  it('matches normalized course code and numeric section', () => {
-    expect(
-      matchTimetableRow({ ...row, courseCode: 'ce 360', section: '1' }, [
-        course,
-      ]).status,
-    ).toBe('matched');
+describe('student timetable matching by course code and section', () => {
+  it('normalizes spaces, case and leading zeroes and selects the correct section', () => {
+    const other = { ...course, id: 'other', section: '002' };
+    expect(matchTimetableRow({ courseCode: 'ce 360', section: '1' }, [other, course]).course).toEqual(course);
   });
   it.each([
-    { teacherName: 'สมชาย คนอื่น' },
-    { weekday: 2 },
-    { startTime: '10:00' },
-    { endTime: '13:00' },
-    { section: '002' },
-    { courseCode: 'CE361' },
-    { roomName: '102' },
-  ])('rejects a mismatch: %j', (patch) => {
-    expect(matchTimetableRow({ ...row, ...patch }, [course]).status).toBe(
-      'unmatched',
-    );
+    { section: '002' }, { courseCode: 'CE361' }, { section: '' }, { courseCode: ' ' },
+  ])('rejects missing or mismatched keys: %j', patch => {
+    expect(matchTimetableRow({ ...row, ...patch }, [course]).status).toBe('unmatched');
   });
-  it('does not choose the first of ambiguous groups', () => {
-    expect(
-      matchTimetableRow({ ...row, section: '' }, [
-        course,
-        { ...course, id: 'course-2', section: '002' },
-      ]).status,
-    ).toBe('ambiguous');
-  });
-  it('requires an instructor and a complete timeslot', () => {
-    expect(
-      matchTimetableRow({ ...row, teacherName: '' }, [course]).status,
-    ).toBe('unmatched');
-    expect(matchTimetableRow({ ...row, weekday: null }, [course]).status).toBe(
-      'unmatched',
-    );
+  it('does not choose between duplicate code and section pairs', () => {
+    expect(matchTimetableRow(row, [course, { ...course, id: 'other' }]).status).toBe('ambiguous');
   });
 });
 
 describe('timetable import and enrollment', () => {
   const ocr = { readTimetableDocument: vi.fn() };
-  const courses = { getOwned: vi.fn() };
+  const courses = { getOwned: vi.fn(), listFor: vi.fn(), create: vi.fn() };
   const schedules = { list: vi.fn(), create: vi.fn() };
   const rooms = { list: vi.fn() };
-  const repo = { candidates: vi.fn(), saved: vi.fn(), save: vi.fn() };
+  const repo = { teachingRows: vi.fn(), candidates: vi.fn(), saved: vi.fn(), reset: vi.fn(), save: vi.fn() };
   const roster = { listCodes: vi.fn(), addCodes: vi.fn() };
   const service = new TimetablesService(
     ocr as unknown as LeaveOcrClient,
@@ -204,6 +201,66 @@ describe('timetable import and enrollment', () => {
       roomId: 'room-1',
     });
   });
+  it('loads the authenticated teacher’s weekly schedule only', async () => {
+    await expect(service.teachingRows(student)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    repo.teachingRows.mockResolvedValue([row]);
+    const result = await service.teachingRows({ ...teacher, fullName: 'อ.ทดสอบ' });
+    expect(repo.teachingRows).toHaveBeenCalledExactlyOnceWith(teacher.id);
+    expect(result).toEqual([{ ...row, teacherName: 'อ.ทดสอบ' }]);
+  });
+  it('reads teacher files without an existing course or a student identity', async () => {
+    const buffer = Buffer.from('%PDF-test');
+    const file = { buffer, size: buffer.length, mimetype: 'application/pdf' };
+    await expect(service.previewTeaching(student, file)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(service.importTeaching(student, { rows: [row] })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(ocr.readTimetableDocument).not.toHaveBeenCalled();
+    ocr.readTimetableDocument.mockResolvedValue({ lines: [{ text: 'CE360 กลุ่ม 001 วันจันทร์ 09:00-12:00' }] });
+    const preview = await service.previewTeaching(teacher, file);
+    expect(preview.rows[0]).toMatchObject({ courseCode: 'CE360', section: '001' });
+    expect(preview).not.toHaveProperty('ocrText');
+    expect(courses.create).not.toHaveBeenCalled();
+    expect(repo.save).not.toHaveBeenCalled();
+  });
+  it('creates one course per code and group, reuses owned courses and preserves input order', async () => {
+    const other = { ...course, id: 'other', section: '002' };
+    courses.listFor.mockResolvedValue([other]);
+    courses.create.mockResolvedValue(course);
+    courses.getOwned.mockImplementation(async (_, id) => id === other.id ? other : course);
+    schedules.list.mockImplementation(async () => []);
+    const { results } = await service.importTeaching(teacher, { teacherId: 'forged', rows: [
+      row, { ...row, section: '2' }, { ...row, courseCode: 'ce 360', weekday: 2 },
+    ] });
+    expect(courses.listFor).toHaveBeenCalledWith(teacher);
+    expect(courses.create).toHaveBeenCalledExactlyOnceWith(teacher, { code: row.courseCode, section: row.section, name: row.courseName });
+    expect(results.map(r => r.courseId)).toEqual([course.id, other.id, course.id]);
+    expect(schedules.create).toHaveBeenCalledTimes(3);
+  });
+  it('reuses a course on retry and skips duplicate meetings', async () => {
+    courses.listFor.mockResolvedValueOnce([]).mockResolvedValue([course]);
+    courses.create.mockResolvedValue(course);
+    const missing = await service.importTeaching(teacher, { rows: [{ ...row, roomName: '' }] });
+    expect(missing.results[0]).toMatchObject({ status: 'failed', courseId: course.id });
+    const retry = await service.importTeaching(teacher, { rows: [row, row] });
+    expect(retry.results.map(r => r.status)).toEqual(['imported', 'existing']);
+    expect(courses.create).toHaveBeenCalledTimes(1);
+    expect(schedules.create).toHaveBeenCalledTimes(1);
+  });
+  it('does not guess when multiple owned courses match or OCR names conflict', async () => {
+    courses.listFor.mockResolvedValue([course, { ...course, id: 'another' }]);
+    const other = { ...row, section: '002' };
+    const { results } = await service.importTeaching(teacher, { rows: [row, other, { ...other, courseName: 'Different' }] });
+    expect(results.every(r => r.status === 'failed')).toBe(true);
+    expect(courses.create).not.toHaveBeenCalled();
+    expect(schedules.create).not.toHaveBeenCalled();
+  });
+
+  it('resets only the signed-in student’s upload and leaves enrollments alone', async () => {
+    await expect(service.reset(teacher)).rejects.toMatchObject({ code: 'STUDENT_REQUIRED' });
+    await expect(service.reset(student)).resolves.toEqual({ reset: true });
+    expect(repo.reset).toHaveBeenCalledExactlyOnceWith(student.id);
+    expect(roster.addCodes).not.toHaveBeenCalled();
+  });
+
   it('saves reviewed rows against the authenticated user even without a course match', async () => {
     repo.save.mockImplementation(async (_id, value) => value);
     const saved = await service.save(student, { ownershipProof,
@@ -303,10 +360,19 @@ describe('timetable import and enrollment', () => {
     expect(result.results.map((r) => r.status)).toEqual(['failed', 'enrolled']);
     expect(roster.addCodes).toHaveBeenCalledTimes(1);
   });
+  it('accepts just code and section, ignoring unrelated OCR errors', async () => {
+    const keys = { courseCode: 'CE360', section: '1' };
+    const matches = await service.matches(student, { rows: [keys, {
+      ...keys, courseName: '', teacherName: 'คนอื่น', weekday: null, startTime: '', endTime: '', roomName: '',
+    }] });
+    expect(matches.map(m => m.status)).toEqual(['matched', 'matched']);
+    const result = await service.enroll(student, { ownershipProof, rows: [keys] });
+    expect(result.results[0].status).toBe('enrolled');
+  });
   it('does not enroll unmatched or ambiguous rows', async () => {
-    await service.enroll(student, { ownershipProof,
-      rows: [{ ...row, teacherName: 'คนอื่น' }],
-    });
+    repo.candidates.mockResolvedValue([course, { ...course, id: 'other' }]);
+    const result = await service.enroll(student, { ownershipProof, rows: [row, { ...row, section: '002' }] });
+    expect(result.results.map(r => r.status)).toEqual(['ambiguous', 'unmatched']);
     expect(roster.addCodes).not.toHaveBeenCalled();
   });
   it('handles duplicate rows and previously enrolled students without duplicate inserts', async () => {
@@ -319,11 +385,11 @@ describe('timetable import and enrollment', () => {
     ).toBe('existing');
     expect(roster.addCodes).not.toHaveBeenCalled();
   });
-  it('revalidates against changed schedules at confirmation', async () => {
+  it('revalidates against changed sections at confirmation', async () => {
     expect((await service.matches(student, { rows: [row] }))[0].status).toBe(
       'matched',
     );
-    repo.candidates.mockResolvedValue([{ ...course, schedules: [] }]);
+    repo.candidates.mockResolvedValue([{ ...course, section: '002' }]);
     expect(
       (await service.enroll(student, { ownershipProof, rows: [row] })).results[0].status,
     ).toBe('unmatched');

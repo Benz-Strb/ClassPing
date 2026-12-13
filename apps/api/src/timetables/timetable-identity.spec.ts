@@ -9,6 +9,25 @@ describe('timetable owner verification', () => {
     expect(readTimetableIdentity('เลขทะเบียน : 66112126 นายกิตตินันท์ บุญคุ้ม')).toEqual(identity);
     expect(readTimetableIdentity('เลขทะเบียน :\nประเภทแผนการศึกษา :\n66112126 นายกิตตินันท์ บุญคุ้ม\nหลักสูตร :')).toEqual(identity);
   });
+  it.each([' ', '\n', ' | '])('reads the student before the registration label with separator %j', separator => {
+    const header = [
+      'ตารางเรียนสำหรับนักศึกษา ประจำภาคเรียนที่ 1 ปีการศึกษา 2569',
+      `${identity.fullName}${separator}เลขทะเบียน 66112126`,
+      'วิทยาลัยวิศวกรรมศาสตร์และเทคโนโลยี',
+    ].join('\n');
+    const parsed = readTimetableIdentity(header);
+    expect(parsed).toEqual(identity);
+    expect(() => checkTimetableIdentity(user, parsed)).not.toThrow();
+  });
+  it('reads a registration number on its own OCR line and still checks the name', () => {
+    const parsed = readTimetableIdentity('นายคนอื่น ใจดี\nเลขทะเบียน\n66112126\nวิทยาลัยวิศวกรรมศาสตร์และเทคโนโลยี');
+    expect(parsed).toEqual({ studentId: user.studentId, fullName: 'นายคนอื่น ใจดี' });
+    expect(() => checkTimetableIdentity(user, parsed)).toThrow('นายคนอื่น ใจดี');
+  });
+  it('does not treat an institution as a student or accept conflicting headers', () => {
+    expect(readTimetableIdentity('เลขทะเบียน 66112126\nวิทยาลัยวิศวกรรมศาสตร์และเทคโนโลยี')).toBeNull();
+    expect(readTimetableIdentity('นายคนอื่น ใจดี เลขทะเบียน 66112126\nเลขทะเบียน 66112126 นายกิตตินันท์ บุญคุ้ม')).toBeNull();
+  });
   it('accepts harmless titles and whitespace differences', () => {
     expect(() => checkTimetableIdentity(user, identity)).not.toThrow();
   });

@@ -2,7 +2,7 @@ import type { TimetableEntry } from './timetable-grid';
 
 const codeKey = (value: string) => value.normalize('NFKC').replace(/\s/g, '').toUpperCase();
 const sectionKey = (value: string | null) => /^\d+$/.test(value?.trim() ?? '') ? String(Number(value)) : (value ?? '').normalize('NFKC').trim().toUpperCase();
-const courseKey = (code: string, section: string | null) => JSON.stringify([codeKey(code), sectionKey(section)]);
+export const courseKey = (code: string, section: string | null) => JSON.stringify([codeKey(code), sectionKey(section)]);
 
 export function uploadedCourses(rows: TimetableEntry[], registered: { code: string; section: string | null }[]) {
   const existing = new Set(registered.map(item => courseKey(item.code, item.section)));

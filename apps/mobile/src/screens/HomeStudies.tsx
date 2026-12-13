@@ -1,6 +1,7 @@
 import { SectionHeading } from '../ui/SectionHeading';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StudySkeleton } from '../ui/StudyFeedback';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { ApiError, apiFetch } from '../lib/api';
 import type { StudentStudies } from '../lib/types';
 import { Pressable, Text } from '../ui/primitives';
@@ -21,24 +22,25 @@ export function HomeStudies({ refreshTick = 0, onOpenCourses, onOpenAccount }: {
   const time = (value: string) => new Date(value).toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' });
   return <View style={styles.section}>
     <SectionHeading icon="calendar">คาบเรียนวันนี้</SectionHeading>
-    {error !== null ? <View style={styles.feedback}><Text style={styles.muted}>{error === 403 ? 'บัญชีนี้ยังไม่มีสิทธิ์ดูตารางเรียน' : 'ยังโหลดตารางเรียนไม่ได้ กรุณาลองอีกครั้ง'}</Text><Pressable onPress={error === 403 ? onOpenAccount : () => setRevision(value => value + 1)} style={styles.retry}><Text style={styles.retryText}>{error === 403 ? 'ตรวจสอบบัญชี' : 'ลองใหม่'}</Text></Pressable></View> : !data ? <ActivityIndicator color={colors.action} /> : sessions.length ? sessions.map(session => {
+    {error !== null ? <View style={styles.feedback}><Text style={styles.muted}>{error === 403 ? 'บัญชีนี้ยังไม่มีสิทธิ์ดูตารางเรียน' : 'ยังโหลดตารางเรียนไม่ได้ กรุณาลองอีกครั้ง'}</Text><Pressable onPress={error === 403 ? onOpenAccount : () => setRevision(value => value + 1)} style={styles.retry}><Text style={styles.retryText}>{error === 403 ? 'ตรวจสอบบัญชี' : 'ลองใหม่'}</Text></Pressable></View> : !data ? <StudySkeleton label="กำลังโหลดคาบเรียน" /> : sessions.length ? sessions.map(session => {
       const course = data.courses.find(item => item.id === session.courseId);
       return <Pressable key={session.id} onPress={onOpenCourses} style={[styles.lesson, fontScale > 1.6 && styles.lessonStacked]} accessibilityLabel={`ดูรายละเอียด ${course?.code ?? 'รายวิชา'}`}>
         <View style={[styles.time, fontScale > 1.6 && styles.timeExpanded]}><Text style={styles.startTime}>{time(session.startsAt)}</Text><Text style={styles.muted}>{time(session.endsAt)}</Text></View>
         <View style={styles.details}><Text style={styles.code}>{course?.code}{course?.section ? ` · กลุ่ม ${course.section}` : ''}</Text><Text style={styles.courseName}>{course?.name}</Text><Text style={styles.muted}>{session.roomName || 'ยังไม่ระบุห้อง'} · {session.kind === 'exam' ? 'คาบสอบ' : 'คาบเรียน'}</Text></View>
       </Pressable>;
-    }) : <Text style={styles.muted}>ไม่มีคาบเรียนหรือสอบในวันนี้</Text>}
+    }) : <View style={styles.empty}><Text style={styles.muted}>วันนี้ไม่มีคาบเรียนหรือสอบ</Text></View>}
   </View>;
 }
 
 const styles = StyleSheet.create({
+  empty: { backgroundColor: colors.subtle, alignItems: 'center', padding: 18, borderRadius: 12 },
   section: { gap: 14 },
   feedback: { gap: 4 },
   retry: { alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 10, backgroundColor: colors.selected },
   retryText: { fontSize: 14, fontWeight: '500', color: colors.action },
   lesson: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingTop: 12, borderTopWidth: 1, borderColor: colors.border },
-  time: { minWidth: 68, alignSelf: 'flex-start', gap: 2, paddingVertical: 8, paddingHorizontal: 8, alignItems: 'center', backgroundColor: colors.subtle, borderRadius: 12 },
-  startTime: { fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  time: { minWidth: 68, alignSelf: 'flex-start', gap: 2, paddingVertical: 8, paddingHorizontal: 8, alignItems: 'center', backgroundColor: colors.selected, borderRadius: 12 },
+  startTime: { color: colors.action, fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },
   courseName: { fontSize: 16, fontWeight: '500' },
   lessonStacked: { flexDirection: 'column' },
   timeExpanded: { width: '100%', flexDirection: 'row', gap: 16 },
