@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { TimetableIdentity } from './timetable-identity.js';
 
 export function readTimetableIdentity(text: string): TimetableIdentity | null {
-  const normalized = text.replace(/<[^>]+>/g, ' ').replace(/[|\t]/g, ' ');
+  const normalized = text.replace(/<[^<>]+>/g, ' ').replace(/[|\t]/g, ' ');
   // ตารางรายสัปดาห์วางชื่อก่อนเลขทะเบียน ส่วนใบลงทะเบียนวางชื่อหลังเลข
   const identities = new Map<string, TimetableIdentity>();
   function add(studentId: string, value: string) {
@@ -90,7 +90,7 @@ const timePair = (value: string) => {
 };
 const clean = (v: string) =>
   v
-    .replace(/<[^>]*>/g, ' ')
+    .replace(/<[^<>]*>/g, ' ')
     .replace(/&nbsp;|&#160;/g, ' ')
     .replace(/&amp;/g, '&')
     .replace(/\s+/g, ' ')
@@ -210,14 +210,22 @@ function weeklyRows(source: string): TimetableRow[] | null {
   return rows.length ? rows : null;
 }
 
+// แยกทีละ <tr> แทน regex ที่จับยาวทั้งไฟล์ เพื่อไม่ให้ไฟล์ที่มี <tr> ไม่ปิดทำให้ช้ามาก
+function joinTableRows(text: string): string {
+  const [head, ...rows] = text.split(/<tr\b[^<>]{0,500}>/i);
+  return head + rows.map((row) => {
+    const end = row.search(/<\/tr>/i);
+    if (end < 0) return '\n' + row;
+    return '\n' + row.slice(0, end).replace(/[\r\n]+/g, ' ') + '\n' + row.slice(end + 5);
+  }).join('');
+}
+
 export function extractTimetable(lines: { text: string }[]) {
   const ocrText = lines
     .map((line) => line.text)
     .join('\n')
     .slice(0, 200_000);
-  const source = ocrText
-    .replace(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi, (_, body: string) => '\n' + body.replace(/[\r\n]+/g, ' ') + '\n')
-    .replace(/<tr\b[^>]*>/gi, '\n')
+  const source = joinTableRows(ocrText)
     .replace(/<\/tr>/gi, '\n')
     .replace(/<\/(?:td|th)>/gi, '|')
     .replace(/<\/table>/gi, '\n');

@@ -11,6 +11,7 @@ export interface MatchCourse {
   name: string;
   section: string | null;
   teacherName: string;
+  schedules: { weekday: number; startTime: string; endTime: string }[];
 }
 interface CandidateRow {
   id: string;
@@ -18,6 +19,7 @@ interface CandidateRow {
   name: string;
   section: string | null;
   users: { full_name: string | null } | null;
+  schedules: { weekday: number; start_time: string; end_time: string }[];
 }
 @Injectable()
 export class TimetablesRepo {
@@ -69,7 +71,7 @@ export class TimetablesRepo {
       const { data, error } = await this.db
         .from('courses')
         .select(
-          'id, code, name, section, users!teacher_id(full_name)',
+          'id, code, name, section, users!teacher_id(full_name), schedules(weekday, start_time, end_time)',
         )
         .order('id')
         .range(offset, offset + 499);
@@ -83,6 +85,11 @@ export class TimetablesRepo {
           name: row.name,
           section: row.section,
           teacherName: row.users?.full_name ?? '',
+          schedules: (row.schedules ?? []).map((slot) => ({
+            weekday: slot.weekday,
+            startTime: slot.start_time.slice(0, 5),
+            endTime: slot.end_time.slice(0, 5),
+          })),
         });
       }
       if (rows.length < 500) return matches;

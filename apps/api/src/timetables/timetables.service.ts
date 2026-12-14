@@ -49,30 +49,41 @@ export interface MatchResult {
   } | null;
 }
 const matchSchema = importSchema.extend({
-  rows: draftRowSchema.pick({ courseCode: true, section: true }).array().min(1).max(100),
+  rows: draftRowSchema
+    .pick({ courseCode: true, section: true, weekday: true, startTime: true, endTime: true })
+    .array().min(1).max(100),
 });
 
+// รหัสวิชาและกลุ่มเดาได้ง่าย จึงต้องให้วันและเวลาเรียนตรงกับคาบในระบบด้วย
 export function matchTimetableRow(
-  row: Pick<TimetableRow, 'courseCode' | 'section'>,
+  row: Pick<TimetableRow, 'courseCode' | 'section' | 'weekday' | 'startTime' | 'endTime'>,
   candidates: MatchCourse[],
 ): MatchResult {
   const code = normalizeCode(row.courseCode);
   const section = normalizeSection(row.section);
   if (!code || !section)
     return { status: 'unmatched', message: 'กรุณาระบุรหัสวิชาและเลขกลุ่มเรียนให้ครบ', course: null };
+  if (row.weekday === null || !/^\d{2}:\d{2}$/.test(row.startTime) || !/^\d{2}:\d{2}$/.test(row.endTime))
+    return { status: 'unmatched', message: 'กรุณาระบุวันและเวลาเรียนให้ครบ', course: null };
 
-  const matches = candidates.filter(course =>
+  const sameKey = candidates.filter(course =>
     normalizeCode(course.code) === code && normalizeSection(course.section ?? '') === section,
   );
+  const matches = sameKey.filter(course => course.schedules.some(slot =>
+    slot.weekday === row.weekday && slot.startTime === row.startTime && slot.endTime === row.endTime,
+  ));
   if (matches.length !== 1)
     return {
       status: matches.length ? 'ambiguous' : 'unmatched',
       message: matches.length
         ? 'พบหลายรายวิชาที่มีรหัสและกลุ่มเดียวกัน กรุณาติดต่ออาจารย์'
-        : 'ยังไม่พบรายวิชาที่มีรหัสและกลุ่มเรียนตรงกัน',
+        : sameKey.length
+          ? 'พบรายวิชาแล้ว แต่วันหรือเวลาเรียนไม่ตรงกับตารางของอาจารย์'
+          : 'ยังไม่พบรายวิชาที่มีรหัสและกลุ่มเรียนตรงกัน',
       course: null,
     };
-  return { status: 'matched', message: 'รหัสวิชาและกลุ่มเรียนตรงกัน', course: matches[0] };
+  const { schedules: _schedules, ...course } = matches[0];
+  return { status: 'matched', message: 'รหัสวิชา กลุ่ม วันและเวลาเรียนตรงกัน', course };
 }
 
 @Injectable()
