@@ -17,7 +17,7 @@ interface Row {
 interface Result { index: number; status: string; message: string }
 const blank = (): Row => ({ courseCode: '', courseName: '', section: '', teacherName: '', weekday: null, startTime: '', endTime: '', roomName: '' });
 
-export function TimetableImport({ courses = [], onImported }: { courses?: Course[]; onImported?: () => void }) {
+export function TimetableImport({ courses = [], onImported, onBusyChange }: { onBusyChange?: (busy: boolean) => void; courses?: Course[]; onImported?: () => void }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [courseId, setCourseId] = useState('');
@@ -29,6 +29,7 @@ export function TimetableImport({ courses = [], onImported }: { courses?: Course
   const [results, setResults] = useState<Result[]>([]);
   const [busy, setBusy] = useState<'read' | 'save' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => { onBusyChange?.(!!busy); }, [busy, onBusyChange]);
   useEffect(() => {
     if (!open) return;
     let active = true;

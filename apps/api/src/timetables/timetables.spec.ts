@@ -170,9 +170,9 @@ describe('student timetable matching by course code and section', () => {
 describe('timetable import and enrollment', () => {
   const ocr = { readTimetableDocument: vi.fn() };
   const courses = { getOwned: vi.fn(), listFor: vi.fn(), create: vi.fn() };
-  const schedules = { list: vi.fn(), create: vi.fn() };
+  const schedules = { sync: vi.fn(), list: vi.fn(), create: vi.fn() };
   const rooms = { list: vi.fn() };
-  const repo = { teachingRows: vi.fn(), candidates: vi.fn(), saved: vi.fn(), reset: vi.fn(), save: vi.fn() };
+  const repo = { clearSchedules: vi.fn(), teachingRows: vi.fn(), candidates: vi.fn(), saved: vi.fn(), reset: vi.fn(), save: vi.fn() };
   const roster = { listCodes: vi.fn(), addCodes: vi.fn() };
   const service = new TimetablesService(
     ocr as unknown as LeaveOcrClient,
@@ -200,6 +200,16 @@ describe('timetable import and enrollment', () => {
       id: 'schedule-1',
       roomId: 'room-1',
     });
+  });
+  it('resets only owned schedules and syncs each affected course once', async () => {
+    await expect(service.resetTeaching(student)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(repo.clearSchedules).not.toHaveBeenCalled();
+    courses.listFor.mockResolvedValue([course]);
+    repo.clearSchedules.mockResolvedValue([course.id, course.id]);
+    expect(await service.resetTeaching(teacher)).toEqual({ removed: 2 });
+    expect(courses.listFor).toHaveBeenCalledWith(teacher);
+    expect(repo.clearSchedules).toHaveBeenCalledExactlyOnceWith([course.id]);
+    expect(schedules.sync).toHaveBeenCalledExactlyOnceWith(course.id);
   });
   it('loads the authenticated teacher’s weekly schedule only', async () => {
     await expect(service.teachingRows(student)).rejects.toMatchObject({ code: 'FORBIDDEN' });
