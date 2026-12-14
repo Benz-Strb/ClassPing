@@ -55,15 +55,7 @@ export interface AdminRepo {
   listRooms(): Promise<RoomView[]>;
   importRooms(names: string[]): Promise<RoomView[]>;
   createRoom(name: string): Promise<RoomView>;
-  findRoom(id: string): Promise<RoomView | null>;
   listCameras(): Promise<CameraView[]>;
-  saveCameraToken(
-    roomId: string,
-    tokenHash: string,
-    kind: 'front' | 'door' | 'overview',
-  ): Promise<{ id: string; roomId: string }>;
-  findCameraId(roomId: string, kind: 'front' | 'door' | 'overview'): Promise<string | null>;
-  setCameraKind(id: string, kind: 'front' | 'overview'): Promise<void>;
   // แทนโซนทั้งชุดของกล้อง ล้มกลางทางคืนชุดเดิม
   replaceZones(cameraId: string, next: CameraZones): Promise<void>;
 }
@@ -265,16 +257,6 @@ export class SupabaseAdminRepo implements AdminRepo {
     return data as RoomView;
   }
 
-  async findRoom(id: string): Promise<RoomView | null> {
-    const { data, error } = await this.db
-      .from('rooms')
-      .select('id, name')
-      .eq('id', id)
-      .maybeSingle();
-    if (error) throw dbError();
-    return data as RoomView | null;
-  }
-
   async listCameras(): Promise<CameraView[]> {
     const { data, error } = await this.db
       .from('cameras')
@@ -299,39 +281,6 @@ export class SupabaseAdminRepo implements AdminRepo {
         hasToken: Boolean(row.token_hash),
       };
     });
-  }
-
-  async saveCameraToken(
-    roomId: string,
-    tokenHash: string,
-    kind: 'front' | 'door' | 'overview',
-  ): Promise<{ id: string; roomId: string }> {
-    const result = await this.db
-      .from('cameras')
-      .upsert({ room_id: roomId, kind, token_hash: tokenHash }, { onConflict: 'room_id,kind' })
-      .select('id, room_id')
-      .single();
-    if (result.error || !result.data) throw dbError();
-    return {
-      id: result.data.id as string,
-      roomId: result.data.room_id as string,
-    };
-  }
-
-  async findCameraId(roomId: string, kind: 'front' | 'door' | 'overview'): Promise<string | null> {
-    const { data, error } = await this.db
-      .from('cameras')
-      .select('id')
-      .eq('room_id', roomId)
-      .eq('kind', kind)
-      .maybeSingle();
-    if (error) throw dbError();
-    return (data as { id: string } | null)?.id ?? null;
-  }
-
-  async setCameraKind(id: string, kind: 'front' | 'overview'): Promise<void> {
-    const { error } = await this.db.from('cameras').update({ kind }).eq('id', id);
-    if (error) throw dbError();
   }
 
   // supabase-js ไม่มี transaction: อ่านชุดเดิมไว้ ลบแล้วใส่ใหม่ ล้มกลางทางเขียนชุดเดิมกลับ

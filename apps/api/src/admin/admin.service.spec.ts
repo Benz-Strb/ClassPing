@@ -36,15 +36,8 @@ function fakeRepo() {
       rooms.push(room);
       return room;
     },
-    findRoom: async (id) => rooms.find((room) => room.id === id) ?? null,
     listCameras: async () => cameras,
     findUser: async (id) => users.find((item) => item.id === id) ?? null,
-    saveCameraToken: async (roomId) => ({
-      id: '44444444-4444-4444-8444-444444444444',
-      roomId,
-    }),
-    findCameraId: async () => null,
-    setCameraKind: async () => undefined,
     replaceZones: async () => undefined,
   };
   return { repo, users, rooms };
@@ -120,115 +113,6 @@ describe('AdminService', () => {
     });
   });
 
-  it('สร้าง token ใหม่ เก็บเฉพาะ hash และคืน token จริงเพียงครั้งเดียว', async () => {
-    const { repo } = fakeRepo();
-    let savedHash = '';
-    repo.saveCameraToken = async (roomId, tokenHash) => {
-      savedHash = tokenHash;
-      return { id: '44444444-4444-4444-8444-444444444444', roomId };
-    };
-    const result = await new AdminService(repo).createCameraToken(
-      '22222222-2222-4222-8222-222222222222',
-    );
-    expect(result.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(savedHash).toMatch(/^[a-f0-9]{64}$/);
-    expect(savedHash).not.toBe(result.token);
-  });
-
-  it('ออก token กล้องประตูได้ และไม่ระบุชนิดคือกล้องหน้าห้อง', async () => {
-    const { repo } = fakeRepo();
-    const kinds: string[] = [];
-    repo.saveCameraToken = async (roomId, _hash, kind) => {
-      kinds.push(kind);
-      return { id: '44444444-4444-4444-8444-444444444444', roomId };
-    };
-    const service = new AdminService(repo);
-    const room = '22222222-2222-4222-8222-222222222222';
-    await service.createCameraToken(room, { kind: 'door' });
-    await service.createCameraToken(room, undefined);
-    await service.createCameraToken(room, {});
-    expect(kinds).toEqual(['door', 'front', 'front']);
-  });
-
-  it('admin_issues_overview_token: ออก token กล้องภาพรวมได้', async () => {
-    const { repo } = fakeRepo();
-    const kinds: string[] = [];
-    repo.saveCameraToken = async (roomId, _hash, kind) => {
-      kinds.push(kind);
-      return { id: '44444444-4444-4444-8444-444444444444', roomId };
-    };
-    const result = await new AdminService(repo).createCameraToken(
-      '22222222-2222-4222-8222-222222222222',
-      { kind: 'overview' },
-    );
-    expect(kinds).toEqual(['overview']);
-    expect(result.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
-  });
-
-  describe('convertFrontToOverview', () => {
-    const room = '22222222-2222-4222-8222-222222222222';
-    const FRONT = '55555555-5555-4555-8555-555555555555';
-    const NEW_FRONT = '66666666-6666-4666-8666-666666666666';
-    function convertRepo(existing: Record<string, string>, failSave = false) {
-      const { repo } = fakeRepo();
-      const log: string[] = [];
-      repo.findCameraId = async (_room, kind) => existing[kind] ?? null;
-      repo.setCameraKind = async (id, kind) => void log.push(`kind ${id} ${kind}`);
-      repo.saveCameraToken = async (roomId, hash, kind) => {
-        log.push(`save ${kind}`);
-        if (failSave) throw new Error('db');
-        expect(hash).toMatch(/^[a-f0-9]{64}$/);
-        return { id: NEW_FRONT, roomId };
-      };
-      return { repo, log };
-    }
-
-    it('เปลี่ยนตัวเดิมเป็น overview ก่อน แล้วออก front ใหม่ คืน token ครั้งเดียว', async () => {
-      const { repo, log } = convertRepo({ front: FRONT });
-      const result = await new AdminService(repo).convertFrontToOverview(room);
-      expect(log).toEqual([`kind ${FRONT} overview`, 'save front']);
-      expect(result).toMatchObject({ cameraId: NEW_FRONT, overviewCameraId: FRONT, roomId: room });
-      expect(result.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    });
-
-    it('ใส่ front ใหม่พลาด คืนชนิดเดิมของตัวเดิม', async () => {
-      const { repo, log } = convertRepo({ front: FRONT }, true);
-      await expect(new AdminService(repo).convertFrontToOverview(room)).rejects.toThrow('db');
-      expect(log).toEqual([`kind ${FRONT} overview`, 'save front', `kind ${FRONT} front`]);
-    });
-
-    it('มี overview แล้ว หรือไม่มี front ได้ 409 และไม่แก้อะไร', async () => {
-      const a = convertRepo({ front: FRONT, overview: 'x' });
-      await expect(new AdminService(a.repo).convertFrontToOverview(room)).rejects.toMatchObject({
-        status: 409,
-        code: 'OVERVIEW_EXISTS',
-      });
-      const b = convertRepo({});
-      await expect(new AdminService(b.repo).convertFrontToOverview(room)).rejects.toMatchObject({
-        status: 409,
-        code: 'NO_FRONT_CAMERA',
-      });
-      expect(a.log).toEqual([]);
-      expect(b.log).toEqual([]);
-    });
-
-    it('ห้องไม่มีอยู่ได้ 404', async () => {
-      const { repo } = convertRepo({ front: FRONT });
-      await expect(
-        new AdminService(repo).convertFrontToOverview('99999999-9999-4999-8999-999999999999'),
-      ).rejects.toMatchObject({ status: 404 });
-    });
-  });
-
-  it('ชนิดกล้องที่ไม่รู้จักได้ 400', async () => {
-    const { repo } = fakeRepo();
-    await expect(
-      new AdminService(repo).createCameraToken('22222222-2222-4222-8222-222222222222', {
-        kind: 'side',
-      }),
-    ).rejects.toMatchObject({ status: 400, code: 'BAD_REQUEST' });
-  });
-
   it('ไม่เปลี่ยนบทบาทของเมลใน ADMIN_EMAILS เพราะจะถูกยกกลับเป็นแอดมินทุกคำขอ', async () => {
     const { repo, users } = fakeRepo();
     users[0].email = 'boss@dpu.ac.th';
@@ -243,13 +127,6 @@ describe('AdminService', () => {
     await expect(service.changeRole(users[0].id, { role: 'admin' })).resolves.toMatchObject({
       role: 'admin',
     });
-  });
-
-  it('ไม่สร้าง token ให้ห้องที่ไม่มีอยู่', async () => {
-    const { repo } = fakeRepo();
-    await expect(
-      new AdminService(repo).createCameraToken('99999999-9999-4999-8999-999999999999'),
-    ).rejects.toMatchObject({ status: 404, code: 'ROOM_NOT_FOUND' });
   });
 
   it('คืนรายชื่อห้องและกล้องจาก repo', async () => {

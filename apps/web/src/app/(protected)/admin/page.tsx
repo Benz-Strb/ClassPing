@@ -12,7 +12,7 @@ const tools = [
   { href: "/admin/users", title: "ผู้ใช้และสิทธิ์", description: "เปลี่ยนบทบาทและรีเซ็ตใบหน้า", icon: "user" },
   { href: "/admin/courses", title: "รายวิชาและตารางเรียน", description: "จัดกลุ่มเรียนและมอบหมายผู้สอน", icon: "courses" },
   { href: "/admin/rooms", title: "ห้องเรียน", description: "จัดการรายชื่อห้องเรียนสำหรับจัดตารางและกล้อง", icon: "home" },
-  { href: "/admin/cameras", title: "กล้องประจำห้อง", description: "ตรวจสอบการเชื่อมต่อและออก token", icon: "camera" },
+  { href: "/admin/cameras", title: "กล้องประจำห้อง", description: "ตรวจสอบการเชื่อมต่อของกล้อง", icon: "camera" },
   { href: "/admin/video-views", title: "ประวัติการดูกล้อง", description: "ตรวจสอบการดูสด ดูย้อนหลัง และดาวน์โหลด", icon: "camera" },
   { href: "/admin/leave-statuses", title: "สถานะการลา", description: "ติดตามผลการพิจารณาคำขอลา", icon: "leave" },
 ] as const;

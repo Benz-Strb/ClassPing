@@ -7,8 +7,6 @@ export interface Camera {
   lastSeenAt: string | null;
   hasToken: boolean;
 }
-export interface CameraToken { cameraId: string; roomId: string; token: string }
-export interface ConvertedCamera extends CameraToken { overviewCameraId: string }
 
 export async function readAdminText(file: File): Promise<string> {
   if (file.size > 200_000) throw new Error("ไฟล์ต้องไม่เกิน 200 KB");

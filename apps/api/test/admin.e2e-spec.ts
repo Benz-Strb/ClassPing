@@ -44,8 +44,6 @@ describe('Admin HTTP RBAC', () => {
     listCameras: vi.fn(async () => []),
     listVideoViews: vi.fn(async () => []),
     createRoom: vi.fn(),
-    createCameraToken: vi.fn(),
-    convertFrontToOverview: vi.fn(),
     changeRole: vi.fn(),
   };
   const cameraSetup = {
@@ -70,8 +68,6 @@ describe('Admin HTTP RBAC', () => {
     ['post', '/admin/rooms'],
     ['get', '/admin/cameras'],
     ['get', '/admin/video-views'],
-    ['post', '/admin/cameras/room/token'],
-    ['post', '/admin/cameras/room/convert-to-overview'],
     ['patch', '/admin/users/user/role'],
     ['get', '/admin/cameras/cam/zones'],
     ['put', '/admin/cameras/cam/zones'],
@@ -237,18 +233,16 @@ describe('Admin HTTP RBAC', () => {
       .set('x-role', 'admin')
       .expect(200);
     expect(admin.listVideoViews).toHaveBeenCalledWith({ from: '2026-11-01', to: '2026-11-02' });
-    await request(app.getHttpServer())
-      .post('/admin/cameras/room/token')
-      .set('x-role', 'admin')
-      .expect(201);
     expect(catalog.importCsv).toHaveBeenCalledWith('reference', { csv: 'example' });
     expect(catalog.update).toHaveBeenCalledWith('reference', 'entry', { name: 'FAQ' });
-    expect(admin.createCameraToken).toHaveBeenCalledWith('room', undefined);
-    await request(app.getHttpServer())
-      .post('/admin/cameras/room/convert-to-overview')
-      .set('x-role', 'admin')
-      .expect(201);
-    expect(admin.convertFrontToOverview).toHaveBeenCalledWith('room');
+  });
+  it('ออก token หรือเปลี่ยนชนิดกล้องผ่าน API ไม่ได้ (ทำที่เครื่องด้วยสคริปต์)', async () => {
+    for (const path of ['token', 'convert-to-overview']) {
+      await request(app.getHttpServer())
+        .post(`/admin/cameras/room/${path}`)
+        .set('x-role', 'admin')
+        .expect(404);
+    }
   });
   it('แอดมินตั้งโซนได้ ส่งพารามิเตอร์ไป service ถูกตัว', async () => {
     const zones = { restPreset: '9', zones: [] };
