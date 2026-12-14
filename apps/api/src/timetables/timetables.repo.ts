@@ -48,6 +48,14 @@ export class TimetablesRepo {
     return { rows: data.rows, savedAt: data.saved_at, expiresAt: data.expires_at, identity: data.identity, ownershipProof: data.ownership_proof };
   }
 
+  async clearSchedules(courseIds: string[]) {
+    if (!courseIds.length) return [];
+    const { data, error } = await this.db.from('schedules').delete()
+      .in('course_id', courseIds).select('course_id');
+    if (error || !data) throw dbError();
+    return data.map(slot => slot.course_id as string);
+  }
+
   async teachingRows(teacherId: string) {
     const { data, error } = await this.db.from('courses')
       .select('code, name, section, schedules(weekday, start_time, end_time, rooms(name))')

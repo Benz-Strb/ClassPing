@@ -182,6 +182,14 @@ export class TimetablesService {
     return rows.map(row => ({ ...row, teacherName: user.fullName ?? '' }));
   }
 
+  async resetTeaching(user: AppUser) {
+    this.requireTeacher(user);
+    const owned = await this.courses.listFor(user);
+    const removed = await this.repo.clearSchedules(owned.map(course => course.id));
+    for (const id of new Set(removed)) await this.schedules.sync(id);
+    return { removed: removed.length };
+  }
+
   async previewTeaching(user: AppUser, file?: TimetableFile) {
     this.requireTeacher(user);
     const { rows, warnings } = await this.readDocument(file);

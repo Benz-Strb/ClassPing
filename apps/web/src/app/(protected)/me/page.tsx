@@ -31,6 +31,8 @@ export default function MePage() {
   const me = useWebUser();
 
   const [rows, setRows] = useState<TimetableEntry[]>([]);
+  const [importing, setImporting] = useState(false);
+  const [refresh, setRefresh] = useState(0);
   const [revision, setRevision] = useState(0);
   const [loadFailed, setLoadFailed] = useState(false);
   useEffect(() => {
@@ -40,7 +42,26 @@ export default function MePage() {
       if (active) { setRows(value); setLoadFailed(false); }
     }).catch(() => { if (active) setLoadFailed(true); });
     return () => { active = false; };
-  }, [me?.role, me?.id, revision]);
+  }, [me?.role, me?.id, revision, refresh]);
+
+  const [resetting, setResetting] = useState(false);
+  const [resetError, setResetError] = useState(false);
+
+  async function resetTimetable() {
+    if (!window.confirm("ล้างตารางประจำทุกวิชาและการเปลี่ยนคาบเฉพาะวันทั้งหมดของคุณ? รายวิชาและประวัติเช็กชื่อจะยังอยู่ แต่กู้คืนตารางเดิมไม่ได้")) return;
+    setResetting(true);
+    setResetError(false);
+    try {
+      await apiFetch("/teacher/timetable", { method: "DELETE" });
+      setRows([]);
+      setRevision(v => v + 1);
+    } catch {
+      setResetError(true);
+    } finally {
+      setRefresh(v => v + 1);
+      setResetting(false);
+    }
+  }
 
   async function signOut() {
     await supabase.auth.signOut();
@@ -85,7 +106,15 @@ export default function MePage() {
         <p className="text-sm text-cp-muted">นำเข้าตารางสอนเพื่อสร้างรายวิชาและคาบเรียนจากไฟล์เดียว</p>
         {loadFailed ? <button className={ui.btnSecondarySm} onClick={() => setRevision(v => v + 1)}>โหลดตารางสอนอีกครั้ง</button>
           : <WeeklyTimetable title="ตารางสอนที่บันทึกแล้ว" rows={rows} />}
-        <TimetableImport onImported={() => setRevision(v => v + 1)} />
+        <fieldset disabled={resetting} className="flex min-w-0 flex-wrap items-center gap-3">
+          <TimetableImport key={revision} onBusyChange={setImporting}
+            onImported={() => { setResetError(false); setRefresh(v => v + 1); }} />
+          <button type="button" className={ui.btnDanger} onClick={resetTimetable}
+            disabled={resetting || importing || loadFailed || !rows.length}>
+            {resetting ? "กำลังรีเซ็ต…" : "รีเซ็ตตารางเรียน"}
+          </button>
+        </fieldset>
+        {resetError && <p role="alert" className="text-sm text-cp-danger">รีเซ็ตไม่สำเร็จ กรุณาตรวจสอบตารางแล้วลองอีกครั้ง</p>}
         <Link href="/courses" className="block text-sm font-medium text-cp-action">เพิ่มหรือแก้ไขรายวิชา →</Link>
       </section>}
       <div className="flex flex-wrap gap-3">

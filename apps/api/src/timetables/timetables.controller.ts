@@ -45,6 +45,12 @@ export class TimetablesController {
     return this.timetables.teachingRows(user);
   }
 
+  @Delete('teacher/timetable')
+  @Roles('teacher')
+  resetTeaching(@CurrentUser() user: AppUser) {
+    return this.timetables.resetTeaching(user);
+  }
+
   @Post('teacher/timetable/preview')
   @Roles('teacher')
   @UseGuards(TimetablePreviewLimitGuard)
