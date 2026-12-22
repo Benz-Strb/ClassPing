@@ -74,7 +74,7 @@ export default function CoursesPage() {
             ) : (
               <ul className="divide-y divide-cp-border">
                 {courses.map((course) => (
-                  <li key={course.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[10px] px-2 hover:bg-cp-surface-subtle">
+                  <li key={course.id} className="grid grid-cols-1 items-center gap-3 rounded-[10px] px-2 hover:bg-cp-surface-subtle max-sm:gap-0 max-sm:pb-4 sm:grid-cols-[minmax(0,1fr)_auto]">
                     <Link
                       href={`/courses/${course.id}/students`}
                       className="grid min-h-12 grid-cols-[72px_minmax(0,1fr)_16px] items-center gap-2.5 py-4.5 px-1 text-cp-ink no-underline sm:grid-cols-[88px_minmax(0,1fr)_auto] sm:gap-4"
@@ -86,7 +86,7 @@ export default function CoursesPage() {
                       </span>
                       <span className="text-xl text-cp-action" aria-hidden="true">&rsaquo;</span>
                     </Link>
-                    <div className="flex flex-wrap items-center justify-end gap-1">
+                    <div className="flex flex-wrap items-center gap-1 sm:justify-end">
                       <button className={ui.btnSecondarySm} disabled={saving} aria-label={`แก้ไขวิชา ${course.code}`} onClick={() => {
                         setEditing(course.id);
                         setForm({ code: course.code, name: course.name, section: course.section ?? "" });
@@ -97,7 +97,13 @@ export default function CoursesPage() {
                       </Link>
                       <DeleteCourseButton
                         course={course}
-                        onDeleted={() => setCourses(value => value?.filter(item => item.id !== course.id) ?? null)}
+                        onDeleted={() => {
+                          setCourses(value => value?.filter(item => item.id !== course.id) ?? null);
+                          if (editing === course.id) {
+                            setEditing(null);
+                            setForm({ code: "", name: "", section: "" });
+                          }
+                        }}
                         onError={setError}
                       />
                     </div>

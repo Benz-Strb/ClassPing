@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { RetryButton } from "@/components/retry-button";
 import { useRouter } from "next/navigation";
-import { apiFetch } from "@/lib/api";
+import { ApiError, apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
 import { LeaveAccess } from "@/components/leave-access";
 import { badgeClass, ui } from "@/lib/ui";
@@ -41,6 +41,13 @@ function TeacherLeaveReviewPage() {
       .catch(async (e: unknown) => setError(await handleApiError(e, router)));
   }, [router]);
 
+  // มาจากหน้าหลัก (#request-...) รายการโหลดทีหลัง เบราว์เซอร์เลื่อนให้เองไม่ได้
+  const loaded = requests !== null;
+  useEffect(() => {
+    if (loaded && window.location.hash)
+      document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+  }, [loaded]);
+
   async function review(id: string, decision: "approved" | "rejected") {
     setBusy(id);
     setError(null);
@@ -54,6 +61,8 @@ function TeacherLeaveReviewPage() {
       });
       await load();
     } catch (e) {
+      // 409 คือใบนี้ถูกตรวจไปแล้ว ดึงใหม่ให้เห็นสถานะล่าสุด
+      if (e instanceof ApiError && e.status === 409) await load();
       setError(await handleApiError(e, router));
     } finally {
       setBusy(null);

@@ -80,7 +80,7 @@ export function CheckinSessions() {
                   {formatTime(session.startsAt)}
                   <small className="text-xs font-normal text-cp-muted">{formatTime(session.endsAt)}</small>
                 </span>
-                <span className="grid min-w-[170px] flex-1 gap-1">
+                <span className="grid flex-[1_1_170px] gap-1">
                   <strong className="font-semibold text-cp-ink">{session.roomName || "ยังไม่ระบุห้อง"}</strong>
                   <small className="text-[13px] text-cp-muted">{session.kind === "exam" ? "คาบสอบ" : "คาบเรียน"}</small>
                 </span>

@@ -7,7 +7,7 @@ const startsAt = '2026-12-11T02:00:00Z';
 const endsAt = '2026-12-11T04:00:00Z';
 const student = { studentCode: '66000001', fullName: 'นักศึกษาทดสอบ' };
 
-type Account = 'teacher' | 'student' | 'admin' | 'wrong-domain' | 'revoked';
+type Account = 'teacher' | 'student' | 'admin' | 'wrong-domain' | 'revoked' | 'outage';
 
 async function setSession(context: BrowserContext, account: Account, expiresIn = 3600) {
   const expiresAt = Math.floor(Date.now() / 1000) + expiresIn;
@@ -437,4 +437,112 @@ test('admin filters academic year and staff groups', async ({ page, context }) =
   await expect(page.getByText('66112126')).toHaveCount(0);
   await page.getByRole('button', { name: /ผู้ดูแล 1/ }).click();
   await expect(page.getByText('admin@example.test', { exact: true }).first()).toBeVisible();
+});
+
+const liveSession = {
+  id: 'session-1', kind: 'class', title: null, courseCode: 'CS101', courseName: 'วิชาทดสอบชื่อยาวสำหรับจอมือถือ',
+  roomName: '593', startsAt, endsAt, status: 'live', cameraOpen: true, hasCamera: true, hasDoorCamera: false, canDownload: false,
+};
+const leaveRequest = {
+  id: 'leave-1', sessionId: 'session-1',
+  session: { ...liveSession, courseId: 'course-1', section: null, onDate: '2026-12-11', cancelled: false },
+  student: { id: 'student-1', studentId: '66000001', fullName: 'นักศึกษาทดสอบ' },
+  reason: 'ป่วย', status: 'pending', reviewNote: null, ocrText: '', ocrStatus: 'completed',
+  createdAt: startsAt, attachments: [],
+};
+
+test('error page retry loads the page again once the API is back', async ({ context, page, request }) => {
+  await setSession(context, 'outage');
+  await request.get(`${backend}/__outage/on`);
+  await page.goto('/documents');
+  await expect(page.getByRole('heading', { name: 'โหลดหน้าไม่สำเร็จ' })).toBeVisible();
+  await request.get(`${backend}/__outage/off`);
+  await page.getByRole('button', { name: 'ลองใหม่' }).click();
+  await expect(page.getByRole('heading', { name: 'เอกสาร' })).toBeVisible();
+});
+
+test('home links to the chosen leave request', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  const requests = Array.from({ length: 6 }, (_, i) => ({ ...leaveRequest, id: `leave-${i}` }));
+  await page.route(`${backend}/leave-requests/review`, (route) => route.fulfill({ json: { data: requests } }));
+  await page.goto('/leave/review#request-leave-5');
+  await expect(page.locator('#request-leave-5')).toBeInViewport();
+});
+
+test('leave review shows the latest status after a conflict', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  let reviewed = false;
+  await page.route(`${backend}/leave-requests/review`, (route) =>
+    route.fulfill({ json: { data: [{ ...leaveRequest, status: reviewed ? 'approved' : 'pending' }] } }));
+  await page.route(`${backend}/leave-requests/leave-1/review`, (route) => {
+    reviewed = true;
+    return route.fulfill({ status: 409, json: { error: { code: 'LEAVE_REQUEST_NOT_PENDING', message: 'คำขอลานี้ถูกตรวจไปแล้ว' } } });
+  });
+  await page.goto('/leave/review');
+  await page.getByRole('button', { name: 'ปฏิเสธ' }).click();
+  await expect(page.getByText('คำขอลานี้ถูกตรวจไปแล้ว')).toBeVisible();
+  await expect(page.getByText('อนุมัติแล้ว', { exact: true })).toBeVisible();
+});
+
+test('deleting the course being edited clears the form', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [course] } }));
+  await page.route(`${backend}/courses/course-1`, (route) => route.fulfill({ json: { data: null } }));
+  await page.goto('/courses');
+  await page.getByRole('button', { name: 'แก้ไขวิชา CS101' }).click();
+  await page.getByRole('button', { name: 'ลบวิชา CS101' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'ลบวิชา' }).click();
+  await expect(page.getByRole('heading', { name: 'สร้างวิชา', exact: true })).toBeVisible();
+  await expect(page.getByLabel('รหัสวิชา')).toHaveValue('');
+});
+
+test('live list shows the watch button when the camera opens', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await page.clock.install();
+  let open = false;
+  await page.route(`${backend}/live/sessions?*`, (route) =>
+    route.fulfill({ json: { data: [{ ...liveSession, status: open ? 'live' : 'upcoming', cameraOpen: open }] } }));
+  await page.goto('/live');
+  await expect(page.getByText('ยังไม่เริ่ม')).toBeVisible();
+  open = true;
+  await page.clock.runFor(31_000);
+  await expect(page.getByRole('link', { name: 'ดูสด' })).toBeVisible();
+});
+
+test('live page connects by itself when the camera opens and clears a stale error', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await page.clock.install({ time: new Date('2026-12-11T01:50:00Z') });
+  let open = false;
+  let asked = 0;
+  await page.route(`${backend}/sessions/session-1/recording**`, (route) =>
+    route.request().url().includes('camera=') && !open
+      ? route.abort('connectionrefused')
+      : route.fulfill({ json: { data: { session: liveSession, segments: [], cameras: ['front'], expiresOn: null, canDownload: false } } }));
+  await page.route(`${backend}/sessions/session-1/live?*`, (route) => {
+    asked++;
+    return open
+      ? route.fulfill({ json: { data: { whepUrl: `${backend}/no-stream`, token: 't', expiresAt: endsAt, session: liveSession } } })
+      : route.fulfill({ status: 409, json: { error: { code: 'NOT_LIVE', message: 'ตอนนี้กล้องของคาบนี้ไม่ได้เปิด' } } });
+  });
+  await page.goto('/live/session-1');
+  await expect(page.getByText('ตอนนี้กล้องของคาบนี้ไม่ได้เปิด')).toBeVisible();
+  await expect(page.getByText('ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง')).toBeVisible();
+  const before = asked;
+  open = true;
+  await page.clock.runFor(31_000);
+  expect(asked).toBeGreaterThan(before);
+  await expect(page.getByText('ตอนนี้กล้องของคาบนี้ไม่ได้เปิด')).toHaveCount(0);
+  await expect(page.getByText('ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง')).toHaveCount(0);
+});
+
+test('course names stay readable on a phone', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [course] } }));
+  await page.route(`${backend}/live/sessions?*`, (route) =>
+    route.fulfill({ json: { data: [{ ...liveSession, kind: 'exam', title: 'สอบกลางภาค' }] } }));
+  await page.goto('/courses');
+  expect((await page.getByRole('heading', { name: course.name }).boundingBox())!.width).toBeGreaterThan(150);
+  await page.goto('/live');
+  expect((await page.getByText(liveSession.courseName).boundingBox())!.width).toBeGreaterThan(150);
 });

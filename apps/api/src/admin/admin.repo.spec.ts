@@ -39,6 +39,7 @@ describe('admin database safety boundaries', () => {
   });
   it('video views: ช่วงเวลาไทย เรียงใหม่สุด แบ่งหน้าเกิน 1000 และบอกว่าเป็นผู้สอนหรือไม่', async () => {
     const row = (n: number, userId: string) => ({
+      session_id: `s${n}`,
       created_at: `2026-11-05T0${n % 10}:00:00Z`,
       kind: 'live',
       user_id: userId,
@@ -101,6 +102,26 @@ describe('admin database safety boundaries', () => {
       ['2026-11-06T10:30:00Z', '2026-11-06T10:30:00Z', 'live', 'u1'],
       ['2026-11-06T10:29:00Z', '2026-11-06T10:29:00Z', 'playback', 'u1'],
       ['2026-11-06T10:28:00Z', '2026-11-06T10:28:00Z', 'live', 'u2'],
+    ]);
+  });
+
+  it('video views: สองคนดูพร้อมกัน แถวสลับกันก็ยังรวมเป็นคนละแถวเดียว', () => {
+    const view = (at: string, userId: string) => ({
+      viewedAt: at,
+      until: at,
+      kind: 'live',
+      userId,
+      sessionId: 's1',
+    });
+    const rows = [
+      view('2026-11-06T10:03:00Z', 'u1'),
+      view('2026-11-06T10:02:00Z', 'u2'),
+      view('2026-11-06T10:01:00Z', 'u1'),
+      view('2026-11-06T10:00:00Z', 'u2'),
+    ];
+    expect(mergeViews(rows).map((r) => [r.userId, r.viewedAt, r.until])).toEqual([
+      ['u1', '2026-11-06T10:01:00Z', '2026-11-06T10:03:00Z'],
+      ['u2', '2026-11-06T10:00:00Z', '2026-11-06T10:02:00Z'],
     ]);
   });
 

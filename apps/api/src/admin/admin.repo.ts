@@ -100,18 +100,17 @@ export function mergeViews<T extends { viewedAt: string; until: string; kind: st
   rows: (T & { userId: string; sessionId: string })[],
 ): (T & { userId: string; sessionId: string })[] {
   const merged: (T & { userId: string; sessionId: string })[] = [];
+  // หลายคนดูพร้อมกันแถวจะสลับกัน จำแถวล่าสุดแยกของแต่ละคน
+  const lastOf = new Map<string, T & { userId: string; sessionId: string }>();
   for (const row of rows) {
-    const last = merged.at(-1);
-    if (
-      last &&
-      last.userId === row.userId &&
-      last.sessionId === row.sessionId &&
-      last.kind === row.kind &&
-      Date.parse(last.viewedAt) - Date.parse(row.viewedAt) <= VIEW_GAP_MS
-    ) {
+    const key = `${row.userId}|${row.sessionId}|${row.kind}`;
+    const last = lastOf.get(key);
+    if (last && Date.parse(last.viewedAt) - Date.parse(row.viewedAt) <= VIEW_GAP_MS) {
       last.viewedAt = row.viewedAt;
     } else {
-      merged.push({ ...row });
+      const view = { ...row };
+      lastOf.set(key, view);
+      merged.push(view);
     }
   }
   return merged;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { roomGroups, roomParts, studentYear } from "./admin-groups";
+import { academicYearOf, roomGroups, roomParts, studentYear } from "./admin-groups";
 
 describe("DPU room codes", () => {
   it.each([
@@ -19,6 +19,10 @@ describe("DPU room codes", () => {
 });
 
 describe("student year", () => {
+  it.each([["2026-07-31", 2568], ["2026-08-01", 2569], ["2026-12-31", 2569], ["2027-01-01", 2569]])(
+    "%s is academic year %i", (date, year) => {
+      expect(academicYearOf(date)).toBe(year);
+    });
   it("counts the admission year as year one", () => {
     expect(studentYear("66112126", 2569)).toBe(4);
     expect(studentYear("69112126", 2569)).toBe(1);

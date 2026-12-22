@@ -27,6 +27,12 @@ export function roomGroups(rooms: Room[]) {
   }));
 }
 
+// ปีการศึกษาเริ่มเดือนสิงหาคม ม.ค.–ก.ค. ยังเป็นปีการศึกษาก่อนหน้า (date แบบ YYYY-MM-DD ตอบเป็น พ.ศ.)
+export function academicYearOf(date: string) {
+  const [year, month] = date.split("-").map(Number);
+  return year + 543 - (month < 8 ? 1 : 0);
+}
+
 export function studentYear(id: string | null, academicYear: number) {
   if (!id || !/^\d{7,12}$/.test(id.trim())) return null;
   const year = academicYear % 100 - Number(id.trim().slice(0, 2)) + 1;

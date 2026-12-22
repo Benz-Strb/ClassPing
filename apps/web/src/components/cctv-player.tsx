@@ -84,6 +84,8 @@ export function CctvPlayer({
   const [stalls, setStalls] = useState<CameraKind[]>([]);
   const [seekId, setSeekId] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
+  // แยกจาก message โหลดรอบถัดไปสำเร็จแล้วต้องหายเอง
+  const [spansError, setSpansError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const shown = single && cameras.includes(single) ? [single] : cameras;
@@ -105,8 +107,9 @@ export function CctvPlayer({
         ),
       );
       setSpans(Object.fromEntries(lists));
+      setSpansError(null);
     } catch (e) {
-      setMessage(await handleApiError(e, router));
+      setSpansError(await handleApiError(e, router));
     }
   }, [cameras, sessionId, router]);
 
@@ -466,7 +469,7 @@ export function CctvPlayer({
         className="m-0 min-h-5 px-3 pb-2.5 text-sm text-gray-400"
         aria-live="polite"
       >
-        {message}
+        {message ?? spansError}
       </p>
     </section>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { userGroups } from "@/lib/admin-groups";
+import { academicYearOf, userGroups } from "@/lib/admin-groups";
 import { bangkokDate } from "@/lib/time";
 import { confirmAction } from "@/components/notifications";
 
@@ -124,7 +124,7 @@ export default function AdminUsersPage() {
     }
   }
 
-  const currentYear = Number(bangkokDate(new Date()).slice(0, 4)) + 543;
+  const currentYear = academicYearOf(bangkokDate(new Date()));
   const academicYear = selectedYear ?? currentYear;
   const search = query.trim().toLowerCase();
   const searched = (users ?? []).filter(user =>

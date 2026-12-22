@@ -10,6 +10,9 @@ import { badgeClass, ui } from "@/lib/ui";
 import type { LiveSession } from "@/lib/types";
 import { ExamBadge } from "./exam-badge";
 
+// กล้องเปิดและคาบเปลี่ยนสถานะเองตามเวลา
+const REFRESH_MS = 30_000;
+
 const STATUS = {
   upcoming: { label: "ยังไม่เริ่ม", tone: "neutral" },
   live: { label: "กำลังเรียน", tone: "live" },
@@ -25,18 +28,29 @@ export function LiveSessions() {
 
   useEffect(() => {
     let cancelled = false;
-    apiFetch<LiveSession[]>(`/live/sessions?date=${date}`)
-      .then((rows) => {
-        if (!cancelled) setSessions(rows);
-      })
-      .catch(async (e: unknown) => {
-        const message = await handleApiError(e, router);
-        if (!cancelled) setError(message);
-      });
+    const load = () =>
+      apiFetch<LiveSession[]>(`/live/sessions?date=${date}`)
+        .then((rows) => {
+          if (cancelled) return;
+          setSessions(rows);
+          setError(null);
+        })
+        .catch(async (e: unknown) => {
+          const message = await handleApiError(e, router);
+          if (!cancelled) setError(message);
+        });
+    void load();
+    const timer =
+      date === today
+        ? setInterval(() => {
+            if (document.visibilityState === "visible") void load();
+          }, REFRESH_MS)
+        : undefined;
     return () => {
       cancelled = true;
+      clearInterval(timer);
     };
-  }, [date, router]);
+  }, [date, today, router]);
 
   function go(days: number) {
     setSessions(null);
@@ -86,7 +100,7 @@ export function LiveSessions() {
                   {formatTime(s.startsAt)}
                   <small className="text-xs font-normal text-cp-muted">{formatTime(s.endsAt)}</small>
                 </span>
-                <span className="grid min-w-[170px] flex-1 gap-1">
+                <span className="grid flex-[1_1_170px] gap-1">
                   <strong className="font-semibold text-cp-ink">{s.courseCode} · {s.courseName}</strong>
                   <small className="text-[13px] text-cp-muted">{s.roomName || "ยังไม่ระบุห้อง"}</small>
                 </span>
