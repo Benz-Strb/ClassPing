@@ -1,9 +1,10 @@
 import { ApplicationShell } from '@/components/application-shell';
 import { requireWebUser } from '@/lib/web-session';
 import { Suspense } from 'react';
+import { ShellSkeleton } from '@/components/skeleton';
 
 export default function ProtectedLayout({ children }: { children: React.ReactNode }) {
-  return <Suspense fallback={<p role="status" className="p-6">กำลังโหลด...</p>}>
+  return <Suspense fallback={<ShellSkeleton />}>
     <ProtectedContent>{children}</ProtectedContent>
   </Suspense>;
 }

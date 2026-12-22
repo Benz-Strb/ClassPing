@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Icon } from "./icon";
 
 type Confirmation = { id: number; message: string; title: string; confirmLabel: string; danger: boolean; resolve: (value: boolean) => void };
 type Notice = { id: number; message: string; kind: 'success' | 'error' };
@@ -40,36 +41,19 @@ function NoticeItem({ notice }: { notice: Notice }) {
   const isError = notice.kind === 'error';
   return (
     <div
-      className="notification-toast pointer-events-auto flex items-start gap-3 rounded-[14px] border border-cp-border bg-cp-surface p-4 text-cp-ink shadow-cp-float"
+      className="notification-toast pointer-events-auto flex items-start gap-3 rounded-[14px] bg-cp-surface py-3 pr-3 pl-4 text-cp-ink shadow-cp-float"
       data-kind={notice.kind}
       role={isError ? 'alert' : 'status'}
     >
-      <span
-        className={`grid size-[34px] shrink-0 place-items-center rounded-[10px] ${
-          isError ? 'bg-cp-danger-bg text-cp-danger' : 'bg-cp-success-bg text-cp-success'
-        }`}
-        aria-hidden="true"
-      >
-        <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-          <circle cx="12" cy="12" r="9" />
-          {notice.kind === 'success' ? <path d="m8 12 3 3 5-6" /> : <path d="M12 7v6m0 3v1" />}
-        </svg>
-      </span>
-      <div className="min-w-0 flex-1">
-        <strong className="text-[14.5px] font-semibold">
-          {notice.kind === 'success' ? 'สำเร็จแล้ว' : 'ดำเนินการไม่สำเร็จ'}
-        </strong>
-        <p className="mt-1 text-[13.5px] text-cp-muted [overflow-wrap:anywhere]">{notice.message}</p>
-      </div>
+      <Icon name={isError ? "close" : "check"} className={`mt-1 size-5 shrink-0 ${isError ? "text-cp-danger" : "text-cp-link"}`} />
+      <p className="min-w-0 flex-1 py-0.5 [overflow-wrap:anywhere]">{notice.message}</p>
       <button
         type="button"
         aria-label="ปิดการแจ้งเตือน"
         onClick={() => dismiss(notice.id)}
-        className="-my-1.5 -mr-1.5 grid size-10 place-items-center rounded-lg text-cp-muted hover:bg-cp-bg hover:text-cp-ink"
+        className="-my-1 grid size-9 min-h-0 shrink-0 place-items-center text-cp-muted hover:bg-cp-selected hover:text-cp-ink"
       >
-        <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-          <path d="m6 6 12 12M6 18 18 6" />
-        </svg>
+        <Icon name="close" className="size-4.5" />
       </button>
     </div>
   );
@@ -78,6 +62,9 @@ function NoticeItem({ notice }: { notice: Notice }) {
 export function Notifications() {
   const request = useSyncExternalStore(subscribe, getConfirmation, () => null);
   const items = useSyncExternalStore(subscribe, getNotices, () => emptyNotices);
+  // เก็บข้อความเดิมไว้ระหว่างกล่องกำลังปิด
+  const [shown, setShown] = useState<Confirmation | null>(null);
+  if (request && request !== shown) setShown(request);
   const dialog = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -97,47 +84,35 @@ export function Notifications() {
       </div>
       <dialog
         ref={dialog}
-        className="confirmation-dialog inset-0 m-auto w-[min(440px,calc(100vw-32px))] rounded-[18px] border border-cp-border bg-cp-surface p-5.5 text-cp-ink shadow-cp-float sm:p-7"
+        className="confirmation-dialog inset-0 m-auto w-[min(440px,calc(100vw-32px))] rounded-[20px] bg-cp-surface p-5.5 text-cp-ink shadow-cp-float sm:p-6.5"
         aria-labelledby="confirmation-title"
         aria-describedby="confirmation-message"
         onCancel={event => { event.preventDefault(); if (request) settle(request.id, false); }}
       >
-        {request && (
+        {shown && (
           <>
-            <div
-              className={`mb-4.5 grid size-12 place-items-center rounded-xl ${
-                request.danger ? 'bg-cp-danger-bg text-cp-danger' : 'bg-cp-selected text-cp-action-hover'
-              }`}
-              data-danger={request.danger}
-              aria-hidden="true"
-            >
-              <svg className="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                <circle cx="12" cy="12" r="9" />
-                <path d="M12 7v6m0 3v1" />
-              </svg>
-            </div>
-            <h2 id="confirmation-title" className="mb-2.5 text-xl font-semibold">{request.title}</h2>
-            <p id="confirmation-message" className="whitespace-pre-line text-[14.5px] leading-relaxed text-cp-muted [overflow-wrap:anywhere]">
-              {request.message}
+            <h2 id="confirmation-title" className="mb-2">{shown.title}</h2>
+            <p id="confirmation-message" className="whitespace-pre-line text-cp-muted [overflow-wrap:anywhere]">
+              {shown.message}
             </p>
             <div className="mt-6 flex flex-wrap justify-end gap-2.5 max-sm:[&>button]:flex-1">
               <button
                 ref={cancel}
                 type="button"
-                className="min-h-11 rounded-[10px] border border-cp-border-strong bg-cp-surface px-4.5 py-2 font-medium text-cp-ink hover:bg-cp-bg"
-                onClick={() => settle(request.id, false)}
+                className="min-h-11 rounded-[11px] border border-cp-border-strong bg-cp-surface px-4.5 py-2 font-medium text-cp-ink hover:bg-cp-bg"
+                onClick={() => settle(shown.id, false)}
               >
                 ยกเลิก
               </button>
               <button
                 type="button"
-                data-danger={request.danger}
-                className={`min-h-11 rounded-[10px] border border-transparent px-4.5 py-2 font-medium text-white ${
-                  request.danger ? 'bg-cp-danger hover:bg-[#961f1f]' : 'bg-cp-action hover:bg-cp-action-hover'
+                data-danger={shown.danger}
+                className={`min-h-11 rounded-[11px] border border-transparent px-4.5 py-2 font-medium text-white ${
+                  shown.danger ? 'bg-cp-danger hover:bg-red-700' : 'bg-cp-action hover:bg-cp-action-hover'
                 }`}
-                onClick={() => settle(request.id, true)}
+                onClick={() => settle(shown.id, true)}
               >
-                {request.confirmLabel}
+                {shown.confirmLabel}
               </button>
             </div>
           </>

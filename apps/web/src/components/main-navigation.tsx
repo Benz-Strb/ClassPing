@@ -2,180 +2,166 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ProfileAvatar } from "@/components/profile-avatar";
-
-import { useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
+import { ProfileAvatar } from "@/components/profile-avatar";
 import { useWebUser } from "@/components/web-access";
-import { navigationFor } from "@/lib/navigation";
+import { apiFetch } from "@/lib/api";
+import { isActiveLink, navigationFor } from "@/lib/navigation";
+import type { LeaveRequest } from "@/lib/leave";
+import { Icon } from "./icon";
+
+const ROLE_LABEL = { admin: "ผู้ดูแล", teacher: "อาจารย์", student: "นักศึกษา" } as const;
+const RAIL_KEY = "classping-menu-rail";
+export const LEAVE_REVIEWED = "classping:leave-reviewed";
+
+// จอกลางย่อเมนูให้เอง ผู้ใช้กดเลือกเองแล้วจำไว้ตามนั้น
+const railListeners = new Set<() => void>();
+function subscribeRail(listener: () => void) {
+  const query = window.matchMedia("(max-width: 1199.9px)");
+  railListeners.add(listener);
+  query.addEventListener("change", listener);
+  return () => {
+    railListeners.delete(listener);
+    query.removeEventListener("change", listener);
+  };
+}
+function readRail() {
+  if (window.matchMedia("(max-width: 719.9px)").matches) return false;
+  const saved = localStorage.getItem(RAIL_KEY);
+  return saved ? saved === "1" : window.matchMedia("(max-width: 1199.9px)").matches;
+}
+
+function usePendingLeaves(enabled: boolean, pathname: string) {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (!enabled) return;
+    let stale = false;
+    const load = () => {
+      apiFetch<LeaveRequest[]>("/leave-requests/pending")
+        .then((requests) => { if (!stale) setCount(requests.length); })
+        // ตัวเลขข้างเมนูเท่านั้น โหลดไม่ได้ก็ไม่ต้องรบกวน
+        .catch(() => {});
+    };
+    load();
+    window.addEventListener(LEAVE_REVIEWED, load);
+    return () => {
+      stale = true;
+      window.removeEventListener(LEAVE_REVIEWED, load);
+    };
+  }, [enabled, pathname]);
+  return count;
+}
+
+function Logo({ href, compact = false }: { href: string; compact?: boolean }) {
+  return (
+    <Link href={href} className="inline-flex min-h-11 items-center gap-2.5 font-display text-xl font-medium text-cp-ink no-underline">
+      <Image src="/login/classping-logo.png" alt="" width={38} height={38} unoptimized aria-hidden="true" className={`${compact ? "size-8" : "size-[38px]"} shrink-0 object-contain`} />
+      <span className="label">ClassPing</span>
+    </Link>
+  );
+}
 
 export function MainNavigation() {
   const pathname = usePathname();
-  const [open, setOpen] = useState(false);
-  const [indicatorReady, setIndicatorReady] = useState(false);
-  const itemsRef = useRef<HTMLDivElement>(null);
-  const indicatorRef = useRef<HTMLSpanElement>(null);
   const me = useWebUser();
-  const links = navigationFor(me?.role ?? null);
-  const role = me?.role;
+  const role = me?.role ?? null;
+  const links = navigationFor(role);
+  const [open, setOpen] = useState(false);
+  const [ready, setReady] = useState(false);
+  const rail = useSyncExternalStore(subscribeRail, readRail, () => false);
+  const items = useRef<HTMLDivElement>(null);
+  const pill = useRef<HTMLSpanElement>(null);
+  const side = useRef<HTMLElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const pending = usePendingLeaves(role === "teacher", pathname);
 
   useLayoutEffect(() => {
-    const items = itemsRef.current;
-    const indicator = indicatorRef.current;
-    if (!items || !indicator) return;
-    const active = items.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!active) {
-      setIndicatorReady(false);
-      return;
-    }
-
-    const positionIndicator = () => {
-      if (!active.offsetHeight) {
-        setIndicatorReady(false);
-        return;
-      }
-      indicator.style.height = `${active.offsetHeight}px`;
-      indicator.style.transform = `translateY(${active.offsetTop}px)`;
-      setIndicatorReady(true);
+    const list = items.current;
+    const marker = pill.current;
+    if (!list || !marker) return;
+    const position = () => {
+      const active = list.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!active?.offsetHeight) return setReady(false);
+      marker.style.height = `${active.offsetHeight}px`;
+      marker.style.transform = `translateY(${active.offsetTop}px)`;
+      setReady(true);
     };
-
-    positionIndicator();
-    const observer = new ResizeObserver(positionIndicator);
-    observer.observe(items);
-    for (const link of items.querySelectorAll("[data-nav-link]")) observer.observe(link);
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(list);
     return () => observer.disconnect();
-  }, [open, pathname, role]);
+  }, [pathname, role]);
+
+  useEffect(() => {
+    if (!open) return;
+    side.current?.querySelector<HTMLElement>("a")?.focus({ preventScroll: true });
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      opener.current?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
 
   if (pathname === "/login" || pathname.startsWith("/auth/")) return null;
-  const iconFor = (href: string) =>
-    href.includes("courses")
-      ? "courses"
-      : href.includes("leave")
-        ? "leave"
-        : href === "/me" || href.includes("users")
-          ? "user"
-          : href.startsWith("/live") || href.includes("cameras") || href.includes("video")
-            ? "camera"
-            : href.includes("rooms")
-              ? "home"
-              : href.startsWith("/admin")
-                ? "admin"
-                : href === "/login"
-                  ? "login"
-                  : "home";
+  const home = role === "admin" ? "/admin" : "/";
+  const close = () => setOpen(false);
+
+  function toggleRail() {
+    localStorage.setItem(RAIL_KEY, rail ? "0" : "1");
+    railListeners.forEach((listener) => listener());
+  }
 
   return (
-    <nav
-      aria-label="เมนูหลัก"
-      className="sticky top-0 z-30 flex flex-col border-b border-cp-border bg-white/92 px-4 py-3 backdrop-blur-md lg:h-dvh lg:border-r lg:border-b-0 lg:bg-cp-surface lg:px-4 lg:pt-6 lg:pb-5 lg:shadow-[1px_0_0_rgba(220,229,240,0.55)] lg:backdrop-blur-none"
-    >
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <Link
-            href={me?.role === "admin" ? "/admin" : "/"}
-            className="inline-flex items-center gap-2.5 text-xl font-bold tracking-tight text-cp-ink no-underline"
-          >
-            <Image
-              src="/login/classping-logo.png"
-              alt=""
-              width={36}
-              height={36}
-              unoptimized
-              aria-hidden="true"
-              className="size-9 shrink-0 object-contain"
-            />
-            ClassPing
-          </Link>
-          <p className="mt-1 ml-11 inline-flex items-center gap-1.5 rounded-full bg-cp-selected px-2.5 py-0.5 text-[11px] font-semibold text-cp-action-hover">
-            {me?.role === "admin" ? "พื้นที่ผู้ดูแลระบบ" : me?.role === "teacher" ? "พื้นที่อาจารย์" : "ระบบจัดการการเข้าเรียน"}
-          </p>
-        </div>
-        <button
-          className="inline-flex min-h-11 items-center gap-2 rounded-[10px] border border-cp-border-strong bg-cp-surface px-3.5 py-2 text-sm font-medium text-cp-ink hover:bg-cp-selected lg:hidden"
-          type="button"
-          aria-expanded={open}
-          aria-controls="main-navigation-links"
-          onClick={() => setOpen(!open)}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-            {open ? <path d="M6 6l12 12M6 18L18 6" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
-          </svg>
-          {open ? "ปิดเมนู" : "เมนู"}
+    <>
+      <div className="cp-topbar">
+        <button ref={opener} type="button" aria-label="เปิดเมนู" aria-expanded={open} aria-controls="main-menu" className="grid size-11 place-items-center hover:bg-white/50" onClick={() => setOpen(true)}>
+          <Icon name="menu" className="size-6" />
         </button>
+        <Logo href={home} compact />
+        {me && (
+          <Link href="/me" aria-label="บัญชี" className="ml-auto grid size-11 place-items-center">
+            <ProfileAvatar user={me} className="grid size-9 place-items-center rounded-full bg-white font-semibold text-cp-ink" />
+          </Link>
+        )}
       </div>
-      <div
-        id="main-navigation-links"
-        data-open={open}
-        className={`${open ? "flex" : "hidden"} max-h-[calc(100dvh-6.5rem)] flex-col gap-2 overflow-y-auto pt-4 lg:mt-4 lg:flex lg:min-h-0 lg:max-h-none lg:flex-1 lg:border-t lg:border-cp-border lg:px-0.5 lg:pt-3.5`}
-      >
-        <div ref={itemsRef} className="relative isolate grid gap-1">
-          <span
-            ref={indicatorRef}
-            className={`pointer-events-none absolute inset-x-0 top-0 -z-10 rounded-[10px] bg-cp-selected ring-1 ring-inset ring-cp-action/12 motion-safe:transition-[transform,height] motion-safe:duration-220 motion-safe:ease-out ${indicatorReady ? "block" : "hidden"}`}
-            aria-hidden="true"
-          />
-          {links.map(({ href, label }) => {
-            const active =
-              pathname === href ||
-              (href === "/documents" &&
-                (pathname.startsWith("/documents/") ||
-                  pathname.startsWith("/leave/") ||
-                  pathname === "/admin/leave-statuses")) ||
-              (href !== "/" && href !== "/admin" && pathname.startsWith(`${href}/`));
-
-            return (
-              <Link
-                key={href}
-                href={href}
-                data-nav-link
-                onClick={() => setOpen(false)}
-                aria-current={active ? "page" : undefined}
-                className={`relative flex min-h-11 items-center gap-3 rounded-[10px] px-3.5 py-2.5 text-[14.5px] no-underline [overflow-wrap:anywhere] ${
-                  active
-                    ? `${indicatorReady ? "bg-transparent" : "bg-cp-selected"} font-semibold text-cp-action-hover before:absolute before:top-2 before:bottom-2 before:left-0 before:w-[3px] before:rounded-r before:bg-cp-action`
-                    : "font-medium text-cp-muted hover:bg-[#edf3fa] hover:text-cp-ink"
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className="block size-[19px] shrink-0 bg-current mask-contain mask-center mask-no-repeat"
-                  style={{ maskImage: `url(/icons/${iconFor(href)}.svg)` }}
-                />
-                {label}
-              </Link>
-            );
-          })}
+      <button type="button" aria-label="ปิดเมนู" tabIndex={open ? 0 : -1} className="cp-scrim" data-open={open} onClick={close} />
+      <header ref={side} id="main-menu" className="cp-side" data-open={open} data-rail={rail}>
+        <div className="mb-4 pl-1">
+          <Logo href={home} />
         </div>
-        <div className="mt-auto grid gap-2.5 border-t border-cp-border pt-3.5 text-[11px] text-cp-muted">
+        <nav aria-label="เมนูหลัก" className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+          <div ref={items} className="cp-nav" data-ready={ready}>
+            <span ref={pill} className="cp-nav-pill" hidden={!ready} aria-hidden="true" />
+            {links.map(({ href, label, icon, group }, index) => (
+              <Fragment key={href}>
+                {group && group !== links[index - 1]?.group && <p className="cp-group"><span>{group}</span></p>}
+                <Link href={href} onClick={close} aria-current={isActiveLink(href, pathname, role) ? "page" : undefined} data-tip={rail ? label : undefined}>
+                  <Icon name={icon} />
+                  <span className="label">{label}</span>
+                  {href === "/leave/review" && pending > 0 && <span className="badge" aria-label={`รอตรวจ ${pending} ใบ`}>{pending}</span>}
+                </Link>
+              </Fragment>
+            ))}
+          </div>
+        </nav>
+        <div className="cp-foot mt-3 flex items-center gap-1">
           {me && (
-            <Link
-              href="/me"
-              className="flex min-h-[54px] items-center gap-2.5 rounded-xl border border-cp-border bg-cp-surface-subtle p-2.5 text-cp-ink no-underline hover:border-cp-selected-strong hover:bg-cp-selected"
-              onClick={() => setOpen(false)}
-            >
-              <ProfileAvatar
-                user={me}
-                className="grid size-9 shrink-0 place-items-center rounded-full bg-cp-selected-strong font-semibold text-cp-action-hover"
-              />
-              <span className="min-w-0 flex-1">
-                <strong className="block text-[13px] font-semibold text-cp-ink [overflow-wrap:anywhere]">
-                  {me.fullName ?? "บัญชีของฉัน"}
-                </strong>
-                <small className="text-[11.5px] text-cp-muted">
-                  {me.role === "admin" ? "ผู้ดูแลระบบ" : "อาจารย์"}
-                </small>
+            <Link href="/me" onClick={close} className="cp-account min-w-0 flex-1 !gap-3 !px-1.5 py-1.5" aria-current={pathname === "/me" ? "page" : undefined} data-tip={rail ? "บัญชี" : undefined}>
+              <ProfileAvatar user={me} className="grid size-[34px] shrink-0 place-items-center rounded-full bg-cp-selected-strong/60 font-semibold text-cp-ink" />
+              <span className="label min-w-0 text-[13.5px] leading-snug font-normal">
+                <span className="block truncate text-cp-ink">{me.fullName ?? "บัญชีของฉัน"}</span>
+                <span className="text-cp-muted">{ROLE_LABEL[me.role]}</span>
               </span>
-              <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true" className="shrink-0 text-cp-muted">
-                <path d="m7.5 5 5 5-5 5" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
             </Link>
           )}
-          <div className="flex items-center justify-between px-1 text-[11px] text-cp-muted">
-            <span>DPU</span>
-            <span>@dpu.ac.th</span>
-          </div>
+          <button type="button" className="cp-fold grid size-8 min-h-0 shrink-0 place-items-center text-cp-muted hover:bg-cp-bg hover:text-cp-ink" aria-label={rail ? "ขยายเมนู" : "ย่อเมนู"} data-tip={rail ? "ขยายเมนู" : undefined} onClick={toggleRail}>
+            <Icon name="fold" className="size-[17px]" />
+          </button>
         </div>
-      </div>
-    </nav>
+      </header>
+    </>
   );
 }
