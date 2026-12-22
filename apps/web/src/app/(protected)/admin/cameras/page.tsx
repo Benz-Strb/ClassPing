@@ -3,53 +3,72 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { cameraState, type Camera, type CameraKind } from "@/lib/admin";
 import { apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
-import { ui } from "@/lib/ui";
-import type { Camera, CameraKind } from "@/lib/admin";
+import { roomLabel } from "@/lib/text";
+import { bangkokDate, formatDay, formatTime } from "@/lib/time";
 import type { Room } from "@/lib/types";
+import { badgeClass, ui } from "@/lib/ui";
+import { CardSkeleton } from "@/components/skeleton";
 
-const kindLabel: Record<CameraKind, string> = { front: "หน้าห้อง", door: "ประตู", overview: "ภาพรวม" };
+const KIND_LABEL: Record<CameraKind, string> = { front: "กล้องหน้าห้อง", door: "กล้องประตู", overview: "กล้องภาพรวม" };
+const REFRESH_MS = 60_000;
+
+function lastSeen(camera: Camera, now: number) {
+  if (!camera.hasToken) return "ส่งแค่ภาพ ดูได้ที่เมนูดูกล้อง";
+  if (!camera.lastSeenAt) return "ยังไม่เคยติดต่อ";
+  const day = bangkokDate(new Date(camera.lastSeenAt));
+  return `ติดต่อล่าสุด ${day === bangkokDate(new Date(now)) ? "" : `${formatDay(day)} `}${formatTime(camera.lastSeenAt)}`;
+}
 
 // ดูอย่างเดียว การติดตั้งหรือเปลี่ยนกล้องทำที่เครื่องด้วย npm run db:seed:camera
 export default function AdminCamerasPage() {
   const router = useRouter();
-  const [data, setData] = useState<{ rooms: Room[]; cameras: Camera[] } | null>(null);
+  const [data, setData] = useState<{ rooms: Room[]; cameras: Camera[]; at: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
-    Promise.all([apiFetch<Room[]>("/admin/rooms"), apiFetch<Camera[]>("/admin/cameras")])
-      .then(([rooms, cameras]) => { if (!cancelled) setData({ rooms, cameras }); })
+    const load = () => Promise.all([apiFetch<Room[]>("/admin/rooms"), apiFetch<Camera[]>("/admin/cameras")])
+      .then(([rooms, cameras]) => { if (!cancelled) { setData({ rooms, cameras, at: Date.now() }); setError(null); } })
       .catch(async (value: unknown) => { const message = await handleApiError(value, router); if (!cancelled) setError(message); });
-    return () => { cancelled = true; };
+    void load();
+    const timer = setInterval(() => { if (document.visibilityState === "visible") void load(); }, REFRESH_MS);
+    return () => { cancelled = true; clearInterval(timer); };
   }, [router]);
 
-  return <section className="space-y-5 cp-enter" aria-labelledby="cameras-title">
-    <div className={ui.pageHeader}>
-      <div>
-        <h2 id="cameras-title">กล้องประจำห้อง</h2>
-        <p className="mt-1 text-sm text-cp-muted">ดูว่ากล้องแต่ละห้องติดต่อระบบครั้งล่าสุดเมื่อไหร่</p>
-      </div>
-    </div>
-    {error && <p role="alert">{error}</p>}
-    {!data ? !error && <p role="status" className={ui.feedback}>กำลังโหลดกล้อง...</p> : !data.rooms.length ? <p className={ui.feedback}>ยังไม่มีห้องเรียน <Link href="/admin/rooms" className="font-medium text-cp-action-hover underline">เพิ่มห้องเรียน</Link></p> :
-      <ul className="divide-y divide-cp-border overflow-hidden rounded-2xl border border-cp-border bg-cp-surface shadow-cp-sm">{data.rooms.map((room) => {
-        const cameras = data.cameras.filter((camera) => camera.roomId === room.id);
-        const front = cameras.find((camera) => camera.kind === "front");
-        const overview = cameras.find((camera) => camera.kind === "overview");
-        return <li key={room.id} className="flex flex-wrap items-center justify-between gap-4 p-5 hover:bg-cp-surface-subtle">
-          <div className="space-y-1.5">
-            <h3 className="text-base font-semibold text-cp-ink">{room.name}</h3>
-            {!cameras.length && <p className="text-sm text-cp-muted">ยังไม่มีกล้อง</p>}
-            {cameras.map((camera) => (
-              <div key={camera.id} className="flex flex-wrap items-center gap-2 text-sm text-cp-muted">
-                <span className="font-medium text-cp-ink">{kindLabel[camera.kind]}</span>
-                <span>· ติดต่อครั้งล่าสุด: {camera.lastSeenAt ? new Date(camera.lastSeenAt).toLocaleString("th-TH", { timeZone: "Asia/Bangkok" }) : "ยังไม่เคยติดต่อ"}</span>
-              </div>
-            ))}
-          </div>
-          {front && overview && <Link href={`/admin/cameras/${front.id}/zones`} className={`${ui.btnSecondary} !min-h-10 !px-3.5 text-sm`}>ตั้งโซนกล้องเช็คชื่อ</Link>}
-        </li>;
-      })}</ul>}
-  </section>;
+  const rooms = (data?.rooms ?? []).map((room) => ({ ...room, cameras: data!.cameras.filter((camera) => camera.roomId === room.id) }));
+  const withCameras = rooms.filter((room) => room.cameras.length > 0);
+  const without = rooms.length - withCameras.length;
+
+  return (
+    <>
+      <header className={ui.pageHeader}><h1>กล้องประจำห้อง</h1></header>
+      {error && <p role="alert">{error}</p>}
+      {!data ? !error && <><CardSkeleton rows={3} title /><CardSkeleton rows={3} title /></>
+        : withCameras.length === 0 ? <p className={ui.feedback}>{rooms.length ? "ยังไม่มีห้องที่ติดกล้อง" : <>ยังไม่มีห้องเรียน <Link href="/admin/rooms">เพิ่มห้องเรียน</Link></>}</p>
+        : withCameras.map((room) => {
+          const front = room.cameras.find((camera) => camera.kind === "front");
+          const zones = front && room.cameras.some((camera) => camera.kind === "overview");
+          return (
+            <section key={room.id} className={ui.surface} aria-label={roomLabel(room.name)}>
+              <h2 className="mb-1">{roomLabel(room.name)}</h2>
+              <ul className="cp-rows">
+                {room.cameras.map((camera) => (
+                  <li key={camera.id} className="flex-wrap">
+                    <p className="min-w-0 flex-1">
+                      <strong className="block font-semibold">{camera.kind === "front" && zones ? "กล้องเช็กชื่อ" : KIND_LABEL[camera.kind]}</strong>
+                      <span className="text-sm text-cp-muted">{lastSeen(camera, data.at)}</span>
+                    </p>
+                    {cameraState(camera, data.at) === "offline" && <span className={badgeClass("warning")}>ไม่ติดต่อ</span>}
+                    {camera === front && zones && <Link href={`/admin/cameras/${front.id}/zones`} className={`${ui.link} -mr-2.5`}>ตั้งโซน</Link>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+      {data && withCameras.length > 0 && without > 0 && <p className="text-cp-muted">อีก {without} ห้องยังไม่ติดกล้อง</p>}
+    </>
+  );
 }

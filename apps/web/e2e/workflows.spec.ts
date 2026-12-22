@@ -87,9 +87,9 @@ for (const decision of ['approved', 'rejected'] as const) {
     });
 
     await page.goto('/leave/review');
-    await expect(page.getByText(student.fullName, { exact: false })).toBeVisible();
+    await expect(page.getByRole('heading', { name: student.fullName })).toBeVisible();
     await page.getByRole('textbox', { name: /หมายเหตุถึงนักศึกษา/ }).fill('ตรวจเอกสารแล้ว');
-    await page.getByRole('button', { name: decision === 'approved' ? 'อนุมัติ' : 'ปฏิเสธ', exact: true }).click();
+    await page.getByRole('button', { name: decision === 'approved' ? 'อนุมัติ' : 'ไม่อนุมัติ', exact: true }).click();
     await expect(page.getByText(decision === 'approved' ? 'อนุมัติแล้ว' : 'ไม่อนุมัติ', { exact: true })).toBeVisible();
   });
 }
@@ -253,7 +253,7 @@ const accessRoutes = [
   { path: '/courses', endpoint: '/courses', marker: 'ยังไม่มีวิชา', roles: ['teacher', 'admin'] },
   { path: '/leave/review', endpoint: '/leave-requests/review', marker: 'ไม่มีคำขอลา', roles: ['teacher'] },
   { path: '/admin/users', endpoint: '/admin/users', marker: 'ยังไม่มีผู้ใช้', roles: ['admin'] },
-  { path: '/admin/leave-statuses', endpoint: '/leave-requests/statuses', marker: 'สถานะการลา', roles: ['admin'] },
+  { path: '/admin/leave-statuses', endpoint: '/leave-requests/statuses', marker: 'ยังไม่มีใบลา', roles: ['admin'] },
 ];
 
 for (const role of ['guest', 'student', 'teacher', 'admin'] as const) {
@@ -491,19 +491,23 @@ test('leave review shows the latest status after a conflict', async ({ context, 
     return route.fulfill({ status: 409, json: { error: { code: 'LEAVE_REQUEST_NOT_PENDING', message: 'คำขอลานี้ถูกตรวจไปแล้ว' } } });
   });
   await page.goto('/leave/review');
-  await page.getByRole('button', { name: 'ปฏิเสธ' }).click();
+  await page.getByRole('button', { name: 'ไม่อนุมัติ' }).click();
   await expect(page.getByText('คำขอลานี้ถูกตรวจไปแล้ว')).toBeVisible();
   await expect(page.getByText('อนุมัติแล้ว', { exact: true })).toBeVisible();
 });
 
-test('deleting the course being edited clears the form', async ({ context, page }) => {
+test('deleting a course removes it and the next form starts empty', async ({ context, page }) => {
   await setSession(context, 'teacher');
   await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [course] } }));
   await page.route(`${backend}/courses/course-1`, (route) => route.fulfill({ json: { data: null } }));
   await page.goto('/courses');
   await page.getByRole('button', { name: 'แก้ไขวิชา CS101' }).click();
+  await expect(page.getByLabel('รหัสวิชา')).toHaveValue('CS101');
+  await page.getByRole('button', { name: 'ยกเลิก' }).click();
   await page.getByRole('button', { name: 'ลบวิชา CS101' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'ลบวิชา' }).click();
+  await expect(page.getByText('ยังไม่มีวิชา', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'สร้างวิชา', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'สร้างวิชา', exact: true })).toBeVisible();
   await expect(page.getByLabel('รหัสวิชา')).toHaveValue('');
 });

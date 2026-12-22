@@ -1,107 +1,78 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Dialog } from "@/components/dialog";
+import { notify } from "@/components/notifications";
+import { RetryButton } from "@/components/retry-button";
 import { RoomDirectory } from "@/components/room-directory";
 import { RoomImport } from "@/components/room-import";
-import { RetryButton } from "@/components/retry-button";
-import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
-import { badgeClass, ui } from "@/lib/ui";
 import type { Room } from "@/lib/types";
+import { ui } from "@/lib/ui";
+import { CardSkeleton } from "@/components/skeleton";
+
+const byName = (a: Room, b: Room) => a.name.localeCompare(b.name, "th");
 
 export default function AdminRoomsPage() {
   const router = useRouter();
   const [rooms, setRooms] = useState<Room[] | null>(null);
+  const [open, setOpen] = useState<"add" | "import" | null>(null);
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
-    apiFetch<Room[]>("/admin/rooms")
-      .then(setRooms)
-      .catch(async (value: unknown) =>
-        setError(await handleApiError(value, router)),
-      );
+    apiFetch<Room[]>("/admin/rooms").then(setRooms)
+      .catch(async (value: unknown) => setError(await handleApiError(value, router)));
   }, [router]);
 
   async function createRoom(event: React.FormEvent) {
     event.preventDefault();
     setSaving(true);
-    setError(null);
+    setFormError(null);
     try {
-      const room = await apiFetch<Room>("/admin/rooms", {
-        method: "POST",
-        body: JSON.stringify({ name }),
-      });
-      setRooms((current) =>
-        [...(current ?? []), room].sort((a, b) =>
-          a.name.localeCompare(b.name, "th"),
-        ),
-      );
+      const room = await apiFetch<Room>("/admin/rooms", { method: "POST", body: JSON.stringify({ name }) });
+      setRooms((current) => [...(current ?? []), room].sort(byName));
+      notify(`เพิ่มห้อง ${room.name} แล้ว`);
       setName("");
+      setOpen(null);
     } catch (value) {
-      setError(await handleApiError(value, router));
+      setFormError(await handleApiError(value, router));
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <section
-      aria-labelledby="rooms-title"
-      className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px] cp-enter"
-    >
-      <div className="space-y-4">
-        <div className={ui.pageHeader}>
-          <div>
-            <h2 id="rooms-title">ห้องเรียน</h2>
-            <p className="mt-1 text-sm text-cp-muted">ห้องที่ใช้จัดตารางเรียนและติดตั้งกล้อง</p>
-          </div>
-          {rooms && <span className={badgeClass("info")}>{rooms.length} ห้อง</span>}
+    <>
+      <header className={ui.pageHeader}>
+        <h1>ห้องเรียน</h1>
+        <div className="flex flex-wrap gap-2.5">
+          <button type="button" className={ui.btnSecondary} disabled={!rooms} onClick={() => setOpen("import")}>นำเข้า Excel</button>
+          <button type="button" className={ui.btnPrimary} disabled={!rooms} onClick={() => { setFormError(null); setOpen("add"); }}>เพิ่มห้อง</button>
         </div>
-        {error && (
-          <p role="alert">
-            {error}
-          </p>
-        )}
-        {rooms === null ? (
-          error ? <RetryButton /> : <p role="status" className={ui.feedback}>กำลังโหลดห้องเรียน...</p>
-        ) : rooms.length === 0 ? (
-          <p className={ui.feedback}>ยังไม่มีห้องเรียน</p>
-        ) : (
-          <RoomDirectory rooms={rooms} />
-        )}
-      </div>
+      </header>
+      {error && <p role="alert">{error}</p>}
+      {rooms === null ? (error ? <div><RetryButton /></div> : <CardSkeleton rows={7} />)
+        : rooms.length === 0 ? <p className={ui.feedback}>ยังไม่มีห้องเรียน</p>
+        : <RoomDirectory rooms={rooms} />}
 
-      <aside className="min-w-0 space-y-5">
-        {rooms && <RoomImport rooms={rooms} onAdded={added => setRooms(current =>
-          [...(current ?? []), ...added].sort((a, b) => a.name.localeCompare(b.name, "th"))
-        )} />}
-        <form
-          onSubmit={createRoom}
-          className={`${ui.surface} h-fit space-y-4`}
-        >
-          <h3 className="text-lg font-semibold text-cp-ink">เพิ่มห้องเรียน</h3>
-          <label htmlFor="room-name" className={ui.fieldLabel}>
-            <span>ชื่อห้อง</span>
-            <input
-              id="room-name"
-              required
-              maxLength={100}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="เช่น ห้อง 301"
-            />
-          </label>
-          <button
-            disabled={saving}
-            className="w-full rounded-lg action-filled px-4 py-2.5 text-sm disabled:opacity-50"
-          >
-            {saving ? "กำลังเพิ่ม..." : "เพิ่มห้องเรียน"}
-          </button>
+      <Dialog open={open === "add"} title="เพิ่มห้อง" onClose={() => { if (!saving) setOpen(null); }}>
+        <form onSubmit={createRoom} className="grid gap-4">
+          <label className={ui.fieldLabel}>ชื่อห้อง<input required maxLength={100} value={name} onChange={(event) => setName(event.target.value)} placeholder="เช่น 593" /></label>
+          {formError && <p role="alert">{formError}</p>}
+          <div className="flex flex-wrap justify-end gap-2.5">
+            <button type="button" className={ui.btnSecondary} disabled={saving} onClick={() => setOpen(null)}>ยกเลิก</button>
+            <button className={ui.btnPrimary} disabled={saving}>{saving ? "กำลังเพิ่ม..." : "เพิ่ม"}</button>
+          </div>
         </form>
-      </aside>
-    </section>
+      </Dialog>
+      <Dialog open={open === "import"} title="นำเข้าห้องจาก Excel" onClose={() => setOpen(null)}>
+        {rooms && <RoomImport rooms={rooms} onAdded={(added) => setRooms((current) => [...(current ?? []), ...added].sort(byName))} />}
+      </Dialog>
+    </>
   );
 }

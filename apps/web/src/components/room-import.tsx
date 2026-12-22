@@ -7,6 +7,7 @@ import { handleApiError } from "@/lib/auth-error";
 import { newRoomNames, readRoomNames } from "@/lib/room-import";
 import type { Room } from "@/lib/types";
 import { ui } from "@/lib/ui";
+import { FileInput } from "./controls";
 
 export function RoomImport({ rooms, onAdded }: { rooms: Room[]; onAdded: (added: Room[]) => void }) {
   const router = useRouter();
@@ -15,6 +16,7 @@ export function RoomImport({ rooms, onAdded }: { rooms: Room[]; onAdded: (added:
   const [busy, setBusy] = useState<"read" | "save" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
+  const [fileName, setFileName] = useState<string | null>(null);
   const pending = newRoomNames(names, rooms);
   const skipped = names.length - pending.length;
 
@@ -22,6 +24,7 @@ export function RoomImport({ rooms, onAdded }: { rooms: Room[]; onAdded: (added:
     setNames([]);
     setError(null);
     setStatus("");
+    setFileName(null);
     if (input.current) input.current.value = "";
   }
 
@@ -29,6 +32,7 @@ export function RoomImport({ rooms, onAdded }: { rooms: Room[]; onAdded: (added:
     setNames([]);
     setStatus("");
     setError(null);
+    setFileName(file.name);
     if (!/\.xlsx$/i.test(file.name) || file.size > 5 * 1024 * 1024) {
       setError("เลือกไฟล์ .xlsx ขนาดไม่เกิน 5 MB");
       return;
@@ -68,27 +72,30 @@ export function RoomImport({ rooms, onAdded }: { rooms: Room[]; onAdded: (added:
     }
   }
 
-  return <section className={`${ui.surface} min-w-0 space-y-3`} aria-label="นำเข้าห้องเรียน">
-    <h3 className="text-lg font-semibold text-cp-ink">นำเข้าห้องเรียนจาก Excel</h3>
-    <p className="text-sm text-cp-muted">ใช้คอลัมน์ “เลขห้อง” ในไฟล์ .xlsx ขนาดไม่เกิน 5 MB ระบบจะข้ามห้องที่มีอยู่แล้ว</p>
-    <label className={ui.fieldLabel}>ไฟล์เลขห้อง
-      <input ref={input} type="file" className="min-w-0 w-full text-sm" accept=".xlsx" disabled={!!busy}
+  return (
+    <div className="grid min-w-0 gap-4">
+      <p className="text-cp-muted">ใช้คอลัมน์ “เลขห้อง” ห้องที่มีอยู่แล้วจะข้ามให้</p>
+      <FileInput ref={input} aria-label="ไฟล์เลขห้อง" fileName={fileName} hint=".xlsx ไม่เกิน 5 MB" accept=".xlsx" disabled={!!busy}
         onChange={event => { const file = event.target.files?.[0]; if (file) void preview(file); else clear(); }} />
-    </label>
-    {busy === "read" && <p role="status">กำลังอ่านไฟล์…</p>}
-    {error && <p role="alert">{error}</p>}
-    {status && <p role="status" className={ui.feedback}>{status}</p>}
-    {names.length > 0 && <>
-      <p role="status" className="text-sm font-medium text-cp-action">เพิ่มได้ {pending.length} ห้อง · ข้าม {skipped} รายการ</p>
-      {pending.length > 0 && <ul tabIndex={0} aria-label="เลขห้องที่จะเพิ่ม" className="grid max-h-48 grid-cols-3 gap-2 overflow-auto rounded-xl bg-cp-bg p-3">
-        {pending.map(name => <li key={name} className="break-all text-center text-sm font-medium">{name}</li>)}
-      </ul>}
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={ui.btnPrimary} disabled={!!busy || !pending.length} onClick={save}>
-          {busy === "save" ? "กำลังนำเข้า…" : `ยืนยันเพิ่ม ${pending.length} ห้อง`}
-        </button>
-        <button type="button" className={ui.btnSecondary} disabled={!!busy} onClick={clear}>ยกเลิก</button>
-      </div>
-    </>}
-  </section>;
+      {busy === "read" && <p role="status">กำลังอ่านไฟล์...</p>}
+      {error && <p role="alert">{error}</p>}
+      {status && <p role="status">{status}</p>}
+      {names.length > 0 && (
+        <>
+          <p role="status">เพิ่มได้ {pending.length} ห้อง ข้าม {skipped} รายการ</p>
+          {pending.length > 0 && (
+            <ul tabIndex={0} aria-label="เลขห้องที่จะเพิ่ม" className="grid max-h-56 grid-cols-[repeat(auto-fill,minmax(80px,1fr))] gap-2 overflow-auto rounded-xl bg-cp-bg p-3">
+              {pending.map(name => <li key={name} className="text-center font-medium break-all">{name}</li>)}
+            </ul>
+          )}
+          <div className="flex flex-wrap justify-end gap-2.5">
+            <button type="button" className={ui.btnSecondary} disabled={!!busy} onClick={clear}>ยกเลิก</button>
+            <button type="button" className={ui.btnPrimary} disabled={!!busy || !pending.length} onClick={save}>
+              {busy === "save" ? "กำลังนำเข้า..." : `ยืนยันเพิ่ม ${pending.length} ห้อง`}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
 }
