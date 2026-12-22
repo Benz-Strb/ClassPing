@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { apiFetch } from '../lib/api';
+import { apiGet } from '../lib/api';
+import { recall } from '../lib/memory';
 import type { TimetableEntry } from '../lib/timetable-grid';
 import { Pressable, Text } from '../ui/primitives';
 import { colors } from '../ui/theme';
@@ -13,7 +14,7 @@ interface SavedTimetable {
 }
 
 export function SavedTimetableSection({ active, refreshTick }: { active: boolean; refreshTick: number }) {
-  const [data, setData] = useState<SavedTimetable | null>(null);
+  const [data, setData] = useState<SavedTimetable | null>(() => recall<SavedTimetable | null>('/me/timetable') ?? null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -23,7 +24,7 @@ export function SavedTimetableSection({ active, refreshTick }: { active: boolean
     let current = true;
     setLoading(true);
     setError(false);
-    apiFetch<SavedTimetable | null>('/me/timetable')
+    apiGet<SavedTimetable | null>('/me/timetable')
       .then(value => { if (current) setData(value); })
       .catch(() => { if (current) setError(true); })
       .finally(() => { if (current) setLoading(false); });

@@ -7,7 +7,8 @@ import { notify } from "@/components/notifications";
 import { RetryButton } from "@/components/retry-button";
 import { RoomDirectory } from "@/components/room-directory";
 import { RoomImport } from "@/components/room-import";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
 import type { Room } from "@/lib/types";
 import { ui } from "@/lib/ui";
@@ -17,7 +18,7 @@ const byName = (a: Room, b: Room) => a.name.localeCompare(b.name, "th");
 
 export default function AdminRoomsPage() {
   const router = useRouter();
-  const [rooms, setRooms] = useState<Room[] | null>(null);
+  const [rooms, setRooms] = useRemembered<Room[]>("admin-rooms");
   const [open, setOpen] = useState<"add" | "import" | null>(null);
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
@@ -25,9 +26,9 @@ export default function AdminRoomsPage() {
   const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
-    apiFetch<Room[]>("/admin/rooms").then(setRooms)
+    apiGet<Room[]>("/admin/rooms").then(setRooms)
       .catch(async (value: unknown) => setError(await handleApiError(value, router)));
-  }, [router]);
+  }, [router, setRooms]);
 
   async function createRoom(event: React.FormEvent) {
     event.preventDefault();

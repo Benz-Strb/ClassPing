@@ -7,7 +7,8 @@ import { ProfileAvatar } from "@/components/profile-avatar";
 import { TimetableImport } from "@/components/timetable-import";
 import { useWebUser } from "@/components/web-access";
 import { WeeklyTimetable, type TimetableEntry } from "@/components/weekly-timetable";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
 import { supabase } from "@/lib/supabase";
 import type { Role } from "@/lib/types";
 import { ui } from "@/lib/ui";
@@ -49,7 +50,8 @@ export default function MePage() {
 }
 
 function Timetable() {
-  const [rows, setRows] = useState<TimetableEntry[]>([]);
+  const [saved, setRows] = useRemembered<TimetableEntry[]>("timetable");
+  const rows = saved ?? [];
   const [importing, setImporting] = useState(false);
   const [refresh, setRefresh] = useState(0);
   // เปลี่ยนแล้วฟอร์มนำเข้าเริ่มใหม่
@@ -60,11 +62,11 @@ function Timetable() {
 
   useEffect(() => {
     let active = true;
-    apiFetch<TimetableEntry[]>("/teacher/timetable").then(value => {
+    apiGet<TimetableEntry[]>("/teacher/timetable").then(value => {
       if (active) { setRows(value); setLoadFailed(false); }
     }).catch(() => { if (active) setLoadFailed(true); });
     return () => { active = false; };
-  }, [revision, refresh]);
+  }, [revision, refresh, setRows]);
 
   async function reset() {
     if (!(await confirmAction("ตารางประจำทุกวิชาและคาบที่เปลี่ยนเฉพาะวันจะถูกลบทั้งหมด กู้คืนไม่ได้\nรายวิชาและประวัติเช็กชื่อยังอยู่", { title: "ล้างตารางสอน?", confirmLabel: "ล้างตาราง", danger: true }))) return;

@@ -1,5 +1,6 @@
 import Constants from "expo-constants";
 import { defaultErrorText } from "./errors";
+import { expireResponses, forgetAll, FRESH_MS, reuse } from "./memory";
 import { supabase } from "./supabase";
 
 export class ApiError extends Error {
@@ -31,6 +32,25 @@ export async function apiFetch<T>(
   init: RequestInit = {},
   timeoutMs = TIMEOUT_MS,
 ): Promise<T> {
+  const method = init.method?.toUpperCase() ?? "GET";
+  if (method === "GET") return request<T>(path, init, timeoutMs);
+  try {
+    const result = await request<T>(path, init, timeoutMs);
+    // ลบแล้วไม่ให้ของที่ลบยังโผล่ในหน้าอื่น
+    if (method === "DELETE") forgetAll();
+    return result;
+  } finally {
+    // ไม่สำเร็จก็ล้าง เพราะเซิร์ฟเวอร์อาจบันทึกไปแล้วแต่คำตอบมาไม่ถึง
+    expireResponses();
+  }
+}
+
+// โหลดข้อมูลมาแสดง ถ้าเพิ่งโหลดไปไม่เกิน freshMs ใช้ของเดิม ไม่เรียก API ซ้ำ
+export function apiGet<T>(path: string, freshMs = FRESH_MS): Promise<T> {
+  return reuse(path, freshMs, () => apiFetch<T>(path));
+}
+
+async function request<T>(path: string, init: RequestInit, timeoutMs: number): Promise<T> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
 

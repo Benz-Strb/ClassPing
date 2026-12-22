@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { apiFetch } from "@/lib/api";
+import { apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
 import { bangkokDate, formatLongDay, formatTime } from "@/lib/time";
 import { roomLabel } from "@/lib/text";
 import { ui } from "@/lib/ui";
@@ -13,16 +14,16 @@ export const SESSION_STATUS = { upcoming: "ยังไม่เริ่ม", l
 
 export function TodayAgenda() {
   const [today] = useState(() => bangkokDate(new Date()));
-  const [sessions, setSessions] = useState<LiveSession[] | null>(null);
+  const [sessions, setSessions] = useRemembered<LiveSession[]>(`today:${today}`);
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     let active = true;
-    apiFetch<LiveSession[]>(`/live/sessions?date=${today}`)
-      .then(value => { if (active) setSessions(value); })
+    apiGet<LiveSession[]>(`/live/sessions?date=${today}`)
+      .then(value => { if (active) { setSessions(value); setError(false); } })
       .catch(() => { if (active) setError(true); });
     return () => { active = false; };
-  }, [revision, today]);
+  }, [revision, today, setSessions]);
   return (
     <>
       <header className={ui.pageHeader}>
@@ -33,13 +34,14 @@ export function TodayAgenda() {
           <h2 id="today-agenda-title">คาบวันนี้</h2>
           <Link href="/live" className={`${ui.link} -mr-2.5`}>ดูกล้อง</Link>
         </div>
-        {error ? (
+        {error && (
           <div role="alert">
             <p>โหลดคาบเรียนไม่สำเร็จ</p>
-            <button type="button" onClick={() => { setError(false); setSessions(null); setRevision(v => v + 1); }} className={`${ui.btnSecondarySm} mt-2`}>ลองใหม่</button>
+            <button type="button" onClick={() => { setError(false); setRevision(v => v + 1); }} className={`${ui.btnSecondarySm} mt-2`}>ลองใหม่</button>
           </div>
-        ) : !sessions ? (
-          <RowsSkeleton rows={4} />
+        )}
+        {!sessions ? (
+          !error && <RowsSkeleton rows={4} />
         ) : !sessions.length ? (
           <p className="text-cp-muted">วันนี้ไม่มีคาบ</p>
         ) : (

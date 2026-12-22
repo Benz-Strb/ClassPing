@@ -3,7 +3,8 @@ import { cardSurface, colors, typography, workspace } from '../ui/theme';
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
 import { Pressable, Text, TextInput } from '../ui/primitives';
-import { apiFetch } from "../lib/api";
+import { apiGet } from "../lib/api";
+import { expireResponses, recall } from "../lib/memory";
 import { formatBuddhistDate, formatOutOfRoom, formatRate, parseFilterDate } from "../lib/attendance";
 import type { AttendanceCounts } from "../lib/types";
 
@@ -53,16 +54,15 @@ export function AttendanceCourseSection({ courseId }: { courseId: string }) {
   const [filterError, setFilterError] = useState<string | null>(null);
   const [query, setQuery] = useState("kind=all");
   const [reload, setReload] = useState(0);
-  const [data, setData] = useState<CourseAttendance | null>(null);
+  const path = `/me/reports/attendance/${encodeURIComponent(courseId)}?${query}`;
+  const [data, setData] = useState<CourseAttendance | null>(() => recall<CourseAttendance>(path) ?? null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    setData(null);
+    setData(recall<CourseAttendance>(path) ?? null);
     setError(null);
-    apiFetch<CourseAttendance>(
-      `/me/reports/attendance/${encodeURIComponent(courseId)}?${query}`,
-    )
+    apiGet<CourseAttendance>(path)
       .then((result) => {
         if (active) setData(result);
       })
@@ -75,7 +75,7 @@ export function AttendanceCourseSection({ courseId }: { courseId: string }) {
     return () => {
       active = false;
     };
-  }, [courseId, query, reload]);
+  }, [path, reload]);
 
   const sessions = data?.student.sessions.filter(session => !statusFilter || session.status === statusFilter) ?? [];
   const summaries = [
@@ -162,6 +162,7 @@ export function AttendanceCourseSection({ courseId }: { courseId: string }) {
           if (start.ok && start.value) params.set("startDate", start.value);
           if (end.ok && end.value) params.set("endDate", end.value);
           setQuery(params.toString());
+          expireResponses();
           setReload((value) => value + 1);
         }}
       >
@@ -169,9 +170,10 @@ export function AttendanceCourseSection({ courseId }: { courseId: string }) {
       </Pressable>
       {filterError && <Text accessibilityRole="alert" style={{ color: colors.danger }}>{filterError}</Text>}
       </View>}
-      {error ? (
+      {error && (
         <View style={styles.filters}><Text accessibilityRole="alert" style={{ color: colors.danger }}>{error}</Text><Pressable style={styles.filterButton} onPress={() => setReload(value => value + 1)}><Text style={styles.link}>ลองใหม่</Text></Pressable></View>
-      ) : !data ? (
+      )}
+      {!data ? !error && (
         <ActivityIndicator accessibilityLabel="กำลังโหลดรายละเอียด" />
       ) : (
         <>

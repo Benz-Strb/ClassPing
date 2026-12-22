@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { notify } from "@/components/notifications";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
 import { ui } from "@/lib/ui";
 import type { Rules } from "@/lib/types";
@@ -13,15 +14,18 @@ import { FormSkeleton } from "./skeleton";
 export function RulesView() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const [form, setForm] = useState<RulesForm | null>(null);
+  const [rules, setRules] = useRemembered<Rules>(`rules:${id}`);
+  // ที่กำลังแก้อยู่ ข้อมูลที่โหลดใหม่จะไม่ทับ
+  const [edited, setForm] = useState<RulesForm | null>(null);
+  const form = edited ?? (rules && toRulesForm(rules));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    apiFetch<Rules>(`/courses/${id}/rules`)
-      .then((rules) => setForm(toRulesForm(rules)))
+    apiGet<Rules>(`/courses/${id}/rules`)
+      .then(setRules)
       .catch(async (e: unknown) => setError(await handleApiError(e, router)));
-  }, [id, router]);
+  }, [id, router, setRules]);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -29,8 +33,9 @@ export function RulesView() {
     setSaving(true);
     setError(null);
     try {
-      const rules = await apiFetch<Rules>(`/courses/${id}/rules`, { method: "PUT", body: JSON.stringify(fromRulesForm(form)) });
-      setForm(toRulesForm(rules));
+      const saved = await apiFetch<Rules>(`/courses/${id}/rules`, { method: "PUT", body: JSON.stringify(fromRulesForm(form)) });
+      setRules(saved);
+      setForm(null);
       notify("บันทึกเกณฑ์แล้ว");
     } catch (e) {
       setError(await handleApiError(e, router));

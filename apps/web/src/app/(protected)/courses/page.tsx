@@ -9,7 +9,8 @@ import { Dialog } from "@/components/dialog";
 import { notify } from "@/components/notifications";
 import { RetryButton } from "@/components/retry-button";
 import { TimetableImport } from "@/components/timetable-import";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
 import { roomLabel } from "@/lib/text";
 import { addDays, bangkokDate, formatDay, formatTime } from "@/lib/time";
@@ -22,13 +23,13 @@ const EMPTY: CourseFormValue = { code: "", name: "", section: "" };
 
 // คาบถัดไปของแต่ละวิชาใน 7 วันนี้
 function useNextSessions(courses: Course[] | null) {
-  const [next, setNext] = useState<Record<string, SessionView | null>>({});
+  const [next, setNext] = useRemembered<Record<string, SessionView | null>>("next-sessions");
   useEffect(() => {
     if (!courses?.length) return;
     let active = true;
     const today = bangkokDate(new Date());
     for (const course of courses) {
-      apiFetch<SessionView[]>(`/courses/${course.id}/sessions?from=${today}&to=${addDays(today, 6)}`)
+      apiGet<SessionView[]>(`/courses/${course.id}/sessions?from=${today}&to=${addDays(today, 6)}`)
         .then((sessions) => {
           const session = sessions.filter((item) => !item.cancelled && Date.parse(item.endsAt) > Date.now()).sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0];
           if (active) setNext((value) => ({ ...value, [course.id]: session ?? null }));
@@ -36,13 +37,13 @@ function useNextSessions(courses: Course[] | null) {
         .catch(() => {});
     }
     return () => { active = false; };
-  }, [courses]);
-  return next;
+  }, [courses, setNext]);
+  return next ?? {};
 }
 
 export default function CoursesPage() {
   const router = useRouter();
-  const [courses, setCourses] = useState<Course[] | null>(null);
+  const [courses, setCourses] = useRemembered<Course[]>("courses");
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY);
   // "new" = กำลังสร้าง, id = กำลังแก้วิชานั้น
@@ -55,13 +56,13 @@ export default function CoursesPage() {
   const [today] = useState(() => bangkokDate(new Date()));
 
   useEffect(() => {
-    Promise.all([apiFetch<Course[]>("/courses"), apiFetch<Me>("/me")])
+    Promise.all([apiGet<Course[]>("/courses"), apiGet<Me>("/me")])
       .then(([rows, me]) => {
         if (me.role === "admin") router.replace("/admin/courses");
         else setCourses(rows);
       })
       .catch(async (e: unknown) => setError(await handleApiError(e, router)));
-  }, [router, version]);
+  }, [router, version, setCourses]);
 
   function open(course: Course | null) {
     setForm(course ? { code: course.code, name: course.name, section: course.section ?? "" } : EMPTY);

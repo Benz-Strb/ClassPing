@@ -562,3 +562,89 @@ test('course names stay readable on a phone', async ({ context, page }) => {
   await page.goto('/live');
   expect((await page.getByText(liveSession.courseName).boundingBox())!.width).toBeGreaterThan(150);
 });
+
+test('going back shows the last data at once, then the new data', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  let name = 'ชื่อเดิม';
+  let calls = 0;
+  let fail = false;
+  let release = () => {};
+  let gate: Promise<void> | null = null;
+  await page.route(`${backend}/courses`, async (route) => {
+    calls += 1;
+    if (gate) await gate;
+    if (fail) return route.fulfill({ status: 500, json: { error: { code: 'INTERNAL', message: 'ระบบขัดข้อง' } } });
+    return route.fulfill({ json: { data: [{ ...course, name }] } });
+  });
+  await page.clock.install();
+  await page.goto('/courses');
+  const main = page.getByRole('main');
+  await expect(main.getByText('ชื่อเดิม')).toBeVisible();
+
+  const leave = async () => {
+    await page.getByRole('link', { name: /กล้อง/ }).first().click();
+    await expect(page).toHaveURL('/live');
+  };
+  const back = async () => {
+    await page.getByRole('link', { name: 'รายวิชา', exact: true }).first().click();
+    await expect(page).toHaveURL('/courses');
+  };
+
+  // กลับมาทันที ไม่ถามเซิร์ฟเวอร์ซ้ำ
+  const first = calls;
+  await leave();
+  await back();
+  await expect(main.getByText('ชื่อเดิม')).toBeVisible();
+  expect(calls).toBe(first);
+
+  // นานกว่า 30 วินาที เห็นของเดิมระหว่างรอ แล้วเปลี่ยนเป็นของใหม่
+  await leave();
+  await page.clock.fastForward(31_000);
+  name = 'ชื่อใหม่';
+  gate = new Promise((resolve) => { release = resolve; });
+  await back();
+  await expect.poll(() => calls).toBe(first + 1);
+  await expect(main.getByText('ชื่อเดิม')).toBeVisible();
+  release();
+  await expect(main.getByText('ชื่อใหม่')).toBeVisible();
+
+  // โหลดใหม่ไม่ได้ บอกว่าพลาดแต่ข้อมูลยังอยู่
+  gate = null;
+  fail = true;
+  await leave();
+  await page.clock.fastForward(31_000);
+  await back();
+  await expect(main.getByRole('alert')).toContainText('ระบบขัดข้อง');
+  await expect(main.getByText('ชื่อใหม่')).toBeVisible();
+});
+
+test('a refresh in the background does not overwrite rules being edited', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  const rules = { lateAfterMin: 15, absentAfterMin: 60, outOfRoomLimitMin: 15 };
+  let saved: Record<string, number> | null = null;
+  let release = () => {};
+  let gate: Promise<void> | null = null;
+  await page.route(`${backend}/courses/${course.id}/rules`, async (route) => {
+    if (route.request().method() === 'PUT') { saved = route.request().postDataJSON(); return route.fulfill({ json: { data: saved } }); }
+    if (gate) await gate;
+    return route.fulfill({ json: { data: rules } });
+  });
+  await page.route(`${backend}/courses/${course.id}/students`, (route) => route.fulfill({ json: { data: [] } }));
+  await page.clock.install();
+  await page.goto(`/courses/${course.id}/rules`);
+  const input = page.getByLabel('สายหลัง (นาที)');
+  await expect(input).toBeVisible();
+  await page.getByRole('link', { name: 'นักศึกษา', exact: true }).click();
+  await expect(page).toHaveURL(/students/);
+  await page.clock.fastForward(31_000);
+  gate = new Promise((resolve) => { release = resolve; });
+  await page.getByRole('link', { name: 'เกณฑ์', exact: true }).click();
+  await input.fill('7');
+  const done = page.waitForResponse((response) => response.url().endsWith('/rules'));
+  release();
+  await done;
+  await expect(input).toHaveValue('7');
+  await page.getByRole('button', { name: 'บันทึก' }).click();
+  await expect.poll(() => Object.values(saved ?? {})).toContain(7);
+});

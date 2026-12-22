@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useParams, usePathname, useRouter } from "next/navigation";
-import { apiFetch } from "@/lib/api";
+import { apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
 import { ui } from "@/lib/ui";
 import { Icon } from "./icon";
@@ -26,14 +27,14 @@ export function CourseHeader() {
   const router = useRouter();
   const me = useWebUser();
   const tabs = useRef<HTMLElement>(null);
-  const [course, setCourse] = useState<Course | null>(null);
+  const [course, setCourse] = useRemembered<Course>(`course:${id}`);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    apiFetch<Course>(`/courses/${id}`)
+    apiGet<Course>(`/courses/${id}`)
       .then(setCourse)
       .catch(async (e: unknown) => setError(await handleApiError(e, router)));
-  }, [id, router]);
+  }, [id, router, setCourse]);
 
   // จอแคบแท็บเลื่อนได้ เลื่อนให้เห็นแท็บที่เปิดอยู่
   useEffect(() => {
@@ -48,7 +49,7 @@ export function CourseHeader() {
           <Icon name="left" className="size-4" />
           รายวิชา
         </Link>
-        {error ? (
+        {error && !course ? (
           <p role="alert">{error}</p>
         ) : (
           <div className="flex flex-wrap items-baseline gap-x-4">

@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { apiFetch } from "@/lib/api";
+import { apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
 import { countAttendance } from "@/lib/attendance";
 import type { LeaveRequest } from "@/lib/leave";
 import { frequentAbsences, mondayOf } from "@/lib/reports";
@@ -23,17 +24,17 @@ import { RowsSkeleton, SessionSkeleton, WeekSkeleton } from "./skeleton";
 const LIST_MAX = 5;
 
 function useHomeResource<T>(path: string) {
-  const [data, setData] = useState<T | null>(null);
+  const [data, setData] = useRemembered<T>(`home:${path}`);
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     let active = true;
-    apiFetch<T>(path)
-      .then(value => { if (active) setData(value); })
+    apiGet<T>(path)
+      .then(value => { if (active) { setData(value); setError(false); } })
       .catch(() => { if (active) setError(true); });
     return () => { active = false; };
-  }, [path, revision]);
-  const retry = () => { setError(false); setData(null); setRevision(value => value + 1); };
+  }, [path, revision, setData]);
+  const retry = () => { setError(false); setRevision(value => value + 1); };
   return { data, error, retry };
 }
 
@@ -50,7 +51,7 @@ function LoadState({ error, retry }: { error: boolean; retry: () => void }) {
 
 // คาบของสัปดาห์ที่เลือก สัปดาห์ที่ผ่านไปแล้วไม่ต้องใช้ตารางประจำ
 function useWeek(courses: Course[] | null, monday: string, today: string) {
-  const [weeks, setWeeks] = useState<Record<string, WeekItem[]>>({});
+  const [weeks, setWeeks] = useRemembered<Record<string, WeekItem[]>>("weeks");
   const [failed, setFailed] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
 
@@ -61,9 +62,9 @@ function useWeek(courses: Course[] | null, monday: string, today: string) {
     const range = `from=${monday}&to=${sunday}`;
     const loadCourse = async (course: Course): Promise<CourseWeek> => {
       const [sessions, schedules, overrides] = await Promise.all([
-        apiFetch<SessionView[]>(`/courses/${course.id}/sessions?${range}`),
-        sunday > today ? apiFetch<Schedule[]>(`/courses/${course.id}/schedules`) : [],
-        sunday > today ? apiFetch<Override[]>(`/courses/${course.id}/overrides?${range}`) : [],
+        apiGet<SessionView[]>(`/courses/${course.id}/sessions?${range}`),
+        sunday > today ? apiGet<Schedule[]>(`/courses/${course.id}/schedules`) : [],
+        sunday > today ? apiGet<Override[]>(`/courses/${course.id}/overrides?${range}`) : [],
       ]);
       return { course, sessions, schedules, overrides };
     };
@@ -71,15 +72,15 @@ function useWeek(courses: Course[] | null, monday: string, today: string) {
       const results = await Promise.allSettled(courses.map(loadCourse));
       const loaded = results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
       const moved = loaded.some((week) => week.overrides.some((item) => item.roomId));
-      const rooms = moved ? await apiFetch<Room[]>("/rooms").catch(() => []) : [];
+      const rooms = moved ? await apiGet<Room[]>("/rooms").catch(() => []) : [];
       if (stopped) return;
       setWeeks((current) => ({ ...current, [monday]: buildWeek(loaded, monday, today, Object.fromEntries(rooms.map((room) => [room.id, room.name]))) }));
       setFailed(loaded.length < courses.length ? monday : null);
     })();
     return () => { stopped = true; };
-  }, [courses, monday, today, revision]);
+  }, [courses, monday, today, revision, setWeeks]);
 
-  return { items: weeks[monday] ?? null, failed: failed === monday, retry: () => setRevision((value) => value + 1) };
+  return { items: weeks?.[monday] ?? null, failed: failed === monday, retry: () => setRevision((value) => value + 1) };
 }
 
 export function TeacherHome() {
@@ -134,9 +135,8 @@ export function TeacherHome() {
             <button type="button" aria-label="สัปดาห์ถัดไป" className={ui.arrow} onClick={() => setMonday((value) => addDays(value, 7))}><Icon name="right" /></button>
           </div>
         </div>
-        {courses.error ? (
-          <LoadState {...courses} />
-        ) : !ready || (monday !== thisMonday && !week.items) ? (
+        {courses.error && <LoadState {...courses} />}
+        {!courses.data && courses.error ? null : !ready || (monday !== thisMonday && !week.items) ? (
           <WeekSkeleton />
         ) : courses.data?.length === 0 && thisWeek.length === 0 ? (
           <div className="pb-1">
@@ -197,7 +197,7 @@ function SessionBody({ item, sessionId, now, camera, side }: { item: WeekItem; s
   useEffect(() => {
     if (!item.courseId || item.kind === "exam") return;
     let active = true;
-    apiFetch<Rules>(`/courses/${item.courseId}/rules`).then((rules) => { if (active) setLateAfterMin(rules.lateAfterMin); }).catch(() => {});
+    apiGet<Rules>(`/courses/${item.courseId}/rules`).then((rules) => { if (active) setLateAfterMin(rules.lateAfterMin); }).catch(() => {});
     return () => { active = false; };
   }, [item.courseId, item.kind]);
 

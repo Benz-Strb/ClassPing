@@ -9,7 +9,8 @@ import { DeleteCourseButton } from "@/components/delete-course-button";
 import { Dialog } from "@/components/dialog";
 import { notify } from "@/components/notifications";
 import { RetryButton } from "@/components/retry-button";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
 import type { AdminUser, Course } from "@/lib/types";
 import { badgeClass, ui } from "@/lib/ui";
@@ -20,7 +21,7 @@ const EMPTY = { code: "", name: "", section: "", teacherId: "" };
 
 export default function AdminCoursesPage() {
   const router = useRouter();
-  const [data, setData] = useState<{ courses: Course[]; users: AdminUser[] } | null>(null);
+  const [data, setData] = useRemembered<{ courses: Course[]; users: AdminUser[] }>("admin-courses");
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [form, setForm] = useState(EMPTY);
@@ -32,11 +33,11 @@ export default function AdminCoursesPage() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([apiFetch<Course[]>("/courses"), apiFetch<AdminUser[]>("/admin/users")])
+    Promise.all([apiGet<Course[]>("/courses"), apiGet<AdminUser[]>("/admin/users")])
       .then(([courses, users]) => { if (!cancelled) setData({ courses, users }); })
       .catch(async (value: unknown) => { const message = await handleApiError(value, router); if (!cancelled) setError(message); });
     return () => { cancelled = true; };
-  }, [router]);
+  }, [router, setData]);
 
   const teachers = data?.users.filter((user) => user.role === "teacher") ?? [];
   const rows = (data?.courses ?? []).map((course) => ({ course, teacher: data!.users.find((user) => user.id === course.teacherId) }));

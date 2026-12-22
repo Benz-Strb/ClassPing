@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { confirmAction, notify } from "@/components/notifications";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
 import { roomLabel } from "@/lib/text";
 import { addDays, bangkokDate, formatDay, formatTime, WEEKDAYS } from "@/lib/time";
@@ -48,7 +49,7 @@ export function ScheduleView() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const user = useWebUser();
-  const [data, setData] = useState<Data | null>(null);
+  const [data, setData] = useRemembered<Data>(`schedule:${id}`);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [open, setOpen] = useState(false);
@@ -61,18 +62,18 @@ export function ScheduleView() {
     const to = addDays(from, 6);
     const range = `from=${from}&to=${to}`;
     Promise.all([
-      apiFetch<Course>(`/courses/${id}`),
-      apiFetch<Schedule[]>(`/courses/${id}/schedules`),
-      apiFetch<Room[]>("/rooms"),
-      apiFetch<SessionView[]>(`/courses/${id}/sessions?${range}`),
-      apiFetch<Override[]>(`/courses/${id}/overrides?${range}`),
+      apiGet<Course>(`/courses/${id}`),
+      apiGet<Schedule[]>(`/courses/${id}/schedules`),
+      apiGet<Room[]>("/rooms"),
+      apiGet<SessionView[]>(`/courses/${id}/sessions?${range}`),
+      apiGet<Override[]>(`/courses/${id}/overrides?${range}`),
     ])
       .then(([course, schedules, rooms, sessions, overrides]) => {
         setData({ course, schedules, rooms, sessions, overrides });
         setError(null);
       })
       .catch(async (e: unknown) => setError(await handleApiError(e, router)));
-  }, [id, router, version]);
+  }, [id, router, version, setData]);
 
   async function run(action: () => Promise<unknown>, done: string, onError = setError) {
     setBusy(true);

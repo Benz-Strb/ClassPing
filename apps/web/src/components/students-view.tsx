@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { confirmAction, notify } from "@/components/notifications";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
+import { PHOTO_LINK_MS } from "@/lib/memory";
 import { ui } from "@/lib/ui";
 import type { AddStudentsResult, RosterEntry } from "@/lib/types";
 import { Dialog } from "./dialog";
@@ -17,7 +19,7 @@ const stateOf = (student: RosterEntry) => (!student.hasLoggedIn ? "ยังไ�
 export function StudentsView() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const [roster, setRoster] = useState<RosterEntry[] | null>(null);
+  const [roster, setRoster] = useRemembered<RosterEntry[]>(`students:${id}`, { maxAge: PHOTO_LINK_MS });
   const [query, setQuery] = useState("");
   const [onlyNotReady, setOnlyNotReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,13 +35,14 @@ export function StudentsView() {
   }
 
   useEffect(() => {
-    apiFetch<RosterEntry[]>(`/courses/${id}/students`)
+    // โหลดซ้ำเพราะรูปหมดอายุต้องได้ลิงก์ใหม่เสมอ
+    apiGet<RosterEntry[]>(`/courses/${id}/students`, version ? 0 : undefined)
       .then((rows) => {
         setRoster(rows);
         setError(null);
       })
       .catch(async (e: unknown) => setError(await handleApiError(e, router)));
-  }, [id, router, version]);
+  }, [id, router, version, setRoster]);
 
   async function remove(student: RosterEntry) {
     const name = student.fullName ? `${student.fullName} (${student.studentCode})` : student.studentCode;

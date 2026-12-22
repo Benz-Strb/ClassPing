@@ -6,6 +6,7 @@ import { AppState, BackHandler, RefreshControl, StyleSheet, useWindowDimensions,
 import { Pressable, ScrollView, Text } from '../ui/primitives';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { expireResponses } from '../lib/memory';
 import type { FaceStatus, Me } from '../lib/types';
 import { AttendanceSummarySection } from './AttendanceSummarySection';
 import { HomeStudies } from './HomeStudies';
@@ -73,7 +74,7 @@ export function StudentNavigator({ me, face, onEnroll, onRefresh, onSignOut }: {
         <Pressable accessibilityLabel="เปิดข้อมูลบัญชี" onPress={() => navigate('account')} style={styles.avatarButton}><ProfileAvatar user={me} style={styles.avatar} textStyle={styles.avatarText} /></Pressable>
       </View>
       {TABS.map(({ key }) => visited.has(key) && <View key={key} style={[styles.scene, tab !== key && styles.hidden]} accessibilityElementsHidden={tab !== key} importantForAccessibility={tab === key ? 'auto' : 'no-hide-descendants'}>
-        {key === 'home' && <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={pulling} tintColor={colors.action} onRefresh={() => { setPulling(true); setPullTick((value) => value + 1); }} />}>
+        {key === 'home' && <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={pulling} tintColor={colors.action} onRefresh={() => { expireResponses(); setPulling(true); setPullTick((value) => value + 1); }} />}>
           <View style={styles.greeting}>
             <Text accessibilityRole="header" maxFontSizeMultiplier={1.8} style={styles.homeName}>วันนี้ของคุณ</Text>
             <Text style={styles.studentName}>{me.fullName ?? me.studentId}</Text>

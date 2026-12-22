@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { DateInput } from "@/components/controls";
 import { RetryButton } from "@/components/retry-button";
 import type { VideoView } from "@/lib/admin";
-import { apiFetch } from "@/lib/api";
+import { apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
 import { addDays, bangkokDate, formatDay, formatTime } from "@/lib/time";
 import { badgeClass, ui } from "@/lib/ui";
@@ -19,23 +20,22 @@ export default function AdminVideoViewsPage() {
   const [today] = useState(() => bangkokDate(new Date()));
   const [from, setFrom] = useState(() => addDays(today, -6));
   const [to, setTo] = useState(today);
-  const [rows, setRows] = useState<VideoView[] | null>(null);
+  const [rows, setRows] = useRemembered<VideoView[]>(`video-views:${from}:${to}`);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    apiFetch<VideoView[]>(`/admin/video-views?from=${from}&to=${to}`)
+    apiGet<VideoView[]>(`/admin/video-views?from=${from}&to=${to}`)
       .then((data) => { if (!cancelled) { setRows(data); setError(null); } })
       .catch(async (value: unknown) => {
         const message = await handleApiError(value, router);
         if (!cancelled) setError(message);
       });
     return () => { cancelled = true; };
-  }, [from, to, router]);
+  }, [from, to, router, setRows]);
 
   function change(setter: (value: string) => void, value: string) {
     if (!value) return;
-    setRows(null);
     setError(null);
     setter(value);
   }

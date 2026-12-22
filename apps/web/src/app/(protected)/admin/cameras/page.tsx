@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { cameraState, type Camera, type CameraKind } from "@/lib/admin";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
 import { roomLabel } from "@/lib/text";
 import { bangkokDate, formatDay, formatTime } from "@/lib/time";
@@ -25,17 +26,17 @@ function lastSeen(camera: Camera, now: number) {
 // ดูอย่างเดียว การติดตั้งหรือเปลี่ยนกล้องทำที่เครื่องด้วย npm run db:seed:camera
 export default function AdminCamerasPage() {
   const router = useRouter();
-  const [data, setData] = useState<{ rooms: Room[]; cameras: Camera[]; at: number } | null>(null);
+  const [data, setData] = useRemembered<{ rooms: Room[]; cameras: Camera[]; at: number }>("admin-cameras");
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
-    const load = () => Promise.all([apiFetch<Room[]>("/admin/rooms"), apiFetch<Camera[]>("/admin/cameras")])
+    const load = () => Promise.all([apiGet<Room[]>("/admin/rooms"), apiFetch<Camera[]>("/admin/cameras")])
       .then(([rooms, cameras]) => { if (!cancelled) { setData({ rooms, cameras, at: Date.now() }); setError(null); } })
       .catch(async (value: unknown) => { const message = await handleApiError(value, router); if (!cancelled) setError(message); });
     void load();
     const timer = setInterval(() => { if (document.visibilityState === "visible") void load(); }, REFRESH_MS);
     return () => { cancelled = true; clearInterval(timer); };
-  }, [router]);
+  }, [router, setData]);
 
   const rooms = (data?.rooms ?? []).map((room) => ({ ...room, cameras: data!.cameras.filter((camera) => camera.roomId === room.id) }));
   const withCameras = rooms.filter((room) => room.cameras.length > 0);

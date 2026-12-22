@@ -5,8 +5,10 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { DateInput, Select } from "@/components/controls";
 import { notify } from "@/components/notifications";
 import { Tabs } from "@/components/tabs";
-import { API_URL, apiFetch } from "@/lib/api";
+import { API_URL, apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
+import { REPORT_FRESH_MS } from "@/lib/memory";
 import { buildReportQuery, formatRate, rateOf, type AttendanceCounts, type ReportData, type ReportFilters, type SessionSummary, type StudentReport, type StudentSessionStatus } from "@/lib/reports";
 import { supabase } from "@/lib/supabase";
 import { bangkokDate, formatDay, formatTime } from "@/lib/time";
@@ -46,7 +48,7 @@ export default function CourseReportsPage() {
     return { kind: kind === "class" || kind === "exam" ? kind : "all", sessionId: "", startDate: date("startDate"), endDate: date("endDate"), studentCode: params.get("studentCode") ?? "" };
   });
   const [code, setCode] = useState(filters.studentCode);
-  const [data, setData] = useState<ReportData | null>(null);
+  const [data, setData] = useRemembered<ReportData>(`report:${id}:${buildReportQuery(filters)}`, { keep: true });
   const [sessionOptions, setSessionOptions] = useState<SessionSummary[]>([]);
   const optionsLoaded = useRef(false);
   const [loading, setLoading] = useState(true);
@@ -61,7 +63,7 @@ export default function CourseReportsPage() {
     const path = `/courses/${id}/reports/attendance`;
     const query = buildReportQuery(filters);
     const keepOptions = (report: ReportData) => { optionsLoaded.current = true; setSessionOptions(report.sessions); };
-    apiFetch<ReportData>(path + query)
+    apiGet<ReportData>(path + query, REPORT_FRESH_MS)
       .then((report) => {
         if (cancelled) return;
         setData(report);
@@ -72,12 +74,13 @@ export default function CourseReportsPage() {
       .catch(async (e: unknown) => {
         if (cancelled) return;
         setError(await handleApiError(e, router));
-        setData(null);
+        // ตัวกรองเดิมยังดูของล่าสุดได้ ตัวกรองใหม่ไม่เอาของเก่ามาแทน
+        setData((current) => current);
         setLoading(false);
       });
-    if (query && !optionsLoaded.current) apiFetch<ReportData>(path).then((report) => { if (!cancelled) keepOptions(report); }).catch(() => {});
+    if (query && !optionsLoaded.current) apiGet<ReportData>(path, REPORT_FRESH_MS).then((report) => { if (!cancelled) keepOptions(report); }).catch(() => {});
     return () => { cancelled = true; };
-  }, [id, filters, router]);
+  }, [id, filters, router, setData]);
 
   function apply(next: ReportFilters) {
     if (buildReportQuery(next) === buildReportQuery(filters)) return;

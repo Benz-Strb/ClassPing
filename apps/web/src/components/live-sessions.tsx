@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { apiFetch } from "@/lib/api";
+import { apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
 import { roomLabel } from "@/lib/text";
 import { addDays, bangkokDate, formatDay, formatTime } from "@/lib/time";
@@ -21,13 +22,13 @@ export function LiveSessions() {
   const router = useRouter();
   const today = bangkokDate(new Date());
   const [date, setDate] = useState(today);
-  const [sessions, setSessions] = useState<LiveSession[] | null>(null);
+  const [sessions, setSessions] = useRemembered<LiveSession[]>(`live:${date}`);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    const load = () =>
-      apiFetch<LiveSession[]>(`/live/sessions?date=${date}`)
+    const load = (freshMs?: number) =>
+      apiGet<LiveSession[]>(`/live/sessions?date=${date}`, freshMs)
         .then((rows) => {
           if (cancelled) return;
           setSessions(rows);
@@ -41,17 +42,16 @@ export function LiveSessions() {
     const timer =
       date === today
         ? setInterval(() => {
-            if (document.visibilityState === "visible") void load();
+            if (document.visibilityState === "visible") void load(0);
           }, REFRESH_MS)
         : undefined;
     return () => {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [date, today, router]);
+  }, [date, today, router, setSessions]);
 
   function go(days: number) {
-    setSessions(null);
     setError(null);
     setDate((d) => addDays(d, days));
   }

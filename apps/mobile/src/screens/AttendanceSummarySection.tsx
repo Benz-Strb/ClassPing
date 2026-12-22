@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { StudySkeleton, AttendanceMeter } from '../ui/StudyFeedback';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Pressable, Text } from '../ui/primitives';
-import { ApiError, apiFetch } from "../lib/api";
+import { ApiError, apiGet } from "../lib/api";
+import { recall } from "../lib/memory";
 import { formatRate } from "../lib/attendance";
 import type { AttendanceCounts, StudentAttendanceSummary } from "../lib/types";
 import { AttendanceCourseSection } from "./AttendanceCourseSection";
@@ -60,7 +61,7 @@ export function AttendanceSummarySection({
   onSettled?: () => void;
   onOpenAccount?: () => void;
 }) {
-  const [data, setData] = useState<StudentAttendanceSummary | null>(null);
+  const [data, setData] = useState<StudentAttendanceSummary | null>(() => recall<StudentAttendanceSummary>("/me/reports/attendance") ?? null);
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -72,7 +73,7 @@ export function AttendanceSummarySection({
     setError(null);
     setForbidden(false);
 
-    apiFetch<StudentAttendanceSummary>("/me/reports/attendance")
+    apiGet<StudentAttendanceSummary>("/me/reports/attendance")
       .then((summary) => current && setData(summary))
       .catch((cause: unknown) => {
         if (current) {
@@ -93,7 +94,7 @@ export function AttendanceSummarySection({
     <View style={styles.section} accessibilityRole="summary">
       <SectionHeading icon={mode === "courses" ? "book" : "chart"}>{mode === "courses" ? "รายวิชาของฉัน" : "สถิติการเข้าเรียน"}</SectionHeading>
 
-      {error ? (
+      {error && (
         <View style={[styles.messageCard, onOpenAccount && styles.homeMessage]}>
           <Text style={styles.muted}>{error}</Text>
           {(!forbidden || onOpenAccount) && <Pressable
@@ -104,7 +105,8 @@ export function AttendanceSummarySection({
             <Text style={styles.retryText}>{forbidden ? "ตรวจสอบบัญชี" : "ลองใหม่"}</Text>
           </Pressable>}
         </View>
-      ) : !data ? (
+      )}
+      {forbidden ? null : !data ? !error && (
         <View style={[styles.messageCard, onOpenAccount && styles.homeMessage]}>
           <StudySkeleton label="กำลังโหลดสถิติการเข้าเรียน" />
         </View>

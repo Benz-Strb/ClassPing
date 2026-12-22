@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError, apiFetch, apiGet } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
+import { PHOTO_LINK_MS } from "@/lib/memory";
+import { useRemembered } from "@/lib/use-remembered";
 import type { RosterEntry, SessionAttendance } from "@/lib/types";
 import type { ReviewAction } from "./review-card";
 import type { TripResult } from "./trip-dialog";
@@ -17,7 +19,7 @@ const IMAGE_RELOAD_MS = 30_000;
 // ผลเช็กชื่อของคาบเดียว ดึงใหม่เรื่อย ๆ และรับคำสั่งแก้
 export function useAttendance(sessionId: string) {
   const router = useRouter();
-  const [data, setData] = useState<SessionAttendance | null>(null);
+  const [data, setData] = useRemembered<SessionAttendance>(`attendance:${sessionId}`, { maxAge: PHOTO_LINK_MS });
   // error จากการกดแก้ กับ error จากการดึงข้อมูลเป็นรอบ แยกกันเพื่อให้รอบที่สำเร็จล้างได้เฉพาะอย่างหลัง
   const [error, setError] = useState<string | null>(null);
   const [pollError, setPollError] = useState<string | null>(null);
@@ -45,7 +47,7 @@ export function useAttendance(sessionId: string) {
         setPollError(await handleApiError(e, router));
         return null;
       });
-  }, [base, router]);
+  }, [base, router, setData]);
 
   // ดึงใหม่เรื่อย ๆ จนคาบจบ (กล้องเริ่มก่อนเวลาคาบ) แท็บที่ซ่อนอยู่ข้ามรอบนั้นไป
   useEffect(() => {
@@ -123,7 +125,7 @@ export function useRegisteredFaces(courseId: string | null | undefined, needed: 
   useEffect(() => {
     if (!courseId || !needed) return;
     let stopped = false;
-    const load = () => apiFetch<RosterEntry[]>(`/courses/${courseId}/students`)
+    const load = () => apiGet<RosterEntry[]>(`/courses/${courseId}/students`)
       .then((rows) => {
         if (!stopped) setFaces(Object.fromEntries(rows.flatMap((row) => (row.faceImageUrl ? [[row.studentCode, row.faceImageUrl]] : []))));
       })

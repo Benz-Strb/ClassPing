@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { LeaveAccess } from "@/components/leave-access";
 import { LEAVE_REVIEWED } from "@/components/main-navigation";
 import { Tabs } from "@/components/tabs";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError, apiFetch, apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
 import { DOCUMENT_FIELDS, formatSubmittedAt, OCR_STATUS_LABEL, STATUS_LABEL, type LeaveRequest, type LeaveSession, type LeaveStatus } from "@/lib/leave";
 import { courseLabel, roomLabel } from "@/lib/text";
@@ -27,8 +28,10 @@ export default function LeaveReviewPage() {
 
 function TeacherLeaveReviewPage() {
   const router = useRouter();
-  const [requests, setRequests] = useState<LeaveRequest[] | null>(null);
-  const [filter, setFilter] = useState<Filter>("pending");
+  const [requests, setRequests] = useRemembered<LeaveRequest[]>("leave-review");
+  // ยังไม่เลือกเอง ให้เปิดใบที่รอตรวจก่อน ไม่มีแล้วค่อยแสดงทั้งหมด
+  const [picked, setFilter] = useState<Filter | null>(null);
+  const filter = picked ?? (!requests || requests.some((request) => request.status === "pending") ? "pending" : "all");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,20 +41,20 @@ function TeacherLeaveReviewPage() {
 
   useEffect(() => {
     let active = true;
-    apiFetch<LeaveRequest[]>("/leave-requests/review")
+    apiGet<LeaveRequest[]>("/leave-requests/review")
       .then((rows) => {
         if (!active) return;
         setRequests(rows);
         // มาจากหน้าอื่นด้วย #request-... เปิดใบนั้นให้เลย
         const linked = rows.find((request) => `#request-${request.id}` === window.location.hash);
         if (linked) {
-          setSelectedId(linked.id);
-          setFilter(linked.status === "pending" ? "pending" : "reviewed");
-        } else if (!rows.some((request) => request.status === "pending")) setFilter("all");
+          setSelectedId((current) => current ?? linked.id);
+          setFilter((current) => current ?? (linked.status === "pending" ? "pending" : "reviewed"));
+        }
       })
       .catch(async (e: unknown) => { const message = await handleApiError(e, router); if (active) setError(message); });
     return () => { active = false; };
-  }, [router, version]);
+  }, [router, version, setRequests]);
 
   const search = query.trim().toLowerCase();
   const matching = (requests ?? []).filter((request) =>
@@ -67,6 +70,7 @@ function TeacherLeaveReviewPage() {
 
   function pick(id: string) {
     setSelectedId(id);
+    setFilter(filter);
     setError(null);
     // จอแคบรายละเอียดอยู่ใต้รายการ
     if (window.matchMedia("(max-width: 1023px)").matches) requestAnimationFrame(() => detail.current?.scrollIntoView({ block: "start" }));
@@ -81,6 +85,7 @@ function TeacherLeaveReviewPage() {
     setError(null);
     // ใบที่เพิ่งตรวจยังเปิดค้างไว้ให้เห็นผล
     setSelectedId(id);
+    setFilter(filter);
     try {
       await apiFetch(`/leave-requests/${id}/review`, { method: "POST", body: JSON.stringify({ decision, reviewNote: note.trim() || undefined }) });
       await refresh();

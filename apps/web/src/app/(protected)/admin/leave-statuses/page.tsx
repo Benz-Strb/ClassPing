@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Tabs } from "@/components/tabs";
-import { apiFetch } from "@/lib/api";
+import { apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
 import { STATUS_LABEL, formatSubmittedAt, type LeaveStatus } from "@/lib/leave";
 import { ui } from "@/lib/ui";
@@ -20,14 +21,14 @@ const DOT: Record<LeaveStatus, string> = { pending: "bg-cp-late", approved: "bg-
 
 export default function LeaveStatusesPage() {
   const router = useRouter();
-  const [rows, setRows] = useState<StatusRow[] | null>(null);
+  const [rows, setRows] = useRemembered<StatusRow[]>("leave-statuses");
   const [filter, setFilter] = useState<LeaveStatus | "all">("all");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    apiFetch<StatusRow[]>("/leave-requests/statuses").then(setRows)
+    apiGet<StatusRow[]>("/leave-requests/statuses").then(setRows)
       .catch(async (value: unknown) => setError(await handleApiError(value, router)));
-  }, [router]);
+  }, [router, setRows]);
 
   const shown = rows?.filter((row) => filter === "all" || row.status === filter) ?? [];
   const count = (status: LeaveStatus) => rows?.filter((row) => row.status === status).length ?? 0;
@@ -43,8 +44,8 @@ export default function LeaveStatusesPage() {
           ]} />
         )}
       </header>
-      {error ? <p role="alert">{error}</p>
-        : rows === null ? <CardSkeleton rows={8} />
+      {error && <p role="alert">{error}</p>}
+      {rows === null ? !error && <CardSkeleton rows={8} />
         : rows.length === 0 ? <p className={ui.feedback}>ยังไม่มีใบลา</p>
         : (
           <section className={ui.surface} aria-label="รายการใบลา">

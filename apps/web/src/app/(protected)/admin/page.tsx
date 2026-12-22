@@ -11,7 +11,8 @@ import { Tabs } from "@/components/tabs";
 import { RowLink } from "@/components/teacher-home";
 import { SessionRows } from "@/components/today-agenda";
 import { cameraState, type Camera, type VideoView } from "@/lib/admin";
-import { apiFetch } from "@/lib/api";
+import { apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
 import { buildOverview, roomHours, toCsv, type Overview } from "@/lib/overview";
 import { mondayOf, rateOf } from "@/lib/reports";
@@ -45,13 +46,13 @@ const percent = (value: number | null) => (value === null ? "-" : `${value.toFix
 
 function useOverviewData(today: string) {
   const router = useRouter();
-  const [base, setBase] = useState<Base | null>(null);
-  const [extra, setExtra] = useState<Extra | null>(null);
+  const [base, setBase] = useRemembered<Base>("overview");
+  const [extra, setExtra] = useRemembered<Extra>("overview-extra");
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
-    const soft = <T,>(path: string) => apiFetch<T>(path).catch(() => null);
-    Promise.all([apiFetch<AdminUser[]>("/admin/users"), apiFetch<Course[]>("/courses"), apiFetch<Room[]>("/admin/rooms")])
+    const soft = <T,>(path: string) => apiGet<T>(path).catch(() => null);
+    Promise.all([apiGet<AdminUser[]>("/admin/users"), apiGet<Course[]>("/courses"), apiGet<Room[]>("/admin/rooms")])
       .then(([users, courses, rooms]) => { if (active) setBase({ users, courses, rooms }); })
       .catch(async (value: unknown) => { const message = await handleApiError(value, router); if (active) setError(message); });
     void Promise.all([
@@ -59,28 +60,32 @@ function useOverviewData(today: string) {
       soft<LiveSession[]>(`/live/sessions?date=${today}`),
       soft<{ status: string }[]>("/leave-requests/statuses"),
       soft<VideoView[]>(`/admin/video-views?from=${addDays(today, -6)}&to=${today}`),
-    ]).then(([cameras, sessions, leaves, views]) => { if (active) setExtra({ cameras, today: sessions, leaves, views, at: Date.now() }); });
+    ]).then(([cameras, sessions, leaves, views]) => { 
+      if (!active) return;
+      // อันที่โหลดไม่ได้รอบนี้ใช้ค่าล่าสุดไปก่อน
+      setExtra((last) => ({ cameras: cameras ?? last?.cameras ?? null, today: sessions ?? last?.today ?? null, leaves: leaves ?? last?.leaves ?? null, views: views ?? last?.views ?? null, at: Date.now() }));
+    });
     return () => { active = false; };
-  }, [router, today]);
+  }, [router, today, setBase, setExtra]);
   return { base, extra, error };
 }
 
 // ตารางประจำของทุกวิชา ทยอยโหลดทีละ 4 วิชา
 function useSchedules(courses: Course[] | null) {
-  const [schedules, setSchedules] = useState<Schedule[] | null>(null);
+  const [schedules, setSchedules] = useRemembered<Schedule[]>("overview-schedules");
   useEffect(() => {
     if (!courses) return;
     let stopped = false;
     void (async () => {
       const all: Schedule[] = [];
       for (let index = 0; index < courses.length && !stopped; index += 4) {
-        const lists = await Promise.all(courses.slice(index, index + 4).map((course) => apiFetch<Schedule[]>(`/courses/${course.id}/schedules`).catch(() => [])));
+        const lists = await Promise.all(courses.slice(index, index + 4).map((course) => apiGet<Schedule[]>(`/courses/${course.id}/schedules`).catch(() => [])));
         all.push(...lists.flat());
       }
       if (!stopped) setSchedules(all);
     })();
     return () => { stopped = true; };
-  }, [courses]);
+  }, [courses, setSchedules]);
   return schedules;
 }
 

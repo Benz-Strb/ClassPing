@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { confirmAction, notify } from "@/components/notifications";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError, apiFetch, apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
 import { roomLabel } from "@/lib/text";
 import { addDays, bangkokDate, formatDay } from "@/lib/time";
@@ -39,7 +40,7 @@ const personName = (p: Person) => p.name ?? p.email;
 export function ExamsView() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const [data, setData] = useState<Data | null>(null);
+  const [data, setData] = useRemembered<Data>(`exams:${id}`);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   // "new" = กำลังเพิ่ม, id = กำลังแก้คาบนั้น
@@ -50,14 +51,14 @@ export function ExamsView() {
 
   useEffect(() => {
     Promise.all([
-      apiFetch<Exam[]>(`/courses/${id}/exams`),
-      apiFetch<Room[]>("/rooms"),
-      apiFetch<Person[]>("/teachers"),
-      apiFetch<Rules>(`/courses/${id}/rules`),
+      apiGet<Exam[]>(`/courses/${id}/exams`),
+      apiGet<Room[]>("/rooms"),
+      apiGet<Person[]>("/teachers"),
+      apiGet<Rules>(`/courses/${id}/rules`),
     ])
       .then(([exams, rooms, teachers, rules]) => { setData({ exams, rooms, teachers, rules }); setError(null); })
       .catch(async (e: unknown) => setError(await handleApiError(e, router)));
-  }, [id, router, version]);
+  }, [id, router, version, setData]);
 
   if (!data) return error ? <p role="alert">{error}</p> : <CardSkeleton rows={4} title />;
 

@@ -6,7 +6,8 @@ import { useEffect, useState } from 'react';
 import { StudySkeleton } from '../ui/StudyFeedback';
 import { BackHandler, RefreshControl, StyleSheet, View } from 'react-native';
 import { Pressable, ScrollView, Text, TextInput } from '../ui/primitives';
-import { apiFetch } from '../lib/api';
+import { apiFetch, apiGet } from '../lib/api';
+import { expireResponses, recall } from '../lib/memory';
 import type { StudentStudies } from '../lib/types';
 import { AttendanceCourseSection } from './AttendanceCourseSection';
 import { SavedTimetableSection } from './SavedTimetableSection';
@@ -27,21 +28,23 @@ export function CoursesScreen({ active, refreshTick = 0, onEnrollmentChanged }: 
   const [uploadedLoading, setUploadedLoading] = useState(true);
   const [uploadError, setUploadError] = useState(false);
   const [expandedUpload, setExpandedUpload] = useState<string | null>(null);
-  const [data, setData] = useState<StudentStudies | null>(null);
+  const [data, setData] = useState<StudentStudies | null>(() => recall<StudentStudies>('/me/studies') ?? null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [loading, setLoading] = useState(false);
+  // วงหมุนด้านบนขึ้นเฉพาะตอนดึงลงเอง กลับมาที่แท็บให้โหลดเงียบ ๆ
+  const [pulled, setPulled] = useState(false);
   const [mode, setMode] = useState<'courses' | 'timetable'>('courses');
   const [selected, setSelected] = useState<string | null>(null);
-  const [day, setDay] = useState('');
+  const [day, setDay] = useState(() => data?.from ?? '');
   const [search, setSearch] = useState('');
 
   useEffect(() => {
     if (!active) return;
     let current = true;
     setUploadError(false);
-    setUploadedLoading(true);
-    apiFetch<{ rows: TimetableEntry[]; expiresAt: string; ownershipProof: string } | null>('/me/timetable')
+    setUploadedLoading(recall('/me/timetable') === undefined);
+    apiGet<{ rows: TimetableEntry[]; expiresAt: string; ownershipProof: string } | null>('/me/timetable')
       .then(value => { if (current) { const valid = value && Date.parse(value.expiresAt) > Date.now(); setUploadedRows(valid ? value.rows : []); setOwnershipProof(valid ? value.ownershipProof : null); } })
       .catch(() => { if (current) setUploadError(true); })
       .finally(() => { if (current) setUploadedLoading(false); });
@@ -53,14 +56,14 @@ export function CoursesScreen({ active, refreshTick = 0, onEnrollmentChanged }: 
     let current = true;
     setLoading(true);
     setError(null);
-    apiFetch<StudentStudies>('/me/studies').then((result) => {
+    apiGet<StudentStudies>('/me/studies').then((result) => {
       if (!current) return;
       setData(result);
       setDay((previous) => previous >= result.from && previous <= result.to ? previous : result.from);
       setSelected((previous) => result.courses.some((course) => course.id === previous) ? previous : null);
     }).catch((cause: unknown) => {
       if (current) setError(cause instanceof Error ? cause.message : 'โหลดรายวิชาไม่สำเร็จ');
-    }).finally(() => { if (current) setLoading(false); });
+    }).finally(() => { if (current) { setLoading(false); setPulled(false); } });
     return () => { current = false; };
   }, [active, reload, refreshTick]);
 
@@ -131,7 +134,7 @@ export function CoursesScreen({ active, refreshTick = 0, onEnrollmentChanged }: 
     </View>)}
   </ScrollView>;
 
-  return <ScrollView key={course?.id ?? 'course-list'} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={loading && !!data} onRefresh={() => setReload((value) => value + 1)} tintColor={colors.ink} />}>
+  return <ScrollView key={course?.id ?? 'course-list'} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={pulled && loading} onRefresh={() => { expireResponses(); setPulled(true); setReload((value) => value + 1); }} tintColor={colors.ink} />}>
     {course ? <>
       <Pressable accessibilityRole="button" style={styles.backButton} onPress={() => { setSelected(null); }}><AppIcon name="back" size={20} /><Text style={styles.backText}>ย้อนกลับไป{mode === 'courses' ? 'รายวิชา' : 'ตารางเรียน'}</Text></Pressable>
       <Text style={styles.title}>{course.code}</Text>

@@ -9,7 +9,8 @@ import { Select } from "@/components/controls";
 import { RetryButton } from "@/components/retry-button";
 import { Tabs } from "@/components/tabs";
 import { useEffect, useState } from "react";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
 import { ui } from "@/lib/ui";
 import type { AdminUser, Role } from "@/lib/types";
@@ -28,18 +29,18 @@ export default function AdminUsersPage() {
   const [roleFilter, setRoleFilter] = useState<Role | "all">("all");
   const [query, setQuery] = useState("");
   const [selectedYear, setSelectedYear] = useState<number | null>(null);
-  const [users, setUsers] = useState<AdminUser[] | null>(null);
+  const [users, setUsers] = useRemembered<AdminUser[]>("admin-users");
   const [error, setError] = useState<string | null>(null);
   const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
   const [status, setStatus] = useState<string | null>(null);
 
   useEffect(() => {
-    apiFetch<AdminUser[]>("/admin/users")
+    apiGet<AdminUser[]>("/admin/users")
       .then(setUsers)
       .catch(async (value: unknown) =>
         setError(await handleApiError(value, router)),
       );
-  }, [router]);
+  }, [router, setUsers]);
 
   // ทำทีละคน ระหว่างรอปิดปุ่มเฉพาะแถวนั้น
   async function run(user: AdminUser, done: string, action: () => Promise<AdminUser>) {

@@ -6,7 +6,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternal
 import { usePathname } from "next/navigation";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { useWebUser } from "@/components/web-access";
-import { apiFetch } from "@/lib/api";
+import { apiGet } from "@/lib/api";
 import { isActiveLink, navigationFor } from "@/lib/navigation";
 import type { LeaveRequest } from "@/lib/leave";
 import { Icon } from "./icon";
@@ -38,7 +38,7 @@ function usePendingLeaves(enabled: boolean, pathname: string) {
     if (!enabled) return;
     let stale = false;
     const load = () => {
-      apiFetch<LeaveRequest[]>("/leave-requests/pending")
+      apiGet<LeaveRequest[]>("/leave-requests/pending")
         .then((requests) => { if (!stale) setCount(requests.length); })
         // ตัวเลขข้างเมนูเท่านั้น โหลดไม่ได้ก็ไม่ต้องรบกวน
         .catch(() => {});

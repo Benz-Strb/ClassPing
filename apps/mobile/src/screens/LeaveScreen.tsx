@@ -7,7 +7,8 @@ import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
-import { apiFetch } from "../lib/api";
+import { apiGet } from "../lib/api";
+import { expireResponses, recall } from "../lib/memory";
 import { previewErrorMessage } from "../lib/errors";
 import {
   discardLeaveEvidence,
@@ -33,8 +34,8 @@ interface Props {
 
 export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
   const [refreshing, setRefreshing] = useState(false);
-  const [sessions, setSessions] = useState<LeaveSession[] | null>(null);
-  const [requests, setRequests] = useState<LeaveRequest[] | null>(null);
+  const [sessions, setSessions] = useState<LeaveSession[] | null>(() => recall<LeaveSession[]>("/leave-requests/sessions") ?? null);
+  const [requests, setRequests] = useState<LeaveRequest[] | null>(() => recall<LeaveRequest[]>("/leave-requests/mine") ?? null);
   const [courseId, setCourseId] = useState<string | null>(null);
   const [sessionIds, setSessionIds] = useState<string[]>([]);
   const sessionId = sessionIds[0];
@@ -58,8 +59,8 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
 
   async function load() {
     const [nextSessions, nextRequests] = await Promise.all([
-      apiFetch<LeaveSession[]>("/leave-requests/sessions"),
-      apiFetch<LeaveRequest[]>("/leave-requests/mine"),
+      apiGet<LeaveSession[]>("/leave-requests/sessions"),
+      apiGet<LeaveRequest[]>("/leave-requests/mine"),
     ]);
     setSessions(nextSessions);
     setRequests(nextRequests);
@@ -264,6 +265,7 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
           tintColor={colors.action}
           onRefresh={() => {
             setRefreshing(true);
+            expireResponses();
             load()
               .catch((e: unknown) =>
                 setLoadError(e instanceof Error ? e.message : "โหลดระบบลาไม่สำเร็จ"),

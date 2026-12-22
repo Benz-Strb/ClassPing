@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Pressable, Text } from '../ui/primitives';
 import { decideScreen, canEnrollFace } from "../lib/access";
-import { ApiError, apiFetch } from "../lib/api";
+import { ApiError, apiFetch, apiGet } from "../lib/api";
 import { discardCard } from "../lib/face";
 import { supabase } from "../lib/supabase";
 import type { FaceStatus, Me } from "../lib/types";
@@ -51,8 +51,8 @@ export function MeScreen({ onRejected, onSignedOut, onReady }: Props) {
   // ดึงสถานะใหม่ เช่นแอดมินรีเซ็ตใบหน้าหรือถอนความยินยอม
   const refresh = useCallback(async () => {
     try {
-      const user = await apiFetch<Me>("/me");
-      const status = user.studentId ? await apiFetch<FaceStatus>("/me/face") : null;
+      const user = await apiGet<Me>("/me");
+      const status = user.studentId ? await apiGet<FaceStatus>("/me/face") : null;
       setMe(user);
       setFace(status);
     } catch {

@@ -1,3 +1,4 @@
+import { expireResponses, forgetAll, FRESH_MS, reuse } from "./memory";
 import { supabase } from "./supabase";
 
 export class ApiError extends Error {
@@ -19,6 +20,20 @@ export async function apiFetch<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
+  const method = init.method?.toUpperCase() ?? "GET";
+  if (method === "GET") return request<T>(path, init);
+  try {
+    const result = await request<T>(path, init);
+    // ลบแล้วไม่ให้ของที่ลบยังโผล่ในหน้าอื่น
+    if (method === "DELETE") forgetAll();
+    return result;
+  } finally {
+    // ไม่สำเร็จก็ล้าง เพราะเซิร์ฟเวอร์อาจบันทึกไปแล้วแต่คำตอบมาไม่ถึง
+    expireResponses();
+  }
+}
+
+async function request<T>(path: string, init: RequestInit): Promise<T> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
 
@@ -51,4 +66,10 @@ export async function apiFetch<T>(
     throw new ApiError(res.status, "INVALID_RESPONSE", "เซิร์ฟเวอร์ตอบข้อมูลไม่ถูกต้อง ลองใหม่อีกครั้ง");
   }
   return body.data as T;
+}
+
+// โหลดข้อมูลมาแสดง ถ้าเพิ่งโหลดไปไม่เกิน freshMs ใช้ของเดิม ไม่เรียก API ซ้ำ
+// ผลเช็กชื่อ ภาพสด และลิงก์ชั่วคราวให้ใช้ apiFetch
+export function apiGet<T>(path: string, freshMs = FRESH_MS): Promise<T> {
+  return reuse(path, freshMs, () => apiFetch<T>(path));
 }
