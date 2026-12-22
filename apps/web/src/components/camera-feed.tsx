@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { API_URL, ApiError, apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
 import { clock, gapAt, spanAt, type Span } from "@/lib/cctv";
+import { liveProblem } from "@/lib/live-problem";
 import type { CameraKind, LiveTicket } from "@/lib/types";
 
 // มาจาก /mediamtx/reader.js ของ MediaMTX (โหลดที่หน้าแม่)
@@ -24,9 +25,10 @@ declare global {
 }
 
 const RETRY_MS = 3000;
+// กล้องยังไม่เปิด รอจนถึงเวลาเปิดแล้วต่อให้เอง
+const NOT_LIVE_RETRY_MS = 15_000;
 // ลองใหม่ก็ไม่หาย หยุดต่อแล้วบอกผู้ใช้
 const PERMANENT = [
-  "NOT_LIVE",
   "NO_CAMERA",
   "SESSION_NOT_FOUND",
   "MEDIA_NOT_CONFIGURED",
@@ -127,10 +129,11 @@ export function CameraFeed({
         reader = new ReaderClass({
           url: ticket.whepUrl,
           token: ticket.token,
-          onError: () => {
+          onError: (err) => {
             reader?.close();
             reader = null;
             if (closed) return;
+            setLiveError(liveProblem(err));
             setLiveState("reconnecting");
             timer = setTimeout(() => void connect(), RETRY_MS);
           },
@@ -148,6 +151,12 @@ export function CameraFeed({
         ) {
           setLiveState("stopped");
           setLiveError(e.message);
+          return;
+        }
+        if (e instanceof ApiError && e.code === "NOT_LIVE") {
+          setLiveState("stopped");
+          setLiveError(e.message);
+          timer = setTimeout(() => void connect(), NOT_LIVE_RETRY_MS);
           return;
         }
         setLiveError(await handleApiError(e, router));
@@ -301,9 +310,16 @@ export function CameraFeed({
       cover =
         liveState === "stopped"
           ? (liveError ?? "ไม่มีภาพจากกล้อง")
-          : liveState === "reconnecting"
-            ? "ภาพหลุด กำลังต่อใหม่..."
-            : "กำลังต่อกล้อง...";
+          : liveState === "reconnecting" ? (
+              <>
+                <b className="font-medium text-white">
+                  {liveError ?? "ภาพหลุด"}
+                </b>
+                <span>กำลังต่อใหม่...</span>
+              </>
+            ) : (
+              "กำลังต่อกล้อง..."
+            );
   } else if (!span) {
     const gap = gapAt(spans, t);
     cover = gap ? (
