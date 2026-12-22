@@ -12,6 +12,8 @@ export interface LeaveDraft {
   reason: string;
   documentDetails: DocumentDetails;
   missingFields: string[];
+  // เอกสารไม่เหมือนใบลา หรือไม่พบชื่อผู้ส่ง เตือนเฉย ๆ ยังส่งได้
+  warnings?: string[];
 }
 export const DOCUMENT_FIELDS = [
   ['facility', 'สถานพยาบาล'],

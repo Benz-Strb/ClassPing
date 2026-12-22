@@ -4,6 +4,7 @@ import type { LeaveOcrClient } from './leave-ocr.client.js';
 import type { AppUser } from '../users/users.service.js';
 import { LeaveController } from './leave.controller.js';
 import type { LeaveRepo, LeaveSessionOption } from './leave.repo.js';
+import { checkLeaveDocument, NAME_MISSING, NOT_LEAVE } from './leave-check.js';
 import { extractLeaveDraft, documentDetailsSchema } from './leave-draft.js';
 import { LeaveService, extractLeaveReason } from './leave.service.js';
 import { PreviewLimitGuard, SubmitLimitGuard } from './preview-limit.guard.js';
@@ -116,7 +117,16 @@ describe('LeaveService', () => {
     ).resolves.toEqual({
       text,
       ...extractLeaveDraft(text),
+      warnings: checkLeaveDocument(text, student),
     });
+  });
+
+  it('หน้าอาจารย์ได้คำเตือนเมื่อแนบเอกสารผิด', async () => {
+    const { service, repo } = setup();
+    vi.mocked(repo.listForTeacher).mockResolvedValue([
+      { ocrText: 'ใบเสร็จรับเงิน\n66000001', student: { studentId: '66000001', fullName: 'สมมติ ตัวอย่าง' } },
+    ] as never);
+    await expect(service.listForTeacher(teacher)).resolves.toMatchObject([{ warnings: [NOT_LEAVE] }]);
   });
 
   it('บันทึกฟิลด์ที่ผู้ใช้ตรวจแก้แล้วแยกจากข้อความ OCR', async () => {
@@ -156,6 +166,7 @@ describe('LeaveService', () => {
     ).resolves.toEqual({
       text: 'ใบลาป่วย',
       ...extractLeaveDraft('ใบลาป่วย'),
+      warnings: [NAME_MISSING],
     });
     expect(repo.createRequest).not.toHaveBeenCalled();
     expect(repo.uploadEvidence).not.toHaveBeenCalled();

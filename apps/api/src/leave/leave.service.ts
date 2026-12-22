@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { checkLeaveDocument } from './leave-check.js';
 import { documentDetailsSchema, extractLeaveDraft } from './leave-draft.js';
 import { parseBody } from '../common/validate.js';
 import { randomUUID } from 'node:crypto';
@@ -103,7 +104,7 @@ export class LeaveService {
       .join('\n')
       .trim();
     await writeOcrTextLog(user, 'ใบลา', ocr.lines.map((line) => line.text).join('\n'));
-    return { text, ...extractLeaveDraft(text) };
+    return { text, ...extractLeaveDraft(text), warnings: checkLeaveDocument(text, user) };
   }
 
   async submit(
@@ -296,11 +297,12 @@ export class LeaveService {
     return this.repo.listByStudent(user.id);
   }
 
-  listForTeacher(user: AppUser): Promise<LeaveRequestView[]> {
+  async listForTeacher(user: AppUser): Promise<LeaveRequestView[]> {
     if (user.role !== 'teacher') {
       throw new AppError(403, 'FORBIDDEN', 'ดูคิวตรวจคำขอลาได้เฉพาะอาจารย์');
     }
-    return this.repo.listForTeacher(user.id);
+    const requests = await this.repo.listForTeacher(user.id);
+    return requests.map((request) => ({ ...request, warnings: checkLeaveDocument(request.ocrText, request.student) }));
   }
 
   async listPending(user: AppUser): Promise<LeaveRequestView[]> {

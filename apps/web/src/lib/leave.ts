@@ -48,6 +48,7 @@ export type LeaveRequest = {
   status: LeaveStatus;
   reviewNote: string | null;
   ocrText: string;
+  warnings?: string[];
   ocrStatus: OcrStatus;
   createdAt: string;
   attachments: { fileName: string; mime: string; size: number }[];

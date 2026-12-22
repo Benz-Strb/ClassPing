@@ -44,11 +44,14 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
     null,
   );
   const evidenceUri = useRef<string | null>(null);
+  // เหตุผลที่กรอกให้จากไฟล์ล่าสุด เปลี่ยนไฟล์แล้วต้องล้าง แต่ไม่ล้างที่นักศึกษาพิมพ์เอง
+  const autoReason = useRef("");
   const [busy, setBusy] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [reading, setReading] = useState(false);
   const [ocrError, setOcrError] = useState<string | null>(null);
   const [ocrText, setOcrText] = useState<string | null>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   // ข้อความโหลดไม่สำเร็จแยกจากข้อความตรวจฟอร์ม ล้างเมื่อโหลดสำเร็จ
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -101,7 +104,9 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
     try {
       const draft = await previewLeave(targetSessionId, uri);
       setOcrText(draft.text);
+      setWarnings(draft.warnings ?? []);
       setReason(current => current.trim() ? current : draft.reason);
+      autoReason.current = draft.reason;
       setDocumentDetails(current => Object.fromEntries(
         DOCUMENT_FIELDS.map(([key]) => [key, current[key] || draft.documentDetails[key] || '']),
       ) as unknown as DocumentDetails);
@@ -161,6 +166,10 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
       const uri = candidateUri;
       evidenceUri.current = uri;
       setEvidence({ uri, fileName });
+      setWarnings([]);
+      const previousReason = autoReason.current;
+      autoReason.current = "";
+      setReason(current => current === previousReason ? "" : current);
       setDocumentDetails({ ...EMPTY_DOCUMENT_DETAILS });
       candidateUri = null;
       setOcrText(null);
@@ -211,6 +220,7 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
       discardLeaveEvidence(evidence.uri);
       evidenceUri.current = null;
       setEvidence(null);
+      setWarnings([]);
       setOcrText(null);
       setReason("");
       setDocumentDetails({ ...EMPTY_DOCUMENT_DETAILS });
@@ -339,6 +349,7 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
           </Pressable>
         )}
         {ocrError && <Text accessibilityRole="alert" style={styles.error}>{ocrError}</Text>}
+        {!reading && warnings.map((warning) => <Text key={warning} accessibilityRole="alert" style={styles.error}>{warning}</Text>)}
         {ocrText !== null && (
           <View accessibilityLiveRegion="polite">
             <Text style={styles.help}>

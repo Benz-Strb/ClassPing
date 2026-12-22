@@ -154,6 +154,9 @@ function TeacherLeaveReviewPage() {
                   <strong className="text-cp-ink">OCR:</strong>{" "}
                   <span className="text-cp-muted">{OCR_STATUS_LABEL[request.ocrStatus]}</span>
                 </p>
+                {request.warnings?.map((warning) => (
+                  <p key={warning} className="rounded-lg border border-cp-warning-border bg-cp-warning-bg px-3 py-2 font-medium text-cp-warning">{warning}</p>
+                ))}
                 {request.ocrText && (
                   <p className="whitespace-pre-wrap rounded-lg border border-cp-border bg-cp-surface p-3 text-xs leading-relaxed text-cp-muted">
                     {request.ocrText}

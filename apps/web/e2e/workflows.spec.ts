@@ -469,6 +469,18 @@ test('home links to the chosen leave request', async ({ context, page }) => {
   await expect(page.locator('#request-leave-5')).toBeInViewport();
 });
 
+test('leave review warns about a wrong document but can still approve', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  const warning = 'เอกสารนี้ไม่เหมือนใบรับรองแพทย์หรือใบลา กรุณาตรวจว่าแนบถูกไฟล์';
+  await page.route(`${backend}/leave-requests/review`, (route) =>
+    route.fulfill({ json: { data: [{ ...leaveRequest, warnings: [warning] }] } }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/leave/review');
+  await expect(page.getByText(warning)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'อนุมัติ', exact: true })).toBeEnabled();
+  await page.screenshot({ path: test.info().outputPath('leave-warning.png') });
+});
+
 test('leave review shows the latest status after a conflict', async ({ context, page }) => {
   await setSession(context, 'teacher');
   let reviewed = false;
