@@ -1,26 +1,58 @@
 "use client";
 
 import Link from "next/link";
-import { notify } from "@/components/notifications";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { apiFetch } from "@/lib/api";
-import { handleApiError } from "@/lib/auth-error";
-import { badgeClass, ui } from "@/lib/ui";
-import type { Course, Me } from "@/lib/types";
+import { CourseFields, CourseRow, type CourseFormValue } from "@/components/course-list";
+import { DeleteCourseButton } from "@/components/delete-course-button";
+import { Dialog } from "@/components/dialog";
+import { notify } from "@/components/notifications";
 import { RetryButton } from "@/components/retry-button";
 import { TimetableImport } from "@/components/timetable-import";
-import { DeleteCourseButton } from "@/components/delete-course-button";
+import { apiFetch } from "@/lib/api";
+import { handleApiError } from "@/lib/auth-error";
+import { roomLabel } from "@/lib/text";
+import { addDays, bangkokDate, formatDay, formatTime } from "@/lib/time";
+import type { Course, Me, SessionView } from "@/lib/types";
+import { ui } from "@/lib/ui";
+import { useCourseReports } from "@/lib/use-course-reports";
+import { CardSkeleton } from "@/components/skeleton";
+
+const EMPTY: CourseFormValue = { code: "", name: "", section: "" };
+
+// คาบถัดไปของแต่ละวิชาใน 7 วันนี้
+function useNextSessions(courses: Course[] | null) {
+  const [next, setNext] = useState<Record<string, SessionView | null>>({});
+  useEffect(() => {
+    if (!courses?.length) return;
+    let active = true;
+    const today = bangkokDate(new Date());
+    for (const course of courses) {
+      apiFetch<SessionView[]>(`/courses/${course.id}/sessions?from=${today}&to=${addDays(today, 6)}`)
+        .then((sessions) => {
+          const session = sessions.filter((item) => !item.cancelled && Date.parse(item.endsAt) > Date.now()).sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0];
+          if (active) setNext((value) => ({ ...value, [course.id]: session ?? null }));
+        })
+        .catch(() => {});
+    }
+    return () => { active = false; };
+  }, [courses]);
+  return next;
+}
 
 export default function CoursesPage() {
   const router = useRouter();
   const [courses, setCourses] = useState<Course[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState({ code: "", name: "", section: "" });
+  const [form, setForm] = useState(EMPTY);
+  // "new" = กำลังสร้าง, id = กำลังแก้วิชานั้น
   const [editing, setEditing] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-
   const [version, setVersion] = useState(0);
+  const next = useNextSessions(courses);
+  const { reports } = useCourseReports(courses);
+  const [today] = useState(() => bangkokDate(new Date()));
 
   useEffect(() => {
     Promise.all([apiFetch<Course[]>("/courses"), apiFetch<Me>("/me")])
@@ -31,157 +63,96 @@ export default function CoursesPage() {
       .catch(async (e: unknown) => setError(await handleApiError(e, router)));
   }, [router, version]);
 
-  async function create(event: React.FormEvent) {
+  function open(course: Course | null) {
+    setForm(course ? { code: course.code, name: course.name, section: course.section ?? "" } : EMPTY);
+    setFormError(null);
+    setEditing(course?.id ?? "new");
+  }
+
+  async function save(event: React.FormEvent) {
     event.preventDefault();
+    const creating = editing === "new";
     setSaving(true);
-    setError(null);
+    setFormError(null);
     try {
-      await apiFetch<Course>(editing ? `/courses/${editing}` : "/courses", { method: editing ? "PATCH" : "POST", body: JSON.stringify(form) });
-      notify(`${editing ? "แก้ไข" : "สร้าง"}วิชา ${form.code} แล้ว`);
+      await apiFetch<Course>(creating ? "/courses" : `/courses/${editing}`, { method: creating ? "POST" : "PATCH", body: JSON.stringify(form) });
+      notify(`${creating ? "สร้าง" : "แก้ไข"}วิชา ${form.code} แล้ว`);
       setEditing(null);
-      setForm({ code: "", name: "", section: "" });
       setVersion((v) => v + 1);
     } catch (e) {
-      setError(await handleApiError(e, router));
+      setFormError(await handleApiError(e, router));
     } finally {
       setSaving(false);
     }
   }
 
+  function detailOf(course: Course) {
+    const session = next[course.id];
+    return [
+      course.section && `กลุ่ม ${course.section}`,
+      session && `${session.onDate === today ? "วันนี้" : formatDay(session.onDate)} ${formatTime(session.startsAt)}`,
+      session && roomLabel(session.roomName),
+      session === null && "ไม่มีคาบใน 7 วันนี้",
+    ].filter(Boolean).join(", ");
+  }
+
   return (
-    <main className="flex flex-col gap-6 xl:h-full xl:overflow-hidden cp-enter">
-      <header className={`${ui.pageHeader} shrink-0`}>
-        <div>
-          <h1>รายวิชาของฉัน</h1>
-          <p className="mt-1 text-sm text-cp-muted">จัดการรายวิชา ตารางเรียน รายชื่อนักศึกษา และการเช็คชื่อ</p>
+    <main>
+      <header className={ui.pageHeader}>
+        <h1>รายวิชา</h1>
+        <div className="flex flex-wrap gap-2.5">
+          {courses && <TimetableImport courses={courses} onImported={() => setVersion((v) => v + 1)} />}
+          <button type="button" className={ui.btnPrimary} disabled={!courses} onClick={() => open(null)}>สร้างวิชา</button>
         </div>
-        {courses && <span className={badgeClass("info")}>{courses.length} รายวิชา</span>}
       </header>
 
       {error && <p role="alert">{error}</p>}
+      {courses === null ? (
+        error ? <div><RetryButton /></div> : <CardSkeleton rows={5} avatar />
+      ) : courses.length === 0 ? (
+        <section className={ui.surface}>
+          <h2>ยังไม่มีวิชา</h2>
+          <p className="mt-1 text-cp-muted">สร้างวิชาเอง หรืออัปโหลดตารางเรียนให้ระบบอ่านก็ได้</p>
+        </section>
+      ) : (
+        <section className={ui.surface} aria-label="รายวิชาที่สอน">
+          <ul className="cp-rows">
+            {courses.map((course, index) => (
+              <CourseRow
+                key={course.id}
+                course={course}
+                index={index}
+                href={`/courses/${course.id}/checkin`}
+                detail={detailOf(course)}
+                report={reports[course.id]}
+                actions={
+                  <>
+                    <Link href={`/courses/${course.id}/students`} className={ui.link}>นักศึกษา</Link>
+                    <Link href={`/courses/${course.id}/reports`} className={ui.link}>รายงาน</Link>
+                    <button type="button" className={ui.link} aria-label={`แก้ไขวิชา ${course.code}`} onClick={() => open(course)}>แก้ไข</button>
+                    <DeleteCourseButton
+                      course={course}
+                      onDeleted={() => setCourses((value) => value?.filter((item) => item.id !== course.id) ?? null)}
+                      onError={setError}
+                    />
+                  </>
+                }
+              />
+            ))}
+          </ul>
+        </section>
+      )}
 
-      <div className="grid items-start gap-6 xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-stretch xl:overflow-hidden">
-        <div className="grid min-w-0 gap-6 xl:min-h-0 xl:content-start xl:overflow-y-auto xl:overscroll-y-contain">
-          <section className={ui.surface} aria-labelledby="my-courses-title">
-            <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
-              <h2 id="my-courses-title">รายวิชา</h2>
-              <span className="text-xs font-medium text-cp-muted">{courses ? `${courses.length} รายวิชา` : ""}</span>
-            </div>
-            {courses === null ? (
-              error ? <RetryButton /> : <p role="status" className={ui.feedback}>กำลังโหลดรายวิชา...</p>
-            ) : courses.length === 0 ? (
-              <p className={ui.feedback}>ยังไม่มีวิชา</p>
-            ) : (
-              <ul className="divide-y divide-cp-border">
-                {courses.map((course) => (
-                  <li key={course.id} className="grid grid-cols-1 items-center gap-3 rounded-[10px] px-2 hover:bg-cp-surface-subtle max-sm:gap-0 max-sm:pb-4 sm:grid-cols-[minmax(0,1fr)_auto]">
-                    <Link
-                      href={`/courses/${course.id}/students`}
-                      className="grid min-h-12 grid-cols-[72px_minmax(0,1fr)_16px] items-center gap-2.5 py-4.5 px-1 text-cp-ink no-underline sm:grid-cols-[88px_minmax(0,1fr)_auto] sm:gap-4"
-                    >
-                      <span className={ui.codePill}>{course.code}</span>
-                      <span className="grid gap-0.5 min-w-0">
-                        <h2 className="text-base font-semibold text-cp-ink [overflow-wrap:anywhere]">{course.name}</h2>
-                        {course.section && <small className="text-xs text-cp-muted">กลุ่ม {course.section}</small>}
-                      </span>
-                      <span className="text-xl text-cp-action" aria-hidden="true">&rsaquo;</span>
-                    </Link>
-                    <div className="flex flex-wrap items-center gap-1 sm:justify-end">
-                      <button className={ui.btnSecondarySm} disabled={saving} aria-label={`แก้ไขวิชา ${course.code}`} onClick={() => {
-                        setEditing(course.id);
-                        setForm({ code: course.code, name: course.name, section: course.section ?? "" });
-                        document.getElementById("course-code")?.focus();
-                      }}>แก้ไข</button>
-                      <Link href={`/courses/${course.id}/checkin`} className={ui.btnSecondarySm}>
-                        เช็คชื่อ
-                      </Link>
-                      <DeleteCourseButton
-                        course={course}
-                        onDeleted={() => {
-                          setCourses(value => value?.filter(item => item.id !== course.id) ?? null);
-                          if (editing === course.id) {
-                            setEditing(null);
-                            setForm({ code: "", name: "", section: "" });
-                          }
-                        }}
-                        onError={setError}
-                      />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
-
-        <aside
-          className="grid min-w-0 gap-5 sm:grid-cols-2 xl:min-h-0 xl:grid-cols-1 xl:content-start xl:overflow-y-auto xl:overscroll-y-contain"
-          aria-label="เครื่องมือรายวิชา"
-        >
-          <section className={ui.surface}>
-            <h2 className="mb-3">งานที่ต้องตรวจ</h2>
-            <Link href="/leave/review" className={ui.toolLink}>
-              <span>ตรวจคำขอลา</span>
-              <span aria-hidden="true" className="text-cp-action">&rsaquo;</span>
-            </Link>
-            <Link href="/live" className={ui.toolLink}>
-              <span>คาบเรียนและกล้อง</span>
-              <span aria-hidden="true" className="text-cp-action">&rsaquo;</span>
-            </Link>
-          </section>
-
-          <section className={`${ui.surface} space-y-4`}>
-            <div>
-              <h2>{editing ? "แก้ไขวิชา" : "สร้างวิชา"}</h2>
-              <p className="mt-1 text-[13.5px] leading-relaxed text-cp-muted">เพิ่มรายวิชาใหม่หรือนำเข้าตารางจากเอกสาร</p>
-            </div>
-            {courses && <TimetableImport courses={courses} onImported={() => setVersion(v => v + 1)} />}
-            <form onSubmit={create} className="space-y-4 border-t border-cp-border pt-3">
-              <div className="grid gap-3">
-                <label className={ui.fieldLabel}>
-                  <span>รหัสวิชา</span>
-                  <input
-                    required
-                    id="course-code"
-                    aria-label="รหัสวิชา"
-                    placeholder="รหัสวิชา เช่น CS101"
-                    value={form.code}
-                    onChange={(e) => setForm({ ...form, code: e.target.value })}
-                  />
-                </label>
-                <label className={ui.fieldLabel}>
-                  <span>ชื่อวิชา</span>
-                  <input
-                    required
-                    aria-label="ชื่อวิชา"
-                    placeholder="ชื่อวิชา"
-                    value={form.name}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  />
-                </label>
-                <label className={ui.fieldLabel}>
-                  <span>กลุ่มเรียน</span>
-                  <input
-                    aria-label="กลุ่มเรียน"
-                    placeholder="กลุ่มเรียน"
-                    value={form.section}
-                    onChange={(e) => setForm({ ...form, section: e.target.value })}
-                  />
-                </label>
-              </div>
-              <button
-                disabled={saving}
-                className="w-full rounded-lg action-filled px-4 py-2.5 disabled:opacity-50"
-              >
-                {saving ? "กำลังบันทึก..." : editing ? "บันทึกการแก้ไข" : "สร้างวิชา"}
-              </button>
-              {editing && <button type="button" className={ui.btnSecondary} disabled={saving} onClick={() => {
-                setEditing(null); setForm({ code: "", name: "", section: "" });
-              }}>ยกเลิกการแก้ไข</button>}
-            </form>
-          </section>
-        </aside>
-      </div>
+      <Dialog open={editing !== null} title={editing === "new" ? "สร้างวิชา" : "แก้ไขวิชา"} onClose={() => { if (!saving) setEditing(null); }}>
+        <form onSubmit={save} className="grid gap-4">
+          <CourseFields form={form} onChange={setForm} />
+          {formError && <p role="alert">{formError}</p>}
+          <div className="mt-1 flex flex-wrap justify-end gap-2.5">
+            <button type="button" className={ui.btnSecondary} disabled={saving} onClick={() => setEditing(null)}>ยกเลิก</button>
+            <button className={ui.btnPrimary} disabled={saving}>{saving ? "กำลังบันทึก..." : editing === "new" ? "สร้างวิชา" : "บันทึกการแก้ไข"}</button>
+          </div>
+        </form>
+      </Dialog>
     </main>
   );
 }

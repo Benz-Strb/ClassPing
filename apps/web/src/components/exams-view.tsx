@@ -1,13 +1,19 @@
 "use client";
 
-import { confirmAction } from "@/components/notifications";
-
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { confirmAction, notify } from "@/components/notifications";
 import { ApiError, apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
-import { addDays, bangkokDate, formatDate } from "@/lib/time";
+import { roomLabel } from "@/lib/text";
+import { addDays, bangkokDate, formatDay } from "@/lib/time";
 import type { Exam, Person, Room, Rules } from "@/lib/types";
+import { badgeClass, ui } from "@/lib/ui";
+import { DateInput, Select, TimeInput } from "./controls";
+import { Dialog } from "./dialog";
+import { fromRulesForm, RuleFields, toRulesForm, type RulesForm } from "./rule-fields";
+import { CardSkeleton } from "./skeleton";
 
 interface Data {
   exams: Exam[];
@@ -16,33 +22,19 @@ interface Data {
   rules: Rules;
 }
 
-// ช่องตัวเลขเก็บเป็นข้อความ ให้ลบแล้วพิมพ์ใหม่ได้
-interface ExamForm {
+interface ExamForm extends RulesForm {
   title: string;
   date: string;
   start: string;
   end: string;
   roomId: string;
-  lateAfterMin: string;
-  absentAtEnd: boolean;
-  absentAfterMin: string;
-  outOfRoomLimitMin: string;
   proctorIds: string[];
 }
-
-const STATUS = {
-  upcoming: { label: "ยังไม่เริ่ม", className: "bg-gray-100 text-gray-700" },
-  live: { label: "กำลังสอบ", className: "bg-green-100 text-green-800" },
-  ended: { label: "จบแล้ว", className: "bg-gray-100 text-gray-500" },
-};
 
 const statusOf = (exam: Exam, now: Date) =>
   new Date(exam.endsAt) <= now ? "ended" : new Date(exam.startsAt) <= now ? "live" : "upcoming";
 
 const personName = (p: Person) => p.name ?? p.email;
-
-// อาจารย์กดยกเลิกตอนถามยืนยัน ไม่ต้องขึ้น error
-class Cancelled extends Error {}
 
 export function ExamsView() {
   const { id } = useParams<{ id: string }>();
@@ -53,6 +45,7 @@ export function ExamsView() {
   // "new" = กำลังเพิ่ม, id = กำลังแก้คาบนั้น
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState<ExamForm | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -62,364 +55,204 @@ export function ExamsView() {
       apiFetch<Person[]>("/teachers"),
       apiFetch<Rules>(`/courses/${id}/rules`),
     ])
-      .then(([exams, rooms, teachers, rules]) => setData({ exams, rooms, teachers, rules }))
+      .then(([exams, rooms, teachers, rules]) => { setData({ exams, rooms, teachers, rules }); setError(null); })
       .catch(async (e: unknown) => setError(await handleApiError(e, router)));
   }, [id, router, version]);
 
-  async function run(action: () => Promise<unknown>) {
-    setBusy(true);
-    setError(null);
-    try {
-      await action();
-      setEditing(null);
-      setForm(null);
-      setVersion((v) => v + 1);
-    } catch (e) {
-      if (!(e instanceof Cancelled)) setError(await handleApiError(e, router));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (!data) return error ? <p className="text-red-600">{error}</p> : <p>กำลังโหลด...</p>;
+  if (!data) return error ? <p role="alert">{error}</p> : <CardSkeleton rows={4} title />;
 
   const now = new Date();
   const upcoming = data.exams.filter((e) => statusOf(e, now) !== "ended");
   const past = data.exams.filter((e) => statusOf(e, now) === "ended").reverse();
-  const lockedExam = editing && editing !== "new" ? data.exams.find((e) => e.id === editing) : null;
+  const locked = Boolean(data.exams.find((e) => e.id === editing)?.locked);
 
   function startNew() {
     setEditing("new");
+    setFormError(null);
     setForm({
       title: "",
       date: addDays(bangkokDate(new Date()), 7),
       start: "09:00",
       end: "12:00",
       roomId: data!.rooms[0]?.id ?? "",
-      lateAfterMin: String(data!.rules.lateAfterMin),
-      absentAtEnd: data!.rules.absentAfterMin === null,
-      absentAfterMin: String(data!.rules.absentAfterMin ?? 30),
-      outOfRoomLimitMin: String(data!.rules.outOfRoomLimitMin),
+      ...toRulesForm(data!.rules),
       proctorIds: [],
     });
   }
 
   function startEdit(exam: Exam) {
     setEditing(exam.id);
+    setFormError(null);
     setForm({
       title: exam.title,
       date: exam.onDate,
       start: exam.start,
       end: exam.end,
       roomId: exam.room.id,
-      lateAfterMin: String(exam.lateAfterMin),
-      absentAtEnd: exam.absentAfterMin === null,
-      absentAfterMin: String(exam.absentAfterMin ?? 30),
-      outOfRoomLimitMin: String(exam.outOfRoomLimitMin),
+      ...toRulesForm(exam),
       proctorIds: exam.proctors.map((p) => p.id),
     });
   }
 
-  function save(event: React.FormEvent) {
+  async function save(event: React.FormEvent) {
     event.preventDefault();
     if (!form) return;
-    const payload = {
-      title: form.title,
-      date: form.date,
-      start: form.start,
-      end: form.end,
-      roomId: form.roomId,
-      lateAfterMin: Number(form.lateAfterMin),
-      absentAfterMin: form.absentAtEnd ? null : Number(form.absentAfterMin),
-      outOfRoomLimitMin: Number(form.outOfRoomLimitMin),
-      proctorIds: form.proctorIds,
-    };
+    const { title, date, start, end, roomId, proctorIds } = form;
     const send = (replaceClasses: boolean) => {
-      const body = JSON.stringify({ ...payload, replaceClasses });
+      const body = JSON.stringify({ title, date, start, end, roomId, ...fromRulesForm(form), proctorIds, replaceClasses });
       return editing === "new"
         ? apiFetch(`/courses/${id}/exams`, { method: "POST", body })
         : apiFetch(`/exams/${editing}`, { method: "PATCH", body });
     };
-    void run(async () => {
+    setBusy(true);
+    setFormError(null);
+    try {
       try {
         await send(false);
       } catch (e) {
         // ทับคาบเรียนของวิชานี้ ถามก่อนว่าจะให้คาบสอบแทนไหม
         if (!(e instanceof ApiError) || e.code !== "REPLACES_CLASS") throw e;
-        if (!(await confirmAction(`${e.message}\n\nยืนยันไหม`))) throw new Cancelled();
+        if (!(await confirmAction(e.message, { title: "ให้คาบสอบแทนคาบเรียน?", confirmLabel: "ใช้คาบสอบแทน" }))) return;
         await send(true);
       }
-    });
+      notify(editing === "new" ? `เพิ่ม ${title} แล้ว` : `แก้ ${title} แล้ว`);
+      setEditing(null);
+      setVersion((v) => v + 1);
+    } catch (e) {
+      setFormError(await handleApiError(e, router));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function remove(exam: Exam) {
-    if (!(await confirmAction(`ลบคาบสอบ "${exam.title}" ใช่ไหม`))) return;
-    void run(() => apiFetch(`/exams/${exam.id}`, { method: "DELETE" }));
+    if (!(await confirmAction(`${exam.title} ${formatDay(exam.onDate)} ${exam.start}–${exam.end}`, { title: "ลบคาบสอบนี้?", confirmLabel: "ลบ", danger: true }))) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/exams/${exam.id}`, { method: "DELETE" });
+      notify(`ลบ ${exam.title} แล้ว`);
+      setVersion((v) => v + 1);
+    } catch (e) {
+      setError(await handleApiError(e, router));
+    } finally {
+      setBusy(false);
+    }
   }
 
   const examRow = (exam: Exam) => {
-    const status = STATUS[statusOf(exam, now)];
+    const status = statusOf(exam, now);
     return (
-      <li key={exam.id} className="space-y-1 px-4 py-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span>
-            <span className="font-medium">{exam.title}</span>{" "}
-            <span className={`rounded-full px-2 py-0.5 text-xs ${status.className}`}>
-              {status.label}
-            </span>
-          </span>
-          {statusOf(exam, now) !== "ended" && (
-            <span className="space-x-3 text-sm">
-              <button
-                disabled={busy}
-                onClick={() => startEdit(exam)}
-                className="text-blue-600 hover:underline"
-              >
-                {exam.locked ? "เปลี่ยนคนคุมสอบ" : "แก้"}
-              </button>
-              {!exam.locked && (
-                <button
-                  disabled={busy}
-                  onClick={() => remove(exam)}
-                  className="text-red-600 hover:underline"
-                >
-                  ลบ
-                </button>
-              )}
-            </span>
+      <li key={exam.id} className="flex-wrap">
+        <div className="min-w-0 flex-[1_1_260px]">
+          <p className="flex flex-wrap items-center gap-2.5">
+            <strong className="font-semibold [overflow-wrap:anywhere]">{exam.title}</strong>
+            {status === "live" && <span className={badgeClass("live")}>กำลังสอบ</span>}
+          </p>
+          <p className="text-sm text-cp-muted">
+            {formatDay(exam.onDate)} {exam.start}–{exam.end}, {roomLabel(exam.room.name)}
+            <br />
+            คุมสอบ: {exam.proctors.length ? exam.proctors.map(personName).join(", ") : "ยังไม่ได้เลือก"}
+            <br />
+            สายหลัง {exam.lateAfterMin} นาที, {exam.absentAfterMin === null ? "ขาดเมื่อหมดคาบ" : `ขาดหลัง ${exam.absentAfterMin} นาที`}, นอกห้องเกิน {exam.outOfRoomLimitMin} นาที
+          </p>
+        </div>
+        <div className="-mx-2.5 flex flex-wrap">
+          {status === "ended" ? (
+            <Link className={ui.link} href={`/courses/${id}/reports?kind=exam&startDate=${exam.onDate}&endDate=${exam.onDate}`}>ดูผล</Link>
+          ) : (
+            <>
+              <button type="button" disabled={busy} className={ui.link} onClick={() => startEdit(exam)}>{exam.locked ? "เปลี่ยนคนคุมสอบ" : "แก้"}</button>
+              {!exam.locked && <button type="button" disabled={busy} className={ui.link} data-tone="quiet" onClick={() => void remove(exam)}>ลบ</button>}
+            </>
           )}
         </div>
-        <p className="text-sm text-gray-700">
-          {formatDate(exam.onDate)} {exam.start}-{exam.end} · {exam.room.name} · สายหลัง{" "}
-          {exam.lateAfterMin} นาที ·{" "}
-          {exam.absentAfterMin === null ? "ขาดเมื่อหมดคาบ" : `ขาดหลัง ${exam.absentAfterMin} นาที`}{" "}
-          · นอกห้องเกิน {exam.outOfRoomLimitMin} นาที
-        </p>
-        <p className="text-sm text-gray-600">
-          คุมสอบ:{" "}
-          {exam.proctors.length ? exam.proctors.map(personName).join(", ") : "ยังไม่ได้เลือก"}
-        </p>
       </li>
     );
   };
 
   return (
-    <section className="exams-view space-y-8">
-      {error && <p className="text-red-600">{error}</p>}
+    <>
+      {error && <p role="alert">{error}</p>}
+      <section className={ui.surface} aria-labelledby="exams-title">
+        <div className={ui.sectionHeader}>
+          <h2 id="exams-title">คาบสอบ</h2>
+          <button type="button" className={ui.btnPrimary} onClick={startNew}>เพิ่มคาบสอบ</button>
+        </div>
+        {upcoming.length === 0 ? <p className="text-cp-muted">ยังไม่มีคาบสอบ</p> : <ul className="cp-rows">{upcoming.map(examRow)}</ul>}
+      </section>
+      {past.length > 0 && (
+        <section className={ui.surface} aria-labelledby="past-exams-title">
+          <h2 id="past-exams-title">สอบไปแล้ว</h2>
+          <ul className="cp-rows">{past.map(examRow)}</ul>
+        </section>
+      )}
 
-      <div className="space-y-3">
-        <h2 className="font-medium">คาบสอบ</h2>
-        <p className="text-sm text-gray-600">
-          กล้องหน้าห้องเช็คชื่อด้วยใบหน้าเหมือนคาบเรียน
-        </p>
-        {upcoming.length === 0 && <p className="text-gray-600">ยังไม่มีคาบสอบ</p>}
-        {upcoming.length > 0 && <ul className="divide-y rounded-lg border">{upcoming.map(examRow)}</ul>}
-
-        {form ? (
-          <form onSubmit={save} className="space-y-4 rounded-lg border p-4">
-            <h3 className="font-medium">
-              {editing === "new" ? "เพิ่มคาบสอบ" : lockedExam?.locked ? "เปลี่ยนคนคุมสอบ" : "แก้คาบสอบ"}
-            </h3>
-            {lockedExam?.locked && (
-              <p className="text-sm text-gray-600">กล้องเริ่มเช็คชื่อแล้ว แก้ได้แค่คนคุมสอบ</p>
+      <Dialog open={editing !== null} title={editing === "new" ? "เพิ่มคาบสอบ" : locked ? "เปลี่ยนคนคุมสอบ" : "แก้คาบสอบ"} onClose={() => { if (!busy) setEditing(null); }}>
+        {form && (
+          <form onSubmit={save} className="grid gap-4">
+            {locked ? <p className="text-cp-muted">กล้องเริ่มเช็กชื่อแล้ว แก้ได้แค่คนคุมสอบ</p> : (
+              <>
+                <label className={ui.fieldLabel}>
+                  ชื่อการสอบ
+                  <input required maxLength={100} placeholder="เช่น สอบกลางภาค" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+                </label>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className={ui.fieldLabel}>วันที่<DateInput required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></label>
+                  <label className={ui.fieldLabel}>
+                    ห้อง
+                    <Select required value={form.roomId} onChange={(e) => setForm({ ...form, roomId: e.target.value })}>
+                      {data.rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
+                    </Select>
+                  </label>
+                  <label className={ui.fieldLabel}>เริ่ม<TimeInput required value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })} /></label>
+                  <label className={ui.fieldLabel}>จบ<TimeInput required value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} /></label>
+                </div>
+                <fieldset className="grid gap-4 border-t border-cp-border pt-4 sm:grid-cols-2">
+                  <legend className="sr-only">เกณฑ์ของคาบสอบ</legend>
+                  <RuleFields form={form} onChange={setForm} />
+                </fieldset>
+              </>
             )}
-            <ExamFields
-              form={form}
-              rooms={data.rooms}
-              locked={!!lockedExam?.locked}
-              onChange={setForm}
-            />
-            <Proctors
-              teachers={data.teachers}
-              selected={form.proctorIds}
-              onChange={(proctorIds) => setForm({ ...form, proctorIds })}
-            />
-            <div className="space-x-3">
-              <button
-                disabled={busy}
-                className="rounded-lg action-filled px-4 py-2 disabled:opacity-50"
-              >
-                {busy ? "กำลังบันทึก..." : "บันทึก"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setForm(null);
-                  setEditing(null);
-                }}
-                className="rounded-lg border px-4 py-2"
-              >
-                ยกเลิก
-              </button>
+            <Proctors teachers={data.teachers} selected={form.proctorIds} onChange={(proctorIds) => setForm({ ...form, proctorIds })} />
+            {formError && <p role="alert">{formError}</p>}
+            <div className="flex flex-wrap justify-end gap-2.5">
+              <button type="button" className={ui.btnSecondary} disabled={busy} onClick={() => setEditing(null)}>ยกเลิก</button>
+              <button className={ui.btnPrimary} disabled={busy}>{busy ? "กำลังบันทึก..." : "บันทึก"}</button>
             </div>
           </form>
-        ) : (
-          <button onClick={startNew} className="rounded-lg border px-4 py-2">
-            เพิ่มคาบสอบ
-          </button>
         )}
-      </div>
-
-      {past.length > 0 && (
-        <div className="space-y-3">
-          <h2 className="font-medium">สอบไปแล้ว</h2>
-          <ul className="divide-y rounded-lg border">{past.map(examRow)}</ul>
-        </div>
-      )}
-    </section>
+      </Dialog>
+    </>
   );
 }
 
-function ExamFields({
-  form,
-  rooms,
-  locked,
-  onChange,
-}: {
-  form: ExamForm;
-  rooms: Room[];
-  locked: boolean;
-  onChange: (form: ExamForm) => void;
-}) {
-  const input = "rounded-lg border bg-white px-3 py-2 disabled:bg-gray-100";
+function Proctors({ teachers, selected, onChange }: { teachers: Person[]; selected: string[]; onChange: (ids: string[]) => void }) {
+  const [query, setQuery] = useState("");
+  const search = query.trim().toLowerCase();
+  const shown = teachers.filter((teacher) => `${teacher.name ?? ""} ${teacher.email}`.toLowerCase().includes(search));
   return (
-    <fieldset disabled={locked} className="space-y-4">
-      <label className="block space-y-1">
-        <span className="text-sm font-medium">ชื่อการสอบ</span>
-        <input
-          required
-          maxLength={100}
-          placeholder="เช่น สอบกลางภาค"
-          value={form.title}
-          onChange={(e) => onChange({ ...form, title: e.target.value })}
-          className={`${input} w-full`}
-        />
-      </label>
-      <div className="flex flex-wrap gap-3">
-        <input
-          type="date"
-          required
-          value={form.date}
-          onChange={(e) => onChange({ ...form, date: e.target.value })}
-          className={input}
-        />
-        <input
-          type="time"
-          step={300}
-          required
-          value={form.start}
-          onChange={(e) => onChange({ ...form, start: e.target.value })}
-          className={input}
-        />
-        <span className="self-center">ถึง</span>
-        <input
-          type="time"
-          step={300}
-          required
-          value={form.end}
-          onChange={(e) => onChange({ ...form, end: e.target.value })}
-          className={input}
-        />
-        <select
-          required
-          value={form.roomId}
-          onChange={(e) => onChange({ ...form, roomId: e.target.value })}
-          className={input}
-        >
-          {rooms.map((room) => (
-            <option key={room.id} value={room.id}>
-              {room.name}
-            </option>
-          ))}
-        </select>
+    <fieldset className="min-w-0 border-t border-cp-border pt-4">
+      <legend className="sr-only">อาจารย์คุมสอบ</legend>
+      <div className="mb-2 flex min-h-11 flex-wrap items-center justify-between gap-2">
+        <span className="font-medium" aria-hidden="true">อาจารย์คุมสอบ {selected.length > 0 && <span className="font-normal text-cp-muted">เลือก {selected.length} คน</span>}</span>
+        {teachers.length > 8 && <input type="search" className="w-52" placeholder="ค้นชื่ออาจารย์" aria-label="ค้นชื่ออาจารย์" value={query} onChange={(event) => setQuery(event.target.value)} />}
       </div>
-      <div className="flex flex-wrap items-end gap-6">
-        <label className="block space-y-1">
-          <span className="text-sm font-medium">สายหลัง (นาที)</span>
-          <input
-            type="number"
-            min={0}
-            max={240}
-            required
-            value={form.lateAfterMin}
-            onChange={(e) => onChange({ ...form, lateAfterMin: e.target.value })}
-            className={`${input} block w-28`}
-          />
-        </label>
-        <div className="space-y-1">
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={form.absentAtEnd}
-              onChange={(e) => onChange({ ...form, absentAtEnd: e.target.checked })}
-            />
-            นับขาดตอนหมดคาบ
-          </label>
-          {!form.absentAtEnd && (
-            <label className="block space-y-1">
-              <span className="text-sm font-medium">ขาดหลัง (นาที)</span>
-              <input
-                type="number"
-                min={1}
-                max={240}
-                required
-                value={form.absentAfterMin}
-                onChange={(e) => onChange({ ...form, absentAfterMin: e.target.value })}
-                className={`${input} block w-28`}
-              />
-            </label>
-          )}
-        </div>
-        <label className="block space-y-1">
-          <span className="text-sm font-medium">นอกห้องเกิน (นาที)</span>
-          <input
-            type="number"
-            min={1}
-            max={240}
-            required
-            value={form.outOfRoomLimitMin}
-            onChange={(e) => onChange({ ...form, outOfRoomLimitMin: e.target.value })}
-            className={`${input} block w-28`}
-          />
-        </label>
-      </div>
-      <p className="text-sm text-gray-600">นับจากเวลาเริ่มสอบ ค่าเริ่มต้นเอามาจากเกณฑ์ของวิชา</p>
-    </fieldset>
-  );
-}
-
-function Proctors({
-  teachers,
-  selected,
-  onChange,
-}: {
-  teachers: Person[];
-  selected: string[];
-  onChange: (ids: string[]) => void;
-}) {
-  return (
-    <fieldset className="space-y-2">
-      <legend className="text-sm font-medium">อาจารย์คุมสอบ</legend>
       {teachers.length === 0 ? (
-        <p className="text-sm text-gray-600">
-          ยังไม่มีอาจารย์ในระบบ อาจารย์ต้องเข้าสู่ระบบก่อนถึงจะเลือกได้
-        </p>
+        <p className="text-cp-muted">ยังไม่มีอาจารย์ในระบบ อาจารย์ต้องเข้าสู่ระบบก่อนถึงจะเลือกได้</p>
       ) : (
-        <div className="grid gap-1 sm:grid-cols-2">
-          {teachers.map((t) => (
-            <label key={t.id} className="flex items-center gap-2 text-sm">
+        <div className="grid max-h-52 gap-x-4 overflow-y-auto sm:grid-cols-2">
+          {shown.map((teacher) => (
+            <label key={teacher.id} className="flex min-h-10 min-w-0 items-center gap-2.5">
               <input
                 type="checkbox"
-                checked={selected.includes(t.id)}
-                onChange={(e) =>
-                  onChange(
-                    e.target.checked ? [...selected, t.id] : selected.filter((id) => id !== t.id),
-                  )
-                }
+                checked={selected.includes(teacher.id)}
+                onChange={(event) => onChange(event.target.checked ? [...selected, teacher.id] : selected.filter((id) => id !== teacher.id))}
               />
-              {personName(t)}
+              <span className="min-w-0 [overflow-wrap:anywhere]">{personName(teacher)}</span>
             </label>
           ))}
+          {!shown.length && <p className="text-cp-muted">ไม่พบ</p>}
         </div>
       )}
     </fieldset>

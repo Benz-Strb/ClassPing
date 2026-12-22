@@ -1,126 +1,73 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { DateInput, Select } from "@/components/controls";
 import { notify } from "@/components/notifications";
-
-import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { Tabs } from "@/components/tabs";
 import { API_URL, apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
-import { buildReportQuery, formatRate, type ReportFilters } from "@/lib/reports";
+import { buildReportQuery, formatRate, rateOf, type AttendanceCounts, type ReportData, type ReportFilters, type SessionSummary, type StudentReport, type StudentSessionStatus } from "@/lib/reports";
 import { supabase } from "@/lib/supabase";
-import { bangkokDate, formatBuddhistDate } from "@/lib/time";
-import { badgeClass, ui } from "@/lib/ui";
+import { bangkokDate, formatDay, formatTime } from "@/lib/time";
+import { ui } from "@/lib/ui";
+import { FiguresSkeleton, RowsSkeleton } from "@/components/skeleton";
 
-interface AttendanceCounts {
-  present: number;
-  late: number;
-  absent: number;
-  leave: number;
-  pending: number;
-  total: number;
-}
+const EMPTY: ReportFilters = { kind: "all", sessionId: "", startDate: "", endDate: "", studentCode: "" };
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+type View = "students" | "sessions" | "grid";
 
-interface StudentSessionStatus {
-  sessionId: string;
-  onDate: string;
-  startsAt: string;
-  endsAt: string;
-  kind: "class" | "exam";
-  title: string | null;
-  status: "present" | "late" | "absent" | "leave" | "pending" | "unrecorded";
-}
+const COUNTS: { key: keyof AttendanceCounts; label: string; className?: string }[] = [
+  { key: "present", label: "มา" },
+  { key: "late", label: "สาย", className: "text-[#a45c00]" },
+  { key: "absent", label: "ขาด", className: "text-cp-danger" },
+  { key: "leave", label: "ลา" },
+  { key: "pending", label: "รอตรวจ" },
+];
 
-interface StudentReport {
-  studentCode: string;
-  fullName: string | null;
-  userId: string | null;
-  counts: AttendanceCounts;
-  totalSessions: number;
-  attendanceRate: number;
-  outOfRoomSeconds: number;
-  sessions: StudentSessionStatus[];
-}
-
-interface SessionSummary {
-  sessionId: string;
-  onDate: string;
-  startsAt: string;
-  endsAt: string;
-  kind: "class" | "exam";
-  title: string | null;
-  roomName: string;
-  counts: AttendanceCounts;
-}
-
-interface ReportData {
-  course: {
-    id: string;
-    code: string;
-    name: string;
-    section: string | null;
-  };
-  filter: {
-    kind: string;
-    sessionId?: string;
-    startDate?: string;
-    endDate?: string;
-    studentCode?: string;
-  };
-  summary: {
-    totalSessions: number;
-    totalStudents: number;
-    counts: AttendanceCounts;
-    attendanceRate: number;
-  };
-  sessions: SessionSummary[];
-  students: StudentReport[];
-}
-
+const CELLS: Record<StudentSessionStatus["status"], { label: string; className: string }> = {
+  present: { label: "มา", className: "bg-cp-present" },
+  late: { label: "สาย", className: "bg-cp-late" },
+  absent: { label: "ขาด", className: "bg-cp-absent" },
+  leave: { label: "ลา", className: "bg-cp-leave" },
+  pending: { label: "รอตรวจ", className: "bg-cp-action" },
+  unrecorded: { label: "ไม่มีผล", className: "border border-cp-border bg-cp-surface" },
+};
 
 export default function CourseReportsPage() {
   const { id } = useParams<{ id: string }>();
+  const params = useSearchParams();
   const router = useRouter();
 
-  // Filter inputs
-  const [kind, setKind] = useState<"all" | "class" | "exam">("all");
-  const [sessionId, setSessionId] = useState<string>("");
-  const [startDate, setStartDate] = useState<string>("");
-  const [endDate, setEndDate] = useState<string>("");
-  const [studentCode, setStudentCode] = useState<string>("");
-
-  // Applied filters for query
-  const [applied, setApplied] = useState<ReportFilters>({
-    kind: "all" as "all" | "class" | "exam",
-    sessionId: "",
-    startDate: "",
-    endDate: "",
-    studentCode: "",
+  // ลิงก์จากหน้าอื่นใส่ตัวกรองมาให้ได้
+  const [filters, setFilters] = useState<ReportFilters>(() => {
+    const kind = params.get("kind");
+    const date = (name: string) => { const value = params.get(name) ?? ""; return DATE.test(value) ? value : ""; };
+    return { kind: kind === "class" || kind === "exam" ? kind : "all", sessionId: "", startDate: date("startDate"), endDate: date("endDate"), studentCode: params.get("studentCode") ?? "" };
   });
-
+  const [code, setCode] = useState(filters.studentCode);
   const [data, setData] = useState<ReportData | null>(null);
   const [sessionOptions, setSessionOptions] = useState<SessionSummary[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const optionsLoaded = useRef(false);
+  const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState<"csv" | "pdf" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [view, setView] = useState<View>("students");
+  const [byName, setByName] = useState(false);
+  const filtered = buildReportQuery(filters) !== "";
 
   useEffect(() => {
     let cancelled = false;
-    const queryString = buildReportQuery(applied);
-
-    apiFetch<ReportData>(`/courses/${id}/reports/attendance${queryString}`)
-      .then((res) => {
+    const path = `/courses/${id}/reports/attendance`;
+    const query = buildReportQuery(filters);
+    const keepOptions = (report: ReportData) => { optionsLoaded.current = true; setSessionOptions(report.sessions); };
+    apiFetch<ReportData>(path + query)
+      .then((report) => {
         if (cancelled) return;
-        setData(res);
-        if (
-          applied.kind === "all" &&
-          !applied.sessionId &&
-          !applied.startDate &&
-          !applied.endDate &&
-          !applied.studentCode
-        ) {
-          setSessionOptions(res.sessions);
-        }
+        setData(report);
+        setError(null);
         setLoading(false);
+        if (!query) keepOptions(report);
       })
       .catch(async (e: unknown) => {
         if (cancelled) return;
@@ -128,389 +75,230 @@ export default function CourseReportsPage() {
         setData(null);
         setLoading(false);
       });
+    if (query && !optionsLoaded.current) apiFetch<ReportData>(path).then((report) => { if (!cancelled) keepOptions(report); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [id, filters, router]);
 
-    return () => {
-      cancelled = true;
-    };
-  }, [id, applied, router]);
-
-  function handleKindChange(newKind: "all" | "class" | "exam") {
-    setKind(newKind);
-    setSessionId("");
-  }
-
-  function handleFilterSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
+  function apply(next: ReportFilters) {
+    if (buildReportQuery(next) === buildReportQuery(filters)) return;
     setLoading(true);
-    setApplied({
-      kind,
-      sessionId,
-      startDate,
-      endDate,
-      studentCode,
-    });
+    setFilters(next);
   }
 
-  function handleReset() {
-    setKind("all");
-    setSessionId("");
-    setStartDate("");
-    setEndDate("");
-    setStudentCode("");
-    setError(null);
-    setLoading(true);
-    setApplied({
-      kind: "all",
-      sessionId: "",
-      startDate: "",
-      endDate: "",
-      studentCode: "",
-    });
-  }
-
-  async function handleDownload(type: "csv" | "pdf") {
+  async function download(type: "csv" | "pdf") {
     setDownloading(type);
     try {
       const { data: sessionData } = await supabase.auth.getSession();
       const token = sessionData.session?.access_token;
-
-      const queryString = buildReportQuery(applied);
-      const url = `${API_URL}/courses/${id}/reports/attendance/${type}${queryString}`;
-
-      const res = await fetch(url, {
+      const res = await fetch(`${API_URL}/courses/${id}/reports/attendance/${type}${buildReportQuery(filters)}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
-
       if (!res.ok) throw new Error("ดาวน์โหลดไฟล์ไม่สำเร็จ");
-
-      const blob = await res.blob();
-      const downloadUrl = window.URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = downloadUrl;
-      a.download = `attendance-report-${data?.course.code ?? id}-${bangkokDate(new Date())}.${type}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(downloadUrl);
+      const url = URL.createObjectURL(await res.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `attendance-report-${data?.course.code ?? id}-${bangkokDate(new Date())}.${type}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : "เกิดข้อผิดพลาดในการดาวน์โหลด", "error");
+      notify(err instanceof Error ? err.message : "ดาวน์โหลดไฟล์ไม่สำเร็จ", "error");
     } finally {
       setDownloading(null);
     }
   }
 
+  // อัตราต่ำสุดขึ้นก่อน คนที่ยังไม่มีผลอยู่ท้าย
+  const students = [...(data?.students ?? [])].sort((a, b) =>
+    (byName ? 0 : (rateOf(a.counts) ?? 101) - (rateOf(b.counts) ?? 101))
+    || (a.fullName ?? "").localeCompare(b.fullName ?? "", "th") || a.studentCode.localeCompare(b.studentCode));
+  const sessions = [...(data?.sessions ?? [])].sort((a, b) => b.startsAt.localeCompare(a.startsAt));
+  const canExport = downloading === null && !loading && data !== null;
+
   return (
-    <div className="space-y-6 cp-enter">
-      <div className={ui.pageHeader}>
-        <div>
-          <h2>รายงานสรุปการเข้าเรียน</h2>
-          <p className="mt-1 text-sm text-cp-muted">ดูสถิติการเข้าเรียน มา สาย ขาด ลา และส่งออกเป็น CSV หรือ PDF</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => handleDownload("csv")}
-            disabled={downloading !== null || loading || !data}
-            className={`${ui.btnSecondary} !min-h-10 !px-3.5 text-sm`}
-          >
-            {downloading === "csv" ? "กำลังส่งออก..." : "ส่งออก CSV"}
-          </button>
-          <button
-            onClick={() => handleDownload("pdf")}
-            disabled={downloading !== null || loading || !data}
-            className="rounded-lg action-filled !min-h-10 px-4 py-2 text-sm disabled:opacity-50"
-          >
-            {downloading === "pdf" ? "กำลังส่งออก..." : "ส่งออก PDF"}
-          </button>
-        </div>
-      </div>
-
-      {/* Filter Card */}
-      <form
-        onSubmit={handleFilterSubmit}
-        className="grid grid-cols-1 gap-4 rounded-2xl border border-cp-border bg-cp-surface p-5 shadow-cp-sm sm:grid-cols-2 lg:grid-cols-5"
-      >
-        <div>
-          <label className="block text-xs font-semibold text-cp-muted">ประเภทคาบ</label>
-          <select
-            value={kind}
-            onChange={(e) => handleKindChange(e.target.value as "all" | "class" | "exam")}
-            className="mt-1.5 block w-full text-sm"
-          >
-            <option value="all">ทั้งหมด (คาบเรียน + สอบ)</option>
-            <option value="class">เฉพาะคาบเรียน</option>
-            <option value="exam">เฉพาะคาบสอบ</option>
-          </select>
-        </div>
-
-        <div>
-          <label className="block text-xs font-semibold text-cp-muted">คาบเรียน</label>
-          <select
-            value={sessionId}
-            onChange={(e) => setSessionId(e.target.value)}
-            className="mt-1.5 block w-full text-sm"
-          >
-            <option value="">ทุกคาบ</option>
-            {sessionOptions
-              .filter((session) => kind === "all" || session.kind === kind)
-              .map((session) => (
-                <option key={session.sessionId} value={session.sessionId}>
-                  {formatBuddhistDate(session.onDate)} · {session.kind === "exam" ? session.title ?? "สอบ" : "คาบเรียน"}
-                </option>
-              ))}
-          </select>
-        </div>
-
-        <div>
-          <label className="block text-xs font-semibold text-cp-muted">ตั้งแต่วันที่</label>
-          <input
-            type="date"
-            value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
-            className="mt-1.5 block w-full text-sm"
-          />
-        </div>
-
-        <div>
-          <label className="block text-xs font-semibold text-cp-muted">ถึงวันที่</label>
-          <input
-            type="date"
-            value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
-            className="mt-1.5 block w-full text-sm"
-          />
-        </div>
-
-        <div>
-          <label className="block text-xs font-semibold text-cp-muted">รหัสนักศึกษา</label>
-          <div className="mt-1.5 flex gap-2">
-            <input
-              type="text"
-              placeholder="เช่น 66000001"
-              value={studentCode}
-              onChange={(e) => setStudentCode(e.target.value)}
-              className="block w-full text-sm"
-            />
-            <button
-              type="submit"
-              className="action-filled shrink-0 rounded-lg px-4 py-2 text-sm"
-            >
-              ค้นหา
-            </button>
-            {(sessionId || startDate || endDate || studentCode || kind !== "all") && (
-              <button
-                type="button"
-                onClick={handleReset}
-                className={`${ui.btnSecondary} !px-3 text-sm`}
-              >
-                ล้าง
+    <>
+      <section className={ui.surface} aria-labelledby="report-title" aria-busy={loading}>
+        <div className={ui.sectionHeader}>
+          <h2 id="report-title">รายงานการเข้าเรียน</h2>
+          <div className="flex flex-wrap gap-2.5">
+            {(["csv", "pdf"] as const).map((type) => (
+              <button key={type} type="button" className={ui.btnSecondary} disabled={!canExport} onClick={() => void download(type)}>
+                {downloading === type ? "กำลังส่งออก..." : `ส่งออก ${type.toUpperCase()}`}
               </button>
-            )}
+            ))}
           </div>
         </div>
-      </form>
+        {error && <p role="alert">{error}</p>}
+        {!data ? !error && <FiguresSkeleton /> : (
+          <dl className={`flex flex-wrap gap-y-4 transition-opacity ${loading ? "opacity-50" : ""}`}>
+            <Total label="อัตราเข้าเรียน" value={formatRate(data.summary.counts, data.summary.attendanceRate)} large />
+            {COUNTS.map((item) => <Total key={item.key} label={item.label} value={data.summary.counts[item.key]} />)}
+            <Total label="คาบ" value={data.summary.totalSessions} />
+          </dl>
+        )}
+      </section>
 
-      {error && <p role="alert">{error}</p>}
+      <section className={ui.surface} aria-label="รายละเอียดการเข้าเรียน">
+        <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+          <label className={ui.fieldLabel}>
+            ประเภท
+            <Select value={filters.kind} onChange={(e) => apply({ ...filters, kind: e.target.value as ReportFilters["kind"], sessionId: "" })}>
+              <option value="all">ทั้งหมด</option>
+              <option value="class">คาบเรียน</option>
+              <option value="exam">คาบสอบ</option>
+            </Select>
+          </label>
+          <label className={ui.fieldLabel}>
+            คาบ
+            <Select value={filters.sessionId} onChange={(e) => apply({ ...filters, sessionId: e.target.value })}>
+              <option value="">ทุกคาบ</option>
+              {sessionOptions.filter((session) => filters.kind === "all" || session.kind === filters.kind).map((session) => (
+                <option key={session.sessionId} value={session.sessionId}>{sessionName(session)}</option>
+              ))}
+            </Select>
+          </label>
+          <label className={ui.fieldLabel}>ตั้งแต่<DateInput value={filters.startDate} max={filters.endDate || undefined} onChange={(e) => apply({ ...filters, startDate: e.target.value })} /></label>
+          <label className={ui.fieldLabel}>ถึง<DateInput value={filters.endDate} min={filters.startDate || undefined} onChange={(e) => apply({ ...filters, endDate: e.target.value })} /></label>
+        </div>
 
-      {loading ? (
-        <div role="status" className={`${ui.feedback} py-10 text-center`}>กำลังคำนวณรายงาน...</div>
-      ) : !data ? (
-        <div className={`${ui.feedback} py-10 text-center`}>ไม่พบข้อมูลรายงาน</div>
-      ) : (
-        <>
-          {/* Summary Metric Cards */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <div className="rounded-2xl border border-cp-selected-strong bg-cp-selected p-4 shadow-cp-sm">
-              <span className="text-xs font-semibold text-cp-action-hover">อัตราเข้าเรียน</span>
-              <p className="mt-1.5 text-2xl font-bold text-cp-ink tabular-nums">
-                {formatRate(data.summary.counts, data.summary.attendanceRate)}
-              </p>
-              <span className="mt-1 block text-xs text-cp-muted">
-                {data.summary.totalStudents} คน · {data.summary.totalSessions} คาบที่เริ่มแล้ว
-              </span>
-            </div>
-
-            <div className="rounded-2xl border border-cp-success-border bg-cp-success-bg/60 p-4">
-              <span className="text-xs font-semibold text-cp-success">มาเรียน (Present)</span>
-              <p className="mt-1.5 text-2xl font-bold text-cp-success tabular-nums">
-                {data.summary.counts.present}
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-cp-warning-border bg-cp-warning-bg/65 p-4">
-              <span className="text-xs font-semibold text-cp-warning">สาย (Late)</span>
-              <p className="mt-1.5 text-2xl font-bold text-cp-warning tabular-nums">
-                {data.summary.counts.late}
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-cp-danger-border bg-cp-danger-bg/65 p-4">
-              <span className="text-xs font-semibold text-cp-danger">ขาดเรียน (Absent)</span>
-              <p className="mt-1.5 text-2xl font-bold text-cp-danger tabular-nums">
-                {data.summary.counts.absent}
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-cp-border bg-cp-surface p-4 shadow-cp-sm">
-              <span className="text-xs font-semibold text-cp-action-hover">ลา (Leave)</span>
-              <p className="mt-1.5 text-2xl font-bold text-cp-ink tabular-nums">
-                {data.summary.counts.leave}
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-cp-border bg-cp-surface p-4 shadow-cp-sm">
-              <span className="text-xs font-semibold text-cp-muted">รอตรวจ (Pending)</span>
-              <p className="mt-1.5 text-2xl font-bold text-cp-ink tabular-nums">
-                {data.summary.counts.pending}
-              </p>
-            </div>
-          </div>
-
-          {/* Student Breakdown Table */}
-          <div className={ui.tableWrap}>
-            <div className="border-b border-cp-border bg-cp-surface px-5 py-3.5">
-              <h3 className="text-sm font-semibold text-cp-ink">
-                สถิติรายบุคคล ({data.students.length} คน)
-              </h3>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-left text-sm">
-                <thead>
-                  <tr>
-                    <th className="px-4 py-3">รหัสนักศึกษา</th>
-                    <th className="px-4 py-3">ชื่อ-นามสกุล</th>
-                    <th className="px-3 py-3 text-center text-cp-success">มา</th>
-                    <th className="px-3 py-3 text-center text-cp-warning">สาย</th>
-                    <th className="px-3 py-3 text-center text-cp-danger">ขาด</th>
-                    <th className="px-3 py-3 text-center text-cp-action-hover">ลา</th>
-                    <th className="px-3 py-3 text-center text-cp-muted">รอตรวจ</th>
-                    <th className="px-4 py-3 text-right">อัตราเข้าเรียน</th>
-                    <th className="px-4 py-3 text-right">นอกห้อง (นาที)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.students.length === 0 ? (
-                    <tr>
-                      <td colSpan={9} className="py-10 text-center text-cp-muted">
-                        ไม่พบข้อมูลนักศึกษาที่ตรงตามเงื่อนไข
-                      </td>
-                    </tr>
-                  ) : (
-                    data.students.map((student) => (
-                      <tr key={student.studentCode}>
-                        <td className="px-4 py-3 font-mono font-medium text-cp-ink">
-                          {student.studentCode}
-                        </td>
-                        <td className="px-4 py-3 text-cp-muted">
-                          {student.fullName ?? (
-                            <span className="italic text-cp-muted">ยังไม่เข้าสู่ระบบ</span>
-                          )}
-                        </td>
-                        <td className="px-3 py-3 text-center font-semibold text-cp-success">
-                          {student.counts.present}
-                        </td>
-                        <td className="px-3 py-3 text-center font-semibold text-cp-warning">
-                          {student.counts.late}
-                        </td>
-                        <td className="px-3 py-3 text-center font-semibold text-cp-danger">
-                          {student.counts.absent}
-                        </td>
-                        <td className="px-3 py-3 text-center font-semibold text-cp-action-hover">
-                          {student.counts.leave}
-                        </td>
-                        <td className="px-3 py-3 text-center font-semibold text-cp-muted">
-                          {student.counts.pending}
-                        </td>
-                        <td className="px-4 py-3 text-right font-semibold">
-                          <span
-                            className={
-                              student.counts.total - student.counts.pending <= 0
-                                ? "text-cp-muted"
-                                : student.attendanceRate >= 80
-                                ? "text-cp-success"
-                                : student.attendanceRate >= 50
-                                  ? "text-cp-warning"
-                                  : "text-cp-danger"
-                            }
-                          >
-                            {formatRate(student.counts, student.attendanceRate)}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-right text-cp-muted">
-                          {Math.floor(student.outOfRoomSeconds / 60)}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Session Summary Table */}
-          {data.sessions.length > 0 && (
-            <div className={ui.tableWrap}>
-              <div className="border-b border-cp-border bg-cp-surface px-5 py-3.5">
-                <h3 className="text-sm font-semibold text-cp-ink">
-                  สรุปรายคาบ ({data.sessions.length} คาบ)
-                </h3>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="min-w-full text-left text-sm">
-                  <thead>
-                    <tr>
-                      <th className="px-4 py-3">วันที่</th>
-                      <th className="px-4 py-3">ประเภท</th>
-                      <th className="px-4 py-3">ห้องเรียน</th>
-                      <th className="px-3 py-3 text-center text-cp-success">มา</th>
-                      <th className="px-3 py-3 text-center text-cp-warning">สาย</th>
-                      <th className="px-3 py-3 text-center text-cp-danger">ขาด</th>
-                      <th className="px-3 py-3 text-center text-cp-action-hover">ลา</th>
-                      <th className="px-3 py-3 text-center text-cp-muted">รอตรวจ</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.sessions.map((sess) => (
-                      <tr key={sess.sessionId}>
-                        <td className="px-4 py-3 font-medium text-cp-ink">{formatBuddhistDate(sess.onDate)}</td>
-                        <td className="px-4 py-3">
-                          {sess.kind === "exam" ? (
-                            <span className={badgeClass("info")}>
-                              สอบ: {sess.title ?? "สอบ"}
-                            </span>
-                          ) : (
-                            <span className={badgeClass("neutral")}>
-                              คาบเรียน
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-cp-muted">{sess.roomName}</td>
-                        <td className="px-3 py-3 text-center font-semibold text-cp-success">
-                          {sess.counts.present}
-                        </td>
-                        <td className="px-3 py-3 text-center font-semibold text-cp-warning">
-                          {sess.counts.late}
-                        </td>
-                        <td className="px-3 py-3 text-center font-semibold text-cp-danger">
-                          {sess.counts.absent}
-                        </td>
-                        <td className="px-3 py-3 text-center font-semibold text-cp-action-hover">
-                          {sess.counts.leave}
-                        </td>
-                        <td className="px-3 py-3 text-center font-semibold text-cp-muted">
-                          {sess.counts.pending}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+        <div className="mt-4 mb-2.5 flex flex-wrap items-center gap-x-4 gap-y-2.5">
+          <Tabs plain label="มุมมองรายงาน" value={view} onChange={setView} options={[{ value: "students", label: "รายคน" }, { value: "sessions", label: "รายคาบ" }, { value: "grid", label: "ตารางสี" }]} />
+          {view !== "sessions" && (
+            <button type="button" className={ui.link} onClick={() => setByName((value) => !value)}>{byName ? "เรียงตามอัตราต่ำสุด" : "เรียงตามชื่อ"}</button>
           )}
-        </>
-      )}
+          <form className="ml-auto flex min-w-0 gap-2 max-sm:w-full" onSubmit={(event) => { event.preventDefault(); apply({ ...filters, studentCode: code.trim() }); }}>
+            <input className="w-44 min-w-0 max-sm:flex-1" aria-label="รหัสนักศึกษา" placeholder="เช่น 66000001" value={code} onChange={(e) => setCode(e.target.value)} />
+            <button className={ui.btnSecondary}>ค้นหา</button>
+            {(filtered || code) && <button type="button" className={ui.link} onClick={() => { setCode(""); apply(EMPTY); }}>ล้าง</button>}
+          </form>
+        </div>
+
+        {!data && !error && <RowsSkeleton rows={8} />}
+        {data && (
+          <div className={`transition-opacity ${loading ? "opacity-50" : ""}`}>
+            {(view === "sessions" ? sessions : students).length === 0 ? (
+              <p className="py-3 text-cp-muted">{filtered ? "ไม่พบข้อมูลตามตัวกรองนี้" : "ยังไม่มีข้อมูล"}</p>
+            ) : view === "students" ? <StudentTable students={students} /> : view === "sessions" ? <SessionTable sessions={sessions} /> : <StatusGrid students={students} sessions={sessions} />}
+          </div>
+        )}
+      </section>
+    </>
+  );
+}
+
+const sessionName = (session: { onDate: string; startsAt: string; kind: string; title: string | null }) =>
+  `${formatDay(session.onDate)} ${formatTime(session.startsAt)}${session.kind === "exam" ? `, ${session.title || "สอบ"}` : ""}`;
+
+function Total({ label, value, large = false }: { label: string; value: string | number; large?: boolean }) {
+  return (
+    <div className="flex min-w-[96px] flex-col-reverse justify-end border-l border-cp-border px-5 first:border-0 first:pl-0">
+      <dt className="text-sm text-cp-muted">{label}</dt>
+      <dd className={`font-display leading-tight font-semibold tabular-nums ${large ? "text-[34px]" : "text-[26px] pt-2"}`}>{typeof value === "number" ? value.toLocaleString("th-TH") : value}</dd>
     </div>
+  );
+}
+
+const number = "text-right tabular-nums";
+
+function CountCells({ counts }: { counts: AttendanceCounts }) {
+  return COUNTS.map((item) => <td key={item.key} className={`${number} ${counts[item.key] ? item.className ?? "" : "text-cp-muted"}`}>{counts[item.key]}</td>);
+}
+
+function StudentTable({ students }: { students: StudentReport[] }) {
+  return (
+    <div className={ui.tableWrap}>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">นักศึกษา</th>
+            {COUNTS.map((item) => <th key={item.key} scope="col" className="!text-right">{item.label}</th>)}
+            <th scope="col" className="!text-right">นอกห้อง (นาที)</th>
+            <th scope="col" className="!text-right">อัตรา</th>
+          </tr>
+        </thead>
+        <tbody>
+          {students.map((student) => (
+            <tr key={student.studentCode}>
+              <td><strong className="mr-2.5 font-semibold">{student.fullName ?? "ยังไม่มีชื่อ"}</strong><span className="text-cp-muted">{student.studentCode}</span></td>
+              <CountCells counts={student.counts} />
+              <td className={number}>{Math.round(student.outOfRoomSeconds / 60)}</td>
+              <td className={`${number} font-semibold`}>{formatRate(student.counts, student.attendanceRate)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function SessionTable({ sessions }: { sessions: SessionSummary[] }) {
+  return (
+    <div className={ui.tableWrap}>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">คาบ</th>
+            <th scope="col">ห้อง</th>
+            {COUNTS.map((item) => <th key={item.key} scope="col" className="!text-right">{item.label}</th>)}
+            <th scope="col" className="!text-right">อัตรา</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sessions.map((session) => {
+            const rate = rateOf(session.counts);
+            return (
+              <tr key={session.sessionId}>
+                <td><strong className="font-semibold">{sessionName(session)}</strong></td>
+                <td>{session.roomName}</td>
+                <CountCells counts={session.counts} />
+                <td className={`${number} font-semibold`}>{rate === null ? "-" : `${Math.round(rate)}%`}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// หนึ่งแถวคือหนึ่งคน หนึ่งช่องคือหนึ่งคาบ เก่าอยู่ซ้าย
+function StatusGrid({ students, sessions }: { students: StudentReport[]; sessions: SessionSummary[] }) {
+  const ordered = [...sessions].reverse();
+  return (
+    <>
+      <ul className="mb-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-cp-muted">
+        {Object.entries(CELLS).map(([key, cell]) => <li key={key} className="flex items-center gap-2"><span className={`size-3 rounded ${cell.className}`} />{cell.label}</li>)}
+      </ul>
+      <div className={ui.tableWrap}>
+        <table className="!w-auto">
+          <thead>
+            <tr>
+              <th scope="col" className="sticky left-0 z-1 bg-cp-surface">นักศึกษา</th>
+              {ordered.map((session) => <th key={session.sessionId} scope="col" className="!px-0.5 !text-center tabular-nums">{Number(session.onDate.slice(8))}/{Number(session.onDate.slice(5, 7))}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {students.map((student) => {
+              const statuses = new Map(student.sessions.map((session) => [session.sessionId, session.status]));
+              const name = student.fullName ?? student.studentCode;
+              return (
+                <tr key={student.studentCode}>
+                  <th scope="row" className="sticky left-0 z-1 !border-b-0 bg-cp-surface !py-1 !text-[15px] !text-cp-ink max-sm:max-w-36 max-sm:truncate">{name}</th>
+                  {ordered.map((session) => {
+                    const cell = CELLS[statuses.get(session.sessionId) ?? "unrecorded"];
+                    return (
+                      <td key={session.sessionId} className="!px-0.5 !py-1">
+                        <span role="img" aria-label={cell.label} data-tip={`${name}\n${sessionName(session)}\n${cell.label}`} className={`mx-auto block h-6 w-8 rounded-md ${cell.className}`} />
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }

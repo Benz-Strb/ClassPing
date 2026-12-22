@@ -1,24 +1,27 @@
 "use client";
 
-import { confirmAction } from "@/components/notifications";
-
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { confirmAction, notify } from "@/components/notifications";
 import { apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
 import { ui } from "@/lib/ui";
 import type { AddStudentsResult, RosterEntry } from "@/lib/types";
+import { Dialog } from "./dialog";
+import { Icon } from "./icon";
 import { Photo } from "./photo";
+import { CardSkeleton } from "./skeleton";
+
+const stateOf = (student: RosterEntry) => (!student.hasLoggedIn ? "ยังไม่เคยเข้าแอป" : !student.faceEnrolled ? "ยังไม่ลงทะเบียนใบหน้า" : null);
 
 export function StudentsView() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [roster, setRoster] = useState<RosterEntry[] | null>(null);
-  const [codes, setCodes] = useState("");
-  const [result, setResult] = useState<AddStudentsResult | null>(null);
+  const [query, setQuery] = useState("");
+  const [onlyNotReady, setOnlyNotReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
+  const [adding, setAdding] = useState(false);
   const [version, setVersion] = useState(0);
   const lastImageReload = useRef(0);
 
@@ -38,19 +41,118 @@ export function StudentsView() {
       .catch(async (e: unknown) => setError(await handleApiError(e, router)));
   }, [id, router, version]);
 
+  async function remove(student: RosterEntry) {
+    const name = student.fullName ? `${student.fullName} (${student.studentCode})` : student.studentCode;
+    if (!(await confirmAction(`${name} จะไม่อยู่ในรายชื่อวิชานี้`, { title: "เอาออกจากวิชา?", confirmLabel: "เอาออก", danger: true }))) return;
+    setError(null);
+    try {
+      await apiFetch(`/courses/${id}/students/${student.studentCode}`, { method: "DELETE" });
+      notify(`เอา ${student.fullName ?? student.studentCode} ออกแล้ว`);
+      setVersion((v) => v + 1);
+    } catch (e) {
+      setError(await handleApiError(e, router));
+    }
+  }
+
+  if (roster === null) {
+    return error ? (
+      <div role="alert">
+        <p>{error}</p>
+        <button type="button" className={`${ui.btnSecondarySm} mt-2`} onClick={() => { setError(null); setVersion((v) => v + 1); }}>ลองใหม่</button>
+      </div>
+    ) : <CardSkeleton rows={8} avatar title />;
+  }
+
+  const notReady = roster.filter(stateOf).length;
+  const search = query.trim().toLowerCase();
+  const rows = roster
+    .filter((student) => (!onlyNotReady || stateOf(student)) && `${student.fullName ?? ""} ${student.studentCode}`.toLowerCase().includes(search))
+    .sort((a, b) => Number(!stateOf(a)) - Number(!stateOf(b)) || a.studentCode.localeCompare(b.studentCode));
+
+  return (
+    <section className={ui.surface} aria-labelledby="students-title" onErrorCapture={reloadOnImageError}>
+      <div className={ui.sectionHeader}>
+        <div className="flex flex-wrap items-center gap-x-4">
+          <h2 id="students-title">นักศึกษา {roster.length} คน</h2>
+          {notReady > 0 && (
+            <button type="button" aria-pressed={onlyNotReady} className={`${ui.link} -ml-2.5 !text-[#8a5300] aria-pressed:bg-cp-warning-bg`} onClick={() => setOnlyNotReady((value) => !value)}>
+              ยังเช็กชื่อด้วยใบหน้าไม่ได้ {notReady} คน
+            </button>
+          )}
+        </div>
+        <div className="flex flex-1 flex-wrap justify-end gap-2.5">
+          {roster.length > 0 && <input type="search" className="w-60 max-sm:flex-1" placeholder="ค้นชื่อหรือรหัส" aria-label="ค้นชื่อหรือรหัส" value={query} onChange={(event) => setQuery(event.target.value)} />}
+          <button type="button" className={ui.btnPrimary} onClick={() => setAdding(true)}>เพิ่มนักศึกษา</button>
+        </div>
+      </div>
+      {error && <p role="alert" className="mb-3">{error}</p>}
+      {roster.length === 0 ? (
+        <p className="text-cp-muted">ยังไม่มีนักศึกษาในวิชานี้</p>
+      ) : rows.length === 0 ? (
+        <p className="text-cp-muted">ไม่พบ</p>
+      ) : (
+        <div className={ui.tableWrap}>
+          <table>
+            <thead>
+              <tr><th scope="col">นักศึกษา</th><th scope="col">สถานะ</th><th><span className="sr-only">จัดการ</span></th></tr>
+            </thead>
+            <tbody>
+              {rows.map((student) => (
+                <tr key={student.studentCode}>
+                  <td className="!py-2">
+                    <div className="flex items-center gap-3">
+                      {student.faceImageUrl ? <Photo src={student.faceImageUrl} size="size-10 shrink-0" /> : (
+                        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-cp-bg-elevated text-[#9db2c6]"><Icon name="user" /></span>
+                      )}
+                      <p className="flex min-w-0 flex-wrap gap-x-2.5">
+                        <strong className="font-semibold">{student.fullName ?? "ยังไม่มีชื่อ"}</strong>
+                        <span className="text-cp-muted">{student.studentCode}</span>
+                      </p>
+                    </div>
+                  </td>
+                  <td className={stateOf(student) ? "text-[#8a5300]" : ""}>{stateOf(student) ?? "พร้อมเช็กชื่อ"}</td>
+                  <td className="!py-1 text-right">
+                    <button type="button" className={`${ui.link} -mr-2.5`} data-tone="quiet" onClick={() => void remove(student)}>เอาออก</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <AddStudents courseId={id} open={adding} onClose={() => setAdding(false)} onAdded={() => setVersion((v) => v + 1)} />
+    </section>
+  );
+}
+
+function AddStudents({ courseId, open, onClose, onAdded }: { courseId: string; open: boolean; onClose: () => void; onAdded: () => void }) {
+  const router = useRouter();
+  const [codes, setCodes] = useState("");
+  const [invalid, setInvalid] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  function close() {
+    if (saving) return;
+    setError(null);
+    setInvalid([]);
+    onClose();
+  }
+
   async function add(event: React.FormEvent) {
     event.preventDefault();
     setSaving(true);
     setError(null);
+    setInvalid([]);
     try {
-      setResult(
-        await apiFetch<AddStudentsResult>(`/courses/${id}/students`, {
-          method: "POST",
-          body: JSON.stringify({ codes }),
-        }),
-      );
-      setCodes("");
-      setVersion((v) => v + 1);
+      const result = await apiFetch<AddStudentsResult>(`/courses/${courseId}/students`, { method: "POST", body: JSON.stringify({ codes }) });
+      const existing = result.alreadyEnrolled.length;
+      notify(`เพิ่มแล้ว ${result.added.length} คน${existing ? `, มีอยู่แล้ว ${existing} คน` : ""}`);
+      onAdded();
+      // เหลือรหัสที่ผิดไว้ในช่อง ให้แก้ต่อได้เลย
+      setCodes(result.invalid.join("\n"));
+      setInvalid(result.invalid);
+      if (!result.invalid.length) onClose();
     } catch (e) {
       setError(await handleApiError(e, router));
     } finally {
@@ -58,127 +160,21 @@ export function StudentsView() {
     }
   }
 
-  async function remove(code: string) {
-    if (!(await confirmAction(`เอา ${code} ออกจากวิชาใช่ไหม`))) return;
-    setError(null);
-    try {
-      await apiFetch(`/courses/${id}/students/${code}`, { method: "DELETE" });
-      setVersion((v) => v + 1);
-    } catch (e) {
-      setError(await handleApiError(e, router));
-    }
-  }
-
   return (
-    <section className="grid grid-cols-1 gap-6 cp-enter" onErrorCapture={reloadOnImageError}>
-      <form onSubmit={add} className={`${ui.surface} max-w-[720px] space-y-3`}>
-        <h2 className="font-semibold">เพิ่มนักศึกษาด้วยรหัส</h2>
-        <p className="text-sm text-gray-600">
-          ใส่ได้หลายรหัส เว้นวรรคหรือขึ้นบรรทัดใหม่
-        </p>
-        <textarea
-          required
-          rows={4}
-          value={codes}
-          onChange={(e) => setCodes(e.target.value)}
-          placeholder={"66112106\n66112126"}
-          aria-label="รหัสนักศึกษาที่ต้องการเพิ่ม" className="w-full rounded-lg border px-3 py-2"
-        />
-        <button
-          disabled={saving}
-          className="rounded-lg action-filled px-4 py-2 disabled:opacity-50"
-        >
-          {saving ? "กำลังเพิ่ม..." : "เพิ่ม"}
-        </button>
-        {result && (
-          <div className="space-y-1 text-sm">
-            <p className="text-green-700">เพิ่มแล้ว {result.added.length} คน</p>
-            {result.alreadyEnrolled.length > 0 && (
-              <p className="text-gray-600">มีอยู่แล้ว {result.alreadyEnrolled.length} คน</p>
-            )}
-            {result.invalid.length > 0 && (
-              <p className="text-red-600">ไม่ใช่รหัสนักศึกษา: {result.invalid.join(", ")}</p>
-            )}
-          </div>
-        )}
-      </form>
-
-      {error && <p className="text-red-600">{error}</p>}
-
-      {roster === null ? (
-        error ? (
-          <button
-            onClick={() => {
-              setError(null);
-              setVersion((v) => v + 1);
-            }}
-            className="rounded-lg border px-4 py-2"
-          >
-            ลองใหม่
-          </button>
-        ) : (
-          <p>กำลังโหลด...</p>
-        )
-      ) : roster.length === 0 ? (
-        <p className={ui.feedback}>ยังไม่มีนักศึกษาในวิชานี้</p>
-      ) : (
-        <div className={ui.tableWrap}>
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr>
-                <th className="px-4 py-3">รูป</th>
-                <th className="px-4 py-3">รหัส</th>
-                <th className="px-4 py-3">ชื่อ</th>
-                <th className="px-4 py-3">สถานะ</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody>
-              {roster.map((student) => (
-                <tr key={student.studentCode}>
-                  <td className="px-4 py-3">
-                    {student.faceImageUrl ? (
-                      <Photo src={student.faceImageUrl} size="h-12 w-12 rounded-xl object-cover" />
-                    ) : (
-                      <div className="h-12 w-12 rounded-xl bg-cp-bg-elevated" />
-                    )}
-                  </td>
-                  <td className="px-4 py-3 font-mono font-medium text-cp-ink">{student.studentCode}</td>
-                  <td className="px-4 py-3">{student.fullName ?? "-"}</td>
-                  <td className="px-4 py-3">
-                    {!student.hasLoggedIn ? (
-                      <Badge tone="gray">ยังไม่เคย login</Badge>
-                    ) : !student.faceEnrolled ? (
-                      <Badge tone="yellow">ยังไม่ลงทะเบียนหน้า</Badge>
-                    ) : (
-                      <Badge tone="green">พร้อมเช็คชื่อ</Badge>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <button
-                      onClick={() => remove(student.studentCode)}
-                      className={ui.btnDangerSm}
-                    >
-                      เอาออก
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="border-t border-cp-border bg-cp-surface-subtle px-4 py-2.5 text-sm font-medium text-cp-muted">ทั้งหมด {roster.length} คน</p>
+    <Dialog open={open} title="เพิ่มนักศึกษา" onClose={close}>
+      <form onSubmit={add} className="grid gap-4">
+        <label className={ui.fieldLabel}>
+          รหัสนักศึกษา
+          <textarea required rows={6} value={codes} onChange={(event) => setCodes(event.target.value)} placeholder={"66000001\n66000002"} />
+          <span className="text-sm font-normal text-cp-muted">ใส่ได้หลายรหัส เว้นวรรคหรือขึ้นบรรทัดใหม่</span>
+        </label>
+        {invalid.length > 0 && <p role="alert">ไม่ใช่รหัสนักศึกษา {invalid.length} รายการ แก้แล้วกดเพิ่มอีกครั้ง</p>}
+        {error && <p role="alert">{error}</p>}
+        <div className="flex flex-wrap justify-end gap-2.5">
+          <button type="button" className={ui.btnSecondary} disabled={saving} onClick={close}>ยกเลิก</button>
+          <button className={ui.btnPrimary} disabled={saving}>{saving ? "กำลังเพิ่ม..." : "เพิ่ม"}</button>
         </div>
-      )}
-    </section>
+      </form>
+    </Dialog>
   );
-}
-
-const TONES = {
-  gray: "bg-gray-100 text-gray-700",
-  yellow: "bg-yellow-100 text-yellow-800",
-  green: "bg-green-100 text-green-800",
-};
-
-function Badge({ tone, children }: { tone: keyof typeof TONES; children: React.ReactNode }) {
-  return <span className={`rounded-full px-2 py-0.5 text-xs ${TONES[tone]}`}>{children}</span>;
 }
