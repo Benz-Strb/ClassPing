@@ -150,3 +150,9 @@ describe('รูปแบบเอกสารลาที่ใช้จริ�
     expect(extractLeaveDraft(text).documentDetails).toMatchObject({ leaveStartDate: '2026-12-18', leaveEndDate: '2026-12-22' });
   });
 });
+
+it('ข้อความยาวผิดปกติต้องอ่านจบเร็ว', () => {
+  const start = performance.now();
+  for (const unit of ['12 / ', 'ตั้งแต่วันที่ 1 ', '21 ธันวาคม 2569 ']) extractLeaveDraft(unit.repeat(20_000));
+  expect(performance.now() - start).toBeLessThan(1000);
+});

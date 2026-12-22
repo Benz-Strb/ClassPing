@@ -114,8 +114,11 @@ function readEnd(text: string, start: string): string {
 }
 
 // ช่องเติมคำในฟอร์ม เช่น "วันที่....21....เดือน....ธันวาคม....พ.ศ. 2569" ให้เหลือ "วันที่ 21 ธันวาคม พ.ศ. 2569"
+// ใบลายาวไม่กี่พันตัวอักษร ตัดส่วนเกินกันไฟล์ที่ยาวผิดปกติทำให้ระบบช้า
+const MAX_TEXT = 15_000;
+
 export function tidyLeaveText(text: string): string {
-  return digits(text.normalize('NFC'))
+  return digits(text.slice(0, MAX_TEXT).normalize('NFC'))
     .replace(/ํา/g, 'ำ')
     .replace(/<\/(?:tr|p|div|h\d)>|<br\s*\/?>/gi, '\n')
     .replace(/<[^>]+>/g, ' ')
@@ -221,15 +224,18 @@ export function extractLeaveDraft(text: string, now = new Date()) {
   let period: [string, string] = ['', ''];
   const starts = /(?:ตังแต\s*วันที|ตังแต|วันทีลา|วันเริม(?:ตน)?(?:ลา)?|เริม(?:ตน)?(?:ลา)?วันที|ระหวาง(?:วันที)?|(?:ลา|พัก|หยุด)[^\d]{0,25}(?:\d{1,2}\s*วัน\s*)?(?:ใน)?วันที(?:ลา)?|\bfrom(?: date)?\b|\bstart(?:ing)? date\b)\s*[:：]?\s*/gi;
   for (const match of joined.matchAll(starts)) {
-    const found = readPeriod(joined.slice(match.index + match[0].length));
+    const found = readPeriod(joined.slice(match.index + match[0].length, match.index + match[0].length + 200));
     if (!period[0]) period = found;
     // นอนโรงพยาบาลแล้วให้พักต่อ เป็นสองช่วงติดกัน นับรวมเป็นช่วงเดียว
     else if (period[1] && found[1] > period[1] && Date.parse(found[0]) - Date.parse(period[1]) <= 86_400_000 && found[0] >= period[0]) period = [period[0], found[1]];
   }
   // OCR อ่านคำนำหน้าผิด เช่น "สั่งแต่วันที่" ให้หาวันที่สองวันที่เชื่อมด้วยคำว่าถึง
   if (!period[0]) {
+    let tries = 0;
     for (const match of joined.matchAll(/(?<!\d)\d{1,2}(?=[\s/.-])/g)) {
-      const found = readPeriod(joined.slice(match.index));
+      if (++tries > 100) break;
+      // ช่วงวันที่ยาวไม่เกินนี้
+      const found = readPeriod(joined.slice(match.index, match.index + 200));
       if (found[0] && found[1]) { period = found; break; }
     }
   }
