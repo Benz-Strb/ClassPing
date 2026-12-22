@@ -76,11 +76,11 @@ export function CctvTimeline({
 
   return (
     <div className="px-3 pb-3 pt-1.5">
-      <div className="relative ml-[76px] h-[18px] font-mono text-[11px] text-gray-400 max-sm:ml-[60px]">
+      <div className="relative ml-[76px] h-[18px] text-[11px] text-gray-400 max-sm:ml-[60px]">
         {ticks(range).map((tick) => (
           <span
             key={tick}
-            className="absolute -translate-x-1/2 whitespace-nowrap"
+            className={`absolute whitespace-nowrap ${pct(tick) > 97 ? "-translate-x-full" : "-translate-x-1/2"}`}
             style={{ left: `${pct(tick)}%` }}
           >
             {clock(tick).slice(0, 5)}
@@ -104,7 +104,7 @@ export function CctvTimeline({
             <div
               ref={i === 0 ? firstBar : undefined}
               data-bar
-              className={`relative h-3 flex-1 overflow-hidden rounded-sm bg-[#232a38] ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}
+              className={`relative h-3 flex-1 overflow-hidden rounded-sm bg-[#22364a] ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}
             >
               {track.spans.map((s) => (
                 <div
@@ -137,7 +137,7 @@ export function CctvTimeline({
         </div>
         {hover && (
           <span
-            className="pointer-events-none absolute -top-7 -translate-x-1/2 whitespace-nowrap rounded bg-black px-1.5 py-0.5 font-mono text-[11px] text-white"
+            className="pointer-events-none absolute -top-7 -translate-x-1/2 whitespace-nowrap rounded bg-black px-1.5 py-0.5 text-[11px] text-white"
             style={{ left: hover.x }}
           >
             {clock(hover.t)}
@@ -145,8 +145,7 @@ export function CctvTimeline({
         )}
       </div>
       <p className="mb-0 ml-[76px] mt-2 text-xs text-gray-400 max-sm:ml-[60px]">
-        คลิกหรือลากแถบเพื่อย้อนดู · ช่องว่างคือช่วงที่กล้องหลุด · Space เล่น/หยุด · ←/→ ทีละ 10
-        วินาที
+        ลากแถบเพื่อย้อนดู ช่องว่างคือช่วงที่กล้องหลุด กด Space เพื่อเล่นหรือหยุด ลูกศรซ้ายขวาเลื่อน 10 วินาที
       </p>
     </div>
   );

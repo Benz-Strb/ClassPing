@@ -1,12 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { RowLink } from "@/components/teacher-home";
 import { apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
-import { ui } from "@/lib/ui";
 import type { Me } from "@/lib/types";
+import { ui } from "@/lib/ui";
+import { CardSkeleton } from "@/components/skeleton";
 
 export default function DocumentsPage() {
   const router = useRouter();
@@ -19,26 +20,18 @@ export default function DocumentsPage() {
     });
   }, [router]);
 
-  if (error) return <p className="p-6 text-red-700" role="alert">{error}</p>;
-  if (!me) return <p className="p-6" role="status">กำลังโหลดเอกสาร...</p>;
-
   return (
-    <main className="mx-auto space-y-6 p-4 sm:p-6 cp-enter">
-      <header className={ui.pageHeader}>
-        <div>
-          <h1>เอกสาร</h1>
-          <p className="mt-1 text-sm text-cp-muted">จัดการคำขอลา</p>
-        </div>
-      </header>
-      <section className={ui.surface} aria-label="ประเภทเอกสาร">
-        <Link href={me.role === "admin" ? "/admin/leave-statuses" : "/leave/review"} className={`${ui.toolLink} !border-t-0`}>
-          <span>
-            <strong className="block text-cp-ink">การลา</strong>
-            <small className="mt-0.5 block text-xs text-cp-muted">{me.role === "admin" ? "ติดตามสถานะการพิจารณาคำขอลา" : "ตรวจเอกสารและพิจารณาคำขอลา"}</small>
-          </span>
-          <span aria-hidden="true" className="text-lg text-cp-action">&rsaquo;</span>
-        </Link>
-      </section>
+    <main>
+      <header className={ui.pageHeader}><h1>เอกสาร</h1></header>
+      {error ? <p role="alert">{error}</p> : !me ? <CardSkeleton rows={1} /> : (
+        <section className={ui.surface} aria-label="ประเภทเอกสาร">
+          <ul className="cp-rows">
+            {me.role === "admin"
+              ? <RowLink href="/admin/leave-statuses" title="ใบลา" detail="ดูว่าคำขอไหนตรวจแล้ว" />
+              : <RowLink href="/leave/review" title="ใบลา" detail="ตรวจใบลาของนักศึกษา" />}
+          </ul>
+        </section>
+      )}
     </main>
   );
 }

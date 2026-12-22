@@ -341,7 +341,7 @@ export function CameraFeed({
     <figure
       className="cctv-tile relative m-0 aspect-video w-full select-none bg-black"
       onDoubleClick={onToggleLayout}
-      title="ดับเบิลคลิกเพื่อสลับมุมมอง"
+      data-tip="ดับเบิลคลิกเพื่อสลับมุมมอง"
     >
       {/* ปิดปุ่มลอยของเบราว์เซอร์ (ภาพซ้อนภาพ) ที่บังภาพตอนชี้เมาส์ */}
       <video

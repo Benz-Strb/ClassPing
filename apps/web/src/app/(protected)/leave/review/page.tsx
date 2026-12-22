@@ -1,20 +1,25 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { RetryButton } from "@/components/retry-button";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { LeaveAccess } from "@/components/leave-access";
+import { LEAVE_REVIEWED } from "@/components/main-navigation";
+import { Tabs } from "@/components/tabs";
 import { ApiError, apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
-import { LeaveAccess } from "@/components/leave-access";
-import { badgeClass, ui } from "@/lib/ui";
-import {
-  DOCUMENT_FIELDS,
-  formatSession,
-  formatSubmittedAt,
-  OCR_STATUS_LABEL,
-  STATUS_LABEL,
-  type LeaveRequest,
-} from "@/lib/leave";
+import { DOCUMENT_FIELDS, formatSubmittedAt, OCR_STATUS_LABEL, STATUS_LABEL, type LeaveRequest, type LeaveSession, type LeaveStatus } from "@/lib/leave";
+import { courseLabel, roomLabel } from "@/lib/text";
+import { bangkokDate, formatBuddhistDate, formatDay, formatTime } from "@/lib/time";
+import { badgeClass, ui, type BadgeTone } from "@/lib/ui";
+import { CardSkeleton } from "@/components/skeleton";
+
+type Filter = "pending" | "reviewed" | "all";
+const TONE: Record<LeaveStatus, BadgeTone> = { pending: "warning", approved: "success", rejected: "danger" };
+
+const nameOf = (request: LeaveRequest) => request.student.fullName || request.student.studentId || "ไม่ระบุชื่อ";
+const dayOf = (session: LeaveSession) => formatDay(bangkokDate(new Date(session.startsAt)));
+const isSameStudent = (a: LeaveRequest, b: LeaveRequest) =>
+  a.student.studentId ? a.student.studentId === b.student.studentId : Boolean(a.student.id) && a.student.id === b.student.id;
 
 export default function LeaveReviewPage() {
   return <LeaveAccess role="teacher"><TeacherLeaveReviewPage /></LeaveAccess>;
@@ -23,208 +28,232 @@ export default function LeaveReviewPage() {
 function TeacherLeaveReviewPage() {
   const router = useRouter();
   const [requests, setRequests] = useState<LeaveRequest[] | null>(null);
-  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [filter, setFilter] = useState<Filter>("pending");
+  const [query, setQuery] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-
-  async function load() {
-    try {
-      setRequests(await apiFetch<LeaveRequest[]>("/leave-requests/review"));
-    } catch (e) {
-      setError(await handleApiError(e, router));
-    }
-  }
+  const [version, setVersion] = useState(0);
+  const list = useRef<HTMLUListElement>(null);
+  const detail = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    let active = true;
     apiFetch<LeaveRequest[]>("/leave-requests/review")
-      .then(setRequests)
-      .catch(async (e: unknown) => setError(await handleApiError(e, router)));
-  }, [router]);
+      .then((rows) => {
+        if (!active) return;
+        setRequests(rows);
+        // มาจากหน้าอื่นด้วย #request-... เปิดใบนั้นให้เลย
+        const linked = rows.find((request) => `#request-${request.id}` === window.location.hash);
+        if (linked) {
+          setSelectedId(linked.id);
+          setFilter(linked.status === "pending" ? "pending" : "reviewed");
+        } else if (!rows.some((request) => request.status === "pending")) setFilter("all");
+      })
+      .catch(async (e: unknown) => { const message = await handleApiError(e, router); if (active) setError(message); });
+    return () => { active = false; };
+  }, [router, version]);
 
-  // มาจากหน้าหลัก (#request-...) รายการโหลดทีหลัง เบราว์เซอร์เลื่อนให้เองไม่ได้
+  const search = query.trim().toLowerCase();
+  const matching = (requests ?? []).filter((request) =>
+    `${request.student.fullName ?? ""} ${request.student.studentId ?? ""} ${request.session.courseCode} ${request.session.courseName}`.toLowerCase().includes(search));
+  const count = (status: Filter) => matching.filter((request) => status === "all" || (request.status === "pending") === (status === "pending")).length;
+  const shown = matching.filter((request) => filter === "all" || (request.status === "pending") === (filter === "pending"));
+  const selected = requests?.find((request) => request.id === selectedId) ?? shown[0] ?? null;
   const loaded = requests !== null;
+
   useEffect(() => {
-    if (loaded && window.location.hash)
-      document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+    if (loaded && window.location.hash) list.current?.querySelector(`[id="${CSS.escape(window.location.hash.slice(1))}"]`)?.scrollIntoView({ block: "nearest" });
   }, [loaded]);
 
-  async function review(id: string, decision: "approved" | "rejected") {
-    setBusy(id);
+  function pick(id: string) {
+    setSelectedId(id);
     setError(null);
-    try {
-      await apiFetch(`/leave-requests/${id}/review`, {
-        method: "POST",
-        body: JSON.stringify({
-          decision,
-          reviewNote: notes[id]?.trim() || undefined,
-        }),
-      });
-      await load();
-    } catch (e) {
-      // 409 คือใบนี้ถูกตรวจไปแล้ว ดึงใหม่ให้เห็นสถานะล่าสุด
-      if (e instanceof ApiError && e.status === 409) await load();
-      setError(await handleApiError(e, router));
-    } finally {
-      setBusy(null);
-    }
+    // จอแคบรายละเอียดอยู่ใต้รายการ
+    if (window.matchMedia("(max-width: 1023px)").matches) requestAnimationFrame(() => detail.current?.scrollIntoView({ block: "start" }));
   }
 
-  async function openEvidence(id: string) {
-    const tab = window.open("", "_blank");
-    if (tab) tab.opener = null;
-    setBusy(id);
+  async function refresh() {
+    setRequests(await apiFetch<LeaveRequest[]>("/leave-requests/review"));
+    window.dispatchEvent(new Event(LEAVE_REVIEWED));
+  }
+
+  async function review(id: string, decision: "approved" | "rejected", note: string) {
     setError(null);
+    // ใบที่เพิ่งตรวจยังเปิดค้างไว้ให้เห็นผล
+    setSelectedId(id);
     try {
-      const { url } = await apiFetch<{ url: string }>(
-        `/leave-requests/${id}/evidence`,
-      );
-      if (tab) tab.location.replace(url);
-      else window.location.assign(url);
+      await apiFetch(`/leave-requests/${id}/review`, { method: "POST", body: JSON.stringify({ decision, reviewNote: note.trim() || undefined }) });
+      await refresh();
     } catch (e) {
-      tab?.close();
+      // 409 คือใบนี้ถูกตรวจไปแล้ว ดึงใหม่ให้เห็นสถานะล่าสุด
+      if (e instanceof ApiError && e.status === 409) await refresh().catch(() => {});
       setError(await handleApiError(e, router));
-    } finally {
-      setBusy(null);
     }
   }
 
   return (
-    <main className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6 cp-enter">
-      <header className={ui.pageHeader}>
-        <div>
-          <h1>ตรวจคำขอลา</h1>
-          <p className="mt-1 text-sm text-cp-muted">ตรวจข้อมูลคาบ ข้อความ OCR และหลักฐานก่อนตัดสินใจ</p>
+    <main>
+      <header className="cp-band grid gap-2.5">
+        <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
+          <h1>ใบลา</h1>
+          {requests && requests.length > 0 && <input type="search" className="w-72 max-sm:w-full" placeholder="ค้นชื่อ รหัส หรือวิชา" aria-label="ค้นชื่อ รหัส หรือวิชา" value={query} onChange={(event) => setQuery(event.target.value)} />}
         </div>
-        {requests && (
-          <span className={badgeClass(requests.some((r) => r.status === "pending") ? "warning" : "info")}>
-            รอตรวจ {requests.filter((r) => r.status === "pending").length} รายการ
-          </span>
+        {requests && requests.length > 0 && (
+          <Tabs label="สถานะใบลา" value={filter} onChange={(value) => { setFilter(value); setSelectedId(null); setError(null); }} options={[
+            { value: "pending", label: `รอตรวจ ${count("pending")}` },
+            { value: "reviewed", label: `ตรวจแล้ว ${count("reviewed")}` },
+            { value: "all", label: "ทั้งหมด" },
+          ]} />
         )}
       </header>
-      {error && (
-        <p role="alert">
-          {error}
-        </p>
-      )}
+      {error && <p role="alert">{error}</p>}
       {requests === null ? (
-        error ? <RetryButton /> : <p role="status" className={ui.feedback}>กำลังโหลด...</p>
+        error ? <div><button type="button" className={ui.btnSecondary} onClick={() => { setError(null); setVersion((value) => value + 1); }}>ลองใหม่</button></div>
+          : <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[300px_minmax(0,1fr)]"><CardSkeleton rows={5} /><CardSkeleton rows={4} title /></div>
       ) : requests.length === 0 ? (
         <p className={ui.feedback}>ไม่มีคำขอลา</p>
       ) : (
-        <ul className="space-y-4">
-          {requests.map((request) => (
-            <li
-              key={request.id}
-              id={`request-${request.id}`}
-              className={`${ui.surface} space-y-4`}
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h2 className="text-lg font-semibold text-cp-ink">
-                    {formatSession(request.session)}
-                  </h2>
-                  <p className="mt-1 text-sm font-medium text-cp-muted">
-                    {request.student.fullName || "ไม่พบชื่อ"}
-                    {request.student.studentId
-                      ? ` · ${request.student.studentId}`
-                      : ""}
-                  </p>
-                </div>
-                <span
-                  className={badgeClass(
-                    request.status === "approved"
-                      ? "success"
-                      : request.status === "rejected"
-                        ? "danger"
-                        : "warning",
-                  )}
-                >
-                  {STATUS_LABEL[request.status]}
-                </span>
-              </div>
-              <div className="space-y-2 rounded-xl border border-cp-border bg-cp-surface-subtle p-4 text-sm">
-                <p>
-                  <strong className="text-cp-ink">เหตุผล:</strong>{" "}
-                  <span className="text-cp-ink">{request.reason}</span>
-                </p>
-                {DOCUMENT_FIELDS.map(([key, label]) => request.documentDetails?.[key] ? (
-                  <p key={key}><strong className="text-cp-ink">{label}:</strong> {request.documentDetails[key]}</p>
-                ) : null)}
-                <p>
-                  <strong className="text-cp-ink">OCR:</strong>{" "}
-                  <span className="text-cp-muted">{OCR_STATUS_LABEL[request.ocrStatus]}</span>
-                </p>
-                {request.warnings?.map((warning) => (
-                  <p key={warning} className="rounded-lg border border-cp-warning-border bg-cp-warning-bg px-3 py-2 font-medium text-cp-warning">{warning}</p>
+        <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
+          <section className="min-w-0 rounded-[18px] bg-cp-surface p-2.5 shadow-cp-card" aria-label="รายการใบลา">
+            {shown.length === 0 ? <p className="p-3 text-cp-muted">{search ? "ไม่พบ" : "ตรวจครบแล้ว"}</p> : (
+              <ul ref={list} className="max-h-60 overflow-y-auto lg:max-h-[calc(100dvh-15rem)]">
+                {shown.map((request) => (
+                  <li key={request.id} id={`request-${request.id}`} className="scroll-m-2">
+                    <button type="button" aria-pressed={selected?.id === request.id} onClick={() => pick(request.id)} className="block w-full rounded-xl px-3.5 py-3 text-left font-normal hover:bg-cp-bg aria-pressed:bg-cp-selected">
+                      <strong className="block font-semibold [overflow-wrap:anywhere]">{nameOf(request)}</strong>
+                      <span className="block text-sm text-cp-muted">{request.session.courseCode}, {dayOf(request.session)}</span>
+                      {request.status === "pending" && Boolean(request.warnings?.length) && <span className={`${badgeClass("warning")} mt-1.5`}>ตรวจเอกสาร</span>}
+                      {request.status !== "pending" && filter !== "pending" && selected?.id !== request.id && <span className={`${badgeClass(TONE[request.status])} mt-1.5`}>{STATUS_LABEL[request.status]}</span>}
+                    </button>
+                  </li>
                 ))}
-                {request.ocrText && (
-                  <p className="whitespace-pre-wrap rounded-lg border border-cp-border bg-cp-surface p-3 text-xs leading-relaxed text-cp-muted">
-                    {request.ocrText}
-                  </p>
-                )}
-                <p className="text-xs text-cp-muted">
-                  ส่งเมื่อ {formatSubmittedAt(request.createdAt)}
-                </p>
-              </div>
-              {request.attachments.length > 0 && (
-                <button
-                  type="button"
-                  disabled={busy === request.id}
-                  onClick={() => void openEvidence(request.id)}
-                  className={`${ui.btnSecondary} !min-h-10 !px-3.5 text-sm disabled:opacity-50`}
-                >
-                  เปิดหลักฐาน: {request.attachments[0].fileName}
-                </button>
-              )}
-              {request.reviewNote && (
-                <p className="rounded-lg bg-cp-selected px-3.5 py-2 text-sm text-cp-action-hover">
-                  หมายเหตุที่บันทึก: {request.reviewNote}
-                </p>
-              )}
-                <div className="space-y-3 border-t border-cp-border pt-4">
-                  <label
-                    htmlFor={`review-note-${request.id}`}
-                    className="block"
-                  >
-                    <span className="mb-1.5 block text-sm font-medium text-cp-ink">
-                      หมายเหตุถึงนักศึกษา (ถ้ามี)
-                    </span>
-                    <textarea
-                      id={`review-note-${request.id}`}
-                      maxLength={1000}
-                      value={notes[request.id] ?? ""}
-                      onChange={(event) =>
-                        setNotes((current) => ({
-                          ...current,
-                          [request.id]: event.target.value,
-                        }))
-                      }
-                      className="min-h-20 w-full rounded-lg border px-3 py-2"
-                    />
-                  </label>
-                  <div className="flex flex-wrap gap-2.5">
-                    {request.status !== "approved" && <button
-                      type="button"
-                      disabled={busy === request.id}
-                      onClick={() => void review(request.id, "approved")}
-                      className="rounded-lg bg-cp-success px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-[#0b5d3f] disabled:opacity-50"
-                    >
-                      {busy === request.id ? "กำลังบันทึก..." : request.status === "rejected" ? "เปลี่ยนเป็นอนุมัติ" : "อนุมัติ"}
-                    </button>}
-                    {request.status !== "rejected" && <button
-                      type="button"
-                      disabled={busy === request.id}
-                      onClick={() => void review(request.id, "rejected")}
-                      className="rounded-lg bg-cp-danger px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-[#961f1f] disabled:opacity-50"
-                    >
-                      {request.status === "approved" ? "ยกเลิกการอนุมัติ" : "ปฏิเสธ"}
-                    </button>}
-                  </div>
-                </div>
-            </li>
-          ))}
-        </ul>
+              </ul>
+            )}
+          </section>
+          <div ref={detail} className="grid min-w-0 scroll-mt-4 gap-5">
+            {selected && <LeaveDetail key={selected.id} request={selected} onReview={review} onError={setError} />}
+            {selected && <History request={selected} requests={requests} onOpen={(request) => { setFilter("all"); setQuery(""); pick(request.id); }} />}
+          </div>
+        </div>
       )}
     </main>
+  );
+}
+
+function LeaveDetail({ request, onReview, onError }: { request: LeaveRequest; onReview: (id: string, decision: "approved" | "rejected", note: string) => Promise<void>; onError: (message: string | null) => void }) {
+  const router = useRouter();
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const { session, documentDetails: details } = request;
+
+  async function decide(decision: "approved" | "rejected") {
+    setBusy(true);
+    await onReview(request.id, decision, note);
+    setBusy(false);
+  }
+
+  async function openEvidence() {
+    const tab = window.open("", "_blank");
+    if (tab) tab.opener = null;
+    setBusy(true);
+    onError(null);
+    try {
+      const { url } = await apiFetch<{ url: string }>(`/leave-requests/${request.id}/evidence`);
+      if (tab) tab.location.replace(url);
+      else window.location.assign(url);
+    } catch (e) {
+      tab?.close();
+      onError(await handleApiError(e, router));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const facts: [string, string][] = [
+    ["วิชา", `${courseLabel({ code: session.courseCode, section: session.section })} ${session.courseName}`],
+    ["คาบ", `${dayOf(session)} ${formatTime(session.startsAt)}–${formatTime(session.endsAt)}${session.kind === "exam" ? `, ${session.title || "สอบ"}` : ""}${session.roomName ? `, ${roomLabel(session.roomName)}` : ""}${session.cancelled ? " (คาบนี้ถูกลบแล้ว)" : ""}`],
+    ["เหตุผล", request.reason],
+    ...DOCUMENT_FIELDS.flatMap(([key, label]): [string, string][] => details?.[key] ? [[label, key === "facility" ? details[key] : formatBuddhistDate(details[key])]] : []),
+    ["ส่งเมื่อ", formatSubmittedAt(request.createdAt)],
+  ];
+
+  return (
+    <section className={ui.surface} aria-labelledby="leave-detail-title">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id="leave-detail-title" className="[overflow-wrap:anywhere]">{nameOf(request)}</h2>
+          {request.student.fullName && request.student.studentId && <p className="text-cp-muted">{request.student.studentId}</p>}
+        </div>
+        <span className={badgeClass(TONE[request.status])}>{STATUS_LABEL[request.status]}</span>
+      </div>
+      {request.warnings?.map((warning) => <p key={warning} className="mb-3 rounded-xl bg-cp-warning-bg px-4 py-3 text-cp-warning">{warning}</p>)}
+
+      <dl className="grid gap-x-6 gap-y-2.5 sm:grid-cols-[130px_minmax(0,1fr)]">
+        {facts.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-cp-muted max-sm:-mb-2.5 max-sm:text-sm">{label}</dt>
+            <dd className="[overflow-wrap:anywhere]">{value}</dd>
+          </div>
+        ))}
+      </dl>
+
+      {(request.attachments.length > 0 || request.ocrText || request.ocrStatus !== "completed") && (
+        <div className="mt-5 rounded-2xl bg-cp-bg px-4 py-3">
+          {request.attachments.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="min-w-0 [overflow-wrap:anywhere]">{request.attachments[0].fileName}</span>
+              <button type="button" disabled={busy} className={ui.btnSecondarySm} onClick={() => void openEvidence()}>เปิดไฟล์</button>
+            </div>
+          )}
+          {request.ocrStatus !== "completed" && <p className="mt-1 text-sm text-cp-muted">{OCR_STATUS_LABEL[request.ocrStatus]}</p>}
+          {request.ocrText && (
+            <details className="mt-1">
+              <summary className="py-1.5 text-cp-link">ข้อความที่อ่านได้</summary>
+              <p className="max-h-72 overflow-y-auto pt-1 text-sm whitespace-pre-wrap text-cp-muted">{request.ocrText}</p>
+            </details>
+          )}
+        </div>
+      )}
+
+      {request.reviewNote && <p className="mt-4"><span className="text-cp-muted">หมายเหตุที่ส่งไป</span> {request.reviewNote}</p>}
+
+      {/* อนุมัติแล้วดูได้อย่างเดียว */}
+      {request.status !== "approved" && (
+        <div className="mt-5 grid gap-3.5 border-t border-cp-border pt-5">
+          <label className={ui.fieldLabel}>
+            หมายเหตุถึงนักศึกษา (ถ้ามี)
+            <textarea rows={2} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} />
+          </label>
+          <div className="flex flex-wrap gap-2.5">
+            <button type="button" className={ui.btnPrimary} disabled={busy} onClick={() => void decide("approved")}>{request.status === "rejected" ? "เปลี่ยนเป็นอนุมัติ" : "อนุมัติ"}</button>
+            {request.status === "pending" && <button type="button" className={ui.btnDanger} disabled={busy} onClick={() => void decide("rejected")}>ไม่อนุมัติ</button>}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function History({ request, requests, onOpen }: { request: LeaveRequest; requests: LeaveRequest[]; onOpen: (request: LeaveRequest) => void }) {
+  const others = requests.filter((item) => item.id !== request.id && isSameStudent(item, request))
+    .sort((a, b) => b.session.startsAt.localeCompare(a.session.startsAt));
+  if (others.length === 0) return null;
+  return (
+    <section className={ui.surface} aria-labelledby="leave-history-title">
+      <h2 id="leave-history-title" className="mb-1">ใบลาอื่นของนักศึกษาคนนี้ {others.length} ใบ</h2>
+      <ul className="cp-rows max-h-96 overflow-y-auto">
+        {others.map((item) => (
+          <li key={item.id} className="!py-1.5">
+            <button type="button" className="-mx-3 flex w-[calc(100%+1.5rem)] flex-wrap items-center gap-x-4 gap-y-1 rounded-xl px-3 py-2 text-left font-normal hover:bg-cp-bg" onClick={() => onOpen(item)}>
+              <span className="min-w-0 flex-[1_1_200px]">
+                <strong className="block font-semibold">{dayOf(item.session)}</strong>
+                <span className="block text-sm text-cp-muted [overflow-wrap:anywhere]">{item.session.courseCode}, {item.reason}</span>
+              </span>
+              <span className={badgeClass(TONE[item.status])}>{STATUS_LABEL[item.status]}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

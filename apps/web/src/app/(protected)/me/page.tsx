@@ -1,60 +1,80 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { apiFetch } from "@/lib/api";
-import { WeeklyTimetable, type TimetableEntry } from "@/components/weekly-timetable";
-import Link from "next/link";
-import { TimetableImport } from "@/components/timetable-import";
-import { ProfileAvatar } from "@/components/profile-avatar";
 import { useRouter } from "next/navigation";
+import { confirmAction, notify } from "@/components/notifications";
+import { ProfileAvatar } from "@/components/profile-avatar";
+import { TimetableImport } from "@/components/timetable-import";
 import { useWebUser } from "@/components/web-access";
+import { WeeklyTimetable, type TimetableEntry } from "@/components/weekly-timetable";
+import { apiFetch } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
-import { badgeClass, ui } from "@/lib/ui";
+import type { Role } from "@/lib/types";
+import { ui } from "@/lib/ui";
+import { PageSkeleton } from "@/components/skeleton";
 
-interface Me {
-  id: string;
-  email: string;
-  fullName: string | null;
-  avatarUrl?: string | null;
-  role: "student" | "teacher" | "admin";
-  studentId: string | null;
-}
-
-const ROLE_LABEL: Record<Me["role"], string> = {
-  student: "อาจารย์",
-  teacher: "อาจารย์",
-  admin: "ผู้ดูแลระบบ",
-};
+const ROLE_LABEL: Record<Role, string> = { student: "นักศึกษา", teacher: "อาจารย์", admin: "ผู้ดูแล" };
 
 export default function MePage() {
   const router = useRouter();
   const me = useWebUser();
 
+  async function signOut() {
+    await supabase.auth.signOut();
+    router.replace("/login");
+  }
+
+  if (!me) return <main><PageSkeleton /></main>;
+
+  return (
+    <main>
+      <header className={ui.pageHeader}><h1>บัญชี</h1></header>
+      <section className={`${ui.surface} w-full max-w-[560px]`} aria-label="ข้อมูลบัญชี">
+        <div className="flex items-center gap-4">
+          <ProfileAvatar user={me} className="grid size-14 shrink-0 place-items-center rounded-full bg-cp-selected font-display text-xl font-semibold" />
+          <div className="min-w-0">
+            <h2 className="[overflow-wrap:anywhere]">{me.fullName ?? me.email}</h2>
+            <p className="break-all text-cp-muted">{me.email}</p>
+          </div>
+        </div>
+        <dl className="mt-4 flex justify-between gap-4 border-t border-cp-border pt-4">
+          <dt className="text-cp-muted">บทบาท</dt>
+          <dd>{ROLE_LABEL[me.role]}</dd>
+        </dl>
+        <button type="button" onClick={signOut} className={`${ui.btnSecondary} mt-5`}>ออกจากระบบ</button>
+      </section>
+      {me.role === "teacher" && <Timetable />}
+    </main>
+  );
+}
+
+function Timetable() {
   const [rows, setRows] = useState<TimetableEntry[]>([]);
   const [importing, setImporting] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  // เปลี่ยนแล้วฟอร์มนำเข้าเริ่มใหม่
   const [revision, setRevision] = useState(0);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [resetError, setResetError] = useState(false);
+
   useEffect(() => {
-    if (me?.role !== "teacher") return;
     let active = true;
     apiFetch<TimetableEntry[]>("/teacher/timetable").then(value => {
       if (active) { setRows(value); setLoadFailed(false); }
     }).catch(() => { if (active) setLoadFailed(true); });
     return () => { active = false; };
-  }, [me?.role, me?.id, revision, refresh]);
+  }, [revision, refresh]);
 
-  const [resetting, setResetting] = useState(false);
-  const [resetError, setResetError] = useState(false);
-
-  async function resetTimetable() {
-    if (!window.confirm("ล้างตารางประจำทุกวิชาและการเปลี่ยนคาบเฉพาะวันทั้งหมดของคุณ? รายวิชาและประวัติเช็กชื่อจะยังอยู่ แต่กู้คืนตารางเดิมไม่ได้")) return;
+  async function reset() {
+    if (!(await confirmAction("ตารางประจำทุกวิชาและคาบที่เปลี่ยนเฉพาะวันจะถูกลบทั้งหมด กู้คืนไม่ได้\nรายวิชาและประวัติเช็กชื่อยังอยู่", { title: "ล้างตารางสอน?", confirmLabel: "ล้างตาราง", danger: true }))) return;
     setResetting(true);
     setResetError(false);
     try {
       await apiFetch("/teacher/timetable", { method: "DELETE" });
       setRows([]);
       setRevision(v => v + 1);
+      notify("ล้างตารางสอนแล้ว");
     } catch {
       setResetError(true);
     } finally {
@@ -63,70 +83,26 @@ export default function MePage() {
     }
   }
 
-  async function signOut() {
-    await supabase.auth.signOut();
-    router.replace("/login");
-  }
-
-  if (!me) return <p role="status" className="p-6">กำลังโหลด...</p>;
-
   return (
-    <main className="mx-auto max-w-[800px] space-y-6 p-6 cp-enter">
-      <header className={ui.pageHeader}>
-        <div>
-          <h1>บัญชีของฉัน</h1>
-          <p className="mt-1 text-sm text-cp-muted">ข้อมูลบัญชีมหาวิทยาลัยของคุณ</p>
+    <section className={ui.surface} aria-label="ตารางสอน">
+      {loadFailed ? (
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <p role="alert">โหลดตารางสอนไม่สำเร็จ</p>
+          <button type="button" className={ui.btnSecondarySm} onClick={() => setRefresh(v => v + 1)}>ลองใหม่</button>
         </div>
-        <span className={badgeClass("info")}>{ROLE_LABEL[me.role]}</span>
-      </header>
-      <section className="flex flex-col items-start gap-4 rounded-[18px] border border-cp-border bg-cp-surface p-4.5 shadow-cp-sm sm:flex-row sm:items-center sm:gap-5 sm:p-6" aria-label="ข้อมูลบัญชี">
-        <ProfileAvatar
-          user={me}
-          className="grid size-16 shrink-0 place-items-center rounded-full border-2 border-cp-selected-strong bg-cp-selected text-2xl font-semibold text-cp-action-hover"
-        />
-        <div className="min-w-0">
-          <h2 className="text-lg font-semibold text-cp-ink">{me.fullName ?? me.email}</h2>
-          <p className="text-sm break-all text-cp-muted">{me.email}</p>
-        </div>
-      </section>
-      <dl className="divide-y divide-cp-border rounded-[18px] border border-cp-border bg-cp-surface px-6 py-1 shadow-cp-sm">
-        <div className="flex flex-wrap justify-between gap-x-6 gap-y-2 py-4">
-          <dt className="text-sm text-cp-muted">บทบาท</dt>
-          <dd className="font-semibold text-cp-ink">{ROLE_LABEL[me.role]}</dd>
-        </div>
-        {me.studentId && (
-          <div className="flex flex-wrap justify-between gap-x-6 gap-y-2 py-4">
-            <dt className="text-sm text-cp-muted">รหัสอาจารย์</dt>
-            <dd className="font-mono font-semibold text-cp-ink">{me.studentId}</dd>
-          </div>
+      ) : rows.length > 0 ? <WeeklyTimetable title="ตารางสอนที่บันทึกแล้ว" rows={rows} /> : (
+        <>
+          <h2>ตารางสอน</h2>
+          <p className="mt-1 text-cp-muted">อัปโหลดตารางจากมหาวิทยาลัย แล้วระบบจะสร้างรายวิชาและคาบเรียนให้</p>
+        </>
+      )}
+      {resetError && <p role="alert" className="mt-4">ล้างตารางไม่สำเร็จ ลองใหม่อีกครั้ง</p>}
+      <fieldset disabled={resetting} className="mt-4 flex min-w-0 flex-wrap items-center justify-between gap-2.5">
+        <TimetableImport key={revision} onBusyChange={setImporting} onImported={() => { setResetError(false); setRefresh(v => v + 1); }} />
+        {rows.length > 0 && !loadFailed && (
+          <button type="button" className={`${ui.link} -mr-2.5`} data-tone="quiet" disabled={resetting || importing} onClick={() => void reset()}>{resetting ? "กำลังล้าง..." : "ล้างตารางสอน"}</button>
         )}
-      </dl>
-      {me.role === "teacher" && <section className={`${ui.surface} space-y-4`}>
-        <h2>ตารางสอนของฉัน</h2>
-        <p className="text-sm text-cp-muted">นำเข้าตารางสอนเพื่อสร้างรายวิชาและคาบเรียนจากไฟล์เดียว</p>
-        {loadFailed ? <button className={ui.btnSecondarySm} onClick={() => setRevision(v => v + 1)}>โหลดตารางสอนอีกครั้ง</button>
-          : <WeeklyTimetable title="ตารางสอนที่บันทึกแล้ว" rows={rows} />}
-        <fieldset disabled={resetting} className="flex min-w-0 flex-wrap items-center gap-3">
-          <TimetableImport key={revision} onBusyChange={setImporting}
-            onImported={() => { setResetError(false); setRefresh(v => v + 1); }} />
-          <button type="button" className={ui.btnDanger} onClick={resetTimetable}
-            disabled={resetting || importing || loadFailed || !rows.length}>
-            {resetting ? "กำลังรีเซ็ต…" : "รีเซ็ตตารางเรียน"}
-          </button>
-        </fieldset>
-        {resetError && <p role="alert" className="text-sm text-cp-danger">รีเซ็ตไม่สำเร็จ กรุณาตรวจสอบตารางแล้วลองอีกครั้ง</p>}
-        <Link href="/courses" className="block text-sm font-medium text-cp-action">เพิ่มหรือแก้ไขรายวิชา →</Link>
-      </section>}
-      <div className="flex flex-wrap gap-3">
-        {me.role === "admin" && (
-          <Link href="/admin" className={ui.btnPrimary}>
-            ระบบผู้ดูแล
-          </Link>
-        )}
-        <button onClick={signOut} className={ui.btnDanger}>
-          ออกจากระบบ
-        </button>
-      </div>
-    </main>
+      </fieldset>
+    </section>
   );
 }

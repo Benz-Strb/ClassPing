@@ -6,19 +6,23 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
-import { bangkokDate, formatDate, formatTime } from "@/lib/time";
+import { roomLabel } from "@/lib/text";
+import { bangkokDate, formatDay, formatTime } from "@/lib/time";
+import { ui } from "@/lib/ui";
 import { clock } from "@/lib/cctv";
 import type { LiveFaces, Recording } from "@/lib/types";
 import { CctvPlayer } from "./cctv-player";
 import { ExamBadge } from "./exam-badge";
+import { Icon } from "./icon";
+import { BlockSkeleton, CardSkeleton } from "./skeleton";
 
 // กล้องตรวจหน้าวินาทีละครั้ง
 const FACES_MS = 1000;
 
 const KIND = {
-  match: { label: "", box: "border-green-400", tag: "bg-green-500" },
-  review: { label: "ไม่แน่ใจ", box: "border-yellow-300", tag: "bg-yellow-500" },
-  unknown: { label: "ไม่รู้จัก", box: "border-gray-300", tag: "bg-gray-500" },
+  match: { label: "", box: "border-[#a9cceb]", tag: "bg-[#a9cceb] text-cp-ink" },
+  review: { label: "ไม่แน่ใจ", box: "border-cp-late", tag: "bg-cp-late text-cp-ink" },
+  unknown: { label: "ไม่รู้จัก", box: "border-[#c3d0dc]", tag: "bg-[#c3d0dc] text-cp-ink" },
 };
 
 // หน้ากล้องวงจรปิดของคาบ: ดูสดระหว่างคาบ ดูย้อนหลังได้ทั้งระหว่างและหลังจบคาบในตัวเล่นเดียวกัน
@@ -33,7 +37,7 @@ export function LiveViewer() {
   // เว็บแคมกลับภาพก่อนส่งแต่กรอบมาจากภาพที่ยังไม่กลับ ต้องกลับกรอบเอง ส่วนกล้องบอร์ดไม่กลับ
   const [mirrored, setMirrored] = useState(true);
   const [showBoxes, setShowBoxes] = useState(true);
-  // ห้องมีกล้องภาพรวม: ภาพสดกับกล้องเช็คชื่อคนละมุม ไม่วาดกรอบ แสดงคนที่เห็นใน 60 วิแทน
+  // ห้องมีกล้องภาพรวม: ภาพสดกับกล้องเช็กชื่อคนละมุม ไม่วาดกรอบ แสดงคนที่เห็นใน 60 วิแทน
   const [mode, setMode] = useState<"boxes" | "list">("boxes");
   const [recent, setRecent] = useState<NonNullable<LiveFaces["recent"]>>([]);
   const onFrontLive = useCallback((live: boolean) => setFrontLive(live), []);
@@ -52,7 +56,7 @@ export function LiveViewer() {
     };
   }, [sessionId, router]);
 
-  // กรอบหน้ามาจากการตรวจเช็คชื่อ อาจช้ากว่าภาพเล็กน้อย
+  // กรอบหน้ามาจากการตรวจเช็กชื่อ อาจช้ากว่าภาพเล็กน้อย
   useEffect(() => {
     if (!frontLive) return;
     let stop = false;
@@ -103,49 +107,42 @@ export function LiveViewer() {
         }}
       >
         <span
-          className={`absolute -top-6 left-0 rounded px-1.5 text-sm font-semibold text-white ${KIND[face.kind].tag}`}
+          className={`absolute -top-6 left-0 rounded px-1.5 text-sm font-semibold ${KIND[face.kind].tag}`}
         >
           {face.n}
         </span>
       </div>
     ));
 
-  return (
-    <section className="live-viewer space-y-4">
-      <Script
-        src="/mediamtx/reader.js"
-        strategy="afterInteractive"
-        onReady={() => setReady(true)}
-      />
-      <Link href="/live" className="text-sm text-blue-600 underline">
-        กล้องทั้งหมด
-      </Link>
-      <h1 className="text-xl font-semibold">
-        {info ? (
-          <>
-            {info.session.courseCode} {info.session.courseName}{" "}
-            <span className="font-normal text-gray-600">
-              {formatDate(bangkokDate(new Date(info.session.startsAt)))}{" "}
-              {formatTime(info.session.startsAt)}-
-              {formatTime(info.session.endsAt)} · {info.session.roomName}
-            </span>{" "}
-            {info.session.kind === "exam" && (
-              <ExamBadge title={info.session.title} />
-            )}
-          </>
-        ) : (
-          "กล้องวงจรปิด"
-        )}
-      </h1>
+  const empty = "py-2 text-cp-muted";
 
-      {error && <p className="text-red-600">{error}</p>}
+  return (
+    <>
+      <Script src="/mediamtx/reader.js" strategy="afterInteractive" onReady={() => setReady(true)} />
+      <header className="cp-band">
+        <Link href="/live" className={ui.backLink}>
+          <Icon name="left" className="size-4" />
+          กล้อง
+        </Link>
+        <div className="flex flex-wrap items-baseline gap-x-4">
+          <h1>{info ? info.session.courseName : "กล้องวงจรปิด"}</h1>
+          {info && (
+            <p className="flex flex-wrap items-center gap-2.5 text-cp-on-band">
+              {info.session.courseCode}, {roomLabel(info.session.roomName)}, {formatDay(bangkokDate(new Date(info.session.startsAt)))} {formatTime(info.session.startsAt)}–{formatTime(info.session.endsAt)}
+              {info.session.kind === "exam" && <ExamBadge title={info.session.title} />}
+            </p>
+          )}
+        </div>
+      </header>
+
+      {error && <p role="alert">{error}</p>}
       {info === null ? (
-        !error && <p>กำลังโหลด...</p>
+        !error && <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_300px]"><BlockSkeleton className="aspect-video" /><CardSkeleton rows={5} title /></div>
       ) : info.cameras.length === 0 ? (
-        <p className="text-gray-600">ห้องนี้ไม่มีกล้อง</p>
+        <p className={ui.feedback}>ห้องนี้ไม่มีกล้อง</p>
       ) : (
         // จอกว้างวางรายชื่อไว้ข้างตัวเล่นแบบหน้าจอ NVR ทั้งหมดอยู่ในจอเดียว จอแคบเรียงลงมา
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_288px]">
+        <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
           <CctvPlayer
             sessionId={sessionId}
             cameras={info.cameras}
@@ -157,108 +154,60 @@ export function LiveViewer() {
             frontOverlay={mode === "boxes" ? boxes : undefined}
           />
           {/* สูงเท่าตัวเล่น รายชื่อยาวเลื่อนในกล่องเอง */}
-          <aside className="relative min-h-0">
-            <div className="space-y-2 xl:absolute xl:inset-0 xl:overflow-y-auto xl:pr-1">
+          <aside className="relative min-h-0 min-w-0">
+            <div className="rounded-[18px] bg-cp-surface px-5 py-4.5 shadow-cp-card xl:absolute xl:inset-0 xl:overflow-y-auto">
               {info.cameras.includes("front") && mode === "list" && (
                 <>
-                  <h2 className="font-medium">เห็นใน 60 วินาทีล่าสุด</h2>
-                  {!frontLive ? (
-                    <p className="text-sm text-gray-500">แสดงเฉพาะตอนดูสด</p>
-                  ) : recent.length === 0 ? (
-                    <p className="text-sm text-gray-500">
-                      กล้องเช็คชื่อยังไม่เห็นใคร
-                    </p>
-                  ) : (
-                    <ol className="grid divide-y rounded-lg border text-sm sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-1 xl:divide-y">
+                  <h2>เห็นใน 60 วินาทีล่าสุด</h2>
+                  {!frontLive ? <p className={empty}>แสดงเฉพาะตอนดูสด</p> : recent.length === 0 ? <p className={empty}>ยังไม่เห็นใคร</p> : (
+                    <ol className="cp-rows mb-3">
                       {recent.map((person, i) => (
-                        <li
-                          key={`${person.studentCode ?? "?"}-${i}`}
-                          className="flex items-start justify-between gap-2 px-3 py-2"
-                        >
-                          <span>
-                            {person.name ?? "ยังไม่มีชื่อ"}
-                            <span className="block text-gray-500">
-                              {person.studentCode}
-                              {person.kind === "match"
-                                ? " · จำได้"
-                                : ` · ${KIND.review.label}`}
-                            </span>
-                          </span>
-                          <span className="tabular-nums text-gray-500">
-                            {clock(Date.parse(person.at))}
-                          </span>
+                        <li key={`${person.studentCode ?? "?"}-${i}`} className="!py-2">
+                          <PersonText name={person.name} code={person.studentCode} note={person.kind === "match" ? "" : KIND.review.label} />
+                          <span className="text-sm text-cp-muted tabular-nums">{clock(Date.parse(person.at))}</span>
                         </li>
                       ))}
                     </ol>
                   )}
-                  <p className="text-xs text-gray-500">
-                    กล้องเช็คชื่อหมุนดูทีละโซน
-                    ภาพหน้าห้องเป็นกล้องภาพรวมจึงไม่มีกรอบ
-                  </p>
+                  <p className="text-sm text-cp-muted">กล้องเช็กชื่อหมุนดูทีละโซน จึงไม่มีกรอบบนภาพหน้าห้อง</p>
                 </>
               )}
               {info.cameras.includes("front") && mode === "boxes" && (
                 <>
-                  <div className="flex items-center justify-between">
-                    <h2 className="font-medium">คนในภาพหน้าห้อง</h2>
-                    <label className="flex items-center gap-1 text-sm text-gray-600">
-                      <input
-                        type="checkbox"
-                        checked={showBoxes}
-                        onChange={(e) => setShowBoxes(e.target.checked)}
-                      />
-                      แสดงกรอบ
-                    </label>
-                  </div>
-                  {!frontLive ? (
-                    <p className="text-sm text-gray-500">แสดงเฉพาะตอนดูสด</p>
-                  ) : faces.length === 0 ? (
-                    <p className="text-sm text-gray-500">ยังไม่เห็นใครในภาพ</p>
-                  ) : (
-                    <ol className="grid divide-y rounded-lg border text-sm sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-1 xl:divide-y">
+                  <h2>คนในภาพหน้าห้อง</h2>
+                  <label className="flex min-h-11 items-center gap-2.5">
+                    <input type="checkbox" checked={showBoxes} onChange={(e) => setShowBoxes(e.target.checked)} />
+                    แสดงกรอบบนภาพ
+                  </label>
+                  {!frontLive ? <p className={empty}>แสดงเฉพาะตอนดูสด</p> : faces.length === 0 ? <p className={empty}>ยังไม่เห็นใครในภาพ</p> : (
+                    <ol className="cp-rows mb-3">
                       {faces.map((face) => (
-                        <li
-                          key={face.n}
-                          className="flex items-start gap-2 px-3 py-2"
-                        >
-                          <span
-                            className={`mt-0.5 rounded px-1.5 font-semibold text-white ${KIND[face.kind].tag}`}
-                          >
-                            {face.n}
-                          </span>
-                          <span>
-                            {face.kind === "unknown" ? (
-                              <span className="text-gray-500">ไม่รู้จัก</span>
-                            ) : (
-                              <>
-                                {face.name ?? "ยังไม่มีชื่อ"}
-                                <span className="block text-gray-500">
-                                  {face.studentCode}
-                                  {KIND[face.kind].label &&
-                                    ` · ${KIND[face.kind].label}`}
-                                </span>
-                              </>
-                            )}
-                          </span>
+                        <li key={face.n} className="!items-start !py-2">
+                          <span className={`min-w-7 rounded-md px-1.5 text-center font-semibold ${KIND[face.kind].tag}`}>{face.n}</span>
+                          {face.kind === "unknown" ? <span className="text-cp-muted">ไม่รู้จัก</span> : <PersonText name={face.name} code={face.studentCode} note={KIND[face.kind].label} />}
                         </li>
                       ))}
                     </ol>
                   )}
-                  <p className="text-xs text-gray-500">
-                    กรอบอัปเดตทุก 1 วินาที อาจช้ากว่าภาพเล็กน้อย
-                  </p>
                 </>
               )}
-              <p className="border-t pt-2 text-xs text-gray-500">
-                ไม่มีเสียง · มีการบันทึกการเปิดดูสด ดูย้อนหลัง
-                และดาวน์โหลดทุกครั้ง
-                {info.expiresOn &&
-                  ` · ระบบจะลบไฟล์ของคาบนี้ตั้งแต่ ${formatDate(bangkokDate(new Date(info.expiresOn)))}`}
+              <p className={`text-sm text-cp-muted ${info.cameras.includes("front") ? "mt-3 border-t border-cp-border pt-3" : ""}`}>
+                ไม่มีเสียง ระบบบันทึกทุกครั้งที่เปิดดูและดาวน์โหลด
+                {info.expiresOn && ` ไฟล์คาบนี้จะถูกลบตั้งแต่ ${formatDay(bangkokDate(new Date(info.expiresOn)))}`}
               </p>
             </div>
           </aside>
         </div>
       )}
-    </section>
+    </>
+  );
+}
+
+function PersonText({ name, code, note }: { name: string | null; code: string | null; note: string }) {
+  return (
+    <span className="min-w-0 flex-1">
+      <span className="block font-medium [overflow-wrap:anywhere]">{name ?? "ยังไม่มีชื่อ"}</span>
+      <span className="block text-sm text-cp-muted">{[code, note].filter(Boolean).join(", ")}</span>
+    </span>
   );
 }

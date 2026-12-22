@@ -23,13 +23,14 @@ import {
 import type { CameraKind, Recording } from "@/lib/types";
 import { CameraFeed } from "./camera-feed";
 import { CctvTimeline } from "./cctv-timeline";
+import { Select } from "./controls";
 
 const LABEL: Record<CameraKind, string> = {
   front: "กล้องหน้าห้อง",
   door: "กล้องประตู",
 };
 const SHORT: Record<CameraKind, string> = { front: "หน้าห้อง", door: "ประตู" };
-const COLOR: Record<CameraKind, string> = { front: "#3b82f6", door: "#14b8a6" };
+const COLOR: Record<CameraKind, string> = { front: "#7fb2e0", door: "#ffb63d" };
 const SPEEDS = [1, 2, 4, 8, 16];
 const TICK_MS = 250;
 // ระหว่างคาบไฟล์อัดยาวขึ้นเรื่อย ๆ ดึงรายการช่วงใหม่ทุกเท่านี้
@@ -269,7 +270,7 @@ export function CctvPlayer({
       setMessage(
         `กำลังดาวน์โหลด ${targets.map(({ camera, span }) => `${LABEL[camera]} ${spanText(span)}`).join(", ")}` +
           (targets.length > 1
-            ? " · ถ้าเบราว์เซอร์ถามว่าให้ดาวน์โหลดหลายไฟล์ไหม กดอนุญาต"
+            ? " ถ้าเบราว์เซอร์ถามว่าให้ดาวน์โหลดหลายไฟล์ไหม กดอนุญาต"
             : ""),
       );
     } catch (e) {
@@ -302,11 +303,11 @@ export function CctvPlayer({
         ? `ย้อนหลัง ${speed}x`
         : "หยุดชั่วคราว";
   const button =
-    "inline-flex min-h-8 items-center gap-1.5 rounded-md border border-[#2c3446] bg-[#1b2130] px-2.5 text-sm text-gray-100 hover:border-[#4a556d] disabled:cursor-not-allowed disabled:opacity-45";
+    "inline-flex min-h-10 items-center gap-1.5 rounded-[10px] border border-[#2b4056] bg-[#182838] px-2.5 text-sm text-gray-100 hover:border-[#54708c] disabled:cursor-not-allowed disabled:opacity-45";
 
   return (
     <section
-      className="cctv-player overflow-hidden rounded-xl bg-[#11151c] text-gray-100 outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+      className="cctv-player overflow-hidden rounded-[18px] bg-[#101b27] text-gray-100 outline-none focus-visible:ring-2 focus-visible:ring-cp-present"
       aria-label="ตัวเล่นกล้อง"
       tabIndex={0}
       onKeyDown={onKey}
@@ -366,9 +367,8 @@ export function CctvPlayer({
           )}
           {live || playing ? "หยุด" : "เล่น"}
         </button>
-        <select
+        <Select
           aria-label="ความเร็ว"
-          className={button}
           value={live ? 1 : speed}
           disabled={live}
           onChange={(e) => setSpeed(Number(e.target.value))}
@@ -378,8 +378,8 @@ export function CctvPlayer({
               {s}x
             </option>
           ))}
-        </select>
-        <span className="font-mono text-[15px] font-semibold tabular-nums">
+        </Select>
+        <span className="text-[15px] font-semibold tabular-nums">
           {clock(showing)}
         </span>
         {!live && !ended && (
@@ -390,7 +390,7 @@ export function CctvPlayer({
         <span className="flex-1" />
         {cameras.length > 1 && (
           <span
-            className="inline-flex overflow-hidden rounded-md border border-[#2c3446]"
+            className="inline-flex overflow-hidden rounded-[10px] border border-[#2b4056]"
             role="group"
             aria-label="รูปแบบหน้าจอ"
           >
@@ -400,7 +400,7 @@ export function CctvPlayer({
                 type="button"
                 aria-pressed={single === c}
                 onClick={() => setSingle(c)}
-                className={`min-h-8 px-2.5 text-sm ${single === c ? "bg-[#2c3446] text-gray-100" : "bg-[#1b2130] text-gray-400"}`}
+                className={`min-h-10 rounded-none px-3 text-sm ${single === c ? "bg-[#2b4056] text-gray-100" : "bg-[#182838] text-gray-400"}`}
               >
                 {c ? SHORT[c] : `${cameras.length} จอ`}
               </button>
@@ -408,9 +408,8 @@ export function CctvPlayer({
           </span>
         )}
         {canDownload && (
-          <select
+          <Select
             aria-label="ดาวน์โหลดวิดีโอ เลือกกล้อง"
-            className={button}
             value=""
             disabled={busy}
             onChange={(e) =>
@@ -436,7 +435,7 @@ export function CctvPlayer({
                 ทั้ง {cameras.length} กล้อง (แยกไฟล์)
               </option>
             )}
-          </select>
+          </Select>
         )}
         <button
           type="button"
