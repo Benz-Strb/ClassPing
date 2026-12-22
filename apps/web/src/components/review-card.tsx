@@ -1,11 +1,14 @@
 "use client";
 
-import { confirmAction } from "@/components/notifications";
-
 import { useState } from "react";
-import type { AttendanceRow } from "@/lib/types";
+import { confirmAction } from "@/components/notifications";
+import { formatTime } from "@/lib/time";
+import type { AttendanceRow, SessionAttendance } from "@/lib/types";
 import { badgeClass, ui } from "@/lib/ui";
+import { Select, TimeInput } from "./controls";
+import { Icon } from "./icon";
 import { Photo } from "./photo";
+import type { AttendanceControl } from "./use-attendance";
 
 export type ReviewAction =
   | { action: "confirm" }
@@ -40,14 +43,9 @@ export function ReassignForm({
           ...(backAtFor && backTime ? { backAt: backAtFor(backTime) } : {}),
         });
       }}
-      className="flex flex-wrap items-center gap-2"
+      className="grid gap-3"
     >
-      <select
-        required
-        value={toCode}
-        onChange={(e) => setToCode(e.target.value)}
-        className="rounded-lg border bg-white px-3 py-2"
-      >
+      <Select required aria-label="นักศึกษา" value={toCode} onChange={(e) => setToCode(e.target.value)} className="w-full">
         <option value="" disabled>
           เลือกนักศึกษา
         </option>
@@ -56,108 +54,165 @@ export function ReassignForm({
             {c.studentCode} {c.fullName ?? ""}
           </option>
         ))}
-      </select>
+      </Select>
       {backAtFor && (
-        <label className="flex items-center gap-1 text-sm text-gray-600">
+        <label className={ui.fieldLabel}>
           เวลากลับ
-          <input
-            type="time"
-            value={backTime}
-            onChange={(e) => setBackTime(e.target.value)}
-            className="rounded-lg border bg-white px-2 py-2 text-base text-gray-900"
-          />
+          <TimeInput value={backTime} onChange={(e) => setBackTime(e.target.value)} />
         </label>
       )}
-      <button
-        disabled={busy || !toCode}
-        className="rounded-lg action-filled px-4 py-2 disabled:opacity-50"
-      >
-        บันทึก
-      </button>
-      <button type="button" onClick={onCancel} className="rounded-lg border px-4 py-2">
-        ยกเลิก
-      </button>
+      <div className="grid grid-cols-2 gap-2.5">
+        <button disabled={busy || !toCode} className={ui.btnPrimary}>
+          บันทึก
+        </button>
+        <button type="button" onClick={onCancel} className={ui.btnSecondary}>
+          ยกเลิก
+        </button>
+      </div>
     </form>
   );
 }
 
-// รายการที่ระบบไม่แน่ใจ อาจารย์ดูรูปแล้วเลือกว่าใช่คนที่ระบบเดาไหม
-export function ReviewCard({
-  imageUrl,
-  code,
-  name,
-  spoof = false,
-  detail,
-  rejectLabel,
-  rejectMessage,
-  candidates,
-  busy,
-  backAtFor,
-  onReview,
-}: {
+interface ReviewItem {
+  key: string;
+  kind: "face" | "trip";
   imageUrl: string | null;
   code: string;
   name: string | null;
-  spoof?: boolean;
-  detail: string;
-  rejectLabel: string;
-  rejectMessage: string;
-  candidates: AttendanceRow[];
-  busy: boolean;
-  backAtFor?: (hhmm: string) => string;
-  onReview: (action: ReviewAction) => void;
+  spoof: boolean;
+  score: number | null;
+  seen: string;
+  note: string | null;
+}
+
+export function reviewItems({ rows, tripReviews }: Pick<SessionAttendance, "rows" | "tripReviews">): ReviewItem[] {
+  return [
+    ...rows.filter((row) => row.status === "pending").map((row) => ({
+      key: row.studentCode,
+      kind: "face" as const,
+      imageUrl: row.imageUrl,
+      code: row.studentCode,
+      name: row.fullName,
+      spoof: row.reviewReason === "spoof",
+      score: row.confidence,
+      seen: row.firstSeenAt ? `เข้า ${formatTime(row.firstSeenAt)}` : "กล้อง",
+      note: null,
+    })),
+    ...tripReviews.map((trip) => ({
+      key: trip.id,
+      kind: "trip" as const,
+      imageUrl: trip.imageUrl,
+      code: trip.guessCode,
+      name: trip.guessName,
+      spoof: false,
+      score: trip.score,
+      seen: `ออก ${formatTime(trip.outAt)}`,
+      note: trip.brief ? "กลับภายใน 10 วินาที" : null,
+    })),
+  ];
+}
+
+// คนที่ระบบไม่แน่ใจ ดูทีละคน เทียบกับรูปที่ลงทะเบียนไว้
+export function FaceReview({ data, faces, control, backAtFor, className = "" }: {
+  data: SessionAttendance;
+  faces: Record<string, string>;
+  control: Pick<AttendanceControl, "busy" | "review" | "reviewTrip">;
+  backAtFor: (hhmm: string) => string;
+  className?: string;
 }) {
-  const [choosing, setChoosing] = useState(false);
+  const [position, setPosition] = useState(0);
+  const [choosing, setChoosing] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const items = reviewItems(data);
+  if (items.length === 0) return null;
+  const item = items[position % items.length];
+  const candidates = item.kind === "face" ? data.rows.filter((row) => row.status === null) : data.rows;
+  const { busy } = control;
+
+  async function submit(action: ReviewAction) {
+    setError(null);
+    if (item.kind === "face") await control.review(item.code, action);
+    else {
+      const result = await control.reviewTrip(item.key, action);
+      if (!result.ok) setError(result.error);
+    }
+    setChoosing(null);
+  }
 
   async function reject() {
-    if (!(await confirmAction(rejectMessage))) return;
-    onReview({ action: "reject" });
+    const [message, options] = item.kind === "trip"
+      ? ["รอบนี้จะไม่ถูกนับเป็นเวลานอกห้อง", { title: "ลบรอบนี้?", confirmLabel: "ลบรอบนี้", danger: true }] as const
+      : item.spoof
+        ? ["ถ้าเจ้าตัวเข้ามา กล้องจะเช็กชื่อให้ใหม่", { title: "ไม่นับรูปนี้?", confirmLabel: "ไม่นับ" }] as const
+        : [`รูปนี้จะไม่นับเป็นของ ${item.name ?? item.code}`, { title: "ไม่ใช่นักศึกษาวิชานี้?", confirmLabel: "ยืนยัน" }] as const;
+    if (await confirmAction(message, options)) void submit({ action: "reject" });
   }
 
   return (
-    <div className="flex flex-wrap gap-4 rounded-2xl border border-cp-border bg-cp-surface p-4 shadow-cp-sm">
-      {imageUrl ? <Photo src={imageUrl} size="h-32 w-32 rounded-xl object-cover" /> : <div className="h-32 w-32 rounded-xl bg-cp-bg-elevated" />}
-      <div className="min-w-[200px] flex-1 space-y-2.5">
-        <p className="font-medium text-cp-ink">
-          ระบบคิดว่าเป็น <span className="font-mono font-semibold text-cp-action-hover">{code}</span> {name ?? ""}
-        </p>
-        {spoof && <p className={badgeClass("warning")}>สงสัยว่าเป็นรูปหรือจอ</p>}
-        <p className="text-sm text-cp-muted">{detail}</p>
-
-        {choosing ? (
-          <ReassignForm
-            candidates={candidates}
-            busy={busy}
-            backAtFor={backAtFor}
-            onSubmit={onReview}
-            onCancel={() => setChoosing(false)}
-          />
-        ) : (
-          <div className="flex flex-wrap gap-2 pt-1">
-            <button
-              disabled={busy}
-              onClick={() => onReview({ action: "confirm" })}
-              className="rounded-lg action-filled px-4 py-2 text-sm disabled:opacity-50"
-            >
-              ใช่
-            </button>
-            <button
-              disabled={busy || candidates.length === 0}
-              onClick={() => setChoosing(true)}
-              className={ui.btnSecondary}
-            >
-              เปลี่ยนคน
-            </button>
-            <button
-              disabled={busy}
-              onClick={reject}
-              className={ui.btnDanger}
-            >
-              {rejectLabel}
-            </button>
-          </div>
+    <section className={`${ui.surface} ${className}`} aria-labelledby="face-review-title">
+      <div className={ui.sectionHeader}>
+        <h2 id="face-review-title" className="flex items-center gap-3">
+          ตรวจใบหน้า <span className={ui.count}>{items.length}</span>
+        </h2>
+        {items.length > 1 && (
+          <button type="button" className={`${ui.link} -mr-2.5`} onClick={() => { setPosition((value) => (value + 1) % items.length); setChoosing(null); setError(null); }}>
+            ข้าม
+          </button>
         )}
       </div>
-    </div>
+      <div className="grid grid-cols-2 gap-2.5">
+        <Face src={item.imageUrl} label={item.seen} alt="รูปจากกล้อง" dark />
+        <Face src={faces[item.code] ?? null} label="ลงทะเบียน" alt="รูปที่ลงทะเบียน" />
+      </div>
+      <div className="mt-3.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <p className="min-w-0">
+          <strong className="block font-semibold [overflow-wrap:anywhere]">{item.name ?? "ยังไม่มีชื่อ"}</strong>
+          <span className="text-cp-muted">{item.code}</span>
+        </p>
+        {item.score !== null && (
+          <p className="whitespace-nowrap">
+            <strong className="font-display text-[26px] font-semibold">{Math.round(item.score * 100)}%</strong>{" "}
+            <span className="text-sm text-cp-muted">เหมือน</span>
+          </p>
+        )}
+      </div>
+      {item.spoof && <p className={`${badgeClass("warning")} mt-2`}>อาจเป็นรูปหรือจอ</p>}
+      {item.note && <p className="mt-1 text-sm text-cp-muted">{item.note}</p>}
+      {error && <p role="alert" className="mt-3">{error}</p>}
+      <div className="mt-3.5">
+        {choosing === item.key ? (
+          <ReassignForm key={item.key} candidates={candidates} busy={busy} backAtFor={item.kind === "trip" ? backAtFor : undefined} onSubmit={(action) => void submit(action)} onCancel={() => setChoosing(null)} />
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button type="button" disabled={busy} onClick={() => void submit({ action: "confirm" })} className={ui.btnPrimary}>
+                ใช่
+              </button>
+              <button type="button" disabled={busy || candidates.length === 0} onClick={() => setChoosing(item.key)} className={ui.btnSecondary}>
+                เปลี่ยนคน
+              </button>
+            </div>
+            <button type="button" disabled={busy} onClick={() => void reject()} className={`${ui.link} -ml-2.5 mt-2`}>
+              {item.kind === "trip" ? "ไม่ใช่ ลบรอบนี้" : item.spoof ? "ไม่นับรูปนี้" : "ไม่ใช่นักศึกษาวิชานี้"}
+            </button>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Face({ src, label, alt, dark = false }: { src: string | null; label: string; alt: string; dark?: boolean }) {
+  return (
+    <figure className="min-w-0">
+      {src ? (
+        <Photo src={src} alt={alt} size="aspect-[5/4] w-full" />
+      ) : (
+        <div className={`grid aspect-[5/4] w-full place-items-center rounded-xl ${dark ? "bg-[#7e90a3] text-white/70" : "bg-cp-selected text-cp-present/60"}`}>
+          <Icon name="user" className="size-12" />
+        </div>
+      )}
+      <figcaption className="mt-1.5 text-sm text-cp-muted">{label}</figcaption>
+    </figure>
   );
 }

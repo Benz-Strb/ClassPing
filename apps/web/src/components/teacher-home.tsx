@@ -3,10 +3,24 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
-import { bangkokDate, formatTime } from "@/lib/time";
-import { badgeClass, ui } from "@/lib/ui";
-import type { Course, LiveSession } from "@/lib/types";
+import { countAttendance } from "@/lib/attendance";
 import type { LeaveRequest } from "@/lib/leave";
+import { frequentAbsences, mondayOf } from "@/lib/reports";
+import { courseLabel, roomLabel } from "@/lib/text";
+import { addDays, bangkokDate, bangkokTimeToIso, formatDay, formatLongDay, formatTime } from "@/lib/time";
+import type { Course, LiveSession, Override, Room, Rules, Schedule, SessionView } from "@/lib/types";
+import { badgeClass, ui } from "@/lib/ui";
+import { useCourseReports } from "@/lib/use-course-reports";
+import { buildWeek, type CourseWeek, type WeekItem } from "@/lib/week";
+import { ArrivalChart } from "./arrival-chart";
+import { AttendanceStrip } from "./attendance-strip";
+import { Icon } from "./icon";
+import { FaceReview, reviewItems } from "./review-card";
+import { useAttendance, useRegisteredFaces } from "./use-attendance";
+import { WeekGrid } from "./week-grid";
+import { RowsSkeleton, SessionSkeleton, WeekSkeleton } from "./skeleton";
+
+const LIST_MAX = 5;
 
 function useHomeResource<T>(path: string) {
   const [data, setData] = useState<T | null>(null);
@@ -27,210 +41,270 @@ function LoadState({ error, retry }: { error: boolean; retry: () => void }) {
   return error ? (
     <div role="alert">
       <p>โหลดข้อมูลไม่สำเร็จ</p>
-      <button className={`mt-2 ${ui.btnSecondarySm}`} onClick={retry}>ลองใหม่</button>
+      <button type="button" className={`mt-2 ${ui.btnSecondarySm}`} onClick={retry}>ลองใหม่</button>
     </div>
   ) : (
-    <p role="status" className="text-sm text-cp-muted">กำลังโหลด...</p>
+    <RowsSkeleton rows={2} />
   );
 }
 
+// คาบของสัปดาห์ที่เลือก สัปดาห์ที่ผ่านไปแล้วไม่ต้องใช้ตารางประจำ
+function useWeek(courses: Course[] | null, monday: string, today: string) {
+  const [weeks, setWeeks] = useState<Record<string, WeekItem[]>>({});
+  const [failed, setFailed] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    if (!courses?.length) return;
+    let stopped = false;
+    const sunday = addDays(monday, 6);
+    const range = `from=${monday}&to=${sunday}`;
+    const loadCourse = async (course: Course): Promise<CourseWeek> => {
+      const [sessions, schedules, overrides] = await Promise.all([
+        apiFetch<SessionView[]>(`/courses/${course.id}/sessions?${range}`),
+        sunday > today ? apiFetch<Schedule[]>(`/courses/${course.id}/schedules`) : [],
+        sunday > today ? apiFetch<Override[]>(`/courses/${course.id}/overrides?${range}`) : [],
+      ]);
+      return { course, sessions, schedules, overrides };
+    };
+    void (async () => {
+      const results = await Promise.allSettled(courses.map(loadCourse));
+      const loaded = results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
+      const moved = loaded.some((week) => week.overrides.some((item) => item.roomId));
+      const rooms = moved ? await apiFetch<Room[]>("/rooms").catch(() => []) : [];
+      if (stopped) return;
+      setWeeks((current) => ({ ...current, [monday]: buildWeek(loaded, monday, today, Object.fromEntries(rooms.map((room) => [room.id, room.name]))) }));
+      setFailed(loaded.length < courses.length ? monday : null);
+    })();
+    return () => { stopped = true; };
+  }, [courses, monday, today, revision]);
+
+  return { items: weeks[monday] ?? null, failed: failed === monday, retry: () => setRevision((value) => value + 1) };
+}
+
 export function TeacherHome() {
-  const [today] = useState(() => new Date());
+  const [now, setNow] = useState(() => Date.now());
+  const today = bangkokDate(new Date(now));
+  const [monday, setMonday] = useState(() => mondayOf(bangkokDate(new Date())));
+  const [picked, setPicked] = useState<string | null>(null);
   const courses = useHomeResource<Course[]>("/courses");
-  const sessions = useHomeResource<LiveSession[]>(`/live/sessions?date=${bangkokDate(today)}`);
+  const live = useHomeResource<LiveSession[]>(`/live/sessions?date=${today}`);
   const leave = useHomeResource<LeaveRequest[]>("/leave-requests/review");
-  const pending = leave.data?.filter(request => request.status === "pending");
+  const week = useWeek(monday === mondayOf(today) ? null : courses.data, monday, today);
+  const thisMonday = mondayOf(today);
+  const current = useWeek(courses.data, thisMonday, today);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // คาบสอบของวิชาอื่นที่ไปคุมไม่อยู่ในรายวิชาของตัวเอง เติมจากรายการวันนี้
+  const withDuties = (items: WeekItem[]) => [
+    ...items,
+    ...(live.data ?? []).filter((session) => !items.some((item) => item.sessionId === session.id)).map((session): WeekItem => ({
+      key: session.id, courseId: "", courseCode: session.courseCode, courseName: session.courseName, section: null, sessionId: session.id, kind: session.kind,
+      title: session.title, onDate: today, startsAt: session.startsAt, endsAt: session.endsAt, roomName: session.roomName, cancelled: false,
+    })),
+  ].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  const thisWeek = withDuties(current.items ?? []);
+  const shown = monday === thisMonday ? thisWeek : week.items ?? [];
+  const todays = thisWeek.filter((item) => item.onDate === today && item.sessionId && !item.cancelled);
+  const ended = (item: WeekItem) => now >= Date.parse(item.endsAt);
+  const focus = todays.find((item) => item.sessionId === picked)
+    ?? todays.find((item) => now >= Date.parse(item.startsAt) && !ended(item))
+    ?? todays.findLast(ended)
+    ?? todays[0]
+    ?? null;
+  const next = thisWeek.find((item) => !item.cancelled && Date.parse(item.startsAt) > now);
+  const sunday = addDays(monday, 6);
+  const range = sunday.slice(0, 7) === monday.slice(0, 7)
+    ? `${Number(monday.slice(8))}–${formatDay(sunday).split(" ").slice(1).join(" ")}`
+    : `${formatDay(monday).split(" ").slice(1).join(" ")} – ${formatDay(sunday).split(" ").slice(1).join(" ")}`;
+  const ready = courses.data && (courses.data.length === 0 || current.items);
 
   return (
-    <main className="grid gap-5 sm:gap-7 cp-enter" aria-label="หน้าหลักอาจารย์">
-      <header className={ui.hero}>
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_88%_18%,rgba(184,211,238,0.24),transparent_46%),radial-gradient(circle_at_12%_90%,rgba(135,182,228,0.16),transparent_42%)]"
-        />
-        <div className="relative z-1">
-          <div className="flex flex-wrap items-start justify-between gap-x-5 gap-y-3">
-            <div>
-              <span className={ui.heroEyebrow}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                  <rect x="3" y="4" width="18" height="18" rx="2" />
-                  <path d="M16 2v4M8 2v4M3 10h18" />
-                </svg>
-                <time dateTime={bangkokDate(today)} className="text-[13px] text-cp-selected">
-                  {new Intl.DateTimeFormat("th-TH", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Bangkok" }).format(today)}
-                </time>
-              </span>
-              <h1 className="mt-2.5 text-[clamp(26px,3vw,34px)] font-semibold text-white">หน้าหลักอาจารย์</h1>
-            </div>
-            <Link
-              href="/courses"
-              className="inline-flex min-h-11 items-center gap-2 rounded-[10px] border border-white/25 bg-white/14 px-4 py-2 text-sm font-medium text-white no-underline backdrop-blur-xs hover:bg-white/22"
-            >
-              จัดการรายวิชา
-              <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                <path d="M4 10h11m-4-4 4 4-4 4" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </Link>
+    <main aria-label="วันนี้">
+      <header className="cp-band grid gap-3">
+        <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <h1><time dateTime={today}>{formatLongDay(today)}</time></h1>
+          <div className="flex items-center gap-2">
+            <button type="button" aria-label="สัปดาห์ก่อน" className={ui.arrow} onClick={() => setMonday((value) => addDays(value, -7))}><Icon name="left" /></button>
+            <button type="button" className="min-w-30 rounded-[11px] px-2 text-center font-normal whitespace-nowrap hover:bg-white/45 disabled:opacity-100 disabled:hover:bg-transparent" disabled={monday === thisMonday} data-tip={monday === thisMonday ? undefined : "กลับสัปดาห์นี้"} onClick={() => setMonday(thisMonday)}>{range}</button>
+            <button type="button" aria-label="สัปดาห์ถัดไป" className={ui.arrow} onClick={() => setMonday((value) => addDays(value, 7))}><Icon name="right" /></button>
           </div>
-          <dl className="mt-5.5 grid grid-cols-1 gap-3 border-t border-white/16 pt-5 sm:grid-cols-3">
-            <div className={ui.heroStat}>
-              <dt className="text-xs text-[#cfe2f5]">คาบเรียนวันนี้</dt>
-              <dd className="mt-1 text-[clamp(22px,3vw,32px)] leading-tight font-semibold text-white tabular-nums">
-                {sessions.data ? sessions.data.length.toLocaleString("th-TH") : "—"}
-              </dd>
-            </div>
-            <div className={ui.heroStat}>
-              <dt className="text-xs text-[#cfe2f5]">ใบลารอตรวจ</dt>
-              <dd className="mt-1 text-[clamp(22px,3vw,32px)] leading-tight font-semibold text-white tabular-nums">
-                {pending ? pending.length.toLocaleString("th-TH") : "—"}
-              </dd>
-            </div>
-            <div className={ui.heroStat}>
-              <dt className="text-xs text-[#cfe2f5]">รายวิชาที่สอน</dt>
-              <dd className="mt-1 text-[clamp(22px,3vw,32px)] leading-tight font-semibold text-white tabular-nums">
-                {courses.data ? courses.data.length.toLocaleString("th-TH") : "—"}
-              </dd>
-            </div>
-          </dl>
         </div>
+        {courses.error ? (
+          <LoadState {...courses} />
+        ) : !ready || (monday !== thisMonday && !week.items) ? (
+          <WeekSkeleton />
+        ) : courses.data?.length === 0 && thisWeek.length === 0 ? (
+          <div className="pb-1">
+            <p className="text-cp-on-band">ยังไม่มีวิชาที่สอน</p>
+            <Link href="/courses" className={`${ui.btnPrimary} mt-3`}>เพิ่มวิชา</Link>
+          </div>
+        ) : (
+          <WeekGrid items={shown} monday={monday} today={today} now={now} selected={focus?.sessionId ?? null} onSelect={setPicked} />
+        )}
+        {(week.failed || current.failed) && (
+          <p className="flex flex-wrap items-center gap-2 text-cp-danger">
+            โหลดตารางไม่ครบทุกวิชา
+            <button type="button" className={ui.btnSecondarySm} onClick={() => { week.retry(); current.retry(); }}>ลองใหม่</button>
+          </p>
+        )}
       </header>
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <section className={ui.surface} aria-labelledby="home-sessions">
-          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
-            <h2 id="home-sessions" className="text-lg font-semibold text-cp-ink">คาบเรียนวันนี้</h2>
-            <Link href="/live" className="inline-flex min-h-9 items-center rounded-lg px-2.5 py-1 text-sm font-medium text-cp-action-hover no-underline hover:bg-cp-selected">
-              ดูคาบและกล้อง &rsaquo;
-            </Link>
-          </div>
-          {!sessions.data ? (
-            <LoadState {...sessions} />
-          ) : !sessions.data.length ? (
-            <p className="py-4 text-sm text-cp-muted">ไม่มีคาบเรียนหรือคาบสอบในวันนี้</p>
-          ) : (
-            <ul className="grid gap-3">
-              {[...sessions.data]
-                .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
-                .map(session => (
-                  <li key={session.id}>
-                    <Link
-                      href={`/live/${session.id}`}
-                      className="flex flex-wrap items-start gap-3.5 rounded-[14px] border border-cp-border bg-cp-surface-subtle p-3.5 text-inherit no-underline hover:border-cp-selected-strong hover:bg-cp-selected"
-                    >
-                      <span className="grid size-9.5 shrink-0 place-items-center rounded-[10px] bg-cp-selected text-cp-action-hover" aria-hidden="true">
-                        <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
-                          <circle cx="12" cy="12" r="9" />
-                          <path d="M12 7v5l3 2" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                      </span>
-                      <div className="min-w-0 flex-1 basis-[160px]">
-                        <strong className="block text-lg leading-snug font-semibold text-cp-ink tabular-nums">
-                          {formatTime(session.startsAt)}–{formatTime(session.endsAt)}
-                        </strong>
-                        <p className="mt-0.5 text-[15px] font-semibold text-cp-ink [overflow-wrap:anywhere]">{session.courseName}</p>
-                        <p className="mt-0.5 text-[13px] text-cp-muted [overflow-wrap:anywhere]">
-                          {session.courseCode} · {session.roomName || "ยังไม่ระบุห้อง"}
-                          {session.kind === "exam" ? " · คาบสอบ" : ""}
-                        </p>
-                      </div>
-                      <span
-                        className={badgeClass(session.status === "live" ? "live" : "neutral")}
-                        data-state={session.status}
-                      >
-                        {session.status === "live" && <span className="cp-live-dot size-1.5 rounded-full bg-current" aria-hidden="true" />}
-                        {session.status === "live" ? "กำลังเรียน" : session.status === "ended" ? "จบแล้ว" : "ยังไม่เริ่ม"}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-            </ul>
-          )}
-        </section>
-
-        <section className={ui.surface} aria-labelledby="home-leave">
-          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
-            <h2 id="home-leave" className="text-lg font-semibold text-cp-ink">ตรวจคำขอลา</h2>
-            <Link href="/leave/review" className="inline-flex min-h-9 items-center rounded-lg px-2.5 py-1 text-sm font-medium text-cp-action-hover no-underline hover:bg-cp-selected">
-              ดูใบลาทั้งหมด &rsaquo;
-            </Link>
-          </div>
-          {!pending ? (
-            <LoadState {...leave} />
-          ) : !pending.length ? (
-            <p className="py-4 text-sm text-cp-muted">ไม่มีคำขอลาที่รอตรวจ</p>
-          ) : (
-            <ul className="grid gap-3">
-              {pending.map(request => (
-                <li key={request.id} className="rounded-[14px] border border-cp-border bg-cp-surface-subtle p-3.5">
-                  <div className="mb-3 flex items-start justify-between gap-3">
-                    <div className="min-w-0 text-[14.5px] font-medium text-cp-ink [overflow-wrap:anywhere]">
-                      <p>{request.student.studentId || "ไม่ระบุรหัส"} · {request.student.fullName || "ไม่ระบุชื่อ"}</p>
-                      <p className="mt-0.5 text-[13px] font-normal text-cp-muted">
-                        {request.session.courseCode}
-                        {request.session.section && ` · กลุ่ม ${request.session.section}`}
-                      </p>
-                    </div>
-                    <span className={badgeClass("warning")}>รอตรวจ</span>
-                  </div>
-                  <Link href={`/leave/review#request-${request.id}`} className={`${ui.btnPrimary} !min-h-[42px] w-full`}>
-                    ตรวจใบลา<span className="sr-only"> {request.student.fullName || request.student.studentId}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
-
-      <section aria-labelledby="home-courses">
-        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
-          <h2 id="home-courses" className="text-lg font-semibold text-cp-ink">รายวิชาของฉัน</h2>
-          <Link href="/courses" className="inline-flex min-h-9 items-center rounded-lg px-2.5 py-1 text-sm font-medium text-cp-action-hover no-underline hover:bg-cp-selected">
-            รายวิชาทั้งหมด &rsaquo;
-          </Link>
-        </div>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,360px),1fr))] gap-4">
-          {!courses.data ? (
-            <div className={ui.surface}><LoadState {...courses} /></div>
-          ) : !courses.data.length ? (
-            <div className={`${ui.surface} space-y-3`}>
-              <p className="text-sm text-cp-muted">ยังไม่มีรายวิชา</p>
-              <Link className={ui.btnSecondarySm} href="/courses">จัดการรายวิชา</Link>
-            </div>
-          ) : (
-            courses.data.map(course => (
-              <article
-                key={course.id}
-                className={`${ui.surface} transition-[border-color,box-shadow,transform] hover:-translate-y-0.5 hover:border-cp-border-strong hover:shadow-cp-card`}
-              >
-                <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-3.5">
-                  <div className="min-w-0">
-                    <span className={`${ui.codePill} [overflow-wrap:anywhere]`}>
-                      {course.code}
-                      {course.section && ` · กลุ่ม ${course.section}`}
-                    </span>
-                    <h3 className="mt-2 text-[17px] font-semibold text-cp-ink [overflow-wrap:anywhere]">{course.name}</h3>
-                  </div>
-                  <Link
-                    className={`${ui.btnSecondarySm} justify-self-start bg-cp-selected border-transparent hover:bg-cp-selected-strong`}
-                    href={`/courses/${course.id}/checkin`}
-                  >
-                    เช็คชื่อ<span className="sr-only"> {course.code} {course.section}</span>
-                  </Link>
-                </div>
-                <nav
-                  className="mt-4 flex flex-wrap gap-2 border-t border-cp-border pt-3.5"
-                  aria-label={`${course.code} กลุ่ม ${course.section || "ไม่ระบุ"}`}
-                >
-                  <Link className={ui.btnSecondarySm} href={`/courses/${course.id}/students`}>นักศึกษา</Link>
-                  <Link className={ui.btnSecondarySm} href={`/courses/${course.id}/schedule`}>ตารางเรียน</Link>
-                  <Link className={ui.btnSecondarySm} href={`/courses/${course.id}/reports`}>รายงาน</Link>
-                </nav>
-              </article>
-            ))
-          )}
-        </div>
-      </section>
+      <TodayBody
+        key={focus?.sessionId ?? "none"}
+        focus={focus}
+        next={next ?? null}
+        now={now}
+        ready={Boolean(ready)}
+        camera={live.data?.find((session) => session.id === focus?.sessionId) ?? null}
+        side={<><LeaveCard leave={leave} /><AbsenceCard courses={courses.data} /></>}
+      />
     </main>
+  );
+}
+
+function TodayBody({ focus, side, ...rest }: { focus: WeekItem | null; next: WeekItem | null; now: number; ready: boolean; camera: LiveSession | null; side: React.ReactNode }) {
+  if (focus?.sessionId) return <SessionBody item={focus} sessionId={focus.sessionId} side={side} {...rest} />;
+  return (
+    <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_352px]">
+      <section className={ui.surface} aria-label="คาบวันนี้">
+        {!rest.ready ? <SessionSkeleton /> : (
+          <>
+            <h2>วันนี้ไม่มีคาบ</h2>
+            {rest.next && <p className="mt-1 text-cp-muted">คาบถัดไป {formatDay(rest.next.onDate)} {formatTime(rest.next.startsAt)}, {rest.next.courseCode} {rest.next.courseName}</p>}
+          </>
+        )}
+      </section>
+      <div className="grid min-w-0 gap-5">{side}</div>
+    </div>
+  );
+}
+
+function SessionBody({ item, sessionId, now, camera, side }: { item: WeekItem; sessionId: string; now: number; camera: LiveSession | null; side: React.ReactNode }) {
+  const attendance = useAttendance(sessionId);
+  const { data, error } = attendance;
+  const [lateAfterMin, setLateAfterMin] = useState<number | null>(null);
+  const reviews = data ? reviewItems(data).length : 0;
+  const courseId = item.courseId || data?.session.courseId;
+  const faces = useRegisteredFaces(courseId, reviews > 0);
+  const started = now >= Date.parse(item.startsAt);
+
+  // คาบสอบใช้เกณฑ์ของตัวเอง ไม่ใช่เกณฑ์ของวิชา
+  useEffect(() => {
+    if (!item.courseId || item.kind === "exam") return;
+    let active = true;
+    apiFetch<Rules>(`/courses/${item.courseId}/rules`).then((rules) => { if (active) setLateAfterMin(rules.lateAfterMin); }).catch(() => {});
+    return () => { active = false; };
+  }, [item.courseId, item.kind]);
+
+  const count = data && countAttendance(data);
+  const outside = data?.rows.filter((row) => row.outOfRoom.trips.some((trip) => !trip.brief)).length ?? 0;
+  const list = courseId ? `/courses/${courseId}/checkin/${sessionId}` : `/live/${sessionId}`;
+  const arrived = data?.rows.some((row) => row.firstSeenAt) ?? false;
+
+  return (
+    <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_352px]">
+      <section className={ui.surface} aria-labelledby="today-session" onErrorCapture={attendance.reloadImages}>
+        <div className="flex flex-wrap items-start justify-between gap-x-5 gap-y-3">
+          <div className="min-w-0 flex-[1_1_260px]">
+            <h2 id="today-session" className="[overflow-wrap:anywhere]">{item.courseName}</h2>
+            <p className="text-cp-muted">
+              {courseLabel({ code: item.courseCode, section: item.section })}, {item.kind === "exam" && `${item.title || "สอบ"}, `}{roomLabel(item.roomName)}, {formatTime(item.startsAt)}–{formatTime(item.endsAt)}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2.5">
+            {started && (camera ? camera.hasCamera || camera.hasDoorCamera : true) && <Link href={`/live/${sessionId}`} className={ui.btnSecondary}>ดูกล้อง</Link>}
+            <Link href={list} className={ui.btnPrimary}>เปิดรายชื่อ</Link>
+          </div>
+        </div>
+        {error && <p role="alert" className="mt-4">{error}</p>}
+        {!data ? (!error && <div className="mt-5"><SessionSkeleton /></div>) : !started && !arrived ? (
+          <p className="mt-5 text-cp-muted">เริ่ม {formatTime(item.startsAt)}, นักศึกษา {data.rows.length} คน</p>
+        ) : (
+          <>
+            <div className="mt-5 mb-6"><AttendanceStrip count={count!} /></div>
+            {data.session.status === "ended" && !data.session.recorded && <p className={`${badgeClass("warning")} mb-5 !whitespace-normal`}>คาบนี้ไม่มีข้อมูลจากกล้อง รายงานจึงยังไม่นับ</p>}
+            {arrived && <ArrivalChart data={data} now={now} lateAfterMin={lateAfterMin} />}
+            {outside > 0 && courseId && <Link href={`${list}?show=out`} className={`${ui.link} mt-1 -ml-2.5`}>ดูคนออกนอกห้องทั้งหมด {outside} คน</Link>}
+          </>
+        )}
+      </section>
+      <div className="grid min-w-0 gap-5">
+        {data && (
+          <FaceReview data={data} faces={faces} control={attendance} backAtFor={(hhmm) => bangkokTimeToIso(data.session.onDate, hhmm, data.session.startsAt, data.session.endsAt)} />
+        )}
+        {side}
+      </div>
+    </div>
+  );
+}
+
+function LeaveCard({ leave }: { leave: ReturnType<typeof useHomeResource<LeaveRequest[]>> }) {
+  const pending = leave.data?.filter((request) => request.status === "pending");
+  if (pending?.length === 0) return null;
+  return (
+    <section className={ui.surface} aria-labelledby="home-leave">
+      <div className={ui.sectionHeader}>
+        <h2 id="home-leave" className="flex items-center gap-3">ใบลารอตรวจ {pending && <span className={ui.count}>{pending.length}</span>}</h2>
+        <Link href="/leave/review" className={`${ui.link} -mr-2.5`}>ดูทั้งหมด</Link>
+      </div>
+      {!pending ? <LoadState {...leave} /> : (
+        <ul className="cp-rows">
+          {pending.slice(0, LIST_MAX).map((request) => (
+            <RowLink
+              key={request.id}
+              href={`/leave/review#request-${request.id}`}
+              title={request.student.fullName || request.student.studentId || "ไม่ระบุชื่อ"}
+              detail={`${request.session.courseCode} ${formatDay(bangkokDate(new Date(request.session.startsAt))).split(" ").slice(1).join(" ")}, ${request.reason}`}
+              badge={request.warnings?.length ? "ตรวจเอกสาร" : null}
+            />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function AbsenceCard({ courses }: { courses: Course[] | null }) {
+  const { reports, done } = useCourseReports(courses);
+  if (!courses || !done) return null;
+  const list = courses.flatMap((course) => frequentAbsences(reports[course.id]?.students ?? []).map((student) => ({ course, ...student })))
+    .sort((a, b) => b.streak - a.streak || b.absent - a.absent);
+  if (list.length === 0) return null;
+  return (
+    <section className={ui.surface} aria-labelledby="home-absence">
+      <div className={ui.sectionHeader}>
+        <h2 id="home-absence" className="flex items-center gap-3">ขาดเรียนบ่อย <span className={ui.count}>{list.length}</span></h2>
+      </div>
+      <ul className="cp-rows">
+        {list.slice(0, LIST_MAX).map((student) => (
+          <RowLink
+            key={`${student.course.id}-${student.studentCode}`}
+            href={`/courses/${student.course.id}/reports?studentCode=${student.studentCode}`}
+            title={student.fullName ?? student.studentCode}
+            detail={`${student.course.code} ${student.streak >= 2 ? `ขาด ${student.streak} คาบติดกัน` : `ขาด ${student.absent} ครั้ง`}`}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function RowLink({ href, title, detail, badge }: { href: string; title: string; detail: string; badge?: string | null }) {
+  return (
+    <li className="!block !p-0">
+      <Link href={href} className="-mx-3 flex items-center gap-3 rounded-xl px-3 py-3 text-cp-ink no-underline hover:bg-cp-bg">
+        <span className="min-w-0 flex-1">
+          <strong className="block font-semibold [overflow-wrap:anywhere]">{title}</strong>
+          <span className="line-clamp-2 text-sm text-cp-muted">{detail}</span>
+        </span>
+        {badge && <span className={badgeClass("warning")}>{badge}</span>}
+        <Icon name="right" className="size-4.5 shrink-0 text-cp-muted" />
+      </Link>
+    </li>
   );
 }

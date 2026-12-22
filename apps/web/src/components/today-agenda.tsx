@@ -3,79 +3,67 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
-import { bangkokDate, formatTime } from "@/lib/time";
-import { badgeClass, ui } from "@/lib/ui";
+import { bangkokDate, formatLongDay, formatTime } from "@/lib/time";
+import { roomLabel } from "@/lib/text";
+import { ui } from "@/lib/ui";
 import type { LiveSession } from "@/lib/types";
+import { RowsSkeleton } from "./skeleton";
 
-const LABEL = { upcoming: "ยังไม่เริ่ม", live: "กำลังเรียน", ended: "จบแล้ว" };
+export const SESSION_STATUS = { upcoming: "ยังไม่เริ่ม", live: "กำลังเรียน", ended: "จบแล้ว" };
 
 export function TodayAgenda() {
+  const [today] = useState(() => bangkokDate(new Date()));
   const [sessions, setSessions] = useState<LiveSession[] | null>(null);
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     let active = true;
-    apiFetch<LiveSession[]>(`/live/sessions?date=${bangkokDate(new Date())}`)
+    apiFetch<LiveSession[]>(`/live/sessions?date=${today}`)
       .then(value => { if (active) setSessions(value); })
       .catch(() => { if (active) setError(true); });
     return () => { active = false; };
-  }, [revision]);
+  }, [revision, today]);
   return (
-    <section className={ui.surface} aria-labelledby="today-agenda-title">
-      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
-        <h2 id="today-agenda-title">คาบเรียนวันนี้</h2>
-        <Link href="/live" className="inline-flex min-h-10 items-center text-sm font-medium text-cp-action-hover no-underline hover:underline">
-          ดูคาบและกล้อง &rsaquo;
-        </Link>
-      </div>
-      {error ? (
-        <div className="space-y-3">
-          <p className="text-sm text-cp-muted">ยังโหลดคาบเรียนไม่ได้</p>
-          <button
-            type="button"
-            onClick={() => { setError(false); setSessions(null); setRevision(v => v + 1); }}
-            className={ui.btnSecondary}
-          >
-            ลองใหม่
-          </button>
+    <>
+      <header className={ui.pageHeader}>
+        <h1>{formatLongDay(today)}</h1>
+      </header>
+      <section className={ui.surface} aria-labelledby="today-agenda-title">
+        <div className={ui.sectionHeader}>
+          <h2 id="today-agenda-title">คาบวันนี้</h2>
+          <Link href="/live" className={`${ui.link} -mr-2.5`}>ดูกล้อง</Link>
         </div>
-      ) : !sessions ? (
-        <p role="status" className="text-sm">กำลังโหลดคาบเรียน...</p>
-      ) : !sessions.length ? (
-        <p className="py-4 text-sm text-cp-muted">ไม่มีคาบเรียนหรือคาบสอบในวันนี้</p>
-      ) : (
-        <ul className="grid">
-          {sessions.map(session => (
-            <li
-              className="grid grid-cols-[56px_minmax(0,1fr)] items-start gap-3 border-t border-cp-border py-4.5 sm:grid-cols-[72px_minmax(0,1fr)_auto] sm:gap-4.5"
-              key={session.id}
-            >
-              <div className="grid gap-0.5 text-base font-semibold text-cp-ink tabular-nums">
-                <span>{formatTime(session.startsAt)}</span>
-                <small className="text-xs font-normal text-cp-muted">{formatTime(session.endsAt)}</small>
-              </div>
-              <div className="grid min-w-0 gap-1">
-                <strong className="font-semibold text-cp-ink [overflow-wrap:anywhere]">
-                  {session.courseCode} · {session.courseName}
-                </strong>
-                <p className="text-[13px] text-cp-muted">
-                  {session.roomName || "ยังไม่ระบุห้อง"}
-                  {session.kind === "exam" ? " · คาบสอบ" : " · คาบเรียน"}
-                </p>
-              </div>
-              <span
-                className={`max-sm:col-start-2 max-sm:justify-self-start ${badgeClass(
-                  session.status === "live" ? "live" : "neutral",
-                )}`}
-                data-state={session.status}
-              >
-                {session.status === "live" && <span className="cp-live-dot size-1.5 rounded-full bg-current" aria-hidden="true" />}
-                {LABEL[session.status]}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+        {error ? (
+          <div role="alert">
+            <p>โหลดคาบเรียนไม่สำเร็จ</p>
+            <button type="button" onClick={() => { setError(false); setSessions(null); setRevision(v => v + 1); }} className={`${ui.btnSecondarySm} mt-2`}>ลองใหม่</button>
+          </div>
+        ) : !sessions ? (
+          <RowsSkeleton rows={4} />
+        ) : !sessions.length ? (
+          <p className="text-cp-muted">วันนี้ไม่มีคาบ</p>
+        ) : (
+          <SessionRows sessions={sessions} />
+        )}
+      </section>
+    </>
+  );
+}
+
+export function SessionRows({ sessions }: { sessions: LiveSession[] }) {
+  return (
+    <ul className="cp-rows">
+      {sessions.map(session => (
+        <li key={session.id}>
+          <strong className="w-13 shrink-0 font-semibold tabular-nums">{formatTime(session.startsAt)}</strong>
+          <p className="min-w-0 flex-1">
+            <strong className="block font-semibold [overflow-wrap:anywhere]">{session.courseCode} {session.courseName}</strong>
+            <span className="text-sm text-cp-muted">
+              {session.kind === "exam" && `${session.title || "สอบ"}, `}{roomLabel(session.roomName)}, {SESSION_STATUS[session.status]}
+            </span>
+          </p>
+        </li>
+      ))}
+    </ul>
   );
 }
