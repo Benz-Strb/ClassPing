@@ -1,19 +1,77 @@
 """Leave-evidence OCR worker; never constructs or imports a face engine."""
+import asyncio
 import hmac
+import logging
 import os
 import sys
+import time
 from contextlib import closing
 from pathlib import Path
-from threading import Lock
+from threading import Event, Lock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'face'))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from fastapi import FastAPI, File, Header, UploadFile
+from fastapi import FastAPI, File, Header, Request, UploadFile
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from app.documents import MAX_DOCUMENT_BYTES, document_frames
 from app.errors import FaceError
+
+log = logging.getLogger('uvicorn.error')
+
+
+class Cancelled(Exception):
+    pass
+
+
+class Job:
+    """งานอ่านหนึ่งคำขอ หยุดเมื่อผู้เรียกเลิกรอ คิวจะได้ว่างให้งานถัดไป"""
+
+    def __init__(self, reader):
+        self.reader = reader
+        self.cancelled = Event()
+        self.pages = 0
+        self.reading = 0.0
+
+    # เรียกตอนถือ lock แล้วเท่านั้น
+    def read(self, frame):
+        if self.cancelled.is_set():
+            raise Cancelled
+        started = time.monotonic()
+        try:
+            result = self.reader.read(frame, self.cancelled.is_set)
+        finally:
+            self.reading += time.monotonic() - started
+        if self.cancelled.is_set():
+            raise Cancelled
+        self.pages += 1
+        return result
+
+
+async def run_job(request, route, reader, work):
+    job = Job(reader)
+
+    async def watch():
+        # อ่านไฟล์จบแล้ว ข้อความถัดไปคือผู้เรียกตัดสาย (is_disconnected ไม่เห็นเมื่อมี middleware คั่น)
+        while (await request.receive())['type'] != 'http.disconnect':
+            pass
+        job.cancelled.set()
+
+    watcher = asyncio.create_task(watch())
+    started = time.monotonic()
+    outcome = 'ok'
+    try:
+        return await run_in_threadpool(work, job)
+    except Exception as error:
+        # ชนิดของ error พอให้หาสาเหตุ ไม่ลงข้อความเพราะอาจมีเนื้อหาเอกสาร
+        outcome = 'caller gone' if isinstance(error, Cancelled) else f'failed: {type(error).__name__}'
+        raise
+    finally:
+        watcher.cancel()
+        total = time.monotonic() - started
+        log.info('OCR %s %s pages=%d read=%.1fs wait=%.1fs',
+                 route, outcome, job.pages, job.reading, total - job.reading)
 
 
 def create_app(reader, token: str) -> FastAPI:
@@ -37,7 +95,7 @@ def create_app(reader, token: str) -> FastAPI:
         return {'service': 'leave-ocr', 'ready': True}
 
     @app.post('/leave/ocr')
-    async def read(image: UploadFile = File(...), x_ocr_token: str = Header(default='')):
+    async def read(request: Request, image: UploadFile = File(...), x_ocr_token: str = Header(default='')):
         if not hmac.compare_digest(token, x_ocr_token):
             return JSONResponse(status_code=401, content={'error': {'code': 'UNAUTHORIZED'}})
         data = await image.read(MAX_DOCUMENT_BYTES + 1)
@@ -45,12 +103,12 @@ def create_app(reader, token: str) -> FastAPI:
         if len(data) > MAX_DOCUMENT_BYTES:
             return JSONResponse(status_code=413, content={'error': {'message': 'ไฟล์หลักฐานต้องไม่เกิน 25 MB'}})
 
-        def recognize():
+        def recognize(job):
             lines = []
             with closing(document_frames(data)) as frames:
                 for frame in frames:
                     with lock:
-                        result = reader.read(frame)
+                        result = job.read(frame)
                     if isinstance(result, str):
                         lines.extend({'text': text.strip(), 'score': None} for text in result.splitlines() if text.strip())
                     else:
@@ -58,14 +116,14 @@ def create_app(reader, token: str) -> FastAPI:
             return {'data': {'lines': lines}}
 
         try:
-            return await run_in_threadpool(recognize)
+            return await run_job(request, '/leave/ocr', reader, recognize)
         except FaceError as error:
             return JSONResponse(status_code=error.status, content={'error': {'code': error.code, 'message': error.message}})
         except Exception:
             return JSONResponse(status_code=503, content={'error': {'code': 'OCR_UNAVAILABLE', 'message': 'บริการอ่านข้อความหลักฐานยังไม่พร้อม'}})
 
     @app.post('/schedules/ocr')
-    async def schedule_read(image: UploadFile = File(...), x_ocr_token: str = Header(default='')):
+    async def schedule_read(request: Request, image: UploadFile = File(...), x_ocr_token: str = Header(default='')):
         if not hmac.compare_digest(token, x_ocr_token):
             return JSONResponse(status_code=401, content={'error': {'code': 'UNAUTHORIZED'}})
         data = await image.read(10 * 1024 * 1024 + 1)
@@ -73,11 +131,11 @@ def create_app(reader, token: str) -> FastAPI:
         if len(data) > 10 * 1024 * 1024:
             return JSONResponse(status_code=413, content={'error': {'message': 'ไฟล์ต้องไม่เกิน 10 MB'}})
 
-        def recognize_schedule():
+        def recognize_schedule(job):
             from timetable import read_timetable_lines
-            return {'data': {'lines': read_timetable_lines(data, reader, lock)}}
+            return {'data': {'lines': read_timetable_lines(data, job, lock)}}
         try:
-            return await run_in_threadpool(recognize_schedule)
+            return await run_job(request, '/schedules/ocr', reader, recognize_schedule)
         except FaceError as error:
             return JSONResponse(status_code=error.status, content={'error': {'code': error.code, 'message': error.message}})
         except Exception:

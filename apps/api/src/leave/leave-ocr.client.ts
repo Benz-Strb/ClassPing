@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { AppError } from '../common/app-error.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 
@@ -10,6 +10,8 @@ const unavailable = () => new AppError(503, 'LEAVE_OCR_UNAVAILABLE', 'บริ�
 
 @Injectable()
 export class LeaveOcrClient {
+  private readonly logger = new Logger(LeaveOcrClient.name);
+
   constructor(@Inject(APP_CONFIG) private readonly config: AppConfig) {}
 
   async readTimetableDocument(image: Buffer, mime: string): Promise<LeaveOcrResult> {
@@ -31,7 +33,10 @@ export class LeaveOcrClient {
   }
 
   async readLeaveDocument(image: Buffer, mime: string, route = '/leave/ocr', timeoutMs = 110_000): Promise<LeaveOcrResult> {
-    if (!this.config.leaveOcrServiceToken) throw unavailable();
+    if (!this.config.leaveOcrServiceToken) {
+      this.logger.warn('ยังไม่ได้ตั้ง LEAVE_OCR_SERVICE_TOKEN จึงไม่ได้เรียก Typhoon');
+      throw unavailable();
+    }
     const form = new FormData();
     form.append('image', new Blob([new Uint8Array(image)], { type: mime }), 'evidence');
     let response: Response;
@@ -41,7 +46,15 @@ export class LeaveOcrClient {
         headers: { 'X-OCR-Token': this.config.leaveOcrServiceToken },
         signal: AbortSignal.timeout(timeoutMs),
       });
-    } catch { throw unavailable(); }
+    } catch (error) {
+      const timedOut = error instanceof Error && error.name === 'TimeoutError';
+      this.logger.warn(
+        timedOut
+          ? `Typhoon อ่าน ${route} ไม่เสร็จใน ${timeoutMs / 1000} วินาที`
+          : `ต่อ Typhoon ไม่ได้ (${route}) ตรวจว่าเปิด services/ocr/run.sh แล้ว`,
+      );
+      throw unavailable();
+    }
     const payload = await response.json().catch(() => null) as {
       data?: LeaveOcrResult; error?: { code?: string; message?: string };
     } | null;
@@ -49,6 +62,7 @@ export class LeaveOcrClient {
       if ([400, 413].includes(response.status)) {
         throw new AppError(response.status, 'INVALID_EVIDENCE', payload?.error?.message ?? 'อ่านไฟล์หลักฐานไม่ได้ กรุณาเลือกไฟล์ใหม่');
       }
+      this.logger.warn(`Typhoon ตอบ ${response.status} (${route})${response.status === 401 ? ' LEAVE_OCR_SERVICE_TOKEN สองฝั่งไม่ตรงกัน' : ''}`);
       throw unavailable();
     }
     const lines = payload?.data?.lines;
