@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import { ChartReveal } from "@/components/chart-reveal";
 import { Select } from "@/components/controls";
+import { CourseTable, FacesByYear, FrequentAbsences, order, percent, SlotRates, StatusShare, WAITING } from "@/components/overview-details";
 import { RateChart, weekLabel } from "@/components/rate-chart";
-import { BarSkeleton, BlockSkeleton, FiguresSkeleton, RowsSkeleton } from "@/components/skeleton";
+import { Bone, ListSkeleton, Skeleton, TextBone, times, TrendSkeleton } from "@/components/skeleton";
 import { Tabs } from "@/components/tabs";
 import { RowLink } from "@/components/teacher-home";
 import { SessionRows } from "@/components/today-agenda";
@@ -23,8 +24,6 @@ import { ui } from "@/lib/ui";
 import { useCourseReports } from "@/lib/use-course-reports";
 
 const LIST_MAX = 8;
-// แท่งไล่ขึ้นทีละแถว
-const order = (index: number) => ({ "--i": index % LIST_MAX }) as CSSProperties;
 type Range = "all" | "recent";
 
 interface Base {
@@ -41,8 +40,6 @@ interface Extra {
   at: number;
 }
 
-const percent = (value: number | null) => (value === null ? "-" : `${value.toFixed(1)}%`);
-
 function useOverviewData(today: string) {
   const router = useRouter();
   const [base, setBase] = useRemembered<Base>("overview");
@@ -58,7 +55,7 @@ function useOverviewData(today: string) {
       soft<Camera[]>("/admin/cameras"),
       soft<LiveSession[]>(`/live/sessions?date=${today}`),
       soft<VideoView[]>(`/admin/video-views?from=${addDays(today, -6)}&to=${today}`),
-    ]).then(([cameras, sessions, views]) => { 
+    ]).then(([cameras, sessions, views]) => {
       if (!active) return;
       // อันที่โหลดไม่ได้รอบนี้ใช้ค่าล่าสุดไปก่อน
       setExtra((last) => ({ cameras: cameras ?? last?.cameras ?? null, today: sessions ?? last?.today ?? null, views: views ?? last?.views ?? null, at: Date.now() }));
@@ -126,7 +123,7 @@ export default function AdminOverviewPage() {
         </div>
       </header>
       {error && <p role="alert">{error}</p>}
-      {!base ? !error && <OverviewSkeleton /> : (
+      {(base || !error) && (
         <>
           {failed > 0 && <p role="alert">โหลดรายงานไม่ได้ {failed} วิชา ตัวเลขนี้ยังไม่ครบ</p>}
           <Numbers base={base} extra={extra} overview={overview} />
@@ -136,26 +133,34 @@ export default function AdminOverviewPage() {
                 <h2 id="rate-title">อัตราเข้าเรียนรายสัปดาห์</h2>
                 {overview && overview.counts.total > overview.counts.pending && <button type="button" className={`${ui.link} -mr-2.5`} onClick={() => setTable((value) => !value)}>{table ? "ดูกราฟ" : "ดูตาราง"}</button>}
               </div>
-              {!overview ? <BlockSkeleton className="h-[250px]" label="กำลังรวมข้อมูลทุกวิชา..." />
+              {!overview ? <TrendSkeleton label="กำลังรวมข้อมูลทุกวิชา..." />
                 : overview.counts.total === overview.counts.pending ? <p className="text-cp-muted">ยังไม่มีผลเช็กชื่อในช่วงนี้</p>
                 : table ? <WeekTable overview={overview} /> : <RateChart weeks={overview.weeks} />}
             </section>
             <Todo base={base} extra={extra} />
           </div>
+          <div className="cp-fade grid min-w-0 items-start gap-5 lg:grid-cols-2 lg:items-stretch">
+            <StatusShare overview={overview} />
+            <SlotRates overview={overview} />
+          </div>
+          <CourseTable overview={overview} users={base?.users ?? []} waiting={Math.min(LIST_MAX, base?.courses.length ?? 4)} total={base?.courses.filter((course) => (!courseId || course.id === courseId) && reports[course.id] !== null).length ?? 0} />
           <div className="cp-fade grid min-w-0 items-start gap-5 lg:grid-cols-2">
-            <MissedChart overview={overview} waiting={Math.min(LIST_MAX, base.courses.length)} />
             <div className="grid min-w-0 gap-5">
               <section className={ui.surface} aria-labelledby="today-title">
                 <div className={ui.sectionHeader}>
                   <h2 id="today-title">คาบวันนี้</h2>
                   <Link href="/live" className={`${ui.link} -mr-2.5`}>ดูกล้อง</Link>
                 </div>
-                {!extra ? <RowsSkeleton rows={2} />
+                {!extra ? <ListSkeleton rows={2} lead={<span className="w-13 shrink-0"><TextBone className="w-11" /></span>} />
                   : !extra.today ? <p className="text-cp-muted">โหลดคาบวันนี้ไม่ได้</p>
                   : extra.today.length === 0 ? <p className="text-cp-muted">วันนี้ไม่มีคาบ</p>
                   : <div className="max-h-[460px] overflow-y-auto"><SessionRows sessions={extra.today} /></div>}
               </section>
-              <RoomChart rooms={base.rooms} schedules={schedules} />
+              <RoomChart rooms={base?.rooms ?? null} schedules={schedules} />
+            </div>
+            <div className="grid min-w-0 gap-5">
+              <FrequentAbsences overview={overview} />
+              <FacesByYear users={base?.users ?? null} today={today} />
             </div>
           </div>
         </>
@@ -164,30 +169,26 @@ export default function AdminOverviewPage() {
   );
 }
 
-function OverviewSkeleton() {
-  return (
-    <>
-      <div className={ui.surface}><FiguresSkeleton count={4} /></div>
-      <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_352px]">
-        <div className={ui.surface}><BlockSkeleton className="h-[300px]" /></div>
-        <div className={ui.surface}><RowsSkeleton rows={3} /></div>
-      </div>
-    </>
-  );
-}
-
-function Numbers({ base, extra, overview }: { base: Base; extra: Extra | null; overview: Overview | null }) {
-  const students = base.users.filter((user) => user.role === "student");
+function Numbers({ base, extra, overview }: { base: Base | null; extra: Extra | null; overview: Overview | null }) {
+  const number = (value: number) => value.toLocaleString("th-TH");
+  const role = (name: AdminUser["role"]) => (base?.users ?? []).filter((user) => user.role === name);
+  const students = role("student");
   const faces = students.filter((user) => user.hasFace).length;
-  // กล้องภาพรวมไม่ได้ส่งสถานะ จึงไม่นับ
-  const cameras = extra?.cameras?.map((camera) => cameraState(camera, extra.at)).filter((state) => state !== "unknown");
-  const online = cameras?.filter((state) => state === "online").length ?? 0;
-  const latest = overview?.weeks.at(-1);
+  // เทียบสองสัปดาห์ล่าสุดที่มีผล
+  const [before, latest] = (overview?.weeks ?? []).flatMap((week) => { const rate = rateOf(week.counts); return rate === null ? [] : [{ week: week.week, rate }]; }).slice(-2);
+  const newest = latest ?? before;
+  const change = latest ? latest.rate - before.rate : 0;
   const items = [
-    { label: "อัตราเข้าเรียน", value: overview ? percent(rateOf(overview.counts)) : "...", note: latest ? `สัปดาห์ ${weekLabel(latest.week)} ${percent(rateOf(latest.counts))}` : "" },
-    { label: "คาบที่มีผล", value: overview ? overview.sessions.toLocaleString("th-TH") : "...", note: overview?.counts.pending ? `รอตรวจ ${overview.counts.pending.toLocaleString("th-TH")} รายการ` : "" },
-    { label: "กล้องที่ติดต่ออยู่", value: cameras ? online : extra ? "-" : "...", total: cameras?.length, note: cameras && online < cameras.length ? `ไม่ติดต่อ ${cameras.length - online} ตัว` : "" },
-    { label: "ลงทะเบียนใบหน้า", value: faces.toLocaleString("th-TH"), total: students.length, note: faces < students.length ? `เหลือ ${(students.length - faces).toLocaleString("th-TH")} คน` : "" },
+    { label: "อัตราเข้าเรียน", value: overview && percent(rateOf(overview.counts)), note: newest ? `สัปดาห์ ${weekLabel(newest.week)} ${percent(newest.rate)}${latest && Math.abs(change) >= 0.05 ? ` (${change > 0 ? "+" : ""}${change.toFixed(1)})` : ""}` : "" },
+    { label: "คาบที่มีผล", value: overview && number(overview.sessions), note: overview?.counts.pending ? `รอตรวจ ${number(overview.counts.pending)} รายการ` : "" },
+    { label: "ลงทะเบียนใบหน้า", value: base && number(faces), total: base ? students.length : undefined, note: faces < students.length ? `เหลือ ${number(students.length - faces)} คน` : "" },
+    { label: "คาบวันนี้", value: extra && (extra.today ? number(extra.today.length) : "-"), note: extra?.today?.length ? `จบแล้ว ${number(extra.today.filter((session) => session.status === "ended").length)} คาบ` : "" },
+  ];
+  const totals = [
+    { label: "นักศึกษา", value: base && students.length, href: "/admin/users" },
+    { label: "อาจารย์", value: base && role("teacher").length, href: "/admin/users" },
+    { label: "รายวิชา", value: base && base.courses.length, href: "/admin/courses" },
+    { label: "ห้องเรียน", value: base && base.rooms.length, href: "/admin/rooms" },
   ];
   return (
     <section className={`${ui.surface} cp-fade`} aria-label="ตัวเลขรวม">
@@ -195,18 +196,28 @@ function Numbers({ base, extra, overview }: { base: Base; extra: Extra | null; o
         {items.map((item) => (
           <div key={item.label} className="border-cp-border px-5 first:pl-0 max-lg:odd:pl-0 even:border-l lg:border-l lg:first:border-0">
             <dt className="text-[15px]">{item.label}</dt>
-            <dd key={item.value === "..." ? "wait" : "ready"} className="cp-fade">
-              <span className="block font-display text-[30px] leading-tight font-semibold tabular-nums">{item.value}{item.total !== undefined && <span className="text-lg font-medium text-cp-muted"> / {item.total.toLocaleString("th-TH")}</span>}</span>
-              <span className="block min-h-5.5 text-sm text-cp-muted">{item.note}</span>
+            <dd key={item.value === null ? "wait" : "ready"} className="cp-fade">
+              <span className="block font-display text-[30px] leading-tight font-semibold tabular-nums">{item.value ?? <TextBone className="w-24" />}{item.total !== undefined && <span className="text-lg font-medium text-cp-muted"> / {number(item.total)}</span>}</span>
+              <span className="block min-h-5.5 text-sm text-cp-muted">{item.value === null ? <TextBone className="w-28" /> : item.note}</span>
             </dd>
           </div>
         ))}
       </dl>
+      <ul className="-mx-2.5 mt-4 flex flex-wrap gap-x-4 gap-y-1 border-t border-cp-border pt-3">
+        {totals.map((item) => (
+          <li key={item.label}>
+            <Link href={item.href} className="flex min-h-10 items-center gap-2 rounded-lg px-2.5 text-cp-muted no-underline hover:bg-cp-bg hover:text-cp-ink">
+              {item.label} <strong className="font-semibold text-cp-ink tabular-nums">{item.value === null ? <TextBone className="w-6" /> : number(item.value)}</strong>
+            </Link>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
 
-function Todo({ base, extra }: { base: Base; extra: Extra | null }) {
+function Todo({ base, extra }: { base: Base | null; extra: Extra | null }) {
+  if (!base) return <section className={ui.surface} aria-label="ต้องดูแล"><h2 className="mb-1.5">ต้องดูแล</h2><ListSkeleton rows={4} link /></section>;
   const missing = base.users.filter((user) => user.role === "student" && !user.hasFace).length;
   const noTeacher = base.courses.filter((course) => base.users.find((user) => user.id === course.teacherId)?.role !== "teacher").length;
   const outsiders = extra?.views?.filter((view) => !view.isTeacherOfCourse) ?? [];
@@ -223,7 +234,7 @@ function Todo({ base, extra }: { base: Base; extra: Extra | null }) {
   return (
     <section className={ui.surface} aria-labelledby="todo-title">
       <h2 id="todo-title" className="mb-1.5">ต้องดูแล</h2>
-      {items.length === 0 ? extra ? <p role="status">ไม่มีเรื่องค้าง</p> : <RowsSkeleton rows={3} /> : <ul className="cp-rows">{items.map((item) => <RowLink key={item.title} {...item} />)}</ul>}
+      {items.length === 0 ? extra ? <p role="status">ไม่มีเรื่องค้าง</p> : <ListSkeleton rows={3} link /> : <ul className="cp-rows">{items.map((item) => <RowLink key={item.title} {...item} />)}</ul>}
     </section>
   );
 }
@@ -248,58 +259,25 @@ function WeekTable({ overview }: { overview: Overview }) {
   );
 }
 
-function MissedChart({ overview, waiting }: { overview: Overview | null; waiting: number }) {
-  const [all, setAll] = useState(false);
-  const rows = (overview?.courses ?? []).map(({ course, counts }) => {
-    const decided = counts.total - counts.pending;
-    return { course, counts, absent: (counts.absent / decided) * 100, late: (counts.late / decided) * 100 };
-  });
-  const longest = Math.max(5, ...rows.map((row) => row.absent + row.late));
-  return (
-    <section className={ui.surface} aria-labelledby="missed-title">
-      <h2 id="missed-title">ขาดและสายรายวิชา</h2>
-      {!overview ? <div className="mt-8"><BarSkeleton rows={waiting} rowHeight={64} label="กำลังรวมข้อมูลทุกวิชา..." /></div> : rows.length === 0 ? <p className="mt-2 text-cp-muted">ยังไม่มีผลเช็กชื่อในช่วงนี้</p> : (
-        <>
-          <ul className="mt-1 mb-3 flex gap-5 text-sm text-cp-muted">
-            <li className="flex items-center gap-2"><span className="size-3 rounded bg-[#c23b2a]" />ขาด</li>
-            <li className="flex items-center gap-2"><span className="size-3 rounded bg-[#eda32b]" />สาย</li>
-          </ul>
-          <ChartReveal>
-            <ul className="grid gap-1">
-              {rows.slice(0, all ? undefined : LIST_MAX).map(({ course, counts, absent, late }, index) => (
-                <li key={course.id} style={order(index)}>
-                  <Link href={`/courses/${course.id}/reports`} data-tip={`${courseLabel(course)}\nขาด ${counts.absent} ครั้ง (${percent(absent)})\nสาย ${counts.late} ครั้ง (${percent(late)})`} className="-mx-2.5 grid grid-cols-[minmax(90px,38%)_minmax(0,1fr)] items-center gap-3 rounded-xl px-2.5 py-2 text-cp-ink no-underline hover:bg-cp-bg">
-                    <span className="min-w-0">
-                      <strong className="block font-semibold">{course.code}</strong>
-                      <span className="line-clamp-2 text-sm text-cp-muted">{course.name}</span>
-                    </span>
-                    <span className="flex items-center gap-0.5">
-                      <span className="cp-bar flex h-4.5 gap-0.5 overflow-hidden rounded-r" style={{ width: `${((absent + late) / longest) * 78}%` }}>
-                        {absent > 0 && <span className="min-w-0 basis-0 rounded-l-sm bg-[#c23b2a]" style={{ flexGrow: counts.absent }} />}
-                        {late > 0 && <span className="min-w-0 basis-0 bg-[#eda32b]" style={{ flexGrow: counts.late }} />}
-                      </span>
-                      <span className="cp-bar-label pl-2 font-semibold tabular-nums">{percent(absent + late)}</span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </ChartReveal>
-          {rows.length > LIST_MAX && <button type="button" className={`${ui.link} mt-1 -ml-2.5`} onClick={() => setAll((value) => !value)}>{all ? "ย่อ" : `ดูทั้งหมด ${rows.length} วิชา`}</button>}
-        </>
-      )}
-    </section>
-  );
-}
-
-function RoomChart({ rooms, schedules }: { rooms: Room[]; schedules: Schedule[] | null }) {
-  const used = schedules && roomHours(schedules);
+function RoomChart({ rooms, schedules }: { rooms: Room[] | null; schedules: Schedule[] | null }) {
+  const used = rooms && schedules && roomHours(schedules);
   const idle = used ? rooms.filter((room) => !used.some((item) => item.roomId === room.id)).length : 0;
   const longest = Math.max(1, ...(used ?? []).map((room) => room.hours));
   return (
     <section className={ui.surface} aria-labelledby="room-hours-title">
       <h2 id="room-hours-title" className="mb-2.5">ชั่วโมงใช้ห้องต่อสัปดาห์</h2>
-      {!used ? <BarSkeleton rows={Math.min(4, rooms.length)} rowHeight={38} /> : used.length === 0 ? <p className="text-cp-muted">ยังไม่มีตารางประจำ</p> : (
+      {!used ? (
+        <Skeleton>
+          <ul className="grid gap-3.5">
+            {times(Math.min(4, rooms?.length ?? 4), (index) => (
+              <li key={index} className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-3">
+                <strong><TextBone className="w-10" /></strong>
+                <span className="flex items-center gap-2.5"><Bone className="h-4.5 !rounded-l-none" style={{ width: `${WAITING[index % WAITING.length]}%` }} /><TextBone className="w-5" /></span>
+              </li>
+            ))}
+          </ul>
+        </Skeleton>
+      ) : used.length === 0 ? <p className="text-cp-muted">ยังไม่มีตารางประจำ</p> : (
         <ChartReveal>
           <ul className="grid gap-3.5">
             {used.slice(0, LIST_MAX).map((room, index) => (

@@ -1,8 +1,20 @@
-import { rateOf, sumCounts, weeklySummary, type AttendanceCounts, type ReportData, type SessionSummary, type WeekSummary } from './reports.ts';
+import { frequentAbsences, rateOf, sumCounts, weeklySummary, type AttendanceCounts, type FrequentAbsence, type ReportData, type SessionSummary, type WeekSummary } from './reports.ts';
+import { formatTime } from './time.ts';
 import type { Course, Schedule } from './types.ts';
+
+export type Period = 'morning' | 'afternoon' | 'evening';
+
+export interface SlotSummary {
+  // 0 = อาทิตย์
+  weekday: number;
+  period: Period;
+  sessions: number;
+  counts: AttendanceCounts;
+}
 
 export interface CourseSummary {
   course: Course;
+  students: number;
   sessions: number;
   counts: AttendanceCounts;
 }
@@ -12,6 +24,14 @@ export interface Overview {
   counts: AttendanceCounts;
   weeks: WeekSummary[];
   courses: CourseSummary[];
+  slots: SlotSummary[];
+  absences: (FrequentAbsence & { course: Course })[];
+}
+
+// ภาคค่ำคือคาบที่เริ่มตั้งแต่ 18:00
+export function periodOf(startsAt: string): Period {
+  const time = formatTime(startsAt);
+  return time < '12:00' ? 'morning' : time < '18:00' ? 'afternoon' : 'evening';
 }
 
 // รวมรายงานของทุกวิชา since = นับตั้งแต่วันจันทร์นั้น, courseId ว่าง = ทุกวิชา
@@ -20,15 +40,27 @@ export function buildOverview(courses: Course[], reports: Record<string, ReportD
     .filter((course) => !courseId || course.id === courseId)
     .map((course) => ({ course, sessions: (reports[course.id]?.sessions ?? []).filter((session) => !since || session.onDate >= since) }));
   const all: SessionSummary[] = list.flatMap((item) => item.sessions);
+  const slots = Map.groupBy(all, (session) => `${new Date(`${session.onDate}T00:00:00Z`).getUTCDay()} ${periodOf(session.startsAt)}`);
   const missed = (counts: AttendanceCounts) => (counts.absent + counts.late) / (counts.total - counts.pending);
   return {
     sessions: all.length,
     counts: sumCounts(all.map((session) => session.counts)),
     weeks: weeklySummary(all),
     courses: list
-      .map(({ course, sessions }) => ({ course, sessions: sessions.length, counts: sumCounts(sessions.map((session) => session.counts)) }))
+      .map(({ course, sessions }) => ({ course, students: reports[course.id]?.summary?.totalStudents ?? 0, sessions: sessions.length, counts: sumCounts(sessions.map((session) => session.counts)) }))
       .filter((item) => rateOf(item.counts) !== null)
       .sort((a, b) => missed(b.counts) - missed(a.counts)),
+    slots: [...slots].map(([key, sessions]) => {
+      const [weekday, period] = key.split(' ');
+      return { weekday: Number(weekday), period: period as Period, sessions: sessions.length, counts: sumCounts(sessions.map((session) => session.counts)) };
+    }),
+    absences: list
+      .flatMap(({ course }) => frequentAbsences((reports[course.id]?.students ?? []).map((student) => {
+        if (!since) return student;
+        const sessions = student.sessions.filter((session) => session.onDate >= since);
+        return { ...student, sessions, counts: { ...student.counts, absent: sessions.filter((session) => session.status === 'absent').length } };
+      })).map((student) => ({ course, ...student })))
+      .sort((a, b) => b.streak - a.streak || b.absent - a.absent),
   };
 }
 

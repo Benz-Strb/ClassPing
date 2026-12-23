@@ -28,6 +28,20 @@ describe('buildOverview', () => {
     expect(result.counts.absent).toBe(2);
   });
 
+  it('แยกตามวันและช่วงเวลาไทย คาบ 18:00 นับเป็นภาคค่ำ', () => {
+    const at = (onDate: string, time: string) => ({ ...session(onDate, 1, 0, 0), startsAt: `${onDate}T${time}:00Z` });
+    const result = buildOverview([course('A')], { A: report(at('2026-12-19', '02:00'), at('2026-12-19', '11:00'), at('2026-12-20', '10:59')) }, '', null);
+    expect(result.slots.map((slot) => [slot.weekday, slot.period, slot.sessions])).toEqual([[6, 'morning', 1], [6, 'evening', 1], [0, 'afternoon', 1]]);
+  });
+
+  it('ขาดเรียนบ่อยนับเฉพาะคาบในช่วงที่เลือก', () => {
+    const absent = (onDate: string) => ({ onDate, startsAt: `${onDate}T02:00:00Z`, status: 'absent' });
+    const student = { studentCode: '1', fullName: null, counts: { absent: 3 }, sessions: ['2026-12-01', '2026-12-08', '2026-12-15'].map(absent) };
+    const data = { A: { sessions: [], students: [student] } as unknown as ReportData };
+    expect(buildOverview([course('A')], data, '', null).absences.map((item) => item.streak)).toEqual([3]);
+    expect(buildOverview([course('A')], data, '', '2026-12-14').absences).toEqual([]);
+  });
+
   it('วิชาที่มีแต่รอตรวจไม่ขึ้นในกราฟ', () => {
     expect(buildOverview([course('A')], { A: report(session('2026-12-01', 0, 0, 0, 3)) }, '', null).courses).toEqual([]);
   });
