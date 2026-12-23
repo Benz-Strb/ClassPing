@@ -28,12 +28,6 @@ export class LeaveController {
     return this.leave.listMine(user);
   }
 
-  @Get('statuses')
-  @Roles('admin')
-  listStatuses(@CurrentUser() user: AppUser) {
-    return this.leave.listStatuses(user);
-  }
-
   @Get('sessions')
   @Roles('student')
   listSessions(@CurrentUser() user: AppUser) {

@@ -94,7 +94,6 @@ describe('API (e2e)', () => {
     ['get', '/me/reports/attendance'],
     ['get', '/me/reports/attendance/x'],
     ['get', '/leave-requests/mine'],
-    ['get', '/leave-requests/statuses'],
     ['get', '/leave-requests/sessions'],
     ['get', '/leave-requests/review'],
     ['get', '/leave-requests/pending'],

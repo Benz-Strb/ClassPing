@@ -45,7 +45,6 @@ const session: LeaveSessionOption = {
 
 function setup() {
   const repo = {
-    listStatuses: vi.fn(async () => []),
     listEligibleSessions: vi.fn(async () => [session]),
     studentCanRequest: vi.fn(async () => true),
     hasActiveRequest: vi.fn(async () => false),

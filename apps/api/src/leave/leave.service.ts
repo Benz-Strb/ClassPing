@@ -283,14 +283,6 @@ export class LeaveService {
     return { id: requestId, status: decision };
   }
 
-  async listStatuses(user: AppUser) {
-    if (user.role !== 'admin') {
-      throw new AppError(403, 'FORBIDDEN', 'ดูภาพรวมสถานะได้เฉพาะผู้ดูแลระบบ');
-    }
-    const statuses = await this.repo.listStatuses();
-    return statuses.map(({ id, status, createdAt, reviewedAt }) => ({ id, status, createdAt, reviewedAt }));
-  }
-
   listMine(user: AppUser): Promise<LeaveRequestView[]> {
     if (user.role !== 'student' || !user.studentId)
       throw new AppError(403, 'STUDENT_ONLY', 'ดูคำขอลาได้เฉพาะบัญชีนักศึกษา');

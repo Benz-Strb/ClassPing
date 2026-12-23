@@ -73,10 +73,6 @@ class MemoryLeaveRepo implements LeaveRepo {
   requests: LeaveRequestView[] = [];
   attendance = new Map<string, string>();
 
-  async listStatuses() {
-    return this.requests.map((item) => ({ ...item }));
-  }
-
   async listEligibleSessions() {
     return [SESSION];
   }
@@ -248,29 +244,18 @@ describe('ระบบลา (e2e)', () => {
     await app.close();
   });
 
-  it('แอดมินเห็นเฉพาะสถานะ ไม่มีเหตุผล OCR หมายเหตุ หรือไฟล์แนบ', async () => {
+  it('แอดมินเปิดดูหรือตรวจใบลาไม่ได้', async () => {
     const server = app.getHttpServer();
     await request(server).post('/leave-requests').set('x-role', 'student')
-      .field('sessionId', SESSION.id).field('reason', 'ข้อมูลส่วนตัวที่แอดมินห้ามเห็น')
-      .attach('evidence', PNG, { filename: 'private-evidence.png', contentType: 'image/png' }).expect(201);
+      .field('sessionId', SESSION.id).field('reason', 'ลาป่วย')
+      .attach('evidence', PNG, { filename: 'leave.png', contentType: 'image/png' }).expect(201);
     const requestId = repo.requests[0].id;
-    for (const status of ['pending', 'approved'] as const) {
-      if (status === 'approved') {
-        await request(server).post(`/leave-requests/${requestId}/review`).set('x-role', 'teacher')
-          .send({ decision: 'approved', reviewNote: 'หมายเหตุส่วนตัว' }).expect(200);
-      }
-      const response = await request(server).get('/leave-requests/statuses').set('x-role', 'admin').expect(200);
-      expect(response.body.data).toEqual([{
-        id: requestId, status, createdAt: repo.requests[0].createdAt, reviewedAt: repo.requests[0].reviewedAt,
-      }]);
-      expect(JSON.stringify(response.body)).not.toContain('ข้อมูลส่วนตัว');
-      expect(JSON.stringify(response.body)).not.toContain('private-evidence');
-      await request(server).get(`/leave-requests/${requestId}/evidence`).set('x-role', 'admin').expect(403);
-      await request(server).get('/leave-requests/review').set('x-role', 'admin').expect(403);
+    for (const path of ['mine', 'review', 'pending', `${requestId}/evidence`]) {
+      await request(server).get(`/leave-requests/${path}`).set('x-role', 'admin').expect(403);
     }
-    for (const role of ['student', 'teacher']) {
-      await request(server).get('/leave-requests/statuses').set('x-role', role).expect(403);
-    }
+    await request(server).post(`/leave-requests/${requestId}/review`).set('x-role', 'admin')
+      .send({ decision: 'approved' }).expect(403);
+    expect(repo.requests[0].status).toBe('pending');
   });
 
   it('รับหลักฐาน 25 MB ทั้งอ่านร่างและยื่นลา', async () => {

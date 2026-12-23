@@ -20,7 +20,6 @@ const ADMIN: NavigationLink[] = [
   { href: '/admin/users', label: 'ผู้ใช้', icon: 'users', group: 'จัดการ' },
   { href: '/admin/rooms', label: 'ห้องเรียน', icon: 'rooms', group: 'จัดการ' },
   { href: '/admin/courses', label: 'รายวิชาและตารางเรียน', icon: 'today', group: 'จัดการ' },
-  { href: '/admin/leave-statuses', label: 'สถานะใบลา', icon: 'leave', group: 'จัดการ' },
   { href: '/live', label: 'ดูกล้อง', icon: 'camera', group: 'กล้อง' },
   { href: '/admin/cameras', label: 'กล้องประจำห้อง', icon: 'cctv', group: 'กล้อง' },
   { href: '/admin/video-views', label: 'ประวัติการดูกล้อง', icon: 'history', group: 'กล้อง' },

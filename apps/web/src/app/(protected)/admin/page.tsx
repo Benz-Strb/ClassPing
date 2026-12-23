@@ -37,7 +37,6 @@ interface Base {
 interface Extra {
   cameras: Camera[] | null;
   today: LiveSession[] | null;
-  leaves: { status: string }[] | null;
   views: VideoView[] | null;
   at: number;
 }
@@ -58,12 +57,11 @@ function useOverviewData(today: string) {
     void Promise.all([
       soft<Camera[]>("/admin/cameras"),
       soft<LiveSession[]>(`/live/sessions?date=${today}`),
-      soft<{ status: string }[]>("/leave-requests/statuses"),
       soft<VideoView[]>(`/admin/video-views?from=${addDays(today, -6)}&to=${today}`),
-    ]).then(([cameras, sessions, leaves, views]) => { 
+    ]).then(([cameras, sessions, views]) => { 
       if (!active) return;
       // อันที่โหลดไม่ได้รอบนี้ใช้ค่าล่าสุดไปก่อน
-      setExtra((last) => ({ cameras: cameras ?? last?.cameras ?? null, today: sessions ?? last?.today ?? null, leaves: leaves ?? last?.leaves ?? null, views: views ?? last?.views ?? null, at: Date.now() }));
+      setExtra((last) => ({ cameras: cameras ?? last?.cameras ?? null, today: sessions ?? last?.today ?? null, views: views ?? last?.views ?? null, at: Date.now() }));
     });
     return () => { active = false; };
   }, [router, today, setBase, setExtra]);
@@ -211,7 +209,6 @@ function Numbers({ base, extra, overview }: { base: Base; extra: Extra | null; o
 function Todo({ base, extra }: { base: Base; extra: Extra | null }) {
   const missing = base.users.filter((user) => user.role === "student" && !user.hasFace).length;
   const noTeacher = base.courses.filter((course) => base.users.find((user) => user.id === course.teacherId)?.role !== "teacher").length;
-  const pending = extra?.leaves?.filter((leave) => leave.status === "pending").length ?? 0;
   const outsiders = extra?.views?.filter((view) => !view.isTeacherOfCourse) ?? [];
   const offline = Map.groupBy((extra?.cameras ?? []).filter((camera) => cameraState(camera, extra!.at) === "offline"), (camera) => camera.roomId);
   const items = [
@@ -221,7 +218,6 @@ function Todo({ base, extra }: { base: Base; extra: Extra | null }) {
     }).slice(0, 5),
     ...(noTeacher ? [{ href: "/admin/courses", title: `ยังไม่มีอาจารย์ผู้สอน ${noTeacher} วิชา`, detail: "เลือกผู้สอนที่หน้ารายวิชา" }] : []),
     ...(missing ? [{ href: "/admin/users", title: `ยังไม่ลงทะเบียนใบหน้า ${missing.toLocaleString("th-TH")} คน`, detail: "กล้องยังเช็กชื่อให้ไม่ได้" }] : []),
-    ...(pending ? [{ href: "/admin/leave-statuses", title: `ใบลารอตรวจ ${pending} ใบ`, detail: "รออาจารย์ผู้สอน" }] : []),
     ...(outsiders.length ? [{ href: "/admin/video-views", title: `ดูกล้องวิชาที่ไม่ได้สอน ${outsiders.length} ครั้ง`, detail: `ล่าสุด ${outsiders[0].viewerName || outsiders[0].viewerEmail}, ${outsiders[0].courseCode}` }] : []),
   ];
   return (

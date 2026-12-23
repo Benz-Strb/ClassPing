@@ -8,7 +8,7 @@ test('guest and student menus exclude staff routes', () => {
 });
 test('teacher and admin menus expose their own tasks', () => {
   assert.deepEqual(navigationFor('teacher').map((link) => link.href), ['/', '/courses', '/leave/review', '/live']);
-  assert.deepEqual(navigationFor('admin').map((link) => link.href), ['/admin', '/admin/users', '/admin/rooms', '/admin/courses', '/admin/leave-statuses', '/live', '/admin/cameras', '/admin/video-views']);
+  assert.deepEqual(navigationFor('admin').map((link) => link.href), ['/admin', '/admin/users', '/admin/rooms', '/admin/courses', '/live', '/admin/cameras', '/admin/video-views']);
 });
 test('course pages keep the right menu item selected', () => {
   assert.equal(isActiveLink('/courses', '/courses/c1/checkin', 'teacher'), true);

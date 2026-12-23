@@ -253,7 +253,6 @@ const accessRoutes = [
   { path: '/courses', endpoint: '/courses', marker: 'ยังไม่มีวิชา', roles: ['teacher', 'admin'] },
   { path: '/leave/review', endpoint: '/leave-requests/review', marker: 'ไม่มีคำขอลา', roles: ['teacher'] },
   { path: '/admin/users', endpoint: '/admin/users', marker: 'ยังไม่มีผู้ใช้', roles: ['admin'] },
-  { path: '/admin/leave-statuses', endpoint: '/leave-requests/statuses', marker: 'ยังไม่มีใบลา', roles: ['admin'] },
 ];
 
 for (const role of ['guest', 'student', 'teacher', 'admin'] as const) {
