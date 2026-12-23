@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { useWebUser } from "@/components/web-access";
@@ -12,25 +12,7 @@ import type { LeaveRequest } from "@/lib/leave";
 import { Icon } from "./icon";
 
 const ROLE_LABEL = { admin: "ผู้ดูแล", teacher: "อาจารย์", student: "นักศึกษา" } as const;
-const RAIL_KEY = "classping-menu-rail";
 export const LEAVE_REVIEWED = "classping:leave-reviewed";
-
-// จอกลางย่อเมนูให้เอง ผู้ใช้กดเลือกเองแล้วจำไว้ตามนั้น
-const railListeners = new Set<() => void>();
-function subscribeRail(listener: () => void) {
-  const query = window.matchMedia("(max-width: 1199.9px)");
-  railListeners.add(listener);
-  query.addEventListener("change", listener);
-  return () => {
-    railListeners.delete(listener);
-    query.removeEventListener("change", listener);
-  };
-}
-function readRail() {
-  if (window.matchMedia("(max-width: 719.9px)").matches) return false;
-  const saved = localStorage.getItem(RAIL_KEY);
-  return saved ? saved === "1" : window.matchMedia("(max-width: 1199.9px)").matches;
-}
 
 function usePendingLeaves(enabled: boolean, pathname: string) {
   const [count, setCount] = useState(0);
@@ -55,7 +37,7 @@ function usePendingLeaves(enabled: boolean, pathname: string) {
 
 function Logo({ href, compact = false }: { href: string; compact?: boolean }) {
   return (
-    <Link href={href} className="inline-flex min-h-11 items-center gap-2.5 font-display text-xl font-medium text-cp-ink no-underline">
+    <Link href={href} className="cp-logo inline-flex min-h-11 items-center gap-2.5 font-display text-xl font-medium text-cp-ink no-underline">
       <Image src="/login/classping-logo.png" alt="" width={38} height={38} unoptimized aria-hidden="true" className={`${compact ? "size-8" : "size-[38px]"} shrink-0 object-contain`} />
       <span className="label">ClassPing</span>
     </Link>
@@ -69,7 +51,6 @@ export function MainNavigation() {
   const links = navigationFor(role);
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState(false);
-  const rail = useSyncExternalStore(subscribeRail, readRail, () => false);
   const items = useRef<HTMLDivElement>(null);
   const pill = useRef<HTMLSpanElement>(null);
   const side = useRef<HTMLElement>(null);
@@ -109,11 +90,6 @@ export function MainNavigation() {
   const home = role === "admin" ? "/admin" : "/";
   const close = () => setOpen(false);
 
-  function toggleRail() {
-    localStorage.setItem(RAIL_KEY, rail ? "0" : "1");
-    railListeners.forEach((listener) => listener());
-  }
-
   return (
     <>
       <div className="cp-topbar">
@@ -128,7 +104,7 @@ export function MainNavigation() {
         )}
       </div>
       <button type="button" aria-label="ปิดเมนู" tabIndex={open ? 0 : -1} className="cp-scrim" data-open={open} onClick={close} />
-      <header ref={side} id="main-menu" className="cp-side" data-open={open} data-rail={rail}>
+      <header ref={side} id="main-menu" className="cp-side" data-open={open}>
         <div className="mb-4 pl-1">
           <Logo href={home} />
         </div>
@@ -138,7 +114,7 @@ export function MainNavigation() {
             {links.map(({ href, label, icon, group }, index) => (
               <Fragment key={href}>
                 {group && group !== links[index - 1]?.group && <p className="cp-group"><span>{group}</span></p>}
-                <Link href={href} onClick={close} aria-current={isActiveLink(href, pathname, role) ? "page" : undefined} data-tip={rail ? label : undefined}>
+                <Link href={href} onClick={close} aria-current={isActiveLink(href, pathname, role) ? "page" : undefined}>
                   <Icon name={icon} />
                   <span className="label">{label}</span>
                   {href === "/leave/review" && pending > 0 && <span className="badge" aria-label={`รอตรวจ ${pending} ใบ`}>{pending}</span>}
@@ -147,9 +123,9 @@ export function MainNavigation() {
             ))}
           </div>
         </nav>
-        <div className="cp-foot mt-3 flex items-center gap-1">
+        <div className="mt-3 flex">
           {me && (
-            <Link href="/me" onClick={close} className="cp-account min-w-0 flex-1 !gap-3 !px-1.5 py-1.5" aria-current={pathname === "/me" ? "page" : undefined} data-tip={rail ? "บัญชี" : undefined}>
+            <Link href="/me" onClick={close} className="cp-account flex-1 !gap-3 !px-1.5 py-1.5" aria-current={pathname === "/me" ? "page" : undefined}>
               <ProfileAvatar user={me} className="grid size-[34px] shrink-0 place-items-center rounded-full bg-cp-selected-strong/60 font-semibold text-cp-ink" />
               <span className="label min-w-0 text-[13.5px] leading-snug font-normal">
                 <span className="block truncate text-cp-ink">{me.fullName ?? "บัญชีของฉัน"}</span>
@@ -157,9 +133,6 @@ export function MainNavigation() {
               </span>
             </Link>
           )}
-          <button type="button" className="cp-fold grid size-8 min-h-0 shrink-0 place-items-center text-cp-muted hover:bg-cp-bg hover:text-cp-ink" aria-label={rail ? "ขยายเมนู" : "ย่อเมนู"} data-tip={rail ? "ขยายเมนู" : undefined} onClick={toggleRail}>
-            <Icon name="fold" className="size-[17px]" />
-          </button>
         </div>
       </header>
     </>

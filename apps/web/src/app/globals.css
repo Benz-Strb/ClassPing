@@ -251,36 +251,53 @@
 .cctv-player .cp-control > select:disabled { background: #182838; color: #edf2f7; }
 .cctv-player .cp-control > svg { color: #a9bccd; }
 
-/* เมนูซ้าย */
-.cp-shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); height: 100dvh; overflow: hidden; background: var(--color-cp-surface); }
-.cp-shell:has(.cp-side[data-rail=true]) { grid-template-columns: 74px minmax(0, 1fr); }
-.cp-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 16px 14px; overflow: hidden; background: var(--color-cp-surface); border-right: 1px solid var(--color-cp-border); }
-.cp-side .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cp-nav { position: relative; isolation: isolate; display: grid; gap: 3px; }
-.cp-nav a, .cp-account { position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 13px; border-radius: 11px; color: #33506c; text-decoration: none; }
-.cp-nav a:hover, .cp-account:hover { background: #f1f6fa; color: var(--color-cp-ink); }
+/* เมนูซ้าย กว้าง 240px เสมอแต่เปิดให้เห็นแค่แถบไอคอน ชี้หรือกด Tab เข้ามาค่อยเปิดทั้งแผ่น ทับบนหน้าโดยหน้าไม่ขยับ */
+.cp-shell { --rail: 74px; --hide: 166px; position: relative; height: 100dvh; padding-left: var(--rail); overflow: hidden; background: var(--color-cp-surface); }
+.cp-shell > .app-content { height: 100%; border-left: 1px solid var(--color-cp-border); }
+.cp-side { position: absolute; z-index: 40; inset: 0 auto 0 0; display: flex; flex-direction: column; width: 240px; padding: 16px 14px; background: var(--color-cp-surface); box-shadow: 14px 0 34px -14px rgb(29 54 80 / .28); clip-path: inset(0 var(--hide) 0 0); }
+.cp-side .label { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transform: translateX(-8px); }
+.cp-nav { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
+/* พื้นที่กดกว้างเท่าที่เห็น พื้นหลังกับป้ายตัวเลขชดเชย --hide เองให้อยู่ที่เดิม */
+.cp-nav a, .cp-account { position: relative; isolation: isolate; margin-right: var(--hide); display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 13px; border-radius: 11px; color: #33506c; text-decoration: none; }
+.cp-nav a:hover, .cp-account:hover { color: var(--color-cp-ink); }
 .cp-nav a[aria-current=page], .cp-account[aria-current=page] { color: var(--color-cp-ink); font-weight: 600; }
-.cp-account[aria-current=page], .cp-nav[data-ready=false] a[aria-current=page] { background: var(--color-cp-selected); }
 .cp-nav a svg { width: 20px; height: 20px; flex: none; }
-.cp-nav .badge { margin-left: auto; min-width: 21px; padding: 0 6px; border-radius: 7px; background: var(--color-cp-action); color: #fff; font: 600 12.5px/21px var(--font-display); text-align: center; }
-.cp-nav-pill { position: absolute; inset: 0 0 auto; z-index: -1; border-radius: 11px; background: var(--color-cp-selected); }
-.cp-group { margin: 12px 0 2px; padding: 0 13px; font-size: 13px; color: var(--color-cp-muted); white-space: nowrap; }
-.cp-side[data-rail=true] .label, .cp-side[data-rail=true] .cp-group span { opacity: 0; }
-.cp-side[data-rail=true] .cp-group { position: relative; }
-.cp-side[data-rail=true] .cp-group::after { content: ''; position: absolute; left: 10px; right: 10px; top: 50%; height: 1px; background: var(--color-cp-border); }
-.cp-side[data-rail=true] .cp-foot { flex-direction: column-reverse; }
-.cp-side[data-rail=true] .cp-account { width: 46px; }
-.cp-side[data-rail=true] .cp-nav .badge { position: absolute; right: 2px; top: 2px; min-width: 17px; padding: 0 4px; font-size: 11px; line-height: 17px; }
+/* พื้นหลังของปุ่ม แคบเท่าไอคอนตอนเมนูย่อ */
+.cp-nav-pill, .cp-nav a::before, .cp-account::before { position: absolute; inset: 0; z-index: -1; background: var(--color-cp-selected); clip-path: inset(0 var(--hide) 0 0 round 11px); }
+.cp-nav-pill { inset: 0 0 auto; z-index: -2; }
+.cp-nav a::before, .cp-account::before { right: calc(-1 * var(--hide)); }
+.cp-account .label { width: 150px; }
+.cp-side:not(:hover, :has(:focus-visible), [data-open=true]) .cp-logo { width: 42px; }
+.cp-nav a::before, .cp-account::before { content: ''; background: #f1f6fa; opacity: 0; }
+:is(.cp-nav a, .cp-account):hover::before { opacity: 1; }
+.cp-nav a[aria-current=page]:hover::before { opacity: 0; }
+.cp-account[aria-current=page]::before, .cp-nav[data-ready=false] a[aria-current=page]::before { background: var(--color-cp-selected); opacity: 1; }
+.cp-nav .badge { position: absolute; right: calc(11px - var(--hide)); top: 11px; min-width: 21px; padding: 0 6px; border-radius: 7px; background: var(--color-cp-action); color: #fff; font: 600 12.5px/21px var(--font-display); text-align: center; transform: translate(-157px, -10px) scale(.8); transform-origin: right center; }
+.cp-group { position: relative; margin: 12px 0 2px; padding: 0 13px; font-size: 13px; color: var(--color-cp-muted); white-space: nowrap; }
+.cp-group span { opacity: 0; }
+.cp-group::after { content: ''; position: absolute; left: 10px; width: 26px; top: 50%; height: 1px; background: var(--color-cp-border); }
+.cp-side:is(:hover, :has(:focus-visible), [data-open=true]) {
+  --hide: 0px;
+  clip-path: inset(0 -48px 0 0);
+  .label { opacity: 1; transform: none; }
+  .badge { transform: none; }
+  .cp-group span { opacity: 1; }
+  .cp-group::after { opacity: 0; }
+}
 .cp-topbar { display: none; }
 .cp-scrim { display: none; }
-@media (max-width: 719.9px) {
-  .cp-shell, .cp-shell:has(.cp-side[data-rail=true]) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+/* จอแคบและจอสัมผัสไม่มีการชี้ ใช้ปุ่มเปิดเมนูแทน */
+@media (max-width: 719.9px), (hover: none) {
+  .cp-shell { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); padding-left: 0; }
+  .cp-shell > .app-content { height: auto; border: 0; }
   .cp-topbar { display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 8px 12px; background: var(--color-cp-band); }
-  .cp-side { position: fixed; z-index: 50; inset: 0 auto 0 0; width: min(280px, 84%); border: 0; visibility: hidden; transform: translateX(-100%); }
-  .cp-side[data-open=true] { visibility: visible; transform: none; }
+  .cp-side { --hide: 0px; position: fixed; z-index: 50; width: min(280px, 84%); clip-path: none; visibility: hidden; transform: translateX(-105%); }
+  .cp-side .label, .cp-side .cp-group span { opacity: 1; transform: none; }
+  .cp-side .cp-group::after { opacity: 0; }
+  .cp-side .badge { transform: none; }
+  .cp-side[data-open=true] { visibility: visible; transform: none; clip-path: none; }
   .cp-scrim { display: block; position: fixed; inset: 0; z-index: 49; min-height: 0; border-radius: 0; background: rgb(23 41 59 / .25); opacity: 0; pointer-events: none; }
   .cp-scrim[data-open=true] { opacity: 1; pointer-events: auto; }
-  .cp-side .cp-fold { display: none; }
 }
 
 /* แถบสถานะเลื่อนตามปุ่มที่เลือก */
@@ -352,13 +369,18 @@
 
 @media (prefers-reduced-motion: no-preference) {
   button, a, input, select, textarea { transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease; }
-  .cp-shell { transition: grid-template-columns 360ms var(--ease-slide); }
-  .cp-side .label, .cp-group span { transition: opacity 200ms ease; }
-  .cp-nav-pill { transition: transform 260ms var(--ease-out-soft), height 260ms var(--ease-out-soft); }
-  @media (max-width: 719.9px) {
-    .cp-side { transition: transform 340ms var(--ease-slide), visibility 0s 340ms; }
-    .cp-side[data-open=true] { transition: transform 440ms var(--ease-slide), visibility 0s; }
-    .cp-scrim { transition: opacity 300ms ease; }
+  /* กางหลังชี้ค้างแวบหนึ่ง เมาส์แค่ผ่านจะไม่เปิด ตอนพับเร็วกว่าตอนกาง */
+  .cp-side { --move: 240ms var(--ease-slide) 90ms; transition: clip-path var(--move); }
+  .cp-side .label, .cp-group span, .cp-group::after { transition: opacity 120ms ease 90ms, transform var(--move); }
+  .cp-side .badge { transition: transform var(--move); }
+  .cp-nav a::before, .cp-account::before { transition: clip-path var(--move), opacity 140ms ease; }
+  .cp-nav-pill { transition: clip-path var(--move), transform 260ms var(--ease-out-soft), height 260ms var(--ease-out-soft); }
+  .cp-side:is(:hover, :has(:focus-visible)) { --move: 380ms cubic-bezier(.4, 0, .1, 1) 70ms; }
+  .cp-side:is(:hover, :has(:focus-visible)) :is(.label, .cp-group span) { transition: opacity 240ms ease 130ms, transform var(--move); }
+  @media (max-width: 719.9px), (hover: none) {
+    .cp-side { transition: transform 260ms var(--ease-slide), visibility 0s 260ms; }
+    .cp-side[data-open=true] { transition: transform 380ms var(--ease-slide), visibility 0s; }
+    .cp-scrim { transition: opacity 260ms ease; }
   }
   .cp-live-dot { animation: cp-pulse 1.8s ease-in-out infinite; }
   .cp-dialog, .confirmation-dialog { transition: opacity 180ms var(--ease-out-soft), transform 180ms var(--ease-out-soft), display 180ms allow-discrete, overlay 180ms allow-discrete; opacity: 0; transform: translateY(6px) scale(.985); }

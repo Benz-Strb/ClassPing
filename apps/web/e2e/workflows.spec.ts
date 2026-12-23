@@ -617,6 +617,29 @@ test('going back shows the last data at once, then the new data', async ({ conte
   await expect(main.getByText('ชื่อใหม่')).toBeVisible();
 });
 
+test('the menu stays narrow and opens over the page on hover or keyboard focus', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [course] } }));
+  await page.route(`${backend}/leave-requests/pending`, (route) => route.fulfill({ json: { data: [leaveRequest] } }));
+  await page.goto('/courses');
+  const badge = page.getByLabel('รอตรวจ 1 ใบ');
+  const link = page.getByRole('link', { name: 'รายวิชา', exact: true }).first();
+  const right = async (locator: typeof link) => { const box = (await locator.boundingBox())!; return box.x + box.width; };
+  await expect.poll(() => right(badge)).toBeLessThan(74);
+  expect(await right(link)).toBeLessThan(74);
+  const content = await page.locator('#main-content').boundingBox();
+
+  await link.hover();
+  await expect.poll(() => right(badge)).toBeGreaterThan(180);
+  expect(await page.locator('#main-content').boundingBox()).toEqual(content);
+  await page.mouse.move(800, 400);
+  await expect.poll(() => right(badge)).toBeLessThan(74);
+
+  await link.focus();
+  await page.keyboard.press('Tab');
+  await expect.poll(() => right(link)).toBeGreaterThan(180);
+});
+
 test('a refresh in the background does not overwrite rules being edited', async ({ context, page }) => {
   await setSession(context, 'teacher');
   await mockCourse(page);
