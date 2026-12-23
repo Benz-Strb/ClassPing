@@ -524,6 +524,35 @@ test('live list shows the watch button when the camera opens', async ({ context,
   await expect(page.getByRole('link', { name: 'ดูสด' })).toBeVisible();
 });
 
+test('the camera page can jump to any past day, month and year from the calendar', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await page.clock.setFixedTime('2026-12-23T03:00:00Z');
+  const asked: (string | null)[] = [];
+  await page.route(`${backend}/live/sessions?*`, (route) => {
+    asked.push(new URL(route.request().url()).searchParams.get('date'));
+    return route.fulfill({ json: { data: [] } });
+  });
+  await page.goto('/live');
+  await expect(page.getByText('วันนี้ไม่มีคาบ')).toBeVisible();
+  await page.getByRole('button', { name: 'วันที่ วันนี้ พุธ 23 ธ.ค.' }).click();
+  await expect(page.getByRole('button', { name: '24 ธ.ค. 2569' })).toBeDisabled();
+  await page.getByRole('button', { name: 'เดือนก่อน' }).click();
+  await page.getByRole('button', { name: '10 พ.ย. 2569' }).click();
+  await expect(page.getByRole('button', { name: 'วันที่ อังคาร 10 พ.ย.' })).toBeVisible();
+  await page.getByRole('button', { name: 'วันถัดไป' }).click();
+  await expect(page.getByRole('button', { name: 'วันที่ พุธ 11 พ.ย.' })).toBeVisible();
+  // ข้ามไปปีก่อนโดยไม่ต้องกดทีละเดือน
+  await page.getByRole('button', { name: 'วันที่ พุธ 11 พ.ย.' }).click();
+  await page.getByRole('button', { name: 'พฤศจิกายน 2569' }).click();
+  await page.getByRole('button', { name: '2569', exact: true }).click();
+  await expect(page.getByRole('button', { name: '2570', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: '2568', exact: true }).click();
+  await page.getByRole('button', { name: 'กุมภาพันธ์', exact: true }).click();
+  await page.getByRole('button', { name: '14 ก.พ. 2568' }).click();
+  await expect(page.getByRole('button', { name: 'วันที่ ศุกร์ 14 ก.พ. 2568' })).toBeVisible();
+  await expect.poll(() => asked).toEqual(['2026-12-23', '2026-11-10', '2026-11-11', '2025-02-14']);
+});
+
 test('live page connects by itself when the camera opens and clears a stale error', async ({ context, page }) => {
   await setSession(context, 'teacher');
   await page.clock.install({ time: new Date('2026-12-11T01:50:00Z') });

@@ -217,10 +217,10 @@ function Field({ field, text, icon, className = "", style, type, children, ...pr
   );
 }
 
-export function DateInput(props: FieldProps) {
+export function DateInput({ text, ...props }: FieldProps & { text?: string }) {
   const field = useField(props);
   return (
-    <Field {...props} field={field} type="date" icon="calendar" text={props.value ? formatBuddhistDate(props.value) : "เลือกวันที่"}>
+    <Field {...props} field={field} type="date" icon="calendar" text={props.value ? text ?? formatBuddhistDate(props.value) : "เลือกวันที่"}>
       <Calendar value={props.value} min={props.min as string | undefined} max={props.max as string | undefined} clearable={!props.required} onPick={(value, byKeyboard) => { field.set(value); field.close(byKeyboard); }} onClose={field.close} />
     </Field>
   );
@@ -230,35 +230,65 @@ function Calendar({ value, min, max, clearable, onPick, onClose }: { value: stri
   const today = bangkokDate(new Date());
   const [cursor, setCursor] = useState(value || today);
   const [month, setMonth] = useState((value || today).slice(0, 7));
-  const grid = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<"days" | "months" | "years">("days");
+  const body = useRef<HTMLDivElement>(null);
   const [year, monthNumber] = month.split("-").map(Number);
   const first = `${month}-01`;
   const start = addDays(first, -new Date(`${first}T00:00:00Z`).getUTCDay());
   const all = Array.from({ length: 42 }, (_, index) => addDays(start, index));
   const days = all[35].startsWith(month) ? all : all.slice(0, 35);
-  const blocked = (date: string) => Boolean((min && date < min) || (max && date > max));
+  const firstYear = year - (year % 12);
+  const years = Array.from({ length: 12 }, (_, index) => String(firstYear + index));
+  // ใช้ได้ทั้งวัน เดือน และปี เพราะเทียบเท่าความยาวที่ส่งมา
+  const blocked = (date: string) => Boolean((min && date < min.slice(0, date.length)) || (max && date > max.slice(0, date.length)));
+  const clamp = (date: string) => (min && date < min ? min.slice(0, date.length) : max && date > max ? max.slice(0, date.length) : date);
   const shift = (from: string, by: number) => {
     const [y, m] = from.split("-").map(Number);
     return new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7);
   };
+  const pageMonths = { days: 1, months: 12, years: 144 }[view];
+  const pageName = { days: "เดือน", months: "ปี", years: "ช่วงปี" }[view];
+  const pageBlocked = (by: number) => {
+    const to = shift(month, by * pageMonths);
+    if (view === "days") return blocked(to);
+    if (view === "months") return blocked(to.slice(0, 4));
+    return by < 0 ? blocked(String(firstYear - 1)) : blocked(String(firstYear + 12));
+  };
 
   function turn(by: number) {
-    setMonth(shift(month, by));
+    setMonth(clamp(shift(month, by * pageMonths)));
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      grid.current?.animate([{ opacity: 0, transform: `translateX(${by * 10}px)` }, { opacity: 1, transform: "none" }], { duration: 150, easing: "ease-out" });
+      body.current?.animate([{ opacity: 0, transform: `translateX(${by * 10}px)` }, { opacity: 1, transform: "none" }], { duration: 150, easing: "ease-out" });
     }
+  }
+
+  // เลือกปีแล้วไปเลือกเดือน เลือกเดือนแล้วไปเลือกวัน
+  function pick(next: string) {
+    const target = clamp(next);
+    setMonth(target);
+    if (view === "years") { setView("months"); return; }
+    setCursor(clamp(`${target}-${pad(Math.min(28, Number(cursor.slice(8))))}`));
+    setView("days");
   }
 
   useEffect(() => {
     function onKey(event: globalThis.KeyboardEvent) {
       const stop = () => { event.preventDefault(); event.stopPropagation(); };
-      if (event.key === "Escape") { stop(); onClose(true); return; }
       if (event.key === "Tab") { onClose(true); return; }
+      if (view !== "days") {
+        const step = ({ ArrowDown: 3, ArrowUp: -3, ArrowLeft: -1, ArrowRight: 1 } as Record<string, number>)[event.key];
+        if (step) { stop(); setMonth(clamp(shift(month, view === "years" ? step * 12 : step))); }
+        else if (event.key === "Enter" || event.key === " ") { stop(); pick(month); }
+        else if (event.key === "Escape") { stop(); setView(view === "years" ? "months" : "days"); }
+        return;
+      }
+      if (event.key === "Escape") { stop(); onClose(true); return; }
       const step = ({ ArrowDown: 7, ArrowUp: -7, ArrowLeft: -1, ArrowRight: 1 } as Record<string, number>)[event.key];
       if (step) { stop(); const next = addDays(cursor, step); setCursor(next); setMonth(next.slice(0, 7)); }
       else if (event.key === "PageDown" || event.key === "PageUp") {
         stop();
-        const next = `${shift(cursor.slice(0, 7), event.key === "PageDown" ? 1 : -1)}-${pad(Math.min(28, Number(cursor.slice(8))))}`;
+        const by = (event.key === "PageDown" ? 1 : -1) * (event.shiftKey ? 12 : 1);
+        const next = `${shift(cursor.slice(0, 7), by)}-${pad(Math.min(28, Number(cursor.slice(8))))}`;
         setCursor(next);
         setMonth(next.slice(0, 7));
       } else if (event.key === "Enter" || event.key === " ") { stop(); if (!blocked(cursor)) onPick(cursor, true); }
@@ -267,19 +297,30 @@ function Calendar({ value, min, max, clearable, onPick, onClose }: { value: stri
     return () => document.removeEventListener("keydown", onKey, true);
   });
 
+  const arrow = "grid size-10 min-h-0 place-items-center hover:enabled:bg-cp-selected disabled:opacity-35";
   return (
     <div className="cp-calendar">
       <div className="mb-1 flex items-center justify-between">
-        <button type="button" tabIndex={-1} aria-label="เดือนก่อน" className="grid size-10 min-h-0 place-items-center hover:bg-cp-selected" onClick={() => turn(-1)}><Icon name="left" /></button>
-        <strong className="font-semibold" aria-live="polite">{MONTHS[monthNumber - 1]} {year + 543}</strong>
-        <button type="button" tabIndex={-1} aria-label="เดือนถัดไป" className="grid size-10 min-h-0 place-items-center hover:bg-cp-selected" onClick={() => turn(1)}><Icon name="right" /></button>
+        <button type="button" tabIndex={-1} aria-label={`${pageName}ก่อน`} className={arrow} disabled={pageBlocked(-1)} onClick={() => turn(-1)}><Icon name="left" /></button>
+        <button type="button" tabIndex={-1} className="cp-calendar-title" aria-live="polite" disabled={view === "years"} onClick={() => setView(view === "days" ? "months" : "years")}>
+          {view === "days" ? `${MONTHS[monthNumber - 1]} ${year + 543}` : view === "months" ? year + 543 : `${firstYear + 543} - ${firstYear + 554}`}
+          {view !== "years" && <Icon name="down" />}
+        </button>
+        <button type="button" tabIndex={-1} aria-label={`${pageName}ถัดไป`} className={arrow} disabled={pageBlocked(1)} onClick={() => turn(1)}><Icon name="right" /></button>
       </div>
-      <div ref={grid} className="days">
-        {["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"].map((day) => <span key={day}>{day}</span>)}
-        {days.map((date) => (
+      <div key={view} ref={body} className={view === "days" ? "days" : "months"}>
+        {view === "days" && ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"].map((day) => <span key={day}>{day}</span>)}
+        {view === "days" && days.map((date) => (
           <button key={date} type="button" tabIndex={-1} aria-label={formatBuddhistDate(date)} aria-pressed={date === value} disabled={blocked(date)} data-out={!date.startsWith(month)} data-today={date === today} data-cursor={date === cursor && date !== value} onClick={() => onPick(date)}>
             {Number(date.slice(8))}
           </button>
+        ))}
+        {view === "months" && MONTHS.map((name, index) => {
+          const key = `${year}-${pad(index + 1)}`;
+          return <button key={key} type="button" tabIndex={-1} aria-pressed={key === month} disabled={blocked(key)} data-today={today.startsWith(key)} onClick={() => pick(key)}>{name}</button>;
+        })}
+        {view === "years" && years.map((key) => (
+          <button key={key} type="button" tabIndex={-1} aria-pressed={Number(key) === year} disabled={blocked(key)} data-today={today.startsWith(key)} onClick={() => pick(key + month.slice(4))}>{Number(key) + 543}</button>
         ))}
       </div>
       <div className="mt-1 flex justify-between">

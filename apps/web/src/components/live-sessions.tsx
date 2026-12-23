@@ -11,6 +11,7 @@ import { addDays, bangkokDate, formatDay, formatTime } from "@/lib/time";
 import { badgeClass, ui } from "@/lib/ui";
 import type { LiveSession } from "@/lib/types";
 import { ExamBadge } from "./exam-badge";
+import { DateInput } from "./controls";
 import { Icon } from "./icon";
 import { SESSION_STATUS } from "./today-agenda";
 import { Bone, ListSkeleton, TextBone } from "./skeleton";
@@ -51,11 +52,12 @@ export function LiveSessions() {
     };
   }, [date, today, router, setSessions]);
 
-  function go(days: number) {
+  function go(next: string) {
     setError(null);
-    setDate((d) => addDays(d, days));
+    setDate(next);
   }
 
+  const dayText = `${date === today ? "วันนี้ " : ""}${formatDay(date)}${date.slice(0, 4) === today.slice(0, 4) ? "" : ` ${Number(date.slice(0, 4)) + 543}`}`;
   const open = sessions?.filter((session) => session.cameraOpen) ?? [];
   const others = sessions?.filter((session) => !session.cameraOpen) ?? [];
 
@@ -63,10 +65,10 @@ export function LiveSessions() {
     <>
       <header className={ui.pageHeader}>
         <h1>กล้อง</h1>
-        <div className="flex items-center gap-2">
-          <button type="button" aria-label="วันก่อน" className={ui.arrow} onClick={() => go(-1)}><Icon name="left" /></button>
-          <h2 className="min-w-38 text-center font-sans !text-base !font-normal">{date === today && "วันนี้ "}{formatDay(date)}</h2>
-          <button type="button" aria-label="วันถัดไป" className={ui.arrow} disabled={date >= today} onClick={() => go(1)}><Icon name="right" /></button>
+        <div className="flex items-center gap-2 max-sm:w-full">
+          <button type="button" aria-label="วันก่อน" className={ui.arrow} onClick={() => go(addDays(date, -1))}><Icon name="left" /></button>
+          <DateInput required aria-label="วันที่" className="w-60 max-sm:w-auto max-sm:flex-1" value={date} max={today} text={dayText} onChange={(event) => go(event.target.value)} />
+          <button type="button" aria-label="วันถัดไป" className={ui.arrow} disabled={date >= today} onClick={() => go(addDays(date, 1))}><Icon name="right" /></button>
         </div>
       </header>
 
@@ -74,7 +76,7 @@ export function LiveSessions() {
       {sessions === null ? (
         !error && <div className={ui.surface}><ListSkeleton rows={4} lead={<span className="w-13 shrink-0"><TextBone className="w-11" /></span>} tail={<Bone className="h-11 w-26 !rounded-[11px]" />} /></div>
       ) : sessions.length === 0 ? (
-        <p className={ui.feedback}>ไม่มีคาบในวันนี้</p>
+        <p className={ui.feedback}>{date === today ? "วันนี้ไม่มีคาบ" : "วันที่เลือกไม่มีคาบ"}</p>
       ) : (
         <>
           {open.length > 0 && (
