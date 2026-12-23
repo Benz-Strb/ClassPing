@@ -10,7 +10,7 @@ import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
 import { addDays, bangkokDate, formatDay, formatTime } from "@/lib/time";
 import { badgeClass, ui } from "@/lib/ui";
-import { RowsSkeleton } from "@/components/skeleton";
+import { TableSkeleton, TextBone, titleWidth } from "@/components/skeleton";
 
 const KINDS = { live: "ดูสด", playback: "ดูย้อนหลัง", download: "ดาวน์โหลด" } as const;
 const dateTime = (iso: string) => `${formatDay(bangkokDate(new Date(iso)))} ${formatTime(iso)}`;
@@ -50,7 +50,20 @@ export default function AdminVideoViewsPage() {
         </div>
         {error && <p role="alert" className="mb-3">{error}</p>}
         {rows === null ? (
-          error ? <RetryButton /> : <RowsSkeleton rows={6} />
+          error ? <RetryButton /> : (
+            <TableSkeleton
+              className="!min-w-[720px]"
+              head={["เวลา", "ผู้ดู", "การดู", "คาบ"].map((label) => ({ label }))}
+              cells={(index) => (
+                <>
+                  <td><TextBone className="w-36" /></td>
+                  <td><strong className="block"><TextBone className="w-32" /></strong><span className="block text-sm"><TextBone className="w-40" /></span></td>
+                  <td><TextBone className="w-16" /></td>
+                  <td><span className="block"><TextBone className={titleWidth(index)} /></span><span className="block text-sm"><TextBone className="w-44" /></span></td>
+                </>
+              )}
+            />
+          )
         ) : rows.length === 0 ? (
           <p className="text-cp-muted">ไม่มีใครดูกล้องในช่วงนี้</p>
         ) : (

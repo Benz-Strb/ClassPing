@@ -10,7 +10,7 @@ import { ui } from "@/lib/ui";
 import { Icon } from "./icon";
 import { useWebUser } from "./web-access";
 import type { Course } from "@/lib/types";
-import { Bone, Skeleton } from "./skeleton";
+import { Skeleton, TextBone } from "./skeleton";
 
 const TABS = [
   { path: "checkin", label: "เช็กชื่อ" },
@@ -53,7 +53,12 @@ export function CourseHeader() {
           <p role="alert">{error}</p>
         ) : (
           <div className="flex flex-wrap items-baseline gap-x-4">
-            {course ? <h1>{course.name}</h1> : <Skeleton className="cp-bone-band flex h-10 items-center"><Bone className="h-7 w-64" /></Skeleton>}
+            {course ? <h1>{course.name}</h1> : (
+              <Skeleton className="cp-bone-band flex flex-wrap items-baseline gap-x-4">
+                <p className="font-display text-[clamp(1.56rem,2.4vw,1.94rem)] leading-[1.35]"><TextBone className="w-64" /></p>
+                <p className="text-base max-sm:hidden"><TextBone className="w-28" /></p>
+              </Skeleton>
+            )}
             {course && <p className="text-base text-cp-on-band">{course.code}{course.section && ` กลุ่ม ${course.section}`}</p>}
           </div>
         )}

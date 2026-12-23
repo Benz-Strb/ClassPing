@@ -14,7 +14,7 @@ import { badgeClass, ui } from "@/lib/ui";
 import { DateInput, Select, TimeInput } from "./controls";
 import { Dialog } from "./dialog";
 import { fromRulesForm, RuleFields, toRulesForm, type RulesForm } from "./rule-fields";
-import { CardSkeleton } from "./skeleton";
+import { Skeleton, TextBone, times } from "./skeleton";
 
 interface Data {
   exams: Exam[];
@@ -60,7 +60,27 @@ export function ExamsView() {
       .catch(async (e: unknown) => setError(await handleApiError(e, router)));
   }, [id, router, version, setData]);
 
-  if (!data) return error ? <p role="alert">{error}</p> : <CardSkeleton rows={4} title />;
+  if (!data) return error ? <p role="alert">{error}</p> :  (
+    <section className={ui.surface} aria-label="คาบสอบ">
+      <div className={ui.sectionHeader}>
+        <h2>คาบสอบ</h2>
+        <button type="button" disabled className={ui.btnPrimary}>เพิ่มคาบสอบ</button>
+      </div>
+      <Skeleton>
+        <ul className="cp-rows">
+          {times(2, (index) => (
+            <li key={index} className="flex-wrap">
+              <div className="min-w-0 flex-[1_1_260px]">
+                <p><TextBone className="w-32" /></p>
+                <p className="text-sm"><TextBone className="w-56" /><br /><TextBone className="w-40" /><br /><TextBone className="w-80" /></p>
+              </div>
+              <div className="-mx-2.5 flex"><span className="cp-link"><TextBone className="w-5" /></span><span className="cp-link"><TextBone className="w-5" /></span></div>
+            </li>
+          ))}
+        </ul>
+      </Skeleton>
+    </section>
+  );
 
   const now = new Date();
   const upcoming = data.exams.filter((e) => statusOf(e, now) !== "ended");

@@ -4,16 +4,20 @@ import Link from "next/link";
 import { roomLabel } from "@/lib/text";
 import { addDays, formatTime, WEEKDAYS } from "@/lib/time";
 import { hourRange, lanesOf, type WeekItem } from "@/lib/week";
+import { TextBone } from "./skeleton";
 
 const HOUR = 3600_000;
+// ตำแหน่งคาบตอนที่ยังโหลดไม่เสร็จ (ซ้าย, กว้าง) เป็น % ของวันจันทร์ถึงศุกร์
+const WAITING = [[12, 33], [45, 33], [12, 33], [56, 33], [23, 33]];
 
 // ตารางสอนทั้งสัปดาห์ วันนี้แถวใหญ่กว่า เสาร์อาทิตย์แสดงเมื่อมีคาบ
-export function WeekGrid({ items, monday, today, now, selected, onSelect }: {
+export function WeekGrid({ items, monday, today, now, selected, loading = false, onSelect }: {
   items: WeekItem[];
   monday: string;
   today: string;
   now: number;
   selected: string | null;
+  loading?: boolean;
   onSelect: (sessionId: string) => void;
 }) {
   const days = Array.from({ length: 7 }, (_, index) => addDays(monday, index))
@@ -39,7 +43,13 @@ export function WeekGrid({ items, monday, today, now, selected, onSelect }: {
             <h3>{WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]} <span>{Number(date.slice(8))}</span></h3>
             <div className="cp-track" data-empty={lanes.length === 0}>
               {ticks.map((hour) => <i key={hour} style={{ left: `${((hour - from) / (to - from)) * 100}%` }} />)}
-              {isToday && nowAt > 0 && nowAt < 100 && <b style={{ left: `${nowAt}%` }} aria-hidden="true" />}
+              {isToday && !loading && nowAt > 0 && nowAt < 100 && <b style={{ left: `${nowAt}%` }} aria-hidden="true" />}
+              {loading && WAITING[days.indexOf(date)] && (
+                <div className="cp-block" style={{ left: `${WAITING[days.indexOf(date)][0]}%`, width: `${WAITING[days.indexOf(date)][1]}%`, top: 0, height: "100%" }}>
+                  <strong><TextBone className="w-14" /></strong>
+                  <span className="when"><TextBone className="w-28" /></span>
+                </div>
+              )}
               {lanes.map(({ item, lane }) => {
                 const startsAt = Date.parse(item.startsAt);
                 const endsAt = Date.parse(item.endsAt);

@@ -12,7 +12,7 @@ import { DOCUMENT_FIELDS, formatSubmittedAt, OCR_STATUS_LABEL, STATUS_LABEL, typ
 import { courseLabel, roomLabel } from "@/lib/text";
 import { bangkokDate, formatBuddhistDate, formatDay, formatTime } from "@/lib/time";
 import { badgeClass, ui, type BadgeTone } from "@/lib/ui";
-import { CardSkeleton } from "@/components/skeleton";
+import { Bone, Skeleton, TextBone, times, titleWidth } from "@/components/skeleton";
 
 type Filter = "pending" | "reviewed" | "all";
 const TONE: Record<LeaveStatus, BadgeTone> = { pending: "warning", approved: "success", rejected: "danger" };
@@ -101,12 +101,12 @@ function TeacherLeaveReviewPage() {
       <header className="cp-band grid gap-2.5">
         <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
           <h1>ใบลา</h1>
-          {requests && requests.length > 0 && <input type="search" className="w-72 max-sm:w-full" placeholder="ค้นชื่อ รหัส หรือวิชา" aria-label="ค้นชื่อ รหัส หรือวิชา" value={query} onChange={(event) => setQuery(event.target.value)} />}
+          {requests?.length !== 0 && <input type="search" className="w-72 max-sm:w-full" placeholder="ค้นชื่อ รหัส หรือวิชา" aria-label="ค้นชื่อ รหัส หรือวิชา" value={query} onChange={(event) => setQuery(event.target.value)} />}
         </div>
-        {requests && requests.length > 0 && (
+        {requests?.length !== 0 && (
           <Tabs label="สถานะใบลา" value={filter} onChange={(value) => { setFilter(value); setSelectedId(null); setError(null); }} options={[
-            { value: "pending", label: `รอตรวจ ${count("pending")}` },
-            { value: "reviewed", label: `ตรวจแล้ว ${count("reviewed")}` },
+            { value: "pending", label: `รอตรวจ ${requests ? count("pending") : ""}` },
+            { value: "reviewed", label: `ตรวจแล้ว ${requests ? count("reviewed") : ""}` },
             { value: "all", label: "ทั้งหมด" },
           ]} />
         )}
@@ -114,7 +114,7 @@ function TeacherLeaveReviewPage() {
       {error && <p role="alert">{error}</p>}
       {requests === null ? (
         error ? <div><button type="button" className={ui.btnSecondary} onClick={() => { setError(null); setVersion((value) => value + 1); }}>ลองใหม่</button></div>
-          : <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[300px_minmax(0,1fr)]"><CardSkeleton rows={5} /><CardSkeleton rows={4} title /></div>
+          : <LeaveSkeleton />
       ) : requests.length === 0 ? (
         <p className={ui.feedback}>ไม่มีคำขอลา</p>
       ) : (
@@ -142,6 +142,48 @@ function TeacherLeaveReviewPage() {
         </div>
       )}
     </main>
+  );
+}
+
+function LeaveSkeleton() {
+  return (
+    <Skeleton className="grid items-start gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
+      <div className="rounded-[18px] bg-cp-surface p-2.5 shadow-cp-card">
+        <ul data-fade="true" className="max-lg:max-h-60 max-lg:overflow-hidden">
+          {times(5, (index) => (
+            <li key={index} className="px-3.5 py-3">
+              <strong className="block"><TextBone className={titleWidth(index)} /></strong>
+              <span className="block text-sm"><TextBone className="w-28" /></span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className={ui.surface}>
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div>
+            <p className="font-display text-xl leading-[1.45]"><TextBone className="w-48" /></p>
+            <p><TextBone className="w-24" /></p>
+          </div>
+          <Bone className="h-6.5 w-16 !rounded-lg" />
+        </div>
+        <dl className="grid gap-x-6 gap-y-2.5 sm:grid-cols-[130px_minmax(0,1fr)]">
+          {([["วิชา", "w-64"], ["คาบ", "w-72"], ["เหตุผล", "w-56"], ["ส่งเมื่อ", "w-36"]]).map(([label, width]) => (
+            <div key={label} className="contents">
+              <dt className="text-cp-muted max-sm:-mb-2.5 max-sm:text-sm">{label}</dt>
+              <dd><TextBone className={width} /></dd>
+            </div>
+          ))}
+        </dl>
+        <div className="mt-5 flex items-center justify-between gap-2 rounded-2xl bg-cp-bg px-4 py-3"><TextBone className="w-40" /><Bone className="h-10 w-20 !rounded-[11px]" /></div>
+        <div className="mt-5 grid gap-3.5 border-t border-cp-border pt-5">
+          <div className={ui.fieldLabel}>หมายเหตุถึงนักศึกษา (ถ้ามี)<textarea rows={2} disabled /></div>
+          <div className="flex flex-wrap gap-2.5">
+            <button type="button" disabled className={ui.btnPrimary}>อนุมัติ</button>
+            <button type="button" disabled className={ui.btnDanger}>ไม่อนุมัติ</button>
+          </div>
+        </div>
+      </div>
+    </Skeleton>
   );
 }
 

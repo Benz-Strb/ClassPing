@@ -15,7 +15,7 @@ import { handleApiError } from "@/lib/auth-error";
 import type { AdminUser, Course } from "@/lib/types";
 import { badgeClass, ui } from "@/lib/ui";
 import { useCourseReports } from "@/lib/use-course-reports";
-import { CardSkeleton } from "@/components/skeleton";
+import { CoursesSkeleton } from "@/components/skeleton";
 
 const EMPTY = { code: "", name: "", section: "", teacherId: "" };
 
@@ -72,12 +72,12 @@ export default function AdminCoursesPage() {
       <header className={ui.pageHeader}>
         <h1>รายวิชาและตารางเรียน</h1>
         <div className="flex flex-wrap gap-2.5">
-          {rows.length > 0 && <input type="search" className="w-60 max-sm:flex-1" placeholder="ค้นวิชาหรืออาจารย์" aria-label="ค้นวิชาหรืออาจารย์" value={query} onChange={(event) => setQuery(event.target.value)} />}
+          {(!data || rows.length > 0) && <input type="search" className="w-60 max-sm:flex-1" placeholder="ค้นวิชาหรืออาจารย์" aria-label="ค้นวิชาหรืออาจารย์" value={query} onChange={(event) => setQuery(event.target.value)} />}
           <button type="button" className={ui.btnPrimary} disabled={!data} onClick={() => open(null)}>เพิ่มรายวิชา</button>
         </div>
       </header>
       {error && <p role="alert">{error}</p>}
-      {!data ? (error ? <div><RetryButton /></div> : <CardSkeleton rows={6} avatar />)
+      {!data ? (error ? <div><RetryButton /></div> : <CoursesSkeleton />)
         : rows.length === 0 ? <p className={ui.feedback}>ยังไม่มีรายวิชา</p>
         : shown.length === 0 ? <p className={ui.feedback}>ไม่พบ</p>
         : (

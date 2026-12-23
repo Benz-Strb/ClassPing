@@ -12,7 +12,7 @@ import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
 import type { Room } from "@/lib/types";
 import { ui } from "@/lib/ui";
-import { CardSkeleton } from "@/components/skeleton";
+import { Skeleton, TextBone, times } from "@/components/skeleton";
 
 const byName = (a: Room, b: Room) => a.name.localeCompare(b.name, "th");
 
@@ -57,7 +57,17 @@ export default function AdminRoomsPage() {
         </div>
       </header>
       {error && <p role="alert">{error}</p>}
-      {rooms === null ? (error ? <div><RetryButton /></div> : <CardSkeleton rows={7} />)
+      {rooms === null ? (error ? <div><RetryButton /></div> : (
+        <section className={ui.surface} aria-label="รายชื่อห้อง">
+          <div className={ui.sectionHeader}>
+            <h2><TextBone className="w-20" /></h2>
+            <input type="search" disabled readOnly value="" aria-label="ค้นเลขห้อง" placeholder="ค้นเลขห้อง เช่น 213A" className="w-64 max-sm:w-full" />
+          </div>
+          <Skeleton>
+            <div data-fade="true">{times(5, (index) => <div key={index} className="flex min-h-13 items-center justify-between border-t border-cp-border text-lg"><TextBone className="w-16" /><span className="text-sm"><TextBone className="w-24" /></span></div>)}</div>
+          </Skeleton>
+        </section>
+      ))
         : rooms.length === 0 ? <p className={ui.feedback}>ยังไม่มีห้องเรียน</p>
         : <RoomDirectory rooms={rooms} />}
 

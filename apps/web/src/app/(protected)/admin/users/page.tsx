@@ -14,7 +14,7 @@ import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
 import { ui } from "@/lib/ui";
 import type { AdminUser, Role } from "@/lib/types";
-import { CardSkeleton } from "@/components/skeleton";
+import { Bone, Skeleton, TableSkeleton, TextBone, titleWidth } from "@/components/skeleton";
 
 const ROLE_LABEL: Record<Role, string> = {
   student: "นักศึกษา",
@@ -98,17 +98,37 @@ export default function AdminUsersPage() {
     <>
       <header className="cp-band grid gap-2.5">
         <div className="flex min-h-11 items-center"><h1>ผู้ใช้</h1></div>
-        {users && users.length > 0 && (
+        {users?.length !== 0 && (
           <Tabs label="กรองตามบทบาท" value={roleFilter} onChange={setRoleFilter} options={(["all", "student", "teacher", "admin"] as const).map((role) => ({
             value: role,
-            label: <>{role === "all" ? "ทั้งหมด" : ROLE_LABEL[role]} <span className="tabular-nums">{role === "all" ? searched.length : searched.filter((user) => user.role === role).length}</span></>,
+            label: <>{role === "all" ? "ทั้งหมด" : ROLE_LABEL[role]} <span className="tabular-nums">{!users ? "" : role === "all" ? searched.length : searched.filter((user) => user.role === role).length}</span></>,
           }))} />
         )}
       </header>
       {error && <p role="alert">{error}</p>}
       {status && <p role="status" className="rounded-xl bg-cp-selected px-4 py-2.5 !text-cp-ink">{status}</p>}
       {users === null ? (
-        error ? <div><RetryButton /></div> : <CardSkeleton rows={8} title />
+        error ? <div><RetryButton /></div> : (
+          <section className={ui.surface} aria-label="รายชื่อผู้ใช้">
+            <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+              <input type="search" disabled readOnly value="" className="w-80 max-sm:w-full" aria-label="ค้นชื่อ อีเมล หรือรหัส" placeholder="ค้นชื่อ อีเมล หรือรหัส" />
+              <div className="flex items-center gap-3">ปีการศึกษา <Select disabled aria-label="ปีการศึกษา" className="w-28" value={academicYear} onChange={() => {}}><option value={academicYear}>{academicYear}</option></Select></div>
+            </div>
+            <Skeleton className="flex min-h-13 items-center gap-3 border-t border-cp-border text-lg"><TextBone className="w-24" /><TextBone className="w-12" /></Skeleton>
+            <TableSkeleton
+              className="table-fixed !min-w-[720px]"
+              head={[{ label: "ชื่อ" }, { label: "บทบาท", className: "w-40" }, { label: "ใบหน้า", className: "w-44" }, { label: "", className: "w-64" }]}
+              cells={(index) => (
+                <>
+                  <td><p><TextBone className={titleWidth(index)} /></p><p className="text-sm"><TextBone className="w-40" /></p></td>
+                  <td><Bone className="h-11 w-32 !rounded-xl" /></td>
+                  <td><TextBone className="w-24" /></td>
+                  <td className="text-right"><TextBone className="w-24" /></td>
+                </>
+              )}
+            />
+          </section>
+        )
       ) : users.length === 0 ? (
         <p className={ui.feedback}>ยังไม่มีผู้ใช้</p>
       ) : (

@@ -36,7 +36,7 @@ import {
   type Size,
   type ZoneRect,
 } from "@/lib/zone-setup";
-import { CardSkeleton } from "./skeleton";
+import { Bone, Skeleton, TextBone } from "./skeleton";
 
 // บอร์ดถามงานทุก 2 วิระหว่างตั้งค่า หน้าเว็บถามสถานะถี่เท่ากัน
 const POLL_MS = 2000;
@@ -334,7 +334,7 @@ export function ZoneEditor() {
       <p className="text-cp-on-band">กล้องหมุนตามลำดับโซน แต่ละโซนมีมุมกว้าง 1 จุดและซูมได้หลายจุด</p>
     </header>
     {loadError && <p role="alert" className="text-cp-danger">{loadError}</p>}
-    {!draft ? !loadError && <div className="grid gap-4 lg:grid-cols-2"><CardSkeleton rows={5} title /><CardSkeleton rows={3} title /></div> : <>
+    {!draft ? !loadError && <ZonesSkeleton /> : <>
       <div className="flex flex-wrap items-center gap-3 rounded-[18px] bg-cp-surface px-5 py-3 shadow-cp-card" aria-live="polite">
         <span className={presetState.tone === "bad" ? "text-cp-danger" : presetState.tone === "wait" ? "text-cp-warning" : "text-cp-ink"}>{presetState.text}</span>
         <button type="button" onClick={() => refreshRef.current()} disabled={stopped} className={button}>อ่าน preset ใหม่</button>
@@ -438,4 +438,35 @@ export function ZoneEditor() {
       </div>
     </>}
   </>;
+}
+
+function ZonesSkeleton() {
+  const field = <Bone className="h-11 w-40 !rounded-xl" />;
+  return (
+    <Skeleton className="grid gap-5">
+      <div className="flex flex-wrap items-center gap-3 rounded-[18px] bg-cp-surface px-5 py-3 shadow-cp-card"><TextBone className="w-40" /><button type="button" disabled className={button}>อ่าน preset ใหม่</button></div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2.5 rounded-[18px] bg-cp-surface p-5 shadow-cp-card">
+            <span className="text-sm font-medium">preset พัก</span>{field}<button type="button" disabled className={button}>ไปที่นี่</button>
+            <p className="w-full text-sm text-cp-muted">กล้องอยู่ที่นี่นอกช่วงเช็กชื่อและหลังจบคาบ</p>
+          </div>
+          <h2>โซน (ลำดับการหมุน)</h2>
+          <div className="space-y-3 rounded-[18px] bg-cp-surface p-5 shadow-cp-card">
+            <div className="flex flex-wrap items-end gap-2">
+              <span className="pb-1.5 font-semibold">1.</span>
+              <div className="flex flex-col"><span className={caption}>ชื่อโซน</span>{field}</div>
+              <div className="flex flex-col"><span className={caption}>มุมกว้าง</span>{field}</div>
+            </div>
+            <div className="flex flex-wrap gap-2">{["ไปที่นี่", "ถ่ายภาพ", "ดูภาพ"].map((label) => <button key={label} type="button" disabled className={button}>{label}</button>)}</div>
+          </div>
+        </div>
+        <div className={`${ui.surface} self-start`}>
+          <h2>ภาพมุมกว้าง</h2>
+          <p className="mt-2 mb-2 text-sm"><TextBone className="w-64" /></p>
+          <Bone className="aspect-video !rounded" />
+        </div>
+      </div>
+    </Skeleton>
+  );
 }

@@ -13,7 +13,7 @@ import type { LiveSession } from "@/lib/types";
 import { ExamBadge } from "./exam-badge";
 import { Icon } from "./icon";
 import { SESSION_STATUS } from "./today-agenda";
-import { CardSkeleton } from "./skeleton";
+import { Bone, ListSkeleton, TextBone } from "./skeleton";
 
 // กล้องเปิดและคาบเปลี่ยนสถานะเองตามเวลา
 const REFRESH_MS = 30_000;
@@ -72,7 +72,7 @@ export function LiveSessions() {
 
       {error && <p role="alert">{error}</p>}
       {sessions === null ? (
-        !error && <CardSkeleton rows={4} />
+        !error && <div className={ui.surface}><ListSkeleton rows={4} lead={<span className="w-13 shrink-0"><TextBone className="w-11" /></span>} tail={<Bone className="h-11 w-26 !rounded-[11px]" />} /></div>
       ) : sessions.length === 0 ? (
         <p className={ui.feedback}>ไม่มีคาบในวันนี้</p>
       ) : (

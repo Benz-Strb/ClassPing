@@ -6,6 +6,7 @@ import { rateOf, type ReportData } from "@/lib/reports";
 import { bangkokDate, formatDay } from "@/lib/time";
 import type { Course } from "@/lib/types";
 import { ui } from "@/lib/ui";
+import { RateSkeleton } from "./skeleton";
 
 const COLORS = ["#cfe2f3", "#cde7e3", "#f2dfd3"];
 const BARS = 10;
@@ -36,6 +37,7 @@ function Rate({ report }: { report: ReportData | null | undefined }) {
     .filter((session) => session.rate !== null)
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
     .slice(-BARS);
+  if (report === undefined) return <RateSkeleton />;
   if (!report || !sessions.length) return <span className="hidden w-47 text-sm text-cp-muted xl:block">{report && "ยังไม่มีผลเช็กชื่อ"}</span>;
   return (
     <div className="flex w-47 shrink-0 items-center gap-4">

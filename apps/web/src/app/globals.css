@@ -358,9 +358,14 @@
   .cp-day[data-today=true] .cp-block { min-height: 60px; }
 }
 
-.cp-bone { border-radius: 7px; background: #e4ecf4; }
-.cp-bone-band .cp-bone { background: rgb(255 255 255 / .5); }
-.cp-bone-rows > div + div { border-top: 1px solid var(--color-cp-border); }
+/* โครงระหว่างรอข้อมูล สีเทากลางเข้มกว่าพื้นที่วางอยู่ */
+.cp-bone { --bone: #e2e4e7; --bone-light: #f3f4f5; border-radius: 6px; background-color: var(--bone); }
+.cp-bone-text { display: inline-block; height: .78em; max-width: 100%; vertical-align: -.04em; }
+.cp-bone-band .cp-bone { --bone: rgb(23 41 59 / .15); --bone-light: rgb(255 255 255 / .4); }
+.cp-bone-dark .cp-bone { --bone: rgb(255 255 255 / .12); --bone-light: rgb(255 255 255 / .1); }
+/* ยังไม่รู้ว่ามีกี่แถว ให้จางลงไปข้างล่าง */
+[role=status] [data-fade=true] { mask-image: linear-gradient(#000 45%, rgb(0 0 0 / .15)); }
+@media (forced-colors: active) { .cp-bone { forced-color-adjust: none; background: GrayText; } }
 
 .cp-tip { position: fixed; z-index: 95; pointer-events: none; white-space: pre-line; padding: 8px 12px; border-radius: 10px; background: var(--color-cp-action); color: #fff; font-size: 13.5px; line-height: 1.5; max-width: 260px; }
 
@@ -388,10 +393,14 @@
   @starting-style { .cp-dialog[open], .confirmation-dialog[open] { opacity: 0; transform: translateY(8px) scale(.98); } }
   .notification-toast { animation: notification-enter 260ms var(--ease-out-soft); }
   .cp-fade { animation: cp-fade 320ms ease-out backwards; }
-  /* โหลดเสร็จเร็วจะไม่เห็นโครงแวบขึ้นมา */
-  .cp-skeleton { animation: cp-fade 200ms ease-out 120ms backwards, cp-wait 1.6s ease-in-out 400ms infinite; }
+  /* แสงกวาดผ่านทุกชิ้นพร้อมกันเพราะพื้นหลังอ้างอิงจากจอ โครงขึ้นช้านิดหนึ่ง โหลดเร็วจะไม่เห็นแวบ */
+  .cp-bone {
+    background-image: linear-gradient(110deg, transparent 35%, var(--bone-light) 50%, transparent 65%);
+    background-size: 100vw 100vh; background-attachment: fixed;
+    animation: cp-fade 200ms ease-out 120ms backwards, cp-shine 1.8s linear infinite;
+  }
   @keyframes cp-fade { from { opacity: 0; } }
-  @keyframes cp-wait { 50% { opacity: .55; } }
+  @keyframes cp-shine { from { background-position: 0 0; } to { background-position: 100vw 0; } }
   @keyframes cp-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(.82); } }
   @keyframes notification-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 }

@@ -13,7 +13,7 @@ import { buildReportQuery, formatRate, rateOf, type AttendanceCounts, type Repor
 import { supabase } from "@/lib/supabase";
 import { bangkokDate, formatDay, formatTime } from "@/lib/time";
 import { ui } from "@/lib/ui";
-import { FiguresSkeleton, RowsSkeleton } from "@/components/skeleton";
+import { TableSkeleton, TextBone, titleWidth } from "@/components/skeleton";
 
 const EMPTY: ReportFilters = { kind: "all", sessionId: "", startDate: "", endDate: "", studentCode: "" };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -133,11 +133,11 @@ export default function CourseReportsPage() {
           </div>
         </div>
         {error && <p role="alert">{error}</p>}
-        {!data ? !error && <FiguresSkeleton /> : (
-          <dl className={`flex flex-wrap gap-y-4 transition-opacity ${loading ? "opacity-50" : ""}`}>
-            <Total label="อัตราเข้าเรียน" value={formatRate(data.summary.counts, data.summary.attendanceRate)} large />
-            {COUNTS.map((item) => <Total key={item.key} label={item.label} value={data.summary.counts[item.key]} />)}
-            <Total label="คาบ" value={data.summary.totalSessions} />
+        {(data || !error) && (
+          <dl className={`flex flex-wrap gap-y-4 transition-opacity ${loading && data ? "opacity-50" : ""}`}>
+            <Total label="อัตราเข้าเรียน" value={data && formatRate(data.summary.counts, data.summary.attendanceRate)} large />
+            {COUNTS.map((item) => <Total key={item.key} label={item.label} value={data && data.summary.counts[item.key]} />)}
+            <Total label="คาบ" value={data && data.summary.totalSessions} />
           </dl>
         )}
       </section>
@@ -177,7 +177,18 @@ export default function CourseReportsPage() {
           </form>
         </div>
 
-        {!data && !error && <RowsSkeleton rows={8} />}
+        {!data && !error && (
+          <TableSkeleton
+            head={[{ label: "นักศึกษา" }, ...[...COUNTS.map((item) => item.label), "นอกห้อง (นาที)", "อัตรา"].map((label) => ({ label, className: "!text-right" }))]}
+            cells={(index) => (
+              <>
+                <td><TextBone className={`mr-2.5 ${titleWidth(index)}`} /><TextBone className="w-18" /></td>
+                {["มา", "สาย", "ขาด", "ลา", "รอตรวจ", "นอกห้อง"].map((key) => <td key={key} className={number}><TextBone className="w-4" /></td>)}
+                <td className={number}><TextBone className="w-9" /></td>
+              </>
+            )}
+          />
+        )}
         {data && (
           <div className={`transition-opacity ${loading ? "opacity-50" : ""}`}>
             {(view === "sessions" ? sessions : students).length === 0 ? (
@@ -193,11 +204,11 @@ export default function CourseReportsPage() {
 const sessionName = (session: { onDate: string; startsAt: string; kind: string; title: string | null }) =>
   `${formatDay(session.onDate)} ${formatTime(session.startsAt)}${session.kind === "exam" ? `, ${session.title || "สอบ"}` : ""}`;
 
-function Total({ label, value, large = false }: { label: string; value: string | number; large?: boolean }) {
+function Total({ label, value, large = false }: { label: string; value: string | number | null; large?: boolean }) {
   return (
     <div className="flex min-w-[96px] flex-col-reverse justify-end border-l border-cp-border px-5 first:border-0 first:pl-0">
       <dt className="text-sm text-cp-muted">{label}</dt>
-      <dd className={`font-display leading-tight font-semibold tabular-nums ${large ? "text-[34px]" : "text-[26px] pt-2"}`}>{typeof value === "number" ? value.toLocaleString("th-TH") : value}</dd>
+      <dd className={`font-display leading-tight font-semibold tabular-nums ${large ? "text-[34px]" : "text-[26px] pt-2"}`}>{value === null ? <TextBone className={large ? "w-20" : "w-7"} /> : typeof value === "number" ? value.toLocaleString("th-TH") : value}</dd>
     </div>
   );
 }

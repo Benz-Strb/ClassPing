@@ -8,7 +8,7 @@ import { bangkokDate, formatLongDay, formatTime } from "@/lib/time";
 import { roomLabel } from "@/lib/text";
 import { ui } from "@/lib/ui";
 import type { LiveSession } from "@/lib/types";
-import { RowsSkeleton } from "./skeleton";
+import { ListSkeleton, TextBone } from "./skeleton";
 
 export const SESSION_STATUS = { upcoming: "ยังไม่เริ่ม", live: "กำลังเรียน", ended: "จบแล้ว" };
 
@@ -41,7 +41,7 @@ export function TodayAgenda() {
           </div>
         )}
         {!sessions ? (
-          !error && <RowsSkeleton rows={4} />
+          !error && <ListSkeleton rows={4} lead={<span className="w-13 shrink-0"><TextBone className="w-11" /></span>} />
         ) : !sessions.length ? (
           <p className="text-cp-muted">วันนี้ไม่มีคาบ</p>
         ) : (

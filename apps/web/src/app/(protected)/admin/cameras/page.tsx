@@ -11,7 +11,7 @@ import { roomLabel } from "@/lib/text";
 import { bangkokDate, formatDay, formatTime } from "@/lib/time";
 import type { Room } from "@/lib/types";
 import { badgeClass, ui } from "@/lib/ui";
-import { CardSkeleton } from "@/components/skeleton";
+import { ListSkeleton, Skeleton, TextBone } from "@/components/skeleton";
 
 const KIND_LABEL: Record<CameraKind, string> = { front: "กล้องหน้าห้อง", door: "กล้องประตู", overview: "กล้องภาพรวม" };
 const REFRESH_MS = 60_000;
@@ -46,7 +46,12 @@ export default function AdminCamerasPage() {
     <>
       <header className={ui.pageHeader}><h1>กล้องประจำห้อง</h1></header>
       {error && <p role="alert">{error}</p>}
-      {!data ? !error && <><CardSkeleton rows={3} title /><CardSkeleton rows={3} title /></>
+      {!data ? !error && ["แรก", "ถัดไป"].map((key) => (
+          <div key={key} className={ui.surface}>
+            <Skeleton className="mb-1"><p className="font-display text-xl leading-[1.45]"><TextBone className="w-28" /></p></Skeleton>
+            <ListSkeleton rows={3} />
+          </div>
+        ))
         : withCameras.length === 0 ? <p className={ui.feedback}>{rooms.length ? "ยังไม่มีห้องที่ติดกล้อง" : <>ยังไม่มีห้องเรียน <Link href="/admin/rooms">เพิ่มห้องเรียน</Link></>}</p>
         : withCameras.map((room) => {
           const front = room.cameras.find((camera) => camera.kind === "front");

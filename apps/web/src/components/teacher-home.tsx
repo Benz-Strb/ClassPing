@@ -19,7 +19,7 @@ import { Icon } from "./icon";
 import { FaceReview, reviewItems } from "./review-card";
 import { useAttendance, useRegisteredFaces } from "./use-attendance";
 import { WeekGrid } from "./week-grid";
-import { RowsSkeleton, SessionSkeleton, WeekSkeleton } from "./skeleton";
+import { ArrivalSkeleton, ListSkeleton, Skeleton, TextBone } from "./skeleton";
 
 const LIST_MAX = 5;
 
@@ -45,7 +45,7 @@ function LoadState({ error, retry }: { error: boolean; retry: () => void }) {
       <button type="button" className={`mt-2 ${ui.btnSecondarySm}`} onClick={retry}>ลองใหม่</button>
     </div>
   ) : (
-    <RowsSkeleton rows={2} />
+    <ListSkeleton rows={2} link />
   );
 }
 
@@ -137,7 +137,7 @@ export function TeacherHome() {
         </div>
         {courses.error && <LoadState {...courses} />}
         {!courses.data && courses.error ? null : !ready || (monday !== thisMonday && !week.items) ? (
-          <WeekSkeleton />
+          <Skeleton label="กำลังโหลดตาราง..."><WeekGrid loading items={[]} monday={monday} today={today} now={now} selected={null} onSelect={setPicked} /></Skeleton>
         ) : courses.data?.length === 0 && thisWeek.length === 0 ? (
           <div className="pb-1">
             <p className="text-cp-on-band">ยังไม่มีวิชาที่สอน</p>
@@ -172,7 +172,18 @@ function TodayBody({ focus, side, ...rest }: { focus: WeekItem | null; next: Wee
   return (
     <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_352px]">
       <section className={ui.surface} aria-label="คาบวันนี้">
-        {!rest.ready ? <SessionSkeleton /> : (
+        {!rest.ready ? (
+          <Skeleton>
+            <div className="flex flex-wrap items-start justify-between gap-x-5 gap-y-3">
+              <div className="min-w-0 flex-[1_1_260px]">
+                <p className="font-display text-xl leading-[1.45]"><TextBone className="w-56" /></p>
+                <p><TextBone className="w-72" /></p>
+              </div>
+              <span className={`${ui.btnPrimary} opacity-50`}>เปิดรายชื่อ</span>
+            </div>
+            <SessionWaiting />
+          </Skeleton>
+        ) : (
           <>
             <h2>วันนี้ไม่มีคาบ</h2>
             {rest.next && <p className="mt-1 text-cp-muted">คาบถัดไป {formatDay(rest.next.onDate)} {formatTime(rest.next.startsAt)}, {rest.next.courseCode} {rest.next.courseName}</p>}
@@ -222,7 +233,7 @@ function SessionBody({ item, sessionId, now, camera, side }: { item: WeekItem; s
           </div>
         </div>
         {error && <p role="alert" className="mt-4">{error}</p>}
-        {!data ? (!error && <div className="mt-5"><SessionSkeleton /></div>) : !started && !arrived ? (
+        {!data ? (!error && (started ? <SessionWaiting /> : <Skeleton className="mt-5"><p><TextBone className="w-52" /></p></Skeleton>)) : !started && !arrived ? (
           <p className="mt-5 text-cp-muted">เริ่ม {formatTime(item.startsAt)}, นักศึกษา {data.rows.length} คน</p>
         ) : (
           <>
@@ -240,6 +251,16 @@ function SessionBody({ item, sessionId, now, camera, side }: { item: WeekItem; s
         {side}
       </div>
     </div>
+  );
+}
+
+// ตัวเลขกับกราฟของคาบระหว่างโหลด
+function SessionWaiting() {
+  return (
+    <>
+      <div className="mt-5 mb-6" aria-hidden="true"><AttendanceStrip count={null} /></div>
+      <ArrivalSkeleton />
+    </>
   );
 }
 

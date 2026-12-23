@@ -14,7 +14,7 @@ import type { LiveFaces, Recording } from "@/lib/types";
 import { CctvPlayer } from "./cctv-player";
 import { ExamBadge } from "./exam-badge";
 import { Icon } from "./icon";
-import { BlockSkeleton, CardSkeleton } from "./skeleton";
+import { Bone, Skeleton, TextBone, times, titleWidth } from "./skeleton";
 
 // กล้องตรวจหน้าวินาทีละครั้ง
 const FACES_MS = 1000;
@@ -126,6 +126,7 @@ export function LiveViewer() {
         </Link>
         <div className="flex flex-wrap items-baseline gap-x-4">
           <h1>{info ? info.session.courseName : "กล้องวงจรปิด"}</h1>
+          {!info && !error && <p className="cp-bone-band"><TextBone className="w-72" /></p>}
           {info && (
             <p className="flex flex-wrap items-center gap-2.5 text-cp-on-band">
               {info.session.courseCode}, {roomLabel(info.session.roomName)}, {formatDay(bangkokDate(new Date(info.session.startsAt)))} {formatTime(info.session.startsAt)}–{formatTime(info.session.endsAt)}
@@ -137,7 +138,7 @@ export function LiveViewer() {
 
       {error && <p role="alert">{error}</p>}
       {info === null ? (
-        !error && <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_300px]"><BlockSkeleton className="aspect-video" /><CardSkeleton rows={5} title /></div>
+        !error && <ViewerSkeleton />
       ) : info.cameras.length === 0 ? (
         <p className={ui.feedback}>ห้องนี้ไม่มีกล้อง</p>
       ) : (
@@ -200,6 +201,32 @@ export function LiveViewer() {
         </div>
       )}
     </>
+  );
+}
+
+// จอดำกับแถบควบคุม ข้าง ๆ เป็นรายชื่อ
+function ViewerSkeleton() {
+  return (
+    <Skeleton label="กำลังโหลดกล้อง..." className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="cp-bone-dark overflow-hidden rounded-[18px] bg-[#101b27]">
+        <div className="mx-auto aspect-video w-full max-w-[min(100%,max(320px,calc((100dvh_-_380px)*16/9)))] bg-black" />
+        <div className="flex flex-wrap items-center gap-2 px-3 pt-2.5 pb-1">
+          {["w-17", "w-19"].map((width) => <Bone key={width} className={`h-10 ${width} !rounded-[10px]`} />)}<TextBone className="w-16" /><span className="flex-1" />{["w-45", "w-55", "w-14"].map((width) => <Bone key={width} className={`h-10 ${width} !rounded-[10px]`} />)}
+        </div>
+        <div className="grid h-32 content-center gap-3 px-3"><Bone className="h-2.5 !rounded" /><Bone className="h-2.5 !rounded" /></div>
+      </div>
+      <div className="rounded-[18px] bg-cp-surface px-5 py-4.5 shadow-cp-card">
+        <p className="font-display text-xl leading-[1.45]"><TextBone className="w-40" /></p>
+        <ul className="cp-rows mt-2" data-fade="true">
+          {times(6, (index) => (
+            <li key={index} className="!items-start !py-2">
+              <Bone className="h-6 w-7" />
+              <span className="min-w-0 flex-1"><span className="block"><TextBone className={titleWidth(index)} /></span><span className="block text-sm"><TextBone className="w-20" /></span></span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Skeleton>
   );
 }
 

@@ -11,7 +11,7 @@ import { Select } from "./controls";
 import { Icon } from "./icon";
 import { defaultSession, useCourseSessions } from "./use-course-sessions";
 import type { SessionView } from "@/lib/types";
-import { CheckinSkeleton } from "./skeleton";
+import { CheckinSkeleton, PickerSkeleton } from "./checkin-skeleton";
 
 // เข้าแท็บเช็กชื่อแล้วเปิดคาบที่กำลังเรียนหรือคาบล่าสุดให้เลย
 export function CheckinSessions() {
@@ -35,7 +35,7 @@ export function CheckinSessions() {
       <button type="button" className={`${ui.btnSecondarySm} mt-2`} onClick={() => { setMessage(null); retry(); }}>ลองใหม่</button>
     </div>
   );
-  if (!sessions || target) return <CheckinSkeleton />;
+  if (!sessions || target) return <CheckinSkeleton band />;
   return (
     <section className={ui.surface}>
       <h2>ยังไม่มีคาบ</h2>
@@ -55,10 +55,11 @@ export function CheckinSessions() {
 // เลือกคาบบนแถบฟ้า โหลดรายการคาบไม่ได้ก็ยังใช้หน้าได้ตามปกติ
 export function SessionPicker({ courseId, sessionId }: { courseId: string; sessionId: string }) {
   const router = useRouter();
-  const { sessions, loadEarlier, noEarlier } = useCourseSessions(courseId);
+  const { sessions, error, loadEarlier, noEarlier } = useCourseSessions(courseId);
   const [busy, setBusy] = useState(false);
   const [today] = useState(() => bangkokDate(new Date()));
   const index = sessions?.findIndex((session) => session.id === sessionId) ?? -1;
+  if (!sessions && !error) return <PickerSkeleton />;
   if (!sessions?.length) return null;
 
   const open = (session: SessionView) => router.push(`/courses/${courseId}/checkin/${session.id}`);

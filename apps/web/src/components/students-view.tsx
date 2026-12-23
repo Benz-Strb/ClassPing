@@ -12,7 +12,7 @@ import type { AddStudentsResult, RosterEntry } from "@/lib/types";
 import { Dialog } from "./dialog";
 import { Icon } from "./icon";
 import { Photo } from "./photo";
-import { CardSkeleton } from "./skeleton";
+import { Bone, TableSkeleton, TextBone, titleWidth } from "./skeleton";
 
 const stateOf = (student: RosterEntry) => (!student.hasLoggedIn ? "ยังไม่เคยเข้าแอป" : !student.faceEnrolled ? "ยังไม่ลงทะเบียนใบหน้า" : null);
 
@@ -63,7 +63,28 @@ export function StudentsView() {
         <p>{error}</p>
         <button type="button" className={`${ui.btnSecondarySm} mt-2`} onClick={() => { setError(null); setVersion((v) => v + 1); }}>ลองใหม่</button>
       </div>
-    ) : <CardSkeleton rows={8} avatar title />;
+    ) : (
+      <section className={ui.surface} aria-label="นักศึกษา">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
+          <h2>นักศึกษา</h2>
+          <div className="flex flex-1 flex-wrap justify-end gap-2.5">
+            <input type="search" disabled readOnly value="" className="w-60 max-sm:flex-1" placeholder="ค้นชื่อหรือรหัส" aria-label="ค้นชื่อหรือรหัส" />
+            <button type="button" disabled className={ui.btnPrimary}>เพิ่มนักศึกษา</button>
+          </div>
+        </div>
+        <TableSkeleton
+          rows={9}
+          head={[{ label: "นักศึกษา" }, { label: "สถานะ" }, { label: "" }]}
+          cells={(index) => (
+            <>
+              <td className="!py-2"><div className="flex items-center gap-3"><Bone className="size-10 shrink-0 !rounded-xl" /><p className="flex flex-wrap gap-x-2.5"><TextBone className={titleWidth(index)} /><TextBone className="w-18" /></p></div></td>
+              <td><TextBone className="w-24" /></td>
+              <td className="!py-1 text-right"><TextBone className="w-10" /></td>
+            </>
+          )}
+        />
+      </section>
+    );
   }
 
   const notReady = roster.filter(stateOf).length;

@@ -16,7 +16,7 @@ import { ExamBadge } from "./exam-badge";
 import { TimetableImport } from "./timetable-import";
 import { useWebUser } from "./web-access";
 import { WeeklyTimetable } from "./weekly-timetable";
-import { CardSkeleton } from "./skeleton";
+import { Bone, ListSkeleton, Skeleton, TextBone, times } from "./skeleton";
 
 interface Data {
   course: Course;
@@ -90,7 +90,7 @@ export function ScheduleView() {
     }
   }
 
-  if (!data) return error ? <p role="alert">{error}</p> : <><CardSkeleton rows={4} title /><CardSkeleton rows={3} title /></>;
+  if (!data) return error ? <p role="alert">{error}</p> : <ScheduleSkeleton />;
 
   function edit(next: Editing) {
     setFormError(null);
@@ -255,6 +255,44 @@ export function ScheduleView() {
           </form>
         )}
       </Dialog>
+    </>
+  );
+}
+
+const LINKS = <span className="-mx-2.5 flex"><span className="cp-link"><TextBone className="w-9" /></span><span className="cp-link"><TextBone className="w-9" /></span></span>;
+
+function ScheduleSkeleton() {
+  return (
+    <>
+      <div className="grid min-w-0 items-start gap-5 lg:grid-cols-2">
+        <section className={ui.surface} aria-label="คาบใน 7 วันนี้">
+          <div className={ui.sectionHeader}><h2>คาบใน 7 วันนี้</h2></div>
+          <ListSkeleton rows={2} tail={LINKS} />
+        </section>
+        <section className={ui.surface} aria-label="ตารางประจำ">
+          <div className={ui.sectionHeader}>
+            <h2>ตารางประจำ</h2>
+            <div className="flex flex-wrap gap-2.5">
+              <button type="button" disabled className={ui.btnSecondary}>นำเข้าจากไฟล์</button>
+              <button type="button" disabled className={ui.btnPrimary}>เพิ่มคาบ</button>
+            </div>
+          </div>
+          <ListSkeleton rows={2} tail={LINKS} />
+        </section>
+      </div>
+      <section className={ui.surface} aria-label="ตารางเรียนรายสัปดาห์">
+        <div className={ui.sectionHeader}><h2>ตารางเรียนรายสัปดาห์</h2></div>
+        {/* สัดส่วนเดียวกับภาพตารางจริง */}
+        <Skeleton className="flex aspect-[1900/764] flex-col overflow-hidden rounded-xl border border-cp-border text-[clamp(7px,1vw,13px)]">
+          {times(8, (row) => (
+            <div key={row} className={`grid min-h-0 grid-cols-[1fr_repeat(5,minmax(0,3fr))] items-center border-cp-border ${row ? "border-t" : ""} ${row === 1 ? "flex-[2.2]" : "flex-1"}`}>
+              <span className="px-[20%]">{row > 0 && <TextBone className="w-full" />}</span>
+              {row === 0 && times(5, (hour) => <span key={hour} className="text-center"><TextBone className="w-1/2" /></span>)}
+              {row === 1 && <Bone className="col-start-3 h-4/5" />}
+            </div>
+          ))}
+        </Skeleton>
+      </section>
     </>
   );
 }

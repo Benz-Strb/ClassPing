@@ -17,7 +17,7 @@ import { FaceReview, ReassignForm, reviewItems, type ReviewAction } from "./revi
 import { TripChip } from "./trip-chip";
 import { TripDialog, type TripResult } from "./trip-dialog";
 import { useAttendance, useRegisteredFaces } from "./use-attendance";
-import { CheckinSkeleton } from "./skeleton";
+import { CheckinSkeleton, SessionLineSkeleton } from "./checkin-skeleton";
 
 const STATUS: Record<AttendanceStatus, { label: string; dot: string }> = {
   present: { label: "มา", dot: "bg-cp-present" },
@@ -49,6 +49,7 @@ function Session({ courseId, sessionId }: { courseId: string; sessionId: string 
     <>
       <div className="cp-band flex flex-wrap items-center gap-x-3 gap-y-2.5">
         <SessionPicker courseId={courseId} sessionId={sessionId} />
+        {!data && !error && <SessionLineSkeleton />}
         {data && !data.session.cancelled && data.session.status !== "upcoming" && (
           <Link href={`/live/${sessionId}`} className={`${ui.btnSecondary} border-transparent`}>ดูกล้อง</Link>
         )}

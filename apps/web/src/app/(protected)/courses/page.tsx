@@ -17,7 +17,7 @@ import { addDays, bangkokDate, formatDay, formatTime } from "@/lib/time";
 import type { Course, Me, SessionView } from "@/lib/types";
 import { ui } from "@/lib/ui";
 import { useCourseReports } from "@/lib/use-course-reports";
-import { CardSkeleton } from "@/components/skeleton";
+import { CoursesSkeleton } from "@/components/skeleton";
 
 const EMPTY: CourseFormValue = { code: "", name: "", section: "" };
 
@@ -102,14 +102,14 @@ export default function CoursesPage() {
       <header className={ui.pageHeader}>
         <h1>รายวิชา</h1>
         <div className="flex flex-wrap gap-2.5">
-          {courses && <TimetableImport courses={courses} onImported={() => setVersion((v) => v + 1)} />}
+          {courses ? <TimetableImport courses={courses} onImported={() => setVersion((v) => v + 1)} /> : <button type="button" disabled className={ui.btnSecondary}>อัปโหลดตารางเรียน</button>}
           <button type="button" className={ui.btnPrimary} disabled={!courses} onClick={() => open(null)}>สร้างวิชา</button>
         </div>
       </header>
 
       {error && <p role="alert">{error}</p>}
       {courses === null ? (
-        error ? <div><RetryButton /></div> : <CardSkeleton rows={5} avatar />
+        error ? <div><RetryButton /></div> : <CoursesSkeleton />
       ) : courses.length === 0 ? (
         <section className={ui.surface}>
           <h2>ยังไม่มีวิชา</h2>
