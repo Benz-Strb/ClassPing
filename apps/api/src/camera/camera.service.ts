@@ -63,11 +63,20 @@ const MINUTE = 60_000;
 const DOOR_LATE_MAX_MS = 10 * MINUTE;
 // แอดมินแก้ preset พักกลางคาบ มีผลภายในเวลานี้
 const REST_PRESET_CACHE_MS = MINUTE;
+// จำผลข้ามเส้นไว้นานกว่าที่บอร์ดส่งซ้ำได้
+const CROSSING_KEEP_MS = 15 * MINUTE;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 @Injectable()
 export class CameraService {
   private readonly logger = new Logger(CameraService.name);
   private readonly restPresets = new Map<string, { preset: string | null; loadedAt: number }>();
+
+  // กล้อง+crossingId -> ผลที่จดไปแล้วหรือกำลังจด
+  private readonly crossings = new Map<
+    string,
+    { result: Promise<{ trip: TripResult | null }>; startedAt: number }
+  >();
 
   constructor(
     @Inject(CAMERA_REPO) private readonly repo: CameraRepo,
@@ -230,7 +239,36 @@ export class CameraService {
   }
 
   // กล้องประตูส่งมาตอนมีคนข้ามเส้น เวลาออก/เข้าใช้เวลาเซิร์ฟเวอร์ตอนรับ
+  // บอร์ดส่งซ้ำเมื่อไม่ได้คำตอบ crossingId เดิมใช้ผลเดิม ไม่จดรอบเพิ่ม (บอร์ดรุ่นเก่าไม่ส่งมา)
   async acceptDoorCrossing(
+    camera: CameraIdentity,
+    direction: string | undefined,
+    files: UploadedImage[],
+    at?: unknown,
+    crossingId?: unknown,
+  ): Promise<{ trip: TripResult | null }> {
+    if (typeof crossingId !== 'string' || !UUID.test(crossingId)) {
+      return this.recordCrossing(camera, direction, files, at);
+    }
+    const now = this.now().getTime();
+    for (const [key, { startedAt }] of this.crossings) {
+      if (now - startedAt >= CROSSING_KEEP_MS) this.crossings.delete(key);
+    }
+    const key = `${camera.id}:${crossingId}`;
+    const known = this.crossings.get(key);
+    if (known) return known.result;
+    const result = this.recordCrossing(camera, direction, files, at);
+    this.crossings.set(key, { result, startedAt: now });
+    try {
+      return await result;
+    } catch (error) {
+      // ยังไม่ได้จด ให้ส่งใหม่ได้
+      this.crossings.delete(key);
+      throw error;
+    }
+  }
+
+  private async recordCrossing(
     camera: CameraIdentity,
     direction: string | undefined,
     files: UploadedImage[],

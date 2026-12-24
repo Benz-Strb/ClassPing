@@ -150,6 +150,18 @@ def test_stops_at_session_end(setup):
     assert len(api.sent) == sent
 
 
+def test_next_class_starts_right_after_the_last_one(setup):
+    api, cam, clock, loop = setup
+    api.current = session(minutes=1)
+    loop.tick()
+    clock.advance(50)
+    loop.tick()  # เพิ่งถามไป รอบถัดไปอีก 30 วิ
+    clock.advance(10)
+    api.current = session(minutes=60)
+    loop.tick()
+    assert cam.is_open
+
+
 def test_busy_skips_frame_and_keeps_going(setup):
     api, cam, _clock, loop = setup
     api.current = session()

@@ -103,8 +103,9 @@ export class CameraController {
     @Body('direction') direction: string | undefined,
     @UploadedFiles() files: UploadedImage[] | undefined,
     @Body('at') at: unknown,
+    @Body('crossingId') crossingId: unknown,
   ): Promise<{ trip: TripResult | null }> {
-    return this.camera.acceptDoorCrossing(camera, direction, files ?? [], at);
+    return this.camera.acceptDoorCrossing(camera, direction, files ?? [], at, crossingId);
   }
 
   // งานตั้งโซนจากหน้าแอดมิน บอร์ดถามทุก 2 วิตอน setup true ไม่งั้นทุก 30 วิ

@@ -44,3 +44,9 @@ def test_size_can_be_set(monkeypatch):
     cap = open_with(monkeypatch, size=(1280, 720))
     assert cap.sets[webcam_module.cv2.CAP_PROP_FRAME_WIDTH] == 1280
     assert cap.sets[webcam_module.cv2.CAP_PROP_FRAME_HEIGHT] == 720
+
+
+def test_fps_is_requested_only_when_set(monkeypatch):
+    fps = webcam_module.cv2.CAP_PROP_FPS
+    assert fps not in open_with(monkeypatch).sets
+    assert open_with(monkeypatch, fps=30).sets[fps] == 30

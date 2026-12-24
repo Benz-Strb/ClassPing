@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
+from uuid import uuid4
 
 import cv2
 
@@ -35,13 +36,14 @@ RETRY_MAX_WAIT_S = 30
 # ข้ามเส้นที่เก่ากว่านี้ทิ้ง (API รับเวลาย้อนหลังได้ไม่เกิน 10 นาที)
 DOOR_RETRY_MAX_S = 600
 # ยังไม่มีภาพใหม่จากกล้อง รอก่อนถามอีกครั้ง
-IDLE_SECONDS = 0.02
+IDLE_SECONDS = 0.005
 WINDOW = "door camera (q = quit)"
 # ไม่มีคาบ ถามสถานะภายในโปรแกรมทุกเท่านี้
 NO_SESSION_WAIT_SECONDS = 1
 # log ความเร็วที่ประมวลผลได้ทุกเท่านี้ จะได้เห็นถ้าช้าลง
 FPS_LOG_SECONDS = 30
-MIN_FRAME_SECONDS = 1 / 15
+# ภาพต่อวินาทีสูงสุดที่ประมวลผล ตั้ง DOOR_FPS=15 เพื่อกลับไปความเร็วเดิมที่วัดความแม่นยำไว้
+DOOR_FPS = 30
 # วัดในห้อง 593 ที่ 1280x720 หน้าตอนเดินออกกว้าง 60-71 px คะแนนมักไม่ถึงเกณฑ์ ที่ขนาดนี้ได้ 91-110 px
 # ตัวหาคนย่อภาพเองอยู่แล้ว ความเร็วจึงเท่าเดิม
 CAMERA_SIZE = (1920, 1080)
@@ -144,10 +146,13 @@ class DoorSender:
 
     def send(self, crossing: Crossing) -> None:
         crossed_at = crossing.at or self.now()
+        crossing_id = str(uuid4())
         wait = RETRY_FIRST_S
         while True:
             try:
-                trip = self.api.door(crossing.direction, crossing.images, at=crossed_at)
+                trip = self.api.door(
+                    crossing.direction, crossing.images, at=crossed_at, crossing_id=crossing_id
+                )
             except BadToken:
                 self.bad_token = True
                 return
@@ -177,8 +182,9 @@ class SessionPoller:
     ต่อ API ไม่ได้ก็ใช้คาบล่าสุดที่รู้ไว้ก่อน
     """
 
-    def __init__(self, api):
+    def __init__(self, api, now: Callable[[], datetime] = lambda: datetime.now(UTC)):
         self.api = api
+        self.now = now
         self.bad_token = False
         self._session: Session | None = None
         self._stop = threading.Event()
@@ -215,7 +221,16 @@ class SessionPoller:
             except Exception:
                 log.exception("ถามคาบผิดพลาด ลองใหม่ใน %d วิ", RETRY_SECONDS)
                 ok = False
-            self._stop.wait(POLL_SECONDS if ok else RETRY_SECONDS)
+            self._stop.wait(self.wait_seconds(ok))
+
+    def wait_seconds(self, ok: bool) -> float:
+        if not ok:
+            return RETRY_SECONDS
+        if self._session is None:
+            return POLL_SECONDS
+        # หมดคาบแล้วถามใหม่ทันที คาบถัดไปอาจเริ่มต่อเลย
+        left = (self._session.ends_at - self.now()).total_seconds()
+        return min(POLL_SECONDS, max(left, 1))
 
 
 class DoorLoop:
@@ -365,7 +380,15 @@ def _wait(seconds: float, preview: bool) -> None:
         _pump_window()
 
 
-def run_loop(loop, stop: StopSignal, preview: bool) -> None:
+def parse_fps(text: str) -> int:
+    if not text:
+        return DOOR_FPS
+    if not text.isdecimal() or not 5 <= int(text) <= 30:
+        raise ValueError("DOOR_FPS ต้องเป็นตัวเลข 5 ถึง 30")
+    return int(text)
+
+
+def run_loop(loop, stop: StopSignal, preview: bool, fps: int = DOOR_FPS) -> None:
     """วน tick() จนถูกสั่งปิด BadToken ส่งต่อให้คนเรียก"""
     while not stop.requested:
         started = time.monotonic()
@@ -378,10 +401,10 @@ def run_loop(loop, stop: StopSignal, preview: bool) -> None:
             wait = RETRY_SECONDS
         if stop.requested:
             return
-        # ไม่ประมวลผลเร็วเกิน 15 ภาพ/วินาที ที่วัดความแม่นยำไว้ เครื่องจะได้ไม่ร้อนเกินจำเป็น
+        # ไม่ประมวลผลเร็วเกินที่ตั้งไว้ เครื่องจะได้ไม่ร้อนเกินจำเป็น
         # จำกัดเฉพาะตอนเพิ่งประมวลผลภาพ ตอนรอภาพใหม่ต้องรอสั้นเท่าเดิม ไม่งั้นพลาดภาพถัดไป
         if wait == 0:
-            wait = max(0, MIN_FRAME_SECONDS - (time.monotonic() - started))
+            wait = max(0, 1 / fps - (time.monotonic() - started))
         _wait(wait, preview)
 
 
@@ -403,6 +426,7 @@ def main() -> int:
         return 1
     try:
         quad = parse_quad(os.environ.get("DOOR_QUAD", "").strip())
+        fps = parse_fps(os.environ.get("DOOR_FPS", "").strip())
     except ValueError as error:
         log.error("%s", error)
         return 1
@@ -427,7 +451,7 @@ def main() -> int:
         return 1
 
     api_url = os.environ.get("API_URL", "").strip() or "http://127.0.0.1:3001"
-    camera = Webcam(index=index, max_width=CAMERA_SIZE[0], size=CAMERA_SIZE)
+    camera = Webcam(index=index, max_width=CAMERA_SIZE[0], size=CAMERA_SIZE, fps=DOOR_FPS)
     counter = DoorCounter(detector, ByteTrack(), quad)
     api = CameraApi(api_url, token)
     sender = DoorSender(api)
@@ -447,7 +471,7 @@ def main() -> int:
 
     log.info("รอคาบจาก %s (กล้องประตู %s)", api_url, index)
     try:
-        run_loop(loop, stop, preview)
+        run_loop(loop, stop, preview, fps)
         log.info("ได้รับคำสั่งปิด ปิดกล้องประตู")
         return 0
     except BadToken as error:

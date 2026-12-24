@@ -1,5 +1,8 @@
+import itertools
+
 import cv2
 import numpy as np
+import pytest
 
 from camera.door import Box, DoorCounter
 
@@ -37,10 +40,15 @@ def frame(value: int = 0):
     return np.full((H, W, 3), value, np.uint8)
 
 
+def ticking(fps: float = 10):
+    """นาฬิกาที่เดินทีละเฟรม"""
+    ticks = itertools.count(1)
+    return lambda: next(ticks) / fps
+
+
 def run(steps, keep: int = 3, value=lambda i: 0, clock=None):
     scene = Scene(steps)
-    kwargs = {"now": clock} if clock else {}
-    counter = DoorCounter(scene, scene, QUAD, keep=keep, **kwargs)
+    counter = DoorCounter(scene, scene, QUAD, keep=keep, now=clock or ticking())
     crossings = []
     for i in range(len(steps)):
         crossings += counter.feed(frame(value(i)))
@@ -160,7 +168,8 @@ def test_failed_encode_is_dropped(monkeypatch):
     assert crossings[0].images == []
 
 
-def test_real_bytetrack_with_counter_on_a_synthetic_walk():
+@pytest.mark.parametrize("fps", [8, 15, 30])
+def test_real_bytetrack_with_counter_on_a_synthetic_walk(fps):
     from camera.person import ByteTrack
 
     class Walker:
@@ -168,13 +177,25 @@ def test_real_bytetrack_with_counter_on_a_synthetic_walk():
             self.i = 0
 
         def detect(self, frame):
-            y = 10 + self.i * 6
+            y = 10 + self.i * 90 / fps  # เดินเร็วเท่ากันทุกความเร็วกล้อง
             self.i += 1
             return [foot(y)]
 
-    counter = DoorCounter(Walker(), ByteTrack(), QUAD)
+    counter = DoorCounter(Walker(), ByteTrack(now=ticking(fps)), QUAD, now=ticking(fps))
     crossings = []
-    for _ in range(32):
+    for _ in range(int(2.1 * fps)):
         crossings += counter.feed(frame())
     assert [c.direction for c in crossings] == ["out"]
     assert crossings[0].images
+
+
+def test_30fps_crops_are_not_three_neighbouring_frames():
+    # เดินเข้าหากล้อง ภาพหลังใหญ่กว่าเสมอ ถ้าไม่คุมช่วงจะได้ 3 ภาพสุดท้ายที่แทบเหมือนกัน
+    n = 30
+    steps = [[(1, foot(ROOM + (EXIT - ROOM) * i / (n - 1), height=30 + i * 2))] for i in range(n)]
+    crossings, _ = run(steps, clock=ticking(30))
+    heights = sorted(
+        cv2.imdecode(np.frombuffer(i, np.uint8), 1).shape[0] for i in crossings[0].images
+    )
+    assert len(heights) == 3
+    assert heights[2] - heights[0] >= 6

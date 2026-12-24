@@ -1,6 +1,8 @@
 """ตัวหาคน (YOLOX-s) กับตัวตามคน (ByteTrack) ใช้ค่าตามที่วัดไว้ตอนทดลองหน้าประตู"""
 
 import logging
+import time
+from collections.abc import Callable
 
 import cv2
 import numpy as np
@@ -15,7 +17,7 @@ log = logging.getLogger("camera")
 SIZE = 640
 CONFIDENCE = 0.4
 NMS_IOU = 0.45
-# เฟรมต่อวินาทีที่ ByteTrack ใช้คำนวณเวลาที่ track หายได้
+# ช่วงเฟรมอ้างอิงของ ByteTrack เวลาจริงระหว่างภาพส่งเข้าไปเองทุกครั้ง บอร์ดช้าลงก็ยังตามคนถูก
 TRACK_FPS = 15
 # วัดแล้ว 3 thread เร็วเท่าค่าเดิม แต่ใช้ CPU ราวครึ่งเดียว
 THREADS = 3
@@ -165,8 +167,9 @@ class YoloxDetector:
 class ByteTrack:
     """ห่อ ByteTrack ให้รับ/คืนเป็น Box"""
 
-    def __init__(self):
+    def __init__(self, now: Callable[[], float] = time.monotonic):
         self._tracker = ByteTrackTracker(frame_rate=TRACK_FPS)
+        self._now = now
 
     def update(self, boxes: list[Box]) -> list[tuple[int, Box]]:
         detections = sv.Detections(
@@ -174,7 +177,7 @@ class ByteTrack:
             confidence=np.array([b.score for b in boxes], dtype=np.float32),
             class_id=np.zeros(len(boxes), dtype=int),
         )
-        tracked = self._tracker.update(detections)
+        tracked = self._tracker.update(detections, timestamp=self._now())
         if not len(tracked):
             return []
         return [

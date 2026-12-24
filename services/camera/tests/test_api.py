@@ -180,6 +180,17 @@ def test_door_sends_crossing_time():
     assert b'name="at"' in seen["body"] and b"2026-12-09T08:14:05+00:00" in seen["body"]
 
 
+def test_door_sends_crossing_id():
+    seen = []
+
+    def handler(request):
+        seen.append(b'name="crossingId"' in request.content and b"abc" in request.content)
+        return httpx.Response(200, json={"data": {"trip": None}})
+
+    api_with(handler).door("out", [b"\xff\xd8a"], crossing_id="abc")
+    assert seen == [True]
+
+
 def test_door_in_without_images_has_no_trip():
     api = api_with(lambda r: httpx.Response(201, json={"data": {"trip": None}}))
     assert api.door("in", []) is None
@@ -204,7 +215,7 @@ def test_door_uses_longer_timeout():
         return httpx.Response(201, json={"data": {"trip": None}})
 
     api_with(handler).door("in", [])
-    assert seen["read"] == 30
+    assert seen["read"] == 60
 
 
 def session_response(**extra):

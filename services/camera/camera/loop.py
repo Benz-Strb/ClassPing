@@ -65,6 +65,8 @@ class CameraLoop:
         # ปิดก่อนถาม API ถ้า API ล่มกล้องจะได้ไม่เปิดค้างเกินคาบ
         if self.session is not None and now >= self.session.ends_at:
             self._switch(None)
+            # คาบถัดไปอาจเริ่มทันที ถามใหม่เลย ไม่รอรอบเดิม
+            self.next_poll = None
         if self.next_poll is None or now >= self.next_poll:
             try:
                 self._switch(self.api.session())

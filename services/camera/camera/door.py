@@ -15,6 +15,8 @@ JPEG_QUALITY = 85
 MIN_CROP = 20
 # API รับรูปไม่เกินนี้ต่อรูป รูปที่ใหญ่กว่านี้ทิ้ง แต่ยังส่งการข้ามเส้น
 MAX_IMAGE_BYTES = 1024 * 1024
+# เก็บรูปได้ช่วงละรูปเดียว กล้อง 30 ภาพ/วิ จะได้ไม่ได้รูปแทบเหมือนกันทั้ง 3 รูป
+CROP_SLOT_SECONDS = 1 / 15
 # track ที่หายไปนานกว่านี้ ลืมทั้งรูปและตำแหน่ง
 STALE_SECONDS = 60
 
@@ -117,8 +119,8 @@ class DoorCounter:
         self.counter = QuadCounter(quad)
         self.keep = keep
         self.now = now
-        # track -> [(พื้นที่, ภาพ)] ใหญ่สุดก่อน
-        self._crops: dict[int, list[tuple[int, np.ndarray]]] = {}
+        # track -> [(พื้นที่, ช่วงเวลา, ภาพ)] ใหญ่สุดก่อน
+        self._crops: dict[int, list[tuple[int, int, np.ndarray]]] = {}
         self._seen: dict[int, float] = {}
         # กรอบที่ track อยู่ล่าสุด ไว้วาดดู
         self.tracks: list[tuple[int, Box]] = []
@@ -138,7 +140,7 @@ class DoorCounter:
         crossings: list[Crossing] = []
         for tid, box in self.tracks:
             self._seen[tid] = now
-            self._keep_crop(tid, box, frame)
+            self._keep_crop(tid, box, frame, int(now / CROP_SLOT_SECONDS))
             direction = self.counter.update(tid, (box.x1 + box.x2) / 2 / width, box.y2 / height)
             if direction == "in":
                 # รูปตอนเดินเข้าเห็นแต่หลัง ทิ้งไป ไม่ให้ไปปนกับตอนออก
@@ -146,7 +148,7 @@ class DoorCounter:
                 crossings.append(Crossing("in", []))
             elif direction == "out":
                 crops = self._crops.pop(tid, [])
-                images = [self._jpeg(image) for _, image in crops]
+                images = [self._jpeg(image) for _, _, image in crops]
                 crossings.append(
                     Crossing("out", [i for i in images if 0 < len(i) <= MAX_IMAGE_BYTES])
                 )
@@ -161,7 +163,7 @@ class DoorCounter:
         self._seen.clear()
         self.tracks = []
 
-    def _keep_crop(self, tid: int, box: Box, frame) -> None:
+    def _keep_crop(self, tid: int, box: Box, frame, slot: int) -> None:
         height, width = frame.shape[:2]
         x1, y1 = max(int(box.x1), 0), max(int(box.y1), 0)
         x2, y2 = min(int(box.x2), width), min(int(box.y2), height)
@@ -169,8 +171,13 @@ class DoorCounter:
             return
         area = (x2 - x1) * (y2 - y1)
         crops = self._crops.setdefault(tid, [])
-        if len(crops) < self.keep or area > min(a for a, _ in crops):
-            crops.append((area, frame[y1:y2, x1:x2].copy()))
+        same = next((i for i, crop in enumerate(crops) if crop[1] == slot), None)
+        if same is not None:
+            if area <= crops[same][0]:
+                return
+            del crops[same]
+        if len(crops) < self.keep or area > crops[-1][0]:
+            crops.append((area, slot, frame[y1:y2, x1:x2].copy()))
             crops.sort(key=lambda item: -item[0])
             del crops[self.keep :]
 
