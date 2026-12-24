@@ -17,7 +17,7 @@ export default function Home() {
 
   return (
     <main className="grid min-h-dvh place-items-center bg-cp-band px-4">
-      <section className="w-full max-w-[460px] rounded-[20px] bg-cp-surface p-7 shadow-cp-card sm:p-10">
+      <section className="w-full max-w-[460px] rounded-[18px] bg-cp-surface p-7 shadow-cp-card sm:p-10">
         <div className="flex items-center gap-3">
           <Image src="/login/classping-logo.png" alt="" width={44} height={44} unoptimized aria-hidden="true" className="size-11 shrink-0 object-contain" />
           <h1>ClassPing</h1>

@@ -185,7 +185,7 @@ export function ExamsView() {
             <Link className={ui.link} href={`/courses/${id}/reports?kind=exam&startDate=${exam.onDate}&endDate=${exam.onDate}`}>{t("ดูผล")}</Link>
           ) : (
             <>
-              <button type="button" disabled={busy} className={ui.link} onClick={() => startEdit(exam)}>{t(exam.locked ? "เปลี่ยนคนคุมสอบ" : "แก้")}</button>
+              <button type="button" disabled={busy} className={ui.link} onClick={() => startEdit(exam)}>{t(exam.locked ? "เปลี่ยนคนคุมสอบ" : "แก้ไข")}</button>
               {!exam.locked && <button type="button" disabled={busy} className={ui.link} data-tone="quiet" onClick={() => void remove(exam)}>{t("ลบ")}</button>}
             </>
           )}

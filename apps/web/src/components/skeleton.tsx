@@ -117,7 +117,7 @@ const ARRIVALS = [1, 2, 4, 6, 5, 3, 2, 1, 1];
 export function ArrivalSkeleton() {
   return (
     <Skeleton>
-      <div className="relative h-[290px] overflow-hidden rounded-2xl bg-cp-bg-elevated">
+      <div className="relative h-[290px] overflow-hidden rounded-xl bg-cp-bg-elevated">
         <div className="absolute bottom-[7px] left-[7%] flex items-end gap-px">
           {ARRIVALS.map((people, index) => <div key={index} className="grid gap-0.5">{times(people, (person) => <Bone key={person} className="size-[19px] !rounded-full" />)}</div>)}
         </div>
@@ -164,7 +164,7 @@ export function ShellSkeleton() {
         <div className="grid flex-1 content-start gap-[3px]">
           {["w-14", "w-16", "w-12", "w-14"].map((width, index) => <div key={index} className="flex min-h-11 items-center gap-3 px-3.25"><Bone className="size-5" /><span className="label"><TextBone className={width} /></span></div>)}
         </div>
-        <div className="flex items-center gap-3 px-1.5 py-1.5"><Bone className="size-[34px] !rounded-full" /><span className="label text-[13.5px] leading-snug"><span className="block"><TextBone className="w-28" /></span><TextBone className="w-14" /></span></div>
+        <div className="flex items-center gap-3 px-1.5 py-1.5"><Bone className="size-[34px] !rounded-full" /><span className="label text-[13px] leading-snug"><span className="block"><TextBone className="w-28" /></span><TextBone className="w-14" /></span></div>
       </div>
       <div className="cp-topbar" aria-hidden="true" />
       <div className="app-content overflow-hidden px-4 pt-5 sm:px-8 sm:pt-7.5"><div className="mx-auto grid max-w-[1360px] gap-5"><PageSkeleton /></div></div>

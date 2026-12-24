@@ -38,7 +38,6 @@ export const MESSAGES: Record<string, [en: string, zh: string]> = {
   "บันทึก": ["Save", "保存"],
   "กำลังบันทึก...": ["Saving...", "正在保存..."],
   "แก้ไข": ["Edit", "编辑"],
-  "แก้": ["Edit", "编辑"],
   "เพิ่ม": ["Add", "添加"],
   "กำลังเพิ่ม...": ["Adding...", "正在添加..."],
   "ลบ": ["Delete", "删除"],

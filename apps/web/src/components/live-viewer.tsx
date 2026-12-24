@@ -214,7 +214,7 @@ function ViewerSkeleton() {
       <div className="cp-bone-dark overflow-hidden rounded-[18px] bg-[#101b27]">
         <div className="mx-auto aspect-video w-full max-w-[min(100%,max(320px,calc((100dvh_-_380px)*16/9)))] bg-black" />
         <div className="flex flex-wrap items-center gap-2 px-3 pt-2.5 pb-1">
-          {["w-17", "w-19"].map((width) => <Bone key={width} className={`h-10 ${width} !rounded-[10px]`} />)}<TextBone className="w-16" /><span className="flex-1" />{["w-45", "w-55", "w-14"].map((width) => <Bone key={width} className={`h-10 ${width} !rounded-[10px]`} />)}
+          {["w-17", "w-19"].map((width) => <Bone key={width} className={`h-10 ${width} !rounded-xl`} />)}<TextBone className="w-16" /><span className="flex-1" />{["w-45", "w-55", "w-14"].map((width) => <Bone key={width} className={`h-10 ${width} !rounded-xl`} />)}
         </div>
         <div className="grid h-32 content-center gap-3 px-3"><Bone className="h-2.5 !rounded" /><Bone className="h-2.5 !rounded" /></div>
       </div>

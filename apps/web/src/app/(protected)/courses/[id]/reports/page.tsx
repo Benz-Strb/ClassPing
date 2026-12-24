@@ -210,7 +210,7 @@ function Total({ label, value, large = false }: { label: string; value: string |
   return (
     <div className="flex min-w-[96px] flex-col-reverse justify-end border-l border-cp-border px-5 first:border-0 first:pl-0">
       <dt className="text-sm text-cp-muted">{label}</dt>
-      <dd className={`font-display leading-tight font-semibold tabular-nums ${large ? "text-[34px]" : "text-[26px] pt-2"}`}>{value === null ? <TextBone className={large ? "w-20" : "w-7"} /> : typeof value === "number" ? value.toLocaleString("th-TH") : value}</dd>
+      <dd className={`font-display leading-tight font-semibold tabular-nums ${large ? "text-[32px]" : "text-[24px] pt-2"}`}>{value === null ? <TextBone className={large ? "w-20" : "w-7"} /> : typeof value === "number" ? value.toLocaleString("th-TH") : value}</dd>
     </div>
   );
 }

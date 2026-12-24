@@ -303,7 +303,7 @@ export function CctvPlayer({
         ? `ย้อนหลัง ${speed}x`
         : "หยุดชั่วคราว");
   const button =
-    "inline-flex min-h-10 items-center gap-1.5 rounded-[10px] border border-[#2b4056] bg-[#182838] px-2.5 text-sm text-gray-100 hover:border-[#54708c] disabled:cursor-not-allowed disabled:opacity-45";
+    "inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#2b4056] bg-[#182838] px-2.5 text-sm text-gray-100 hover:border-[#54708c] disabled:cursor-not-allowed disabled:opacity-45";
 
   return (
     <section
@@ -390,7 +390,7 @@ export function CctvPlayer({
         <span className="flex-1" />
         {cameras.length > 1 && (
           <span
-            className="inline-flex overflow-hidden rounded-[10px] border border-[#2b4056]"
+            className="inline-flex overflow-hidden rounded-xl border border-[#2b4056]"
             role="group"
             aria-label={tr("รูปแบบหน้าจอ")}
           >

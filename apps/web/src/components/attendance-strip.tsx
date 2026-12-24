@@ -38,7 +38,7 @@ export function AttendanceStrip({ count, selected, onSelect }: { count: ReturnTy
       ), "mr-2 max-sm:basis-full")}
       {items.map((item) => render(item.key, (
         <>
-          <span className="block font-display text-[23px] leading-tight font-semibold">{count ? count[item.key] : <TextBone className="w-5" />}</span>
+          <span className="block font-display text-[24px] leading-tight font-semibold">{count ? count[item.key] : <TextBone className="w-5" />}</span>
           <span className="flex items-center gap-1.5 text-sm whitespace-nowrap text-cp-muted">
             <span className={`size-2.5 rounded-full ${item.dot}`} aria-hidden="true" />
             {t(item.label)}

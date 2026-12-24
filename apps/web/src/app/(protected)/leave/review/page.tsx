@@ -203,7 +203,7 @@ function LeaveSkeleton() {
             </div>
           ))}
         </dl>
-        <div className="mt-5 flex items-center justify-between gap-2 rounded-2xl bg-cp-bg px-4 py-3"><TextBone className="w-40" /><Bone className="h-10 w-20 !rounded-[11px]" /></div>
+        <div className="mt-5 flex items-center justify-between gap-2 rounded-xl bg-cp-bg px-4 py-3"><TextBone className="w-40" /><Bone className="h-10 w-20 !rounded-xl" /></div>
         <div className="mt-5 grid gap-3.5 border-t border-cp-border pt-5">
           <div className={ui.fieldLabel}>{t("หมายเหตุถึงนักศึกษา (ถ้ามี)")}<textarea rows={2} disabled /></div>
           <div className="flex flex-wrap gap-2.5">
@@ -275,7 +275,7 @@ function LeaveDetail({ request, onReview, onError }: { request: LeaveRequest; on
       </dl>
 
       {(request.attachments.length > 0 || request.ocrText || request.ocrStatus !== "completed") && (
-        <div className="mt-5 rounded-2xl bg-cp-bg px-4 py-3">
+        <div className="mt-5 rounded-xl bg-cp-bg px-4 py-3">
           {request.attachments.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="min-w-0 [overflow-wrap:anywhere]">{request.attachments[0].fileName}</span>

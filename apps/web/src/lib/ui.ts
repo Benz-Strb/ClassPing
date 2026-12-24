@@ -13,7 +13,7 @@ export function badgeClass(tone: BadgeTone = "neutral") {
   return `inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[13px] leading-tight whitespace-nowrap ${BADGE_TONES[tone]}`;
 }
 
-const button = "inline-flex items-center justify-center gap-2 rounded-[11px] border font-medium no-underline whitespace-nowrap disabled:opacity-50";
+const button = "inline-flex items-center justify-center gap-2 rounded-xl border font-medium no-underline whitespace-nowrap disabled:opacity-50";
 
 export const ui = {
   surface: "rounded-[18px] bg-cp-surface px-4 py-4.5 sm:px-7 sm:py-6 shadow-cp-card min-w-0",
@@ -28,7 +28,7 @@ export const ui = {
   btnDanger: `${button} min-h-11 border-cp-danger-border bg-cp-surface px-4.5 py-2 text-cp-danger hover:border-cp-danger hover:bg-cp-danger-bg`,
   btnDangerSm: `${button} min-h-10 border-cp-danger-border bg-cp-surface px-3.5 py-1.5 text-cp-danger hover:border-cp-danger hover:bg-cp-danger-bg`,
   // ปุ่มลูกศรบนแถบฟ้า
-  arrow: "grid size-11 shrink-0 place-items-center rounded-[11px] bg-cp-raise/60 text-cp-ink hover:bg-cp-raise disabled:opacity-40",
+  arrow: "grid size-11 shrink-0 place-items-center rounded-xl bg-cp-raise/60 text-cp-ink hover:bg-cp-raise disabled:opacity-40",
   backLink: "-ml-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-[15px] text-cp-nav no-underline hover:bg-cp-raise/45",
   fieldLabel: "grid content-start gap-1.5 min-w-0 font-medium text-cp-ink",
   link: "cp-link",

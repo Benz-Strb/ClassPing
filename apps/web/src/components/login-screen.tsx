@@ -111,12 +111,12 @@ function LoginForm() {
       )}
 
       {error && (
-        <p role="alert" className="mt-4 rounded-xl border border-cp-danger-border bg-cp-danger-bg px-3.5 py-3 text-[13.5px] text-cp-danger [overflow-wrap:anywhere]">
+        <p role="alert" className="mt-4 rounded-xl border border-cp-danger-border bg-cp-danger-bg px-3.5 py-3 text-[13px] text-cp-danger [overflow-wrap:anywhere]">
           {t(error)}
         </p>
       )}
 
-      <p className="group mt-6 border-t border-white/12 pt-5 text-center text-[12.5px] text-[#cde0f3]">
+      <p className="group mt-6 border-t border-white/12 pt-5 text-center text-[13px] text-[#cde0f3]">
         {t("อาจารย์และผู้ดูแลระบบ ·")}{' '}
         <strong className="font-semibold text-white underline decoration-transparent underline-offset-4 transition-colors group-hover:decoration-[#aacceb]">
           @dpu.ac.th

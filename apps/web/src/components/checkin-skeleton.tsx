@@ -20,7 +20,7 @@ export function PickerSkeleton() {
 export function SessionLineSkeleton() {
   return (
     <span className="cp-bone-band contents" aria-hidden="true">
-      <Bone className="h-11 w-22 !rounded-[11px]" />
+      <Bone className="h-11 w-22 !rounded-xl" />
       <TextBone className="w-60" />
     </span>
   );

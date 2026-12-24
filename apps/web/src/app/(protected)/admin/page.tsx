@@ -205,7 +205,7 @@ function Numbers({ base, extra, overview }: { base: Base | null; extra: Extra | 
           <div key={item.label} className="border-cp-border px-5 first:pl-0 max-lg:odd:pl-0 even:border-l lg:border-l lg:first:border-0">
             <dt className="text-[15px]">{t(item.label)}</dt>
             <dd key={item.value === null ? "wait" : "ready"} className="cp-fade">
-              <span className="block font-display text-[30px] leading-tight font-semibold tabular-nums">{item.value ?? <TextBone className="w-24" />}{item.total !== undefined && <span className="text-lg font-medium text-cp-muted"> / {number(item.total)}</span>}</span>
+              <span className="block font-display text-[32px] leading-tight font-semibold tabular-nums">{item.value ?? <TextBone className="w-24" />}{item.total !== undefined && <span className="text-lg font-medium text-cp-muted"> / {number(item.total)}</span>}</span>
               <span className="block min-h-5.5 text-sm text-cp-muted">{item.value === null ? <TextBone className="w-28" /> : item.note}</span>
             </dd>
           </div>

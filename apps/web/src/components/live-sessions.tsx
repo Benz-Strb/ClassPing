@@ -76,7 +76,7 @@ export function LiveSessions() {
 
       {error && <p role="alert">{t(error)}</p>}
       {sessions === null ? (
-        !error && <div className={ui.surface}><ListSkeleton rows={4} lead={<span className="w-13 shrink-0"><TextBone className="w-11" /></span>} tail={<Bone className="h-11 w-26 !rounded-[11px]" />} /></div>
+        !error && <div className={ui.surface}><ListSkeleton rows={4} lead={<span className="w-13 shrink-0"><TextBone className="w-11" /></span>} tail={<Bone className="h-11 w-26 !rounded-xl" />} /></div>
       ) : sessions.length === 0 ? (
         <p className={ui.feedback}>{t(date === today ? "วันนี้ไม่มีคาบ" : "วันที่เลือกไม่มีคาบ")}</p>
       ) : (

@@ -65,7 +65,7 @@ export function CourseHeader() {
           </div>
         )}
       </div>
-      <nav ref={tabs} aria-label={t("เมนูรายวิชา")} className="cp-tabs relative -mx-4 px-4 sm:mx-0 sm:px-0" data-navy="true">
+      <nav ref={tabs} aria-label={t("เมนูรายวิชา")} className="cp-tabs relative -mx-4 px-4 sm:mx-0 sm:px-0">
         {TABS.map((tab) => {
           const href = `/courses/${id}/${tab.path}`;
           const active = pathname === href || pathname.startsWith(`${href}/`);

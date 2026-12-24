@@ -219,7 +219,7 @@ export function ScheduleView() {
                       kind: "slot",
                       id: schedule.id,
                       form: { weekday: schedule.weekday, startTime: schedule.startTime, endTime: schedule.endTime, roomId: schedule.roomId },
-                    })}>{t("แก้")}</button>
+                    })}>{t("แก้ไข")}</button>
                     <button type="button" disabled={busy} className={ui.link} data-tone="quiet" onClick={() => void removeSchedule(schedule)}>{t("ลบ")}</button>
                   </div>
                 </li>

@@ -176,7 +176,7 @@ export function FaceReview({ data, faces, control, backAtFor, className = "" }: 
         </p>
         {item.score !== null && (
           <p className="whitespace-nowrap">
-            <strong className="font-display text-[26px] font-semibold">{Math.round(item.score * 100)}%</strong>{" "}
+            <strong className="font-display text-[24px] font-semibold">{Math.round(item.score * 100)}%</strong>{" "}
             <span className="text-sm text-cp-muted">{t("เหมือน")}</span>
           </p>
         )}

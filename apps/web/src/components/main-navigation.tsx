@@ -139,7 +139,7 @@ export function MainNavigation() {
           {me && (
             <AccountMenu user={me} className="cp-account flex-1 !gap-3 !px-1.5 py-1.5 text-left">
               <ProfileAvatar user={me} className="grid size-[34px] shrink-0 place-items-center rounded-full bg-cp-selected-strong/60 font-semibold text-cp-ink" />
-              <span className="label min-w-0 text-[13.5px] leading-snug font-normal">
+              <span className="label min-w-0 text-[13px] leading-snug font-normal">
                 <span className="block truncate text-cp-ink">{me.fullName ?? t("บัญชีของฉัน")}</span>
                 <span className="text-cp-muted">{ROLE_NAME[lang][me.role]}</span>
               </span>

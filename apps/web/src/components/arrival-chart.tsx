@@ -60,7 +60,7 @@ export function ArrivalChart({ data, now, lateAfterMin }: { data: SessionAttenda
     <div ref={box} className="min-w-0">
       {width > 0 && (
         <>
-          <div className="relative overflow-hidden rounded-2xl bg-cp-bg-elevated" style={{ height: PLOT }} role="img" aria-label={t(`เข้าห้องแล้ว ${people.length} คน`)}>
+          <div className="relative overflow-hidden rounded-xl bg-cp-bg-elevated" style={{ height: PLOT }} role="img" aria-label={t(`เข้าห้องแล้ว ${people.length} คน`)}>
             <div className="absolute inset-y-0 left-0 bg-cp-selected" style={{ width: nowX }} />
             {live && <div className="absolute inset-y-0 right-0 bg-[repeating-linear-gradient(135deg,transparent_0_9px,rgb(29_54_80/.05)_9px_10px)]" style={{ left: nowX }} />}
             {lateAt !== null && lateAt < end && (
