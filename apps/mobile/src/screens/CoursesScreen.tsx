@@ -1,7 +1,7 @@
 import { uploadedCourses } from '../lib/uploaded-courses';
 import type { TimetableEntry } from '../lib/timetable-grid';
 import { AppIcon } from '../ui/AppIcon';
-import { cardSurface, colors, typography } from '../ui/theme';
+import { themed, useTheme } from '../ui/theme';
 import { useEffect, useState } from 'react';
 import { StudySkeleton } from '../ui/StudyFeedback';
 import { BackHandler, RefreshControl, StyleSheet, View } from 'react-native';
@@ -11,6 +11,7 @@ import { expireResponses, recall } from '../lib/memory';
 import type { StudentStudies } from '../lib/types';
 import { AttendanceCourseSection } from './AttendanceCourseSection';
 import { SavedTimetableSection } from './SavedTimetableSection';
+import { useT } from '../lib/preferences';
 
 const time = (value: string) => new Date(value).toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' });
 const dateLabel = (value: string, short = false) => new Date(`${value}T12:00:00+07:00`).toLocaleDateString('th-TH', {
@@ -21,6 +22,9 @@ function daysFrom(from: string) {
 }
 
 export function CoursesScreen({ active, refreshTick = 0, onEnrollmentChanged }: { active: boolean; refreshTick?: number; onEnrollmentChanged?: () => void }) {
+  const t = useT();
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [ownershipProof, setOwnershipProof] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
@@ -87,14 +91,14 @@ export function CoursesScreen({ active, refreshTick = 0, onEnrollmentChanged }: 
       return <View key={session.id} style={styles.session}>
         <Text style={styles.time}>{time(session.startsAt)}–{time(session.endsAt)}</Text>
         <View style={styles.sessionBody}>
-          {course ? <Text style={styles.text}>{dateLabel(session.onDate, true)}</Text> : <Pressable accessibilityRole="button" accessibilityLabel={`ดูรายวิชา ${subject?.code ?? ''}`} style={styles.courseLink} onPress={() => openCourse(session.courseId)}>
+          {course ? <Text style={styles.text}>{t(dateLabel(session.onDate, true))}</Text> : <Pressable accessibilityRole="button" accessibilityLabel={t(`ดูรายวิชา ${subject?.code ?? ''}`)} style={styles.courseLink} onPress={() => openCourse(session.courseId)}>
             <Text style={styles.code}>{subject?.code}</Text><Text style={styles.text}>{subject?.name}</Text>
           </Pressable>}
-          <Text style={styles.muted}>{session.kind === 'exam' ? 'สอบ' : 'เรียน'}{session.title ? ` · ${session.title}` : ''} · {session.roomName || 'ยังไม่ระบุห้อง'}</Text>
-          {!course && subject?.section && <Text style={styles.muted}>กลุ่ม {subject.section}</Text>}
+          <Text style={styles.muted}>{t(session.kind === 'exam' ? 'สอบ' : 'เรียน')}{session.title ? ` · ${session.title}` : ''} · {session.roomName || t('ยังไม่ระบุห้อง')}</Text>
+          {!course && subject?.section && <Text style={styles.muted}>{t(`กลุ่ม ${subject.section}`)}</Text>}
         </View>
       </View>;
-    }) : <Text style={styles.empty}>{course ? 'ยังไม่มีคาบใน 7 วันนี้' : 'ไม่มีคาบในวันนี้'}</Text>;
+    }) : <Text style={styles.empty}>{t(course ? 'ยังไม่มีคาบใน 7 วันนี้' : 'ไม่มีคาบในวันนี้')}</Text>;
   }
 
   const uploadedDetail = imported.find(item => item.key === expandedUpload);
@@ -119,75 +123,75 @@ export function CoursesScreen({ active, refreshTick = 0, onEnrollmentChanged }: 
   }
 
   if (uploadedDetail) return <ScrollView key={uploadedDetail.key} contentContainerStyle={styles.content}>
-    <Pressable style={styles.backButton} onPress={() => setExpandedUpload(null)}><AppIcon name="back" size={20} /><Text style={styles.backText}>ย้อนกลับไปรายวิชา</Text></Pressable>
+    <Pressable style={styles.backButton} onPress={() => setExpandedUpload(null)}><AppIcon name="back" size={20} /><Text style={styles.backText}>{t("ย้อนกลับไปรายวิชา")}</Text></Pressable>
     <Text accessibilityRole="header" style={styles.title}>{uploadedDetail.code}</Text>
-    <Text style={styles.name}>{uploadedDetail.name || 'ยังไม่ระบุชื่อวิชา'}</Text>
-    <Text style={styles.muted}>กลุ่ม {uploadedDetail.section || 'ยังไม่ระบุ'} · จากตารางที่อัปโหลด</Text>
-    <View style={styles.course}><Text accessibilityRole="header" style={styles.heading}>ผลเข้าเรียนของฉัน</Text><Text style={styles.muted}>วิชานี้ยังไม่เชื่อมกับรายวิชาที่ลงทะเบียนในระบบ จึงยังแสดงผลมาเรียน มาสาย ขาด และลาไม่ได้</Text>
-      <Pressable disabled={connecting || !ownershipProof} accessibilityState={{ disabled: connecting || !ownershipProof, busy: connecting }} style={styles.action} onPress={() => void connectUploadedCourse()}><Text style={styles.actionText}>{connecting ? 'กำลังตรวจสอบรายวิชา…' : 'ยืนยันเข้ารายวิชาเพื่อดูผลเข้าเรียน'}</Text></Pressable>
-      {connectError && <Text accessibilityRole="alert" style={styles.error}>{connectError}</Text>}
+    <Text style={styles.name}>{uploadedDetail.name || t('ยังไม่ระบุชื่อวิชา')}</Text>
+    <Text style={styles.muted}>{t(`กลุ่ม ${uploadedDetail.section || t('ยังไม่ระบุ')} · จากตารางที่อัปโหลด`)}</Text>
+    <View style={styles.course}><Text accessibilityRole="header" style={styles.heading}>{t("ผลเข้าเรียนของฉัน")}</Text><Text style={styles.muted}>{t("วิชานี้ยังไม่เชื่อมกับรายวิชาที่ลงทะเบียนในระบบ จึงยังแสดงผลมาเรียน มาสาย ขาด และลาไม่ได้")}</Text>
+      <Pressable disabled={connecting || !ownershipProof} accessibilityState={{ disabled: connecting || !ownershipProof, busy: connecting }} style={styles.action} onPress={() => void connectUploadedCourse()}><Text style={styles.actionText}>{t(connecting ? 'กำลังตรวจสอบรายวิชา…' : 'ยืนยันเข้ารายวิชาเพื่อดูผลเข้าเรียน')}</Text></Pressable>
+      {connectError && <Text accessibilityRole="alert" style={styles.error}>{t(connectError)}</Text>}
     </View>
     {uploadedDetail.rows.map((row, index) => <View key={index} style={styles.course}>
-      <Text style={styles.text}>{row.weekday === null ? 'ยังไม่ระบุวัน' : `วัน${weekdays[row.weekday]}`} · {row.startTime || '—'}–{row.endTime || '—'}</Text>
-      <Text style={styles.muted}>{row.roomName || 'ยังไม่ระบุห้อง'}</Text>
-      <Text style={styles.muted}>{row.teacherName || 'ยังไม่ระบุอาจารย์'}</Text>
+      <Text style={styles.text}>{t(row.weekday === null ? 'ยังไม่ระบุวัน' : `วัน${weekdays[row.weekday]}`)} · {row.startTime || '—'}–{row.endTime || '—'}</Text>
+      <Text style={styles.muted}>{row.roomName || t('ยังไม่ระบุห้อง')}</Text>
+      <Text style={styles.muted}>{row.teacherName || t('ยังไม่ระบุอาจารย์')}</Text>
     </View>)}
   </ScrollView>;
 
   return <ScrollView key={course?.id ?? 'course-list'} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={pulled && loading} onRefresh={() => { expireResponses(); setPulled(true); setReload((value) => value + 1); }} tintColor={colors.ink} />}>
     {course ? <>
-      <Pressable accessibilityRole="button" style={styles.backButton} onPress={() => { setSelected(null); }}><AppIcon name="back" size={20} /><Text style={styles.backText}>ย้อนกลับไป{mode === 'courses' ? 'รายวิชา' : 'ตารางเรียน'}</Text></Pressable>
+      <Pressable accessibilityRole="button" style={styles.backButton} onPress={() => { setSelected(null); }}><AppIcon name="back" size={20} /><Text style={styles.backText}>{t(`ย้อนกลับไป${t(mode === 'courses' ? 'รายวิชา' : 'ตารางเรียน')}`)}</Text></Pressable>
       <Text style={styles.title}>{course.code}</Text>
       <Text style={styles.name}>{course.name}</Text>
-      {course.section && <Text style={styles.muted}>กลุ่ม {course.section}</Text>}
+      {course.section && <Text style={styles.muted}>{t(`กลุ่ม ${course.section}`)}</Text>}
     </> : <>
-      <Text accessibilityRole="header" style={styles.title}>{mode === 'courses' ? 'รายวิชาของฉัน' : 'ตารางเรียน'}</Text>
+      <Text accessibilityRole="header" style={styles.title}>{t(mode === 'courses' ? 'รายวิชาของฉัน' : 'ตารางเรียน')}</Text>
       <View accessibilityRole="tablist" style={styles.modes}>
-        {([['courses', 'รายวิชา'], ['timetable', 'ตารางเรียน']] as const).map(([value, label]) => <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: mode === value }} onPress={() => setMode(value)} style={[styles.mode, mode === value && styles.modeSelected]}><Text style={[styles.modeText, mode === value && styles.modeSelectedText]}>{label}</Text></Pressable>)}
+        {([['courses', t('รายวิชา')], ['timetable', t('ตารางเรียน')]] as const).map(([value, label]) => <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: mode === value }} onPress={() => setMode(value)} style={[styles.mode, mode === value && styles.modeSelected]}><Text style={[styles.modeText, mode === value && styles.modeSelectedText]}>{label}</Text></Pressable>)}
       </View>
     </>}
-    {error && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.error}>{error}</Text><Pressable accessibilityRole="button" style={styles.back} onPress={() => setReload((value) => value + 1)}><Text style={styles.link}>ลองใหม่</Text></Pressable></View>}
+    {error && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text><Pressable accessibilityRole="button" style={styles.back} onPress={() => setReload((value) => value + 1)}><Text style={styles.link}>{t("ลองใหม่")}</Text></Pressable></View>}
     {!course && mode === 'timetable' && <SavedTimetableSection active={active} refreshTick={refreshTick + reload} />}
-    {!data ? loading && <StudySkeleton label="กำลังโหลดรายวิชา" /> : course ? <>
+    {!data ? loading && <StudySkeleton label={t("กำลังโหลดรายวิชา")} /> : course ? <>
       <AttendanceCourseSection key={course.id} courseId={course.id} refreshTick={refreshTick + reload} />
-      <Text style={styles.heading}>คาบเรียนและสอบ · 7 วัน</Text>
+      <Text style={styles.heading}>{t("คาบเรียนและสอบ · 7 วัน")}</Text>
       {sessionList()}
     </> : mode === 'courses' ? <>
-      <View style={styles.searchField}><AppIcon name="search" color={colors.muted} size={20} /><TextInput accessibilityLabel="ค้นหารายวิชา" placeholder="ค้นหารหัสหรือชื่อวิชา" placeholderTextColor={colors.muted} value={search} onChangeText={setSearch} style={styles.search} autoCapitalize="none" /></View>
+      <View style={styles.searchField}><AppIcon name="search" color={colors.muted} size={20} /><TextInput accessibilityLabel={t("ค้นหารายวิชา")} placeholder={t("ค้นหารหัสหรือชื่อวิชา")} placeholderTextColor={colors.muted} value={search} onChangeText={setSearch} style={styles.search} autoCapitalize="none" /></View>
       {data.courses.filter((item) => `${item.code} ${item.name} ${item.section ?? ''}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())).map((item) => <Pressable key={item.id} accessibilityRole="button" onPress={() => openCourse(item.id)} style={({ pressed }) => [styles.course, pressed && styles.pressed]}>
-        <View style={styles.courseTop}><View style={styles.courseSymbol}><AppIcon name="book" /></View><Text style={styles.code}>{item.code}{item.section ? ` · กลุ่ม ${item.section}` : ''}</Text><AppIcon name="chevron" size={18} color={colors.muted} /></View>
+        <View style={styles.courseTop}><View style={styles.courseSymbol}><AppIcon name="book" /></View><Text style={styles.code}>{item.code}{t(item.section ? ` · กลุ่ม ${item.section}` : '')}</Text><AppIcon name="chevron" size={18} color={colors.muted} /></View>
         <Text style={styles.courseName}>{item.name}</Text>
-        <Text style={styles.muted}>คาบเรียนและผลเข้าเรียน</Text>
+        <Text style={styles.muted}>{t("คาบเรียนและผลเข้าเรียน")}</Text>
       </Pressable>)}
-      {data.courses.length === 0 && imported.length === 0 && !uploadError && !uploadedLoading ? <Text style={styles.empty}>ยังไม่มีรายวิชาที่ลงทะเบียน</Text> : !filteredImported.length && !uploadError && !uploadedLoading && !data.courses.some(matchesSearch) && <Text style={styles.empty}>ไม่พบรายวิชา</Text>}
+      {data.courses.length === 0 && imported.length === 0 && !uploadError && !uploadedLoading ? <Text style={styles.empty}>{t("ยังไม่มีรายวิชาที่ลงทะเบียน")}</Text> : !filteredImported.length && !uploadError && !uploadedLoading && !data.courses.some(matchesSearch) && <Text style={styles.empty}>{t("ไม่พบรายวิชา")}</Text>}
     </> : <>
       <ScrollView horizontal style={styles.dayStrip} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.days}>
-        {daysFrom(data.from).map((value) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: value === day }} style={[styles.day, value === day && styles.daySelected]} onPress={() => setDay(value)}><Text style={[styles.dayText, value === day && styles.daySelectedText]}>{value === data.from ? 'วันนี้' : dateLabel(value, true)}</Text></Pressable>)}
+        {daysFrom(data.from).map((value) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: value === day }} style={[styles.day, value === day && styles.daySelected]} onPress={() => setDay(value)}><Text style={[styles.dayText, value === day && styles.daySelectedText]}>{value === data.from ? t('วันนี้') : t(dateLabel(value, true))}</Text></Pressable>)}
       </ScrollView>
-      <Text style={styles.heading}>{day ? dateLabel(day) : ''}</Text>
+      <Text style={styles.heading}>{day ? t(dateLabel(day)) : ''}</Text>
       {sessionList()}
     </>}
     {!course && mode === 'courses' && <>
       {filteredImported.map(item => <View key={item.key} style={styles.course}>
-        <Pressable accessibilityLabel={`ดูรายละเอียด ${item.code} จากตารางที่อัปโหลด`} accessibilityState={{ expanded: expandedUpload === item.key }} onPress={() => { setConnectError(null); setExpandedUpload(item.key); }} style={styles.uploadedButton}>
-          <View style={styles.courseTop}><View style={styles.courseSymbol}><AppIcon name="book" /></View><Text style={styles.code}>{item.code}{item.section ? ` · กลุ่ม ${item.section}` : ''}</Text><AppIcon name="chevron" size={18} color={colors.muted} /></View>
-          <Text style={styles.courseName}>{item.name || 'ยังไม่ระบุชื่อวิชา'}</Text>
-          <Text style={styles.uploadedBadge}>จากตารางที่อัปโหลด</Text>
+        <Pressable accessibilityLabel={t(`ดูรายละเอียด ${item.code} จากตารางที่อัปโหลด`)} accessibilityState={{ expanded: expandedUpload === item.key }} onPress={() => { setConnectError(null); setExpandedUpload(item.key); }} style={styles.uploadedButton}>
+          <View style={styles.courseTop}><View style={styles.courseSymbol}><AppIcon name="book" /></View><Text style={styles.code}>{item.code}{t(item.section ? ` · กลุ่ม ${item.section}` : '')}</Text><AppIcon name="chevron" size={18} color={colors.muted} /></View>
+          <Text style={styles.courseName}>{item.name || t('ยังไม่ระบุชื่อวิชา')}</Text>
+          <Text style={styles.uploadedBadge}>{t("จากตารางที่อัปโหลด")}</Text>
         </Pressable>
 
       </View>)}
-      {uploadError && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.error}>โหลดรายวิชาจากตารางที่บันทึกไม่สำเร็จ</Text><Pressable style={styles.back} onPress={() => setReload(value => value + 1)}><Text style={styles.link}>ลองใหม่</Text></Pressable></View>}
+      {uploadError && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.error}>{t("โหลดรายวิชาจากตารางที่บันทึกไม่สำเร็จ")}</Text><Pressable style={styles.back} onPress={() => setReload(value => value + 1)}><Text style={styles.link}>{t("ลองใหม่")}</Text></Pressable></View>}
     </>}
   </ScrollView>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ colors, typography, cardSurface }) => StyleSheet.create({
   uploadedButton: { gap: 8 },
   uploadedBadge: { fontSize: 12, lineHeight: 20, color: colors.action },
   content: { flexGrow: 1, padding: 24, gap: 16, width: '100%', maxWidth: 800, alignSelf: 'center' },
   modes: { flexDirection: 'row', gap: 4, backgroundColor: colors.selected, borderRadius: 14, padding: 4 },
   mode: { flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center', borderRadius: 10 },
-  modeSelected: { backgroundColor: colors.surface, boxShadow: '0 2px 5px rgba(22,42,62,0.12)' },
+  modeSelected: { backgroundColor: colors.raised, boxShadow: '0 2px 5px rgba(22,42,62,0.12)' },
   modeText: { fontSize: 15, color: colors.muted },
   modeSelectedText: { color: colors.action, fontWeight: '600' },
   title: { ...typography.pageTitle },
@@ -209,7 +213,7 @@ const styles = StyleSheet.create({
   dayStrip: { flexGrow: 0 },
   days: { gap: 8 },
   day: { minHeight: 48, padding: 12, borderRadius: 12, backgroundColor: colors.surface, justifyContent: 'center' },
-  daySelected: { backgroundColor: colors.action },
+  daySelected: { backgroundColor: colors.fill },
   dayText: { fontSize: 14, color: colors.ink },
   daySelectedText: { color: colors.onAction, fontWeight: '600' },
   session: { ...cardSurface, padding: 16, gap: 10, flexDirection: 'row', flexWrap: 'wrap' },
@@ -219,7 +223,7 @@ const styles = StyleSheet.create({
   empty: { ...cardSurface, paddingHorizontal: 14, paddingVertical: 32, fontSize: 16, lineHeight: 26, color: colors.muted, textAlign: 'center' },
   feedback: { gap: 8 },
   error: { fontSize: 16, lineHeight: 24, color: colors.danger },
-  action: { minHeight: 48, backgroundColor: colors.action, padding: 16, alignItems: 'center', borderRadius: 12 },
+  action: { minHeight: 48, backgroundColor: colors.fill, padding: 16, alignItems: 'center', borderRadius: 12 },
   actionText: { fontSize: 16, fontWeight: '600', color: colors.onAction },
   pressed: { opacity: 0.9 },
-});
+}));

@@ -1,5 +1,5 @@
 import { AttendanceMeter } from '../ui/StudyFeedback';
-import { cardSurface, colors, typography, workspace } from '../ui/theme';
+import { themed, useTheme } from '../ui/theme';
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
 import { Pressable, Text, TextInput } from '../ui/primitives';
@@ -7,6 +7,7 @@ import { apiGet } from "../lib/api";
 import { expireResponses, recall } from "../lib/memory";
 import { formatBuddhistDate, formatOutOfRoom, formatRate, parseFilterDate } from "../lib/attendance";
 import type { AttendanceCounts } from "../lib/types";
+import { useT } from '../lib/preferences';
 
 interface CourseAttendance {
   student: {
@@ -46,6 +47,9 @@ const time = (value: string) =>
   });
 
 export function AttendanceCourseSection({ courseId, refreshTick = 0 }: { courseId: string; refreshTick?: number }) {
+  const t = useT();
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [statusFilter, setStatusFilter] = useState<keyof typeof STATUS | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [kind, setKind] = useState("all");
@@ -82,35 +86,35 @@ export function AttendanceCourseSection({ courseId, refreshTick = 0 }: { courseI
 
   const sessions = data?.student.sessions.filter(session => !statusFilter || session.status === statusFilter) ?? [];
   const summaries = [
-    { key: 'present', label: 'มาเรียน', color: colors.success },
-    { key: 'late', label: 'มาสาย', color: colors.warning },
-    { key: 'absent', label: 'ขาด', color: colors.danger },
-    { key: 'leave', label: 'ลา', color: colors.ink },
+    { key: 'present', label: t('มาเรียน'), color: colors.success },
+    { key: 'late', label: t('มาสาย'), color: colors.warning },
+    { key: 'absent', label: t('ขาด'), color: colors.danger },
+    { key: 'leave', label: t('ลา'), color: colors.ink },
   ] as const;
 
   return (
     <View style={{ gap: 16, marginTop: 16 }}>
-      <Text accessibilityRole="header" style={styles.heading}>ผลเข้าเรียนของฉัน</Text>
+      <Text accessibilityRole="header" style={styles.heading}>{t("ผลเข้าเรียนของฉัน")}</Text>
       {data && <View style={styles.summary}>
-        <Text style={styles.rate}>อัตราเข้าเรียน {formatRate(data.student.counts, data.student.attendanceRate)}</Text>
+        <Text style={styles.rate}>{t(`อัตราเข้าเรียน ${formatRate(data.student.counts, data.student.attendanceRate)}`)}</Text>
         <AttendanceMeter rate={data.student.attendanceRate} confirmed={data.student.counts.total - data.student.counts.pending} />
         <View style={styles.stats}>
-          {summaries.map(item => <Pressable key={item.key} accessibilityLabel={`${item.label} ${data.student.counts[item.key]} คาบ`} accessibilityState={{ selected: statusFilter === item.key }} onPress={() => setStatusFilter(current => current === item.key ? null : item.key)} style={[styles.stat, statusFilter === item.key && styles.selectedStat]}>
-            <Text style={[styles.count, { color: item.color }]}>{data.student.counts[item.key]}</Text><Text style={styles.statLabel}>{item.label}</Text>
+          {summaries.map(item => <Pressable key={item.key} accessibilityLabel={t(`${item.label} ${data.student.counts[item.key]} คาบ`)} accessibilityState={{ selected: statusFilter === item.key }} onPress={() => setStatusFilter(current => current === item.key ? null : item.key)} style={[styles.stat, statusFilter === item.key && styles.selectedStat]}>
+            <Text style={[styles.count, { color: item.color }]}>{data.student.counts[item.key]}</Text><Text style={styles.statLabel}>{t(item.label)}</Text>
           </Pressable>)}
         </View>
-        <Text style={styles.note}>รอตรวจ {data.student.counts.pending} คาบ · ยังไม่ใช่ผลยืนยัน</Text>
+        <Text style={styles.note}>{t(`รอตรวจ ${data.student.counts.pending} คาบ · ยังไม่ใช่ผลยืนยัน`)}</Text>
       </View>}
       <View style={styles.toolbar}>
-        <Pressable accessibilityState={{ selected: statusFilter === null }} onPress={() => setStatusFilter(null)} style={styles.filterButton}><Text style={styles.link}>ทั้งหมด</Text></Pressable>
-        <Pressable accessibilityState={{ expanded: filtersOpen }} onPress={() => setFiltersOpen(value => !value)} style={styles.filterButton}><Text style={styles.link}>{filtersOpen ? 'ซ่อนตัวกรอง' : 'กรองวัน / ประเภทคาบ'}</Text></Pressable>
+        <Pressable accessibilityState={{ selected: statusFilter === null }} onPress={() => setStatusFilter(null)} style={styles.filterButton}><Text style={styles.link}>{t("ทั้งหมด")}</Text></Pressable>
+        <Pressable accessibilityState={{ expanded: filtersOpen }} onPress={() => setFiltersOpen(value => !value)} style={styles.filterButton}><Text style={styles.link}>{t(filtersOpen ? 'ซ่อนตัวกรอง' : 'กรองวัน / ประเภทคาบ')}</Text></Pressable>
       </View>
       {filtersOpen && <View style={styles.filters}>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
         {[
-          ["all", "ทั้งหมด"],
-          ["class", "คาบเรียน"],
-          ["exam", "คาบสอบ"],
+          ["all", t("ทั้งหมด")],
+          ["class", t("คาบเรียน")],
+          ["exam", t("คาบสอบ")],
         ].map(([value, label]) => (
           <Pressable
             key={value}
@@ -131,16 +135,16 @@ export function AttendanceCourseSection({ courseId, refreshTick = 0 }: { courseI
         ))}
       </View>
       <TextInput
-        accessibilityLabel="วันที่เริ่มต้น"
-        placeholder="ตั้งแต่ ปปปป-ดด-วว (พ.ศ. หรือ ค.ศ.)"
+        accessibilityLabel={t("วันที่เริ่มต้น")}
+        placeholder={t("ตั้งแต่ ปปปป-ดด-วว (พ.ศ. หรือ ค.ศ.)")}
         value={startDate}
         onChangeText={setStartDate}
         autoCapitalize="none"
         style={{ minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: colors.outline, padding: 12 }}
       />
       <TextInput
-        accessibilityLabel="วันที่สิ้นสุด"
-        placeholder="ถึง ปปปป-ดด-วว (พ.ศ. หรือ ค.ศ.)"
+        accessibilityLabel={t("วันที่สิ้นสุด")}
+        placeholder={t("ถึง ปปปป-ดด-วว (พ.ศ. หรือ ค.ศ.)")}
         value={endDate}
         onChangeText={setEndDate}
         autoCapitalize="none"
@@ -169,22 +173,22 @@ export function AttendanceCourseSection({ courseId, refreshTick = 0 }: { courseI
           setReload((value) => value + 1);
         }}
       >
-        <Text style={{ color: colors.action, padding: 8 }}>แสดงผล / โหลดใหม่</Text>
+        <Text style={{ color: colors.action, padding: 8 }}>{t("แสดงผล / โหลดใหม่")}</Text>
       </Pressable>
-      {filterError && <Text accessibilityRole="alert" style={{ color: colors.danger }}>{filterError}</Text>}
+      {filterError && <Text accessibilityRole="alert" style={{ color: colors.danger }}>{t(filterError)}</Text>}
       </View>}
       {error && (
-        <View style={styles.filters}><Text accessibilityRole="alert" style={{ color: colors.danger }}>{error}</Text><Pressable style={styles.filterButton} onPress={() => setReload(value => value + 1)}><Text style={styles.link}>ลองใหม่</Text></Pressable></View>
+        <View style={styles.filters}><Text accessibilityRole="alert" style={{ color: colors.danger }}>{t(error)}</Text><Pressable style={styles.filterButton} onPress={() => setReload(value => value + 1)}><Text style={styles.link}>{t("ลองใหม่")}</Text></Pressable></View>
       )}
       {!data ? !error && (
-        <ActivityIndicator accessibilityLabel="กำลังโหลดรายละเอียด" />
+        <ActivityIndicator accessibilityLabel={t("กำลังโหลดรายละเอียด")} />
       ) : (
         <>
           {formatOutOfRoom(data.student.outOfRoomSeconds ?? 0) && (
-            <Text>รวมทุกคาบ {formatOutOfRoom(data.student.outOfRoomSeconds ?? 0)}</Text>
+            <Text>{t("รวมทุกคาบ ")}{t(formatOutOfRoom(data.student.outOfRoomSeconds ?? 0) ?? '')}</Text>
           )}
           {sessions.length === 0 && (
-            <Text>ไม่มีคาบตามสถานะหรือตัวกรองที่เลือก</Text>
+            <Text>{t("ไม่มีคาบตามสถานะหรือตัวกรองที่เลือก")}</Text>
           )}
           {sessions.map((session) => (
             <View
@@ -197,42 +201,42 @@ export function AttendanceCourseSection({ courseId, refreshTick = 0 }: { courseI
               }}
             >
               <Text>
-                {formatBuddhistDate(session.onDate)} ·{" "}
-                {session.kind === "exam" ? "คาบสอบ" : "คาบเรียน"}
+                {t(formatBuddhistDate(session.onDate))} ·{" "}
+                {t(session.kind === "exam" ? "คาบสอบ" : "คาบเรียน")}
                 {session.title ? ` · ${session.title}` : ""}
               </Text>
               <Text>
-                {time(session.startsAt)}–{time(session.endsAt)} · ห้อง{" "}
+                {t(`${time(session.startsAt)}–${time(session.endsAt)} · ห้อง`)}{" "}
                 {session.roomName ?? "-"}
               </Text>
-              <Text style={[styles.status, { color: session.status === 'absent' ? colors.danger : session.status === 'late' ? colors.warning : session.status === 'present' ? colors.success : colors.ink }]}>{STATUS[session.status]}</Text>
+              <Text style={[styles.status, { color: session.status === 'absent' ? colors.danger : session.status === 'late' ? colors.warning : session.status === 'present' ? colors.success : colors.ink }]}>{t(STATUS[session.status])}</Text>
               {formatOutOfRoom(session.outOfRoomSeconds ?? 0) && (
-                <Text>{formatOutOfRoom(session.outOfRoomSeconds ?? 0)}</Text>
+                <Text>{t(formatOutOfRoom(session.outOfRoomSeconds ?? 0) ?? '')}</Text>
               )}
               <Text>
-                พบครั้งแรก:{" "}
+                {t("พบครั้งแรก:")}{" "}
                 {session.firstSeenAt ? time(session.firstSeenAt) : "-"}
               </Text>
               {session.imageUrl ? (
                 <Image
                   source={{ uri: session.imageUrl }}
-                  accessibilityLabel="ภาพเช็กชื่อของฉัน"
+                  accessibilityLabel={t("ภาพเช็กชื่อของฉัน")}
                   style={{ width: 160, height: 160 }}
                   resizeMode="contain"
                 />
               ) : (
-                <Text>ไม่มีภาพเช็กชื่อ</Text>
+                <Text>{t("ไม่มีภาพเช็กชื่อ")}</Text>
               )}
             </View>
           ))}
-          <Text style={{ color: colors.muted }}>หากภาพหมดอายุ ให้กดโหลดใหม่</Text>
+          <Text style={{ color: colors.muted }}>{t("หากภาพหมดอายุ ให้กดโหลดใหม่")}</Text>
         </>
       )}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ typography, cardSurface, colors, workspace }) => StyleSheet.create({
   heading: { ...typography.sectionTitle },
   summary: { ...cardSurface, padding: 16, gap: 12 },
   rate: { color: colors.ink, fontSize: 16, fontWeight: '500' },
@@ -247,4 +251,4 @@ const styles = StyleSheet.create({
   link: { color: colors.action, fontSize: 14, fontWeight: '500' },
   filters: { gap: 12 },
   status: { fontSize: 16, fontWeight: '600' },
-});
+}));

@@ -36,7 +36,7 @@ function wrap(value: string, width: number): string[] {
   return lines;
 }
 
-export function buildTimetableGrid(rows: TimetableEntry[], identity?: { fullName: string; studentId: string }) {
+export function buildTimetableGrid(rows: TimetableEntry[], identity?: { fullName: string; studentId: string }, t: (text: string) => string = value => value) {
   const valid = rows.flatMap((row, index) => {
     const start = timeMinutes(row.startTime);
     const end = timeMinutes(row.endTime);
@@ -48,9 +48,9 @@ export function buildTimetableGrid(rows: TimetableEntry[], identity?: { fullName
   const width = LABEL_WIDTH + (endHour - startHour) * HOUR_WIDTH;
   const text = (x: number, y: number, value: string, size = 18, fill = '#162A3E', extra = '') =>
     `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" ${extra}>${escapeXml(value)}</text>`;
-  const parts = [text(24, 38, 'ตารางเรียนรายสัปดาห์', 30, '#162A3E', 'font-weight="600"')];
+  const parts = [text(24, 38, t('ตารางเรียนรายสัปดาห์'), 30, '#162A3E', 'font-weight="600"')];
   const headerY = identity ? 96 : 56;
-  if (identity) parts.push(text(24, 74, `${identity.fullName} · เลขนักศึกษา ${identity.studentId}`, 20, '#162A3E'));
+  if (identity) parts.push(text(24, 74, `${identity.fullName} · ${t(`เลขนักศึกษา ${identity.studentId}`)}`, 20, '#162A3E'));
   const courseColors = new Map<string, string>();
   for (const { row } of valid) {
     const key = `${row.courseCode}:${row.section}`;
@@ -73,11 +73,11 @@ export function buildTimetableGrid(rows: TimetableEntry[], identity?: { fullName
       const cardWidth = Math.max(1, (item.end - item.start) / 60 * HOUR_WIDTH - 8);
       const row = item.row;
       const lines = [
-        ...wrap(`${row.courseCode || 'ไม่ระบุรหัส'} · กลุ่ม ${row.section || '—'}`, cardWidth - 20),
-        ...wrap(row.courseName || 'ยังไม่ระบุชื่อวิชา', cardWidth - 20),
+        ...wrap(`${row.courseCode || t('ไม่ระบุรหัส')} · ${t(`กลุ่ม ${row.section || '—'}`)}`, cardWidth - 20),
+        ...wrap(row.courseName || t('ยังไม่ระบุชื่อวิชา'), cardWidth - 20),
         `${row.startTime} – ${row.endTime}`,
-        ...wrap(`ห้อง ${row.roomName || '—'}`, cardWidth - 20),
-        ...wrap(row.teacherName || 'ยังไม่ระบุผู้สอน', cardWidth - 20),
+        ...wrap(t(`ห้อง ${row.roomName || '—'}`), cardWidth - 20),
+        ...wrap(row.teacherName || t('ยังไม่ระบุผู้สอน'), cardWidth - 20),
       ];
       return { ...item, lane, cardWidth, lines };
     });
@@ -86,7 +86,7 @@ export function buildTimetableGrid(rows: TimetableEntry[], identity?: { fullName
     const dayHeight = laneHeights.reduce((sum, height) => sum + height, 0);
     parts.push(`<rect x="${LABEL_WIDTH}" y="${y}" width="${width - LABEL_WIDTH}" height="${dayHeight}" fill="${dayIndex % 2 ? '#F8FAFD' : '#FFFFFF'}"/>`);
     parts.push(`<rect x="0" y="${y}" width="${LABEL_WIDTH}" height="${dayHeight}" fill="${dayIndex % 2 ? '#DCE8F6' : '#C9DCF1'}"/>`);
-    parts.push(text(LABEL_WIDTH / 2, y + dayHeight / 2 + 8, DAY_NAMES[weekday], 20, '#162A3E', 'text-anchor="middle"'));
+    parts.push(text(LABEL_WIDTH / 2, y + dayHeight / 2 + 8, t(DAY_NAMES[weekday]), 20, '#162A3E', 'text-anchor="middle"'));
     for (let hour = startHour; hour <= endHour; hour++) {
       const x = LABEL_WIDTH + (hour - startHour) * HOUR_WIDTH;
       parts.push(`<path d="M${x} ${y}v${dayHeight}" stroke="#DCE5F0"/>`);

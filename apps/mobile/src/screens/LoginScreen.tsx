@@ -1,4 +1,4 @@
-import { colors } from '../ui/theme';
+import { FixedScheme, themes } from '../ui/theme';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, ActivityIndicator, AppState, Animated, Easing, Image, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,6 +10,12 @@ import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { supabase } from '../lib/supabase';
 import { getMobileAuthRedirectUri } from '../lib/auth-redirect';
+import { LanguageMenu } from '../ui/LanguageMenu';
+import { TextSwap } from '../ui/TextSwap';
+import { useLang, useT } from '../lib/preferences';
+
+// หน้าเข้าสู่ระบบมีสีของตัวเอง ใช้เหมือนกันทั้งสองโหมด
+const { colors } = themes.light;
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -20,6 +26,8 @@ interface Props {
 }
 
 export function LoginScreen({ error: initialError, transitionZoom, preparing = false }: Props) {
+  const t = useT();
+  const lang = useLang();
   const [signingIn, setLoading] = useState(false);
   const loading = signingIn || !!transitionZoom;
   const { width, height } = useWindowDimensions();
@@ -136,6 +144,7 @@ export function LoginScreen({ error: initialError, transitionZoom, preparing = f
   }
 
   return (
+    <FixedScheme value="light">
     <View ref={screenRef} style={styles.screen}>
       <View pointerEvents="none" style={StyleSheet.absoluteFill} accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Svg width="100%" height="100%" viewBox="0 0 400 850" preserveAspectRatio="xMidYMid slice">
@@ -175,23 +184,24 @@ export function LoginScreen({ error: initialError, transitionZoom, preparing = f
         </View>
 
         <Animated.View style={[styles.form, { opacity: entrance.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }), transform: [{ translateY: entrance.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }]}>
-          {error && <View style={styles.errorBox}><Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{error}</Text></View>}
+          {error && <View style={styles.errorBox}><Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{t(error)}</Text></View>}
           <Animated.View style={{ transform: [{ scale: press }] }}>
-            <Pressable accessibilityRole="button" accessibilityLabel="เข้าสู่ระบบด้วย Google" accessibilityState={{ disabled: loading, busy: loading }} style={({ pressed }) => [styles.button, pressed && styles.pressed]} onPress={signIn} onPressIn={() => animatePress(true)} onPressOut={() => animatePress(false)} disabled={loading}>
-              {loading ? <ActivityIndicator color={colors.ink} /> : <View style={styles.googleMark}><Svg width={21} height={21} viewBox="0 0 24 24" accessible={false}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t("เข้าสู่ระบบด้วย Google")} accessibilityState={{ disabled: loading, busy: loading }} style={({ pressed }) => [styles.button, pressed && styles.pressed]} onPress={signIn} onPressIn={() => animatePress(true)} onPressOut={() => animatePress(false)} disabled={loading}>
+              <View style={styles.googleMark}>{loading ? <ActivityIndicator color={colors.ink} /> : <Svg width={21} height={21} viewBox="0 0 24 24" accessible={false}>
                 <Path fill="#4285F4" d="M21.6 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-2 3.02v2.51h3.24c1.9-1.75 2.98-4.33 2.98-7.36Z" />
                 <Path fill="#34A853" d="M12 22c2.7 0 4.96-.9 6.62-2.41l-3.24-2.51c-.9.6-2.04.96-3.38.96-2.6 0-4.81-1.76-5.6-4.13H3.05v2.59A10 10 0 0 0 12 22Z" />
                 <Path fill="#FBBC05" d="M6.4 13.91a6 6 0 0 1 0-3.82V7.5H3.05a10 10 0 0 0 0 9l3.35-2.59Z" />
                 <Path fill="#EA4335" d="M12 5.96c1.47 0 2.79.51 3.82 1.5l2.86-2.86A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.95 5.5l3.35 2.59C7.19 7.72 9.4 5.96 12 5.96Z" />
-              </Svg></View>}
-              <Text style={styles.buttonText}>{loading ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบด้วย Google'}</Text>
+              </Svg>}</View>
+              <TextSwap id={`${lang} ${loading}`} reduced={motionReduced}><Text style={styles.buttonText}>{t(loading ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบด้วย Google')}</Text></TextSwap>
             </Pressable>
           </Animated.View>
-          <Text style={styles.subtitle}>สำหรับบัญชี <Text style={styles.domain}>@dpu.ac.th</Text></Text>
+          <TextSwap id={lang} order={1} reduced={motionReduced}><Text style={styles.subtitle}>{t('สำหรับบัญชี')} <Text style={styles.domain}>@dpu.ac.th</Text></Text></TextSwap>
         </Animated.View>
       </View>
       </ScrollView>
       </SafeAreaView>
+      <LanguageMenu reduced={motionReduced} disabled={loading} />
       {!motionReduced && <LoginClockIntro hidden={loading || !!error} />}
       {transitionZoom && emblemPosition && <Animated.View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.emblem, { position: 'absolute', left: emblemPosition.x, top: emblemPosition.y, transform: [...waitingTransform, { scale: transitionZoom.interpolate({ inputRange: [0, 1], outputRange: [1, Math.hypot(width, height) / 25] }) }] }]}>
         <Animated.View style={{ opacity: transitionZoom.interpolate({ inputRange: [0, 0.3, 1], outputRange: [1, 0, 0] }) }}>
@@ -199,13 +209,14 @@ export function LoginScreen({ error: initialError, transitionZoom, preparing = f
         </Animated.View>
       </Animated.View>}
     </View>
+    </FixedScheme>
   );
 }
 
 const styles = StyleSheet.create({
   safeContent: { flex: 1 },
   screen: { flex: 1, backgroundColor: '#102133', overflow: 'hidden' },
-  container: { flexGrow: 1, justifyContent: 'center', paddingVertical: 28 },
+  container: { flexGrow: 1, justifyContent: 'center', paddingVertical: 64 },
   content: { width: '100%', maxWidth: 420, paddingHorizontal: 20, paddingVertical: 32, borderWidth: 1, borderColor: 'rgba(205,225,245,0.24)', backgroundColor: 'rgba(13,29,47,0.84)', borderRadius: 26, boxShadow: '0 20px 48px rgba(6,16,28,0.45)', alignSelf: 'center' },
   brand: { fontSize: 32, lineHeight: 44, fontWeight: '700', color: colors.surface, letterSpacing: -1 },
   hero: { zIndex: 1, paddingBottom: 28, alignItems: 'center' },
@@ -218,8 +229,8 @@ const styles = StyleSheet.create({
   domain: { fontSize: 13, color: colors.surface, fontWeight: '500' },
   errorBox: { padding: 12, backgroundColor: colors.dangerBg, borderRadius: 12 },
   error: { fontSize: 15, lineHeight: 24, color: colors.danger },
-  button: { minHeight: 60, flexDirection: 'row', gap: 10, backgroundColor: colors.surface, borderRadius: 16, padding: 14, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
+  button: { minHeight: 60, backgroundColor: colors.surface, borderRadius: 16, paddingVertical: 14, paddingHorizontal: 46, justifyContent: 'center', marginTop: 8 },
   pressed: { opacity: 0.85 },
-  googleMark: { width: 32, height: 32, borderRadius: 9, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  googleMark: { position: 'absolute', left: 14, width: 32, height: 32, borderRadius: 9, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   buttonText: { color: colors.ink, fontSize: 16, fontWeight: '600', textAlign: 'center' },
 });

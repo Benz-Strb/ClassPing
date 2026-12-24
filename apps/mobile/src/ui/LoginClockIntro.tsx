@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Animated, Easing, Image, StyleSheet, useWindowDimensions } from 'react-native';
-import { colors } from './theme';
+import { themes } from './theme';
+
+// หน้าเข้าสู่ระบบมีสีของตัวเอง ใช้เหมือนกันทั้งสองโหมด
+const { colors } = themes.light;
 
 const duration = 1850;
 const clockFace = require('../../assets/classping-clock-face.png');

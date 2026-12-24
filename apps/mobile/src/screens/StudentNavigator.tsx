@@ -1,4 +1,4 @@
-import { layout, cardSurface, colors, typography, workspace } from '../ui/theme';
+import { layout, themed, useTheme } from '../ui/theme';
 import { AppIcon } from '../ui/AppIcon';
 import { ProfileAvatar } from '../ui/ProfileAvatar';
 import { useEffect, useState } from 'react';
@@ -14,6 +14,7 @@ import { CoursesScreen } from './CoursesScreen';
 import { DocumentsScreen } from './DocumentsScreen';
 import { AccountScreen } from './AccountScreen';
 import {StudentTabBar, TABS, type Tab} from '../ui/StudentTabBar';
+import { useT } from '../lib/preferences';
 
 
 export function StudentNavigator({ me, face, onEnroll, onRefresh, onSignOut }: {
@@ -25,6 +26,9 @@ export function StudentNavigator({ me, face, onEnroll, onRefresh, onSignOut }: {
   onRefresh: () => void;
   onSignOut: () => void;
 }) {
+  const t = useT();
+  const styles = useStyles();
+  const { colors } = useTheme();
   // เพิ่มทุกครั้งที่แอปกลับมาเปิด ให้แต่ละแท็บโหลดข้อมูลใหม่
   const [focusTick, setFocusTick] = useState(0);
   const [pulling, setPulling] = useState(false);
@@ -54,8 +58,8 @@ export function StudentNavigator({ me, face, onEnroll, onRefresh, onSignOut }: {
   const today = new Date().toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', weekday: 'long', day: 'numeric', month: 'long' });
   const needsFace = !!face && !face.complete;
   const enrollBanner = needsFace && <View style={styles.banner}>
-    <Text style={styles.secondary}>{me.pdpaConsentAt ? 'ยังลงทะเบียนใบหน้าไม่ครบ กล้องในห้องเรียนจะยังเช็คชื่อให้คุณไม่ได้' : 'ยังไม่ได้ยินยอมให้ใช้ข้อมูลใบหน้า อาจารย์จะเช็คชื่อให้แทน'}</Text>
-    <Pressable accessibilityRole="button" style={styles.action} onPress={onEnroll}><Text style={styles.actionText}>ลงทะเบียนใบหน้า</Text></Pressable>
+    <Text style={styles.secondary}>{t(me.pdpaConsentAt ? 'ยังลงทะเบียนใบหน้าไม่ครบ กล้องในห้องเรียนจะยังเช็คชื่อให้คุณไม่ได้' : 'ยังไม่ได้ยินยอมให้ใช้ข้อมูลใบหน้า อาจารย์จะเช็คชื่อให้แทน')}</Text>
+    <Pressable accessibilityRole="button" style={styles.action} onPress={onEnroll}><Text style={styles.actionText}>{t("ลงทะเบียนใบหน้า")}</Text></Pressable>
   </View>;
 
   useEffect(() => {
@@ -71,16 +75,16 @@ export function StudentNavigator({ me, face, onEnroll, onRefresh, onSignOut }: {
     <View style={[styles.main, wide && { paddingBottom: bottom }]}>
       <View style={[styles.header, { paddingHorizontal: width < layout.compact ? 16 : 24 }]}>
         <View style={styles.brandGroup} accessible accessibilityLabel="ClassPing"><View style={styles.brandMark}><Svg width={25} height={25} viewBox="0 0 64 64" fill="none" accessible={false}><Path d="M43 16a22 22 0 1 0 5 31m-24-16 8 8 19-22" stroke={colors.ink} strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" /></Svg></View><Text style={styles.wordmark}>ClassPing</Text></View>
-        <Pressable accessibilityLabel="เปิดข้อมูลบัญชี" onPress={() => navigate('account')} style={styles.avatarButton}><ProfileAvatar user={me} style={styles.avatar} textStyle={styles.avatarText} /></Pressable>
+        <Pressable accessibilityLabel={t("เปิดข้อมูลบัญชี")} onPress={() => navigate('account')} style={styles.avatarButton}><ProfileAvatar user={me} style={styles.avatar} textStyle={styles.avatarText} /></Pressable>
       </View>
       {TABS.map(({ key }) => visited.has(key) && <View key={key} style={[styles.scene, tab !== key && styles.hidden]} accessibilityElementsHidden={tab !== key} importantForAccessibility={tab === key ? 'auto' : 'no-hide-descendants'}>
         {key === 'home' && <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={pulling} tintColor={colors.action} onRefresh={() => { expireResponses(); setPulling(true); setPullTick((value) => value + 1); }} />}>
           <View style={styles.greeting}>
-            <Text accessibilityRole="header" maxFontSizeMultiplier={1.8} style={styles.homeName}>วันนี้ของคุณ</Text>
+            <Text accessibilityRole="header" maxFontSizeMultiplier={1.8} style={styles.homeName}>{t("วันนี้ของคุณ")}</Text>
             <Text style={styles.studentName}>{me.fullName ?? me.studentId}</Text>
             <View style={styles.dateRow}>
               <AppIcon name="calendar" size={17} color={colors.action} />
-              <Text style={styles.date}>{today}</Text>
+              <Text style={styles.date}>{t(today)}</Text>
             </View>
           </View>
           {enrollBanner}
@@ -91,7 +95,7 @@ export function StudentNavigator({ me, face, onEnroll, onRefresh, onSignOut }: {
           <View style={styles.shortcuts}>
             {(['courses', 'leave'] as const).map((key) => <Pressable key={key} onPress={() => navigate(key)} style={[styles.shortcut, key === 'courses' && styles.primaryShortcut]}>
               <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={key === 'courses' ? colors.onAction : colors.action} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><Path d={TABS.find(item => item.key === key)!.path} /></Svg>
-              <Text style={[styles.shortcutText, key === 'courses' && styles.primaryShortcutText]}>{key === 'courses' ? 'รายวิชาของฉัน' : 'เอกสารของฉัน'}</Text>
+              <Text style={[styles.shortcutText, key === 'courses' && styles.primaryShortcutText]}>{t(key === 'courses' ? 'รายวิชาของฉัน' : 'เอกสารของฉัน')}</Text>
             </Pressable>)}
           </View>
         </ScrollView>}
@@ -104,7 +108,7 @@ export function StudentNavigator({ me, face, onEnroll, onRefresh, onSignOut }: {
   </View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ workspace, colors, typography, cardSurface }) => StyleSheet.create({
   root: { flex: 1, backgroundColor: workspace.background },
   wide: { flexDirection: 'row-reverse' },
   main: { flex: 1, minWidth: 0 },
@@ -120,12 +124,12 @@ const styles = StyleSheet.create({
   avatarText: { color: colors.action, fontWeight: '600', fontSize: 18 },
   greeting: { gap: 3, padding: 16, borderRadius: 20, backgroundColor: workspace.tint },
   homeName: { ...typography.pageTitle, fontSize: 30, lineHeight: 42, color: colors.ink },
-  studentName: { fontSize: 16, color: colors.muted },
+  studentName: { fontSize: 16, color: workspace.onTint },
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10, alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20, backgroundColor: colors.surface },
   date: { fontSize: 14, color: colors.muted },
   shortcuts: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   shortcut: { flex: 1, minWidth: 130, minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  primaryShortcut: { backgroundColor: colors.action, borderColor: colors.action },
+  primaryShortcut: { backgroundColor: colors.fill, borderColor: colors.fill },
   shortcutText: { fontSize: 14, color: colors.action, fontWeight: '500' },
   primaryShortcutText: { color: colors.onAction },
   dashboard: { gap: 16 },
@@ -134,6 +138,6 @@ const styles = StyleSheet.create({
   widePanel: { flex: 1 },
   secondary: { fontSize: 16, color: colors.muted, lineHeight: 24 },
   banner: { gap: 10, padding: 16, borderRadius: 16, backgroundColor: workspace.tint },
-  action: { minHeight: 48, padding: 12, borderRadius: 12, backgroundColor: colors.action, alignItems: 'center', justifyContent: 'center' },
+  action: { minHeight: 48, padding: 12, borderRadius: 12, backgroundColor: colors.fill, alignItems: 'center', justifyContent: 'center' },
   actionText: { fontSize: 16, color: colors.onAction, fontWeight: '500' },
-});
+}));

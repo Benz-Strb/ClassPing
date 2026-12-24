@@ -1,5 +1,5 @@
 import Svg, { Path } from 'react-native-svg';
-import { colors } from './theme';
+import { useTheme } from './theme';
 
 const paths = {
   shield: 'm12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Zm-4 9 3 3 5-6',
@@ -19,11 +19,15 @@ const paths = {
   check: 'm5 12 4 4L19 6',
   logout: 'M9 4H4v16h5m5-13 5 5-5 5m-6-5h11',
   send: 'm4 4 17 8-17 8 3-8-3-8Zm3 8h14',
+  globe: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z',
+  moon: 'M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z',
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6',
 } as const;
 
 export type AppIconName = keyof typeof paths;
 
-export function AppIcon({ name, size = 22, color = colors.action }: { name: AppIconName; size?: number; color?: string }) {
-  return <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Path d={paths[name]} /></Svg>;
+export function AppIcon({ name, size = 22, color }: { name: AppIconName; size?: number; color?: string }) {
+  const { colors } = useTheme();
+  const stroke = color ?? colors.action;
+  return <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={stroke} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Path d={paths[name]} /></Svg>;
 }

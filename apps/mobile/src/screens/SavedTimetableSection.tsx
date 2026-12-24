@@ -4,8 +4,9 @@ import { apiGet } from '../lib/api';
 import { recall } from '../lib/memory';
 import type { TimetableEntry } from '../lib/timetable-grid';
 import { Pressable, Text } from '../ui/primitives';
-import { colors } from '../ui/theme';
+import { themed, useTheme } from '../ui/theme';
 import { TimetableGrid } from './TimetableGrid';
+import { useT } from '../lib/preferences';
 
 interface SavedTimetable {
   rows: TimetableEntry[];
@@ -14,6 +15,9 @@ interface SavedTimetable {
 }
 
 export function SavedTimetableSection({ active, refreshTick }: { active: boolean; refreshTick: number }) {
+  const t = useT();
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [data, setData] = useState<SavedTimetable | null>(() => recall<SavedTimetable | null>('/me/timetable') ?? null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -34,18 +38,18 @@ export function SavedTimetableSection({ active, refreshTick }: { active: boolean
   if (!data && !loading && !error) return null;
   return <View style={styles.surface}>
     {data && Date.parse(data.expiresAt) > Date.now() && <TimetableGrid rows={data.rows} identity={data.identity} inlinePreview />}
-    {loading && !data && <ActivityIndicator color={colors.action} accessibilityLabel="กำลังโหลดตารางเรียนที่บันทึก" />}
+    {loading && !data && <ActivityIndicator color={colors.action} accessibilityLabel={t("กำลังโหลดตารางเรียนที่บันทึก")} />}
     {error && <View style={styles.feedback}>
-      <Text style={styles.message}>โหลดตารางเรียนที่บันทึกไม่สำเร็จ</Text>
-      <Pressable onPress={() => setRetry(value => value + 1)} style={styles.retry}><Text style={styles.retryText}>ลองใหม่</Text></Pressable>
+      <Text style={styles.message}>{t("โหลดตารางเรียนที่บันทึกไม่สำเร็จ")}</Text>
+      <Pressable onPress={() => setRetry(value => value + 1)} style={styles.retry}><Text style={styles.retryText}>{t("ลองใหม่")}</Text></Pressable>
     </View>}
   </View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ colors }) => StyleSheet.create({
   surface: { padding: 16, borderRadius: 16, backgroundColor: colors.surface },
   feedback: { gap: 8, alignItems: 'flex-start' },
   message: { color: colors.muted, fontSize: 14, lineHeight: 22 },
   retry: { minHeight: 48, paddingHorizontal: 16, justifyContent: 'center', backgroundColor: colors.selected, borderRadius: 12 },
   retryText: { color: colors.action, fontSize: 14, fontWeight: '500' },
-});
+}));

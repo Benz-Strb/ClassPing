@@ -1,5 +1,5 @@
 import { SelectField } from '../ui/SelectField';
-import { cardSurface, colors, typography, workspace } from '../ui/theme';
+import { themed, useTheme } from '../ui/theme';
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, RefreshControl, StyleSheet, View } from 'react-native';
 import { Pressable, ScrollView, Text, TextInput } from '../ui/primitives';
@@ -23,6 +23,7 @@ import {
   type DocumentDetails,
 } from "../lib/leave";
 import type { LeaveRequest, LeaveSession } from "../lib/types";
+import { useT } from '../lib/preferences';
 
 const MAX_EVIDENCE_BYTES = 25 * 1024 * 1024;
 
@@ -34,6 +35,9 @@ interface Props {
 }
 
 export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
+  const t = useT();
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [refreshing, setRefreshing] = useState(false);
   const [sessions, setSessions] = useState<LeaveSession[] | null>(() => recall<LeaveSession[]>("/leave-requests/sessions") ?? null);
   const [requests, setRequests] = useState<LeaveRequest[] | null>(() => recall<LeaveRequest[]>("/leave-requests/mine") ?? null);
@@ -271,14 +275,14 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
     return (
       <View style={styles.center}>
         {loadError ? <>
-          <Text accessibilityRole="alert" style={styles.error}>{loadError}</Text>
+          <Text accessibilityRole="alert" style={styles.error}>{t(loadError)}</Text>
           <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => {
             setLoadError(null);
             void load().catch((cause: unknown) => setLoadError(cause instanceof Error ? cause.message : "โหลดระบบลาไม่สำเร็จ"));
-          }}><Text>ลองใหม่</Text></Pressable>
+          }}><Text>{t("ลองใหม่")}</Text></Pressable>
         </> : <ActivityIndicator color={colors.action} />}
         {onBack && <Pressable style={styles.secondary} onPress={onBack}>
-          <Text>กลับหน้าบัญชี</Text>
+          <Text>{t("กลับหน้าบัญชี")}</Text>
         </Pressable>}
       </View>
     );
@@ -306,24 +310,24 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
       }
     >
       <View style={styles.header}>
-        <View>
-          <Text style={styles.title}>ยื่นคำขอลา</Text>
-          <Text style={styles.help}>เลือกคาบได้หลายวันและแนบหลักฐานครั้งเดียว</Text>
+        <View style={styles.headerText}>
+          <Text style={styles.title}>{t("ยื่นคำขอลา")}</Text>
+          <Text style={styles.help}>{t("เลือกคาบได้หลายวันและแนบหลักฐานครั้งเดียว")}</Text>
         </View>
         {onBack && <Pressable style={styles.secondary} onPress={onBack}>
-          <Text>กลับ</Text>
+          <Text>{t("กลับ")}</Text>
         </Pressable>}
       </View>
-      {loadError && <Text style={styles.error}>{loadError}</Text>}
+      {loadError && <Text style={styles.error}>{t(loadError)}</Text>}
 
       <View style={styles.card}>
-        {availableSessions.length === 0 ? <Text style={styles.help}>ไม่มีคาบที่ยื่นลาได้</Text> : <>
-          <SelectField label="รายวิชา" placeholder="เลือกรายวิชาที่ต้องการลา" value={courseId}
+        {availableSessions.length === 0 ? <Text style={styles.help}>{t("ไม่มีคาบที่ยื่นลาได้")}</Text> : <>
+          <SelectField label={t("รายวิชา")} placeholder={t("เลือกรายวิชาที่ต้องการลา")} value={courseId}
             options={courses} disabled={busy}
             onChange={setCourseId} />
-          <SelectField key={courseId ?? 'no-course'} label="เพิ่มคาบที่ต้องการลา" placeholder={courseId ? 'เลือกวันและคาบเรียน' : 'เลือกรายวิชาก่อน'}
+          <SelectField key={courseId ?? 'no-course'} label={t("เพิ่มคาบที่ต้องการลา")} placeholder={t(courseId ? 'เลือกวันและคาบเรียน' : 'เลือกรายวิชาก่อน')}
             value={null} options={courseSessions.map(session => ({ value: session.id,
-              label: `${session.kind === 'exam' ? 'สอบ · ' : ''}${formatLeaveSession(session).split('\n').slice(1).join('\n')}${session.title ? ` · ${session.title}` : ''}`,
+              label: `${session.kind === 'exam' ? t('สอบ · ') : ''}${t(formatLeaveSession(session).split('\n').slice(1).join('\n'))}${session.title ? ` · ${session.title}` : ''}`,
             }))} onChange={(value) => {
               if (!value || sessionIds.length >= 30 || sessionIds.includes(value)) return;
               setSent(false);
@@ -341,21 +345,21 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
             style={styles.secondary}
             disabled={busy || reading}
             accessibilityRole="button"
-            accessibilityLabel={`นำคาบออก ${formatLeaveSession(session)}`}
+            accessibilityLabel={t(`นำคาบออก ${formatLeaveSession(session)}`)}
             onPress={() => setSessionIds(current => current.filter(id => id !== session.id))}
           >
-            <Text>{formatLeaveSession(session)} · นำออก</Text>
+            <Text>{t(`${formatLeaveSession(session)} · นำออก`)}</Text>
           </Pressable>
         ))}
 
         <SelectField
-          label="แนบหลักฐานการลา"
-          placeholder="เลือกวิธีแนบหลักฐาน"
+          label={t("แนบหลักฐานการลา")}
+          placeholder={t("เลือกวิธีแนบหลักฐาน")}
           value={null}
           options={[
-            { value: "camera", label: "ถ่ายรูป" },
-            { value: "photos", label: "เลือกจากคลังภาพ" },
-            { value: "files", label: "เลือกไฟล์ PDF / รูปภาพ" },
+            { value: "camera", label: t("ถ่ายรูป") },
+            { value: "photos", label: t("เลือกจากคลังภาพ") },
+            { value: "files", label: t("เลือกไฟล์ PDF / รูปภาพ") },
           ]}
           onChange={(source) => {
             if (source === "camera" || source === "photos" || source === "files") {
@@ -364,12 +368,12 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
           }}
           disabled={busy || reading}
         />
-        {evidence && <Text accessibilityLiveRegion="polite">ไฟล์ที่เลือก: {evidence.fileName}</Text>}
-        <Text style={styles.help}>รองรับ PDF, JPG และ PNG ขนาดไม่เกิน 25 MB · แนบได้ครั้งละ 1 ไฟล์</Text>
+        {evidence && <Text accessibilityLiveRegion="polite">{t(`ไฟล์ที่เลือก: ${evidence.fileName}`)}</Text>}
+        <Text style={styles.help}>{t("รองรับ PDF, JPG และ PNG ขนาดไม่เกิน 25 MB · แนบได้ครั้งละ 1 ไฟล์")}</Text>
         {reading ? (
           <View style={styles.readingStatus}>
             <ActivityIndicator color={colors.action} />
-            <Text style={styles.readingText}>กำลังอ่านข้อความจากหลักฐานอัตโนมัติ...</Text>
+            <Text style={styles.readingText}>{t("กำลังอ่านข้อความจากหลักฐานอัตโนมัติ...")}</Text>
           </View>
         ) : (
           <Pressable
@@ -377,52 +381,51 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
             onPress={readEvidence}
             disabled={busy || !sessionId || !evidence}
           >
-            <Text>{ocrText !== null ? "อ่านหลักฐานช่วยกรอกเหตุผลอีกครั้ง" : "อ่านหลักฐานช่วยกรอกเหตุผล"}</Text>
+            <Text>{t(ocrText !== null ? "อ่านหลักฐานช่วยกรอกเหตุผลอีกครั้ง" : "อ่านหลักฐานช่วยกรอกเหตุผล")}</Text>
           </Pressable>
         )}
-        {ocrError && <Text accessibilityRole="alert" style={styles.error}>{ocrError}</Text>}
-        {!reading && warnings.map((warning) => <Text key={warning} accessibilityRole="alert" style={styles.error}>{warning}</Text>)}
+        {ocrError && <Text accessibilityRole="alert" style={styles.error}>{t(ocrError)}</Text>}
+        {!reading && warnings.map((warning) => <Text key={warning} accessibilityRole="alert" style={styles.error}>{t(warning)}</Text>)}
         {ocrText !== null && (
           <View accessibilityLiveRegion="polite">
             <Text style={styles.help}>
-              {ocrText ? "ระบบแยกข้อมูลที่อ่านพบลงฟอร์มร่างแล้ว ตรวจสอบและแก้ไขก่อนส่ง" : "ไม่พบข้อความ กรุณากรอกข้อมูลเอง"}
+              {t(ocrText ? "ระบบแยกข้อมูลที่อ่านพบลงฟอร์มร่างแล้ว ตรวจสอบและแก้ไขก่อนส่ง" : "ไม่พบข้อความ กรุณากรอกข้อมูลเอง")}
             </Text>
           </View>
         )}
         <Text style={styles.help}>
-          OCR เป็นข้อมูลร่าง ไม่รับรองความแท้ของหลักฐาน
-          การอ่านร่างยังไม่ส่งคำขอลา
+          {t("OCR เป็นข้อมูลร่าง ไม่รับรองความแท้ของหลักฐาน การอ่านร่างยังไม่ส่งคำขอลา")}
         </Text>
 
 
-        <Text style={styles.heading}>ระบุเหตุผล</Text>
+        <Text style={styles.heading}>{t("ระบุเหตุผล")}</Text>
         <TextInput
-          accessibilityLabel="เหตุผลการลา"
+          accessibilityLabel={t("เหตุผลการลา")}
           multiline
           maxLength={1000}
           value={reason}
           onChangeText={setReason}
           editable={!busy}
-          placeholder="เช่น มีไข้สูง แพทย์ให้พักรักษาตัว"
+          placeholder={t("เช่น มีไข้สูง แพทย์ให้พักรักษาตัว")}
           style={styles.input}
         />
 
-        <Text style={styles.heading}>ข้อมูลร่างจากหลักฐาน</Text>
-        <Text style={styles.help}>ตรวจแก้ก่อนส่ง ช่องที่อ่านไม่พบเว้นว่างได้ วันที่เหล่านี้ไม่เปลี่ยนคาบเรียนที่เลือก</Text>
+        <Text style={styles.heading}>{t("ข้อมูลร่างจากหลักฐาน")}</Text>
+        <Text style={styles.help}>{t("ตรวจแก้ก่อนส่ง ช่องที่อ่านไม่พบเว้นว่างได้ วันที่เหล่านี้ไม่เปลี่ยนคาบเรียนที่เลือก")}</Text>
         {DOCUMENT_FIELDS.map(([key, label]) => (
           <View key={key}>
-            <Text>{label}</Text>
-            <TextInput accessibilityLabel={label} value={documentDetails[key]}
+            <Text>{t(label)}</Text>
+            <TextInput accessibilityLabel={t(label)} value={documentDetails[key]}
               maxLength={key === 'facility' ? 200 : 10} editable={!busy && !reading}
-              placeholder={key === 'facility' ? 'ชื่อสถานพยาบาล (ถ้ามี)' : 'ปปปป-ดด-วว เช่น 2569-11-08'}
+              placeholder={t(key === 'facility' ? 'ชื่อสถานพยาบาล (ถ้ามี)' : 'ปปปป-ดด-วว เช่น 2569-11-08')}
               onChangeText={value => setDocumentDetails(current => ({ ...current, [key]: value }))}
               style={styles.input} />
           </View>
         ))}
 
-        {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-        {wrongName && !reading && <Text style={styles.help}>ส่งไม่ได้ เพราะชื่อในหลักฐานไม่ตรงกับบัญชี กรุณาแนบไฟล์ใหม่</Text>}
-        {sent && !error && <Text accessibilityLiveRegion="polite" style={styles.sent}>ส่งคำขอลาแล้ว</Text>}
+        {error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
+        {wrongName && !reading && <Text style={styles.help}>{t("ส่งไม่ได้ เพราะชื่อในหลักฐานไม่ตรงกับบัญชี กรุณาแนบไฟล์ใหม่")}</Text>}
+        {sent && !error && <Text accessibilityLiveRegion="polite" style={styles.sent}>{t("ส่งคำขอลาแล้ว")}</Text>}
         <Pressable
           style={[styles.primary, (busy || reading || wrongName) && styles.disabled]}
           onPress={submit}
@@ -431,14 +434,14 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
           {submitting ? (
             <ActivityIndicator color={colors.ink} />
           ) : (
-            <Text style={styles.primaryText}>ส่งคำขอลา</Text>
+            <Text style={styles.primaryText}>{t("ส่งคำขอลา")}</Text>
           )}
         </Pressable>
       </View>
 
-      <Text style={styles.heading}>คำขอลาของฉัน</Text>
+      <Text style={styles.heading}>{t("คำขอลาของฉัน")}</Text>
       {requests.length === 0 ? (
-        <Text style={styles.help}>ยังไม่มีคำขอลา</Text>
+        <Text style={styles.help}>{t("ยังไม่มีคำขอลา")}</Text>
       ) : (
         requests.map((request) => (
           <View key={request.id} style={styles.card}>
@@ -447,19 +450,19 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
                 {request.session.courseCode}
               </Text>
               <Text style={[styles.status, styles[request.status]]}>
-                {LEAVE_STATUS_LABEL[request.status]}
+                {t(LEAVE_STATUS_LABEL[request.status])}
               </Text>
             </View>
-            <Text>{formatLeaveSession(request.session)}</Text>
-            <Text>เหตุผล: {request.reason}</Text>
+            <Text>{t(formatLeaveSession(request.session))}</Text>
+            <Text>{t(`เหตุผล: ${request.reason}`)}</Text>
             {DOCUMENT_FIELDS.map(([key, label]) => request.documentDetails?.[key] ? (
-              <Text key={key}>{label}: {request.documentDetails[key]}</Text>
+              <Text key={key}>{t(label)}: {request.documentDetails[key]}</Text>
             ) : null)}
             <Text style={styles.help}>
-              OCR: {OCR_STATUS_LABEL[request.ocrStatus]}
+              OCR: {t(OCR_STATUS_LABEL[request.ocrStatus])}
             </Text>
             {request.reviewNote && (
-              <Text>หมายเหตุจากอาจารย์: {request.reviewNote}</Text>
+              <Text>{t(`หมายเหตุจากอาจารย์: ${request.reviewNote}`)}</Text>
             )}
           </View>
         ))
@@ -468,7 +471,7 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ workspace, typography, colors, cardSurface }) => StyleSheet.create({
   container: { flexGrow: 1, width: "100%", maxWidth: 800, alignSelf: "center", padding: 24, gap: 16, backgroundColor: workspace.background },
   center: {
     flex: 1,
@@ -484,6 +487,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 12,
   },
+  headerText: { flexShrink: 1 },
   title: { ...typography.pageTitle },
   heading: { fontSize: 17, fontWeight: "500", marginTop: 12, color: colors.identity },
   help: { color: colors.muted, lineHeight: 20 },
@@ -510,7 +514,7 @@ const styles = StyleSheet.create({
   },
   primary: {
     minHeight: 48, justifyContent: "center",
-    backgroundColor: colors.action,
+    backgroundColor: colors.fill,
     borderRadius: 12,
     padding: 14,
     alignItems: "center",
@@ -555,4 +559,4 @@ const styles = StyleSheet.create({
     color: colors.action,
     fontWeight: "500",
   },
-});
+}));

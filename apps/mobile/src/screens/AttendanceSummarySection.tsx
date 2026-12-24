@@ -1,5 +1,5 @@
 import { SectionHeading } from '../ui/SectionHeading';
-import { colors, workspace } from '../ui/theme';
+import { themed, useTheme } from '../ui/theme';
 import { useEffect, useState } from "react";
 import { StudySkeleton, AttendanceMeter } from '../ui/StudyFeedback';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -9,6 +9,7 @@ import { recall } from "../lib/memory";
 import { formatRate } from "../lib/attendance";
 import type { AttendanceCounts, StudentAttendanceSummary } from "../lib/types";
 import { AttendanceCourseSection } from "./AttendanceCourseSection";
+import { useT } from '../lib/preferences';
 
 const STATUSES: {
   key: keyof Pick<
@@ -24,21 +25,23 @@ const STATUSES: {
   { key: "pending", label: "รอตรวจ" },
 ];
 
-const statusBackground = {
-  present: colors.successBg, late: colors.warningBg, absent: colors.dangerBg,
-  leave: colors.selected, pending: workspace.background,
-};
-
 function StatusCounts({ counts }: { counts: AttendanceCounts }) {
+  const t = useT();
+  const styles = useStyles();
+  const { colors, workspace } = useTheme();
+  const background = {
+    present: colors.successBg, late: colors.warningBg, absent: colors.dangerBg,
+    leave: colors.selected, pending: workspace.background,
+  };
   const {fontScale} = useWindowDimensions();
   return (
     <View style={styles.statsRow}>
       {STATUSES.map((status) => (
-        <View key={status.key} style={[styles.statItem, { backgroundColor: statusBackground[status.key] }, fontScale > 1.6 && styles.largeStatItem]}>
+        <View key={status.key} style={[styles.statItem, { backgroundColor: background[status.key] }, fontScale > 1.6 && styles.largeStatItem]}>
           <Text style={[styles.statNumber, styles[status.key]]}>
             {counts[status.key]}
           </Text>
-          <Text style={styles.statLabel}>{status.label}</Text>
+          <Text style={styles.statLabel}>{t(status.label)}</Text>
         </View>
       ))}
     </View>
@@ -61,6 +64,8 @@ export function AttendanceSummarySection({
   onSettled?: () => void;
   onOpenAccount?: () => void;
 }) {
+  const t = useT();
+  const styles = useStyles();
   const [data, setData] = useState<StudentAttendanceSummary | null>(() => recall<StudentAttendanceSummary>("/me/reports/attendance") ?? null);
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
@@ -92,36 +97,36 @@ export function AttendanceSummarySection({
 
   return (
     <View style={styles.section} accessibilityRole="summary">
-      <SectionHeading icon={mode === "courses" ? "book" : "chart"}>{mode === "courses" ? "รายวิชาของฉัน" : "สถิติการเข้าเรียน"}</SectionHeading>
+      <SectionHeading icon={mode === "courses" ? "book" : "chart"}>{t(mode === "courses" ? "รายวิชาของฉัน" : "สถิติการเข้าเรียน")}</SectionHeading>
 
       {error && (
         <View style={[styles.messageCard, onOpenAccount && styles.homeMessage]}>
-          <Text style={styles.muted}>{error}</Text>
+          <Text style={styles.muted}>{t(error)}</Text>
           {(!forbidden || onOpenAccount) && <Pressable
             accessibilityRole="button"
             style={styles.retryButton}
             onPress={forbidden ? onOpenAccount : () => setReloadKey((value) => value + 1)}
           >
-            <Text style={styles.retryText}>{forbidden ? "ตรวจสอบบัญชี" : "ลองใหม่"}</Text>
+            <Text style={styles.retryText}>{t(forbidden ? "ตรวจสอบบัญชี" : "ลองใหม่")}</Text>
           </Pressable>}
         </View>
       )}
       {forbidden ? null : !data ? !error && (
         <View style={[styles.messageCard, onOpenAccount && styles.homeMessage]}>
-          <StudySkeleton label="กำลังโหลดสถิติการเข้าเรียน" />
+          <StudySkeleton label={t("กำลังโหลดสถิติการเข้าเรียน")} />
         </View>
       ) : data.courses.length === 0 ? (
         <View style={[styles.messageCard, onOpenAccount && styles.homeMessage]}>
-          <Text style={styles.muted}>ยังไม่มีรายวิชาที่ลงทะเบียน</Text>
+          <Text style={styles.muted}>{t("ยังไม่มีรายวิชาที่ลงทะเบียน")}</Text>
         </View>
       ) : (
         <>
           {mode === "summary" && <View style={styles.overallCard}>
-            <View style={styles.overallHeading}><Text style={styles.cardLabel}>อัตราการเข้าเรียนรวม</Text><Text style={styles.rate}>{formatRate(data.summary.counts, data.summary.attendanceRate)}</Text></View>
+            <View style={styles.overallHeading}><Text style={styles.cardLabel}>{t("อัตราการเข้าเรียนรวม")}</Text><Text style={styles.rate}>{t(formatRate(data.summary.counts, data.summary.attendanceRate))}</Text></View>
             <AttendanceMeter rate={data.summary.attendanceRate} confirmed={data.summary.counts.total - data.summary.counts.pending} />
             <StatusCounts counts={data.summary.counts} />
             <Text style={styles.muted}>
-              รอตรวจยังไม่ใช่ผลยืนยันการเข้าเรียน
+              {t("รอตรวจยังไม่ใช่ผลยืนยันการเข้าเรียน")}
             </Text>
           </View>}
 
@@ -129,7 +134,7 @@ export function AttendanceSummarySection({
             <View key={course.id} style={styles.courseCard}>
               <Text style={styles.courseCode}>
                 {course.code}
-                {course.section ? ` · กลุ่ม ${course.section}` : ""}
+                {t(course.section ? ` · กลุ่ม ${course.section}` : "")}
               </Text>
               <Text style={styles.courseName}>{course.name}</Text>
               <StatusCounts counts={counts} />
@@ -143,9 +148,9 @@ export function AttendanceSummarySection({
                 }
               >
                 <Text style={styles.retryText}>
-                  {selectedCourse === course.id
+                  {t(selectedCourse === course.id
                     ? "ซ่อนรายละเอียด"
-                    : "ดูรายละเอียดรายคาบ"}
+                    : "ดูรายละเอียดรายคาบ")}
                 </Text>
               </Pressable>
               {selectedCourse === course.id && (
@@ -159,7 +164,7 @@ export function AttendanceSummarySection({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ colors, workspace }) => StyleSheet.create({
   section: { gap: 16 },
   messageCard: {
     minHeight: 64,
@@ -207,4 +212,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   retryText: { minHeight: 48, textAlignVertical: "center", paddingVertical: 12, color: colors.action, fontWeight: "600" },
-});
+}));

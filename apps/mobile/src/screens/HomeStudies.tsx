@@ -6,9 +6,12 @@ import { ApiError, apiGet } from '../lib/api';
 import { recall } from '../lib/memory';
 import type { StudentStudies } from '../lib/types';
 import { Pressable, Text } from '../ui/primitives';
-import { colors } from '../ui/theme';
+import { themed } from '../ui/theme';
+import { useT } from '../lib/preferences';
 
 export function HomeStudies({ refreshTick = 0, onOpenCourses, onOpenAccount }: { refreshTick?: number; onOpenCourses: () => void; onOpenAccount: () => void }) {
+  const t = useT();
+  const styles = useStyles();
   const {fontScale} = useWindowDimensions();
   const [data, setData] = useState<StudentStudies | null>(() => recall<StudentStudies>('/me/studies') ?? null);
   const [error, setError] = useState<number | null>(null);
@@ -22,19 +25,19 @@ export function HomeStudies({ refreshTick = 0, onOpenCourses, onOpenAccount }: {
   const sessions = data?.sessions.filter(session => session.onDate === data.from) ?? [];
   const time = (value: string) => new Date(value).toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' });
   return <View style={styles.section}>
-    <SectionHeading icon="calendar">คาบเรียนวันนี้</SectionHeading>
-    {error !== null && <View style={styles.feedback}><Text style={styles.muted}>{error === 403 ? 'บัญชีนี้ยังไม่มีสิทธิ์ดูตารางเรียน' : 'ยังโหลดตารางเรียนไม่ได้ กรุณาลองอีกครั้ง'}</Text><Pressable onPress={error === 403 ? onOpenAccount : () => setRevision(value => value + 1)} style={styles.retry}><Text style={styles.retryText}>{error === 403 ? 'ตรวจสอบบัญชี' : 'ลองใหม่'}</Text></Pressable></View>}
-    {error === 403 ? null : !data ? error === null && <StudySkeleton label="กำลังโหลดคาบเรียน" /> : sessions.length ? sessions.map(session => {
+    <SectionHeading icon="calendar">{t("คาบเรียนวันนี้")}</SectionHeading>
+    {error !== null && <View style={styles.feedback}><Text style={styles.muted}>{t(error === 403 ? 'บัญชีนี้ยังไม่มีสิทธิ์ดูตารางเรียน' : 'ยังโหลดตารางเรียนไม่ได้ กรุณาลองอีกครั้ง')}</Text><Pressable onPress={error === 403 ? onOpenAccount : () => setRevision(value => value + 1)} style={styles.retry}><Text style={styles.retryText}>{t(error === 403 ? 'ตรวจสอบบัญชี' : 'ลองใหม่')}</Text></Pressable></View>}
+    {error === 403 ? null : !data ? error === null && <StudySkeleton label={t("กำลังโหลดคาบเรียน")} /> : sessions.length ? sessions.map(session => {
       const course = data.courses.find(item => item.id === session.courseId);
-      return <Pressable key={session.id} onPress={onOpenCourses} style={[styles.lesson, fontScale > 1.6 && styles.lessonStacked]} accessibilityLabel={`ดูรายละเอียด ${course?.code ?? 'รายวิชา'}`}>
+      return <Pressable key={session.id} onPress={onOpenCourses} style={[styles.lesson, fontScale > 1.6 && styles.lessonStacked]} accessibilityLabel={t(`ดูรายละเอียด ${course?.code ?? t('รายวิชา')}`)}>
         <View style={[styles.time, fontScale > 1.6 && styles.timeExpanded]}><Text style={styles.startTime}>{time(session.startsAt)}</Text><Text style={styles.muted}>{time(session.endsAt)}</Text></View>
-        <View style={styles.details}><Text style={styles.code}>{course?.code}{course?.section ? ` · กลุ่ม ${course.section}` : ''}</Text><Text style={styles.courseName}>{course?.name}</Text><Text style={styles.muted}>{session.roomName || 'ยังไม่ระบุห้อง'} · {session.kind === 'exam' ? 'คาบสอบ' : 'คาบเรียน'}</Text></View>
+        <View style={styles.details}><Text style={styles.code}>{course?.code}{t(course?.section ? ` · กลุ่ม ${course.section}` : '')}</Text><Text style={styles.courseName}>{course?.name}</Text><Text style={styles.muted}>{session.roomName || t('ยังไม่ระบุห้อง')} · {t(session.kind === 'exam' ? 'คาบสอบ' : 'คาบเรียน')}</Text></View>
       </Pressable>;
-    }) : <View style={styles.empty}><Text style={styles.muted}>วันนี้ไม่มีคาบเรียนหรือสอบ</Text></View>}
+    }) : <View style={styles.empty}><Text style={styles.muted}>{t("วันนี้ไม่มีคาบเรียนหรือสอบ")}</Text></View>}
   </View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ colors }) => StyleSheet.create({
   empty: { backgroundColor: colors.subtle, alignItems: 'center', padding: 18, borderRadius: 12 },
   section: { gap: 14 },
   feedback: { gap: 4 },
@@ -49,4 +52,4 @@ const styles = StyleSheet.create({
   details: { flex: 1, minWidth: 120, gap: 2 },
   code: { fontSize: 15, fontWeight: '600', color: colors.action },
   muted: { fontSize: 14, lineHeight: 22, color: colors.muted },
-});
+}));

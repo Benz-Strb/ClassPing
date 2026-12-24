@@ -6,10 +6,11 @@ import * as ImagePicker from 'expo-image-picker';
 import { File } from 'expo-file-system';
 import { Pressable, Text, TextInput } from '../ui/primitives';
 import { SelectField } from '../ui/SelectField';
-import { colors } from '../ui/theme';
+import { themed, useTheme } from '../ui/theme';
 import { courseKey } from '../lib/uploaded-courses';
 import { ApiError, apiFetch } from '../lib/api';
 import { prepareDocument } from '../lib/face';
+import { useT } from '../lib/preferences';
 
 interface Row {
   courseCode: string; courseName: string; section: string; teacherName: string;
@@ -26,6 +27,9 @@ const days = ['อาทิตย์', 'จันทร์', 'อังคาร
 const fields = [['courseCode', 'รหัสวิชา', 'CE360'], ['courseName', 'ชื่อวิชา', 'ชื่อรายวิชา'], ['section', 'กลุ่มเรียน', '001'], ['teacherName', 'อาจารย์ผู้สอน', 'ชื่อและนามสกุล'], ['startTime', 'เวลาเริ่มเรียน', '09:00'], ['endTime', 'เวลาสิ้นสุดเรียน', '12:00'], ['roomName', 'ห้องเรียน / ออนไลน์', '51106 หรือ ออนไลน์']] as const;
 
 export function TimetableUpload({ onImported }: { onImported: () => void }) {
+  const t = useT();
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [identity, setIdentity] = useState<TimetableIdentity | null>(null);
   const [ownershipProof, setOwnershipProof] = useState<string | null>(null);
   const [hasRead, setHasRead] = useState(false);
@@ -116,24 +120,24 @@ export function TimetableUpload({ onImported }: { onImported: () => void }) {
   }
 
   function confirmReset() {
-    const message = 'ตารางที่อัปโหลดและการแก้ไขจะถูกลบจากบัญชี รายวิชาที่เข้าร่วมและประวัติการเข้าเรียนจะยังอยู่';
+    const message = t('ตารางที่อัปโหลดและการแก้ไขจะถูกลบจากบัญชี รายวิชาที่เข้าร่วมและประวัติการเข้าเรียนจะยังอยู่');
     if (Platform.OS === 'web') {
       if (window.confirm(message)) void resetUpload();
       return;
     }
-    Alert.alert('รีเซ็ตตารางเรียน?', message, [
-      { text: 'ยกเลิก', style: 'cancel' },
-      { text: 'รีเซ็ต', style: 'destructive', onPress: () => void resetUpload() },
+    Alert.alert(t('รีเซ็ตตารางเรียน?'), message, [
+      { text: t('ยกเลิก'), style: 'cancel' },
+      { text: t('รีเซ็ต'), style: 'destructive', onPress: () => void resetUpload() },
     ]);
   }
 
   function upload() {
     if (busy || persisted) return;
     if (Platform.OS === 'web') { void choose('file'); return; }
-    Alert.alert('อัปโหลดตารางเรียน', 'เลือกรูปภาพหรือ PDF ไม่เกิน 10 MB', [
-      { text: 'คลังรูปภาพ', onPress: () => void choose('photos') },
-      { text: 'เลือกไฟล์', onPress: () => void choose('file') },
-      { text: 'ยกเลิก', style: 'cancel' },
+    Alert.alert(t('อัปโหลดตารางเรียน'), t('เลือกรูปภาพหรือ PDF ไม่เกิน 10 MB'), [
+      { text: t('คลังรูปภาพ'), onPress: () => void choose('photos') },
+      { text: t('เลือกไฟล์'), onPress: () => void choose('file') },
+      { text: t('ยกเลิก'), style: 'cancel' },
     ]);
   }
   async function choose(source: 'file' | 'photos') {
@@ -188,80 +192,80 @@ export function TimetableUpload({ onImported }: { onImported: () => void }) {
   const matchedCount = new Set(matches?.flatMap(item => item.status === 'matched' && item.course ? [item.course.id] : [])).size;
   const saved = results.length > 0 && !results.some(result => result.status === 'failed');
   return <View style={[styles.panel, !hasRead && styles.emptyPanel]}>
-    {identity && <View style={styles.identityHeader}><Text style={styles.heading}>{identity.fullName}</Text><Text selectable style={styles.label}>เลขนักศึกษา {identity.studentId}</Text><Text style={styles.note}>{ownershipProof ? 'เลขนักศึกษาตรงกับบัญชีแล้ว' : 'ข้อมูลที่อ่านจากเอกสาร · ยังไม่ได้ตรวจสอบกับบัญชี'}</Text></View>}
+    {identity && <View style={styles.identityHeader}><Text style={styles.heading}>{identity.fullName}</Text><Text selectable style={styles.label}>{t(`เลขนักศึกษา ${identity.studentId}`)}</Text><Text style={styles.note}>{t(ownershipProof ? 'เลขนักศึกษาตรงกับบัญชีแล้ว' : 'ข้อมูลที่อ่านจากเอกสาร · ยังไม่ได้ตรวจสอบกับบัญชี')}</Text></View>}
     {hasRead && <Pressable style={styles.reset} disabled={!!busy} onPress={confirmReset}>
-      <Text style={styles.resetText}>รีเซ็ตตารางเรียนที่อัปโหลด</Text>
+      <Text style={styles.resetText}>{t("รีเซ็ตตารางเรียนที่อัปโหลด")}</Text>
     </Pressable>}
-    {!hasRead && !busy && !loadFailed && <Text style={styles.note}>ใช้ใบรายงานการลงทะเบียนหรือตารางรายสัปดาห์ที่เห็นชื่อและเลขทะเบียนครบ หากข้อความถูกตัด ให้ใช้ใบรายงานการลงทะเบียน</Text>}
+    {!hasRead && !busy && !loadFailed && <Text style={styles.note}>{t("ใช้ใบรายงานการลงทะเบียนหรือตารางรายสัปดาห์ที่เห็นชื่อและเลขทะเบียนครบ หากข้อความถูกตัด ให้ใช้ใบรายงานการลงทะเบียน")}</Text>}
     {!persisted && !loadFailed && <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!busy }}
       style={({ pressed }) => [styles.primary, styles.upload, pressed && styles.pressed, !!busy && styles.disabled]}
       disabled={!!busy} onPress={upload}>
       <Svg width={22} height={22} viewBox="0 0 24 24" accessibilityElementsHidden>
         <Path d="M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4" stroke={busy ? colors.muted : colors.onAction} strokeWidth={1.8} fill="none" strokeLinecap="round" strokeLinejoin="round" />
       </Svg>
-      <Text style={styles.primaryText}>{hasRead ? 'อัปโหลดตารางเรียนใหม่' : 'อัปโหลดตารางเรียน'}</Text>
+      <Text style={styles.primaryText}>{t(hasRead ? 'อัปโหลดตารางเรียนใหม่' : 'อัปโหลดตารางเรียน')}</Text>
     </Pressable>}
-    {busy && <View style={styles.busy}><ActivityIndicator color={colors.action} /><View style={styles.busyCopy}><Text accessibilityRole="alert" style={styles.label}>{busy}</Text><Text style={styles.note}>ระบบจะจัดข้อมูลเป็นการ์ดรายวิชาให้อัตโนมัติ</Text></View></View>}
-    {error && <View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.error}>{error}</Text>{loadFailed && <Pressable accessibilityRole="button" style={styles.textButton} onPress={() => void load()}><Text style={styles.link}>ลองใหม่</Text></Pressable>}</View>}
+    {busy && <View style={styles.busy}><ActivityIndicator color={colors.action} /><View style={styles.busyCopy}><Text accessibilityRole="alert" style={styles.label}>{t(busy)}</Text><Text style={styles.note}>{t("ระบบจะจัดข้อมูลเป็นการ์ดรายวิชาให้อัตโนมัติ")}</Text></View></View>}
+    {error && <View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>{loadFailed && <Pressable accessibilityRole="button" style={styles.textButton} onPress={() => void load()}><Text style={styles.link}>{t("ลองใหม่")}</Text></Pressable>}</View>}
     {hasRead && <>
 
-      {persisted && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.label}>บันทึกตารางเรียนไว้กับบัญชีแล้ว</Text><Text style={styles.note}>{expiresAt ? `เก็บถึง ${new Date(expiresAt).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'long', year: 'numeric' })} · ไม่ต้องอัปโหลดซ้ำระหว่างเทอม` : 'เก็บไว้ 5 เดือน · ไม่ต้องอัปโหลดซ้ำระหว่างเทอม'}</Text></View>}
+      {persisted && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.label}>{t("บันทึกตารางเรียนไว้กับบัญชีแล้ว")}</Text><Text style={styles.note}>{t(expiresAt ? `เก็บถึง ${new Date(expiresAt).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'long', year: 'numeric' })} · ไม่ต้องอัปโหลดซ้ำระหว่างเทอม` : 'เก็บไว้ 5 เดือน · ไม่ต้องอัปโหลดซ้ำระหว่างเทอม')}</Text></View>}
       <View style={styles.summary}>
-        <Text accessibilityRole="header" style={styles.heading}>รายวิชาที่อ่านได้</Text>
-        <Text style={styles.count}>{new Set(rows.map(row => courseKey(row.courseCode, row.section))).size} วิชา · {rows.length} ช่วงเรียน</Text>
+        <Text accessibilityRole="header" style={styles.heading}>{t("รายวิชาที่อ่านได้")}</Text>
+        <Text style={styles.count}>{t(`${new Set(rows.map(row => courseKey(row.courseCode, row.section))).size} วิชา · ${rows.length} ช่วงเรียน`)}</Text>
       </View>
-      <Text style={styles.note}>ตรวจรหัสวิชาและเลขกลุ่มเรียนก่อนยืนยัน</Text>
-      {warnings.map(warning => <Text key={warning} style={styles.note}>{warning}</Text>)}
-      {!rows.length && <View style={styles.feedback}><Text style={styles.label}>ยังไม่พบรายวิชาในไฟล์นี้</Text><Text style={styles.note}>ลองอัปโหลดรูปที่ชัดขึ้น ให้เห็นรหัสวิชาและรายละเอียดครบทั้งตาราง</Text></View>}
+      <Text style={styles.note}>{t("ตรวจรหัสวิชาและเลขกลุ่มเรียนก่อนยืนยัน")}</Text>
+      {warnings.map(warning => <Text key={warning} style={styles.note}>{t(warning)}</Text>)}
+      {!rows.length && <View style={styles.feedback}><Text style={styles.label}>{t("ยังไม่พบรายวิชาในไฟล์นี้")}</Text><Text style={styles.note}>{t("ลองอัปโหลดรูปที่ชัดขึ้น ให้เห็นรหัสวิชาและรายละเอียดครบทั้งตาราง")}</Text></View>}
       {rows.map((row, index) => {
         const result = results.find(item => item.index === index);
         const matched = matches?.[index]?.status === 'matched';
         return <View key={index} style={styles.row}>
           <View style={styles.cardTop}>
-            <Text style={styles.code}>{row.courseCode || 'ไม่พบรหัสวิชา'} · กลุ่ม {row.section || 'ยังไม่ระบุ'}</Text>
-            <Text style={[styles.badge, !matched && !persisted && styles.warningBadge]}>{persisted ? 'บันทึกแล้ว' : matched ? 'จับคู่ได้' : 'ตรวจสอบข้อมูล'}</Text>
+            <Text style={styles.code}>{t(`${row.courseCode || t('ไม่พบรหัสวิชา')} · กลุ่ม ${row.section || t('ยังไม่ระบุ')}`)}</Text>
+            <Text style={[styles.badge, !matched && !persisted && styles.warningBadge]}>{t(persisted ? 'บันทึกแล้ว' : matched ? 'จับคู่ได้' : 'ตรวจสอบข้อมูล')}</Text>
           </View>
-          <Text accessibilityRole="header" style={styles.courseTitle}>{row.courseName || 'ไม่พบชื่อวิชา'}</Text>
+          <Text accessibilityRole="header" style={styles.courseTitle}>{row.courseName || t('ไม่พบชื่อวิชา')}</Text>
           <View style={styles.schedule}>
-            <Text style={styles.scheduleText}>{row.weekday === null ? 'ยังไม่ระบุวัน' : `วัน${days[row.weekday]}`}</Text>
-            <Text style={styles.scheduleText}>{row.startTime && row.endTime ? `${row.startTime} – ${row.endTime}` : 'ยังไม่ระบุเวลา'}</Text>
+            <Text style={styles.scheduleText}>{t(row.weekday === null ? 'ยังไม่ระบุวัน' : `วัน${days[row.weekday]}`)}</Text>
+            <Text style={styles.scheduleText}>{t(row.startTime && row.endTime ? `${row.startTime} – ${row.endTime}` : 'ยังไม่ระบุเวลา')}</Text>
           </View>
           <View style={styles.details}>
-            <View style={styles.detail}><Text style={styles.note}>ห้องเรียน</Text><Text style={styles.detailValue}>{row.roomName || 'ยังไม่ระบุ'}</Text></View>
+            <View style={styles.detail}><Text style={styles.note}>{t("ห้องเรียน")}</Text><Text style={styles.detailValue}>{row.roomName || t('ยังไม่ระบุ')}</Text></View>
           </View>
-          <View style={styles.field}><Text style={styles.note}>อาจารย์ผู้สอน</Text><Text style={styles.detailValue}>{row.teacherName || 'ยังไม่ระบุ'}</Text></View>
+          <View style={styles.field}><Text style={styles.note}>{t("อาจารย์ผู้สอน")}</Text><Text style={styles.detailValue}>{row.teacherName || t('ยังไม่ระบุ')}</Text></View>
           {!persisted && editing === index && <View style={styles.editor}>
-            {fields.map(([key, label, placeholder]) => <View key={key} style={styles.field}><Text style={styles.label}>{label}</Text><TextInput accessibilityLabel={`${label} วิชาที่ ${index + 1}`} editable={!busy} style={styles.input} placeholder={placeholder} placeholderTextColor={colors.muted} value={row[key]} onChangeText={value => edit(rows.map((item, i) => i === index ? { ...item, [key]: value } : item))} /></View>)}
-            <SelectField label="วันเรียน" placeholder="เลือกวัน" value={row.weekday === null ? null : String(row.weekday)} disabled={!!busy} options={days.map((label, value) => ({ label, value: String(value) }))} onChange={value => edit(rows.map((item, i) => i === index ? { ...item, weekday: Number(value) } : item))} />
+            {fields.map(([key, label, placeholder]) => <View key={key} style={styles.field}><Text style={styles.label}>{t(label)}</Text><TextInput accessibilityLabel={t(`${label} วิชาที่ ${index + 1}`)} editable={!busy} style={styles.input} placeholder={placeholder} placeholderTextColor={colors.muted} value={row[key]} onChangeText={value => edit(rows.map((item, i) => i === index ? { ...item, [key]: value } : item))} /></View>)}
+            <SelectField label={t("วันเรียน")} placeholder={t("เลือกวัน")} value={row.weekday === null ? null : String(row.weekday)} disabled={!!busy} options={days.map((label, value) => ({ label: t(label), value: String(value) }))} onChange={value => edit(rows.map((item, i) => i === index ? { ...item, weekday: Number(value) } : item))} />
           </View>}
-          {result ? <Text accessibilityRole="alert" style={result.status === 'failed' ? styles.error : styles.link}>{result.message}</Text> : matches?.[index] && !matched && <Text style={styles.warningText}>{matches[index].message}</Text>}
+          {result ? <Text accessibilityRole="alert" style={result.status === 'failed' ? styles.error : styles.link}>{t(result.message)}</Text> : matches?.[index] && !matched && <Text style={styles.warningText}>{t(matches[index].message)}</Text>}
           {!persisted && <View style={styles.cardActions}>
-            <Pressable accessibilityRole="button" accessibilityLabel={`แก้ไขวิชา ${row.courseCode || index + 1}`} accessibilityState={{ expanded: editing === index, disabled: !!busy }} disabled={!!busy} style={styles.textButton} onPress={() => setEditing(editing === index ? null : index)}><Text style={styles.link}>{editing === index ? 'เสร็จสิ้นการแก้ไข' : 'แก้ไขข้อมูล'}</Text></Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={`ลบวิชา ${row.courseCode || index + 1}`} disabled={!!busy} style={styles.textButton} onPress={() => { edit(rows.filter((_, i) => i !== index)); setEditing(null); }}><Text style={styles.error}>ลบวิชา</Text></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={t(`แก้ไขวิชา ${row.courseCode || index + 1}`)} accessibilityState={{ expanded: editing === index, disabled: !!busy }} disabled={!!busy} style={styles.textButton} onPress={() => setEditing(editing === index ? null : index)}><Text style={styles.link}>{t(editing === index ? 'เสร็จสิ้นการแก้ไข' : 'แก้ไขข้อมูล')}</Text></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={t(`ลบวิชา ${row.courseCode || index + 1}`)} disabled={!!busy} style={styles.textButton} onPress={() => { edit(rows.filter((_, i) => i !== index)); setEditing(null); }}><Text style={styles.error}>{t("ลบวิชา")}</Text></Pressable>
           </View>}
         </View>;
       })}
       {rows.length > 0 && <View style={styles.footer}>
         <View style={styles.saveActions}>
-        <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!busy || persisted || !ownershipProof }} disabled={!!busy || persisted || !ownershipProof} style={[styles.primary, styles.saveButton, (!!busy || persisted) && styles.disabled]} onPress={() => void saveTimetable()}><Text style={styles.primaryText}>{persisted ? 'บันทึกแล้ว' : 'บันทึกการแก้ไข'}</Text></Pressable>
-          {persisted && <Pressable disabled={!!busy} style={styles.editButton} onPress={() => { setPersisted(false); setEditing(null); }}><Text style={styles.link}>แก้ไข</Text></Pressable>}
+        <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!busy || persisted || !ownershipProof }} disabled={!!busy || persisted || !ownershipProof} style={[styles.primary, styles.saveButton, (!!busy || persisted) && styles.disabled]} onPress={() => void saveTimetable()}><Text style={styles.primaryText}>{t(persisted ? 'บันทึกแล้ว' : 'บันทึกการแก้ไข')}</Text></Pressable>
+          {persisted && <Pressable disabled={!!busy} style={styles.editButton} onPress={() => { setPersisted(false); setEditing(null); }}><Text style={styles.link}>{t("แก้ไข")}</Text></Pressable>}
         </View>
-        <Text style={styles.note}>บันทึกอัตโนมัติ 5 เดือนหลังอัปโหลด หากแก้ไขข้อมูลให้กดบันทึกการแก้ไข</Text>
-        {!saved && (matches === null || matches.some(item => item.status !== 'matched')) && <Pressable accessibilityRole="button" disabled={!!busy} style={[styles.primary, !!busy && styles.disabled]} onPress={() => void match()}><Text style={styles.primaryText}>{matches === null ? 'ตรวจรหัสวิชาและกลุ่มเรียน' : 'ตรวจรหัสวิชาอีกครั้ง'}</Text></Pressable>}
-        {matchedCount > 0 && !!ownershipProof && <Pressable accessibilityRole="button" disabled={!!busy || saved} style={[styles.primary, (!!busy || saved) && styles.disabled]} onPress={() => void confirm()}><Text style={styles.primaryText}>{saved ? 'ยืนยันรายวิชาแล้ว' : `ยืนยันเพิ่ม ${matchedCount} วิชาที่จับคู่ได้`}</Text></Pressable>}
-        <Text style={styles.note}>ระบบจับคู่ด้วยรหัสวิชาและเลขกลุ่มเรียนเท่านั้น</Text>
+        <Text style={styles.note}>{t("บันทึกอัตโนมัติ 5 เดือนหลังอัปโหลด หากแก้ไขข้อมูลให้กดบันทึกการแก้ไข")}</Text>
+        {!saved && (matches === null || matches.some(item => item.status !== 'matched')) && <Pressable accessibilityRole="button" disabled={!!busy} style={[styles.primary, !!busy && styles.disabled]} onPress={() => void match()}><Text style={styles.primaryText}>{t(matches === null ? 'ตรวจรหัสวิชาและกลุ่มเรียน' : 'ตรวจรหัสวิชาอีกครั้ง')}</Text></Pressable>}
+        {matchedCount > 0 && !!ownershipProof && <Pressable accessibilityRole="button" disabled={!!busy || saved} style={[styles.primary, (!!busy || saved) && styles.disabled]} onPress={() => void confirm()}><Text style={styles.primaryText}>{t(saved ? 'ยืนยันรายวิชาแล้ว' : `ยืนยันเพิ่ม ${matchedCount} วิชาที่จับคู่ได้`)}</Text></Pressable>}
+        <Text style={styles.note}>{t("ระบบจับคู่ด้วยรหัสวิชาและเลขกลุ่มเรียนเท่านั้น")}</Text>
       </View>}
     </>}
   </View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ colors }) => StyleSheet.create({
   identityHeader: { gap: 4, paddingBottom: 16, borderBottomWidth: 1, borderColor: colors.border },
   panel: { gap: 16, paddingVertical: 16 }, emptyPanel: { flexGrow: 1, justifyContent: 'center' },
   row: { gap: 14, padding: 20, borderWidth: 1, borderColor: colors.border, borderRadius: 16, backgroundColor: colors.surface },
   reset: { minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.dangerBg },
   resetText: { color: colors.danger, fontSize: 15, fontWeight: '500' },
-  upload: { flexDirection: 'row', gap: 10, minHeight: 56 }, pressed: { backgroundColor: colors.actionHover },
+  upload: { flexDirection: 'row', gap: 10, minHeight: 56 }, pressed: { opacity: 0.85 },
   summary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginTop: 12 },
   saveActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   saveButton: { flex: 1 },
@@ -285,8 +289,8 @@ const styles = StyleSheet.create({
   heading: { color: colors.identity, fontSize: 18, lineHeight: 28, fontWeight: '600' },
   label: { color: colors.ink, fontSize: 16, lineHeight: 26 }, note: { color: colors.muted, fontSize: 14, lineHeight: 24 },
   field: { gap: 6 }, input: { minHeight: 48, borderWidth: 1, borderColor: colors.outline, borderRadius: 12, padding: 12, fontSize: 16, color: colors.ink },
-  link: { color: colors.action, fontSize: 16, lineHeight: 24 }, primary: { minHeight: 48, padding: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.action, borderRadius: 12 },
+  link: { color: colors.action, fontSize: 16, lineHeight: 24 }, primary: { minHeight: 48, padding: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.fill, borderRadius: 12 },
   primaryText: { color: colors.onAction, fontSize: 16, fontWeight: '600' }, disabled: { opacity: 0.5 },
   error: { color: colors.danger, fontSize: 16, lineHeight: 24 }, busy: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   feedback: { padding: 12, gap: 8, borderRadius: 12, backgroundColor: colors.selected },
-});
+}));

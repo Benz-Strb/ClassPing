@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Pressable, ScrollView, Text } from "../ui/primitives";
-import { colors, typography } from "../ui/theme";
+import { themed } from "../ui/theme";
 import { LeaveScreen } from "./LeaveScreen";
 import { TimetableUpload } from "./TimetableUpload";
+import { useT } from '../lib/preferences';
 
 export function DocumentsScreen({
   active,
@@ -14,19 +15,21 @@ export function DocumentsScreen({
   focusTick: number;
   onTimetableImported: () => void;
 }) {
+  const t = useT();
+  const styles = useStyles();
   const [section, setSection] = useState<"leave" | "timetable">("leave");
   const [visitedTimetable, setVisitedTimetable] = useState(false);
   return (
     <View style={styles.root}>
       <View style={styles.heading}>
         <Text accessibilityRole="header" style={styles.title}>
-          เอกสาร
+          {t("เอกสาร")}
         </Text>
         <View accessibilityRole="tablist" style={styles.tabs}>
           {(
             [
-              { key: "leave", label: "การลา" },
-              { key: "timetable", label: "อัปโหลดตารางเรียน" },
+              { key: "leave", label: t("การลา") },
+              { key: "timetable", label: t("อัปโหลดตารางเรียน") },
             ] as const
           ).map((item) => (
             <Pressable
@@ -40,7 +43,7 @@ export function DocumentsScreen({
               style={[styles.tab, section === item.key && styles.selected]}
             >
               <Text
-                style={section === item.key ? styles.selectedText : undefined}
+                style={[styles.tabText, section === item.key && styles.selectedText]}
               >
                 {item.label}
               </Text>
@@ -75,7 +78,7 @@ export function DocumentsScreen({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ typography, colors }) => StyleSheet.create({
   root: { flex: 1 },
   timetable: { padding: 24, flexGrow: 1, width: "100%", maxWidth: 800, alignSelf: "center" },
   hidden: { display: "none" },
@@ -90,6 +93,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: 10,
   },
-  selected: { backgroundColor: colors.surface, boxShadow: '0 2px 5px rgba(22,42,62,0.12)' },
+  selected: { backgroundColor: colors.raised, boxShadow: '0 2px 5px rgba(22,42,62,0.12)' },
+  tabText: { textAlign: "center" },
   selectedText: { color: colors.action, fontWeight: "600" },
-});
+}));

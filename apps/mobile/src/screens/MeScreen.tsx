@@ -1,4 +1,4 @@
-import { colors } from '../ui/theme';
+import { themed, useTheme } from '../ui/theme';
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Pressable, Text } from '../ui/primitives';
@@ -13,6 +13,7 @@ import { EnrollScreen } from "./EnrollScreen";
 import { IdentityScreen } from "./IdentityScreen";
 import { WebOnlyScreen } from "./WebOnlyScreen";
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useT } from '../lib/preferences';
 
 interface Props {
   onReady?: (success: boolean) => void;
@@ -20,6 +21,9 @@ interface Props {
 
 // นักศึกษาต้องยินยอมก่อน ยืนยันบัตร แล้วถ่ายรูปให้ครบ ถึงจะเห็นข้อมูลบัญชี
 export function MeScreen({ onReady }: Props) {
+  const t = useT();
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [me, setMe] = useState<Me | null>(null);
   const [face, setFace] = useState<FaceStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -86,7 +90,7 @@ export function MeScreen({ onReady }: Props) {
   if (error) {
     return (
       <SafeAreaView edges={['bottom']} style={styles.container}>
-        <Text style={styles.error}>{error}</Text>
+        <Text style={styles.error}>{t(error)}</Text>
         <Pressable
           accessibilityRole="button"
           style={styles.button}
@@ -95,10 +99,10 @@ export function MeScreen({ onReady }: Props) {
             setAttempt((value) => value + 1);
           }}
         >
-          <Text>ลองใหม่</Text>
+          <Text>{t("ลองใหม่")}</Text>
         </Pressable>
         <Pressable style={styles.button} onPress={signOut}>
-          <Text>ออกจากระบบ</Text>
+          <Text>{t("ออกจากระบบ")}</Text>
         </Pressable>
       </SafeAreaView>
     );
@@ -184,7 +188,7 @@ export function MeScreen({ onReady }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ colors }) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
   content: { flexGrow: 1, padding: 24, gap: 10 },
   container: {
@@ -215,4 +219,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginTop: 8,
   },
-});
+}));

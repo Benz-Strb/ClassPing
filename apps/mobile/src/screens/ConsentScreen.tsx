@@ -1,11 +1,12 @@
 import { EnrollmentProgress } from '../ui/EnrollmentProgress';
 import { AppIcon } from '../ui/AppIcon';
-import { colors, typography, workspace } from '../ui/theme';
+import { themed, useTheme } from '../ui/theme';
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Pressable, ScrollView, Text } from '../ui/primitives';
 import { apiFetch } from '../lib/api';
 import type { Me } from '../lib/types';
+import { useT } from '../lib/preferences';
 
 // ใบหน้าเป็นข้อมูลอ่อนไหวตาม PDPA ต้องขอแยกต่างหากและบอกให้ครบก่อนเปิดกล้อง
 const PARAGRAPHS = [
@@ -30,6 +31,9 @@ interface Props {
 }
 
 export function ConsentScreen({ onAccepted, onContinueWithout, onSignOut }: Props) {
+  const t = useT();
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [declined, setDeclined] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,18 +53,18 @@ export function ConsentScreen({ onAccepted, onContinueWithout, onSignOut }: Prop
     return (
       <ScrollView contentContainerStyle={styles.center}>
         <View style={styles.heroIcon}><AppIcon name="shield" size={32} /></View>
-        <Text accessibilityRole="header" style={styles.title}>เลือกใช้งานได้ตามสะดวก</Text>
+        <Text accessibilityRole="header" style={styles.title}>{t("เลือกใช้งานได้ตามสะดวก")}</Text>
         <Text style={styles.body}>
-          กล้องจะยังเช็คชื่อให้คุณไม่ได้ อาจารย์จะเช็คชื่อให้แทน ถ้าเปลี่ยนใจ กดลงทะเบียนใบหน้าในแอปได้ทุกเมื่อ ระบบจะถามยินยอมอีกครั้งตอนเปิดแอปใหม่
+          {t("กล้องจะยังเช็คชื่อให้คุณไม่ได้ อาจารย์จะเช็คชื่อให้แทน ถ้าเปลี่ยนใจ กดลงทะเบียนใบหน้าในแอปได้ทุกเมื่อ ระบบจะถามยินยอมอีกครั้งตอนเปิดแอปใหม่")}
         </Text>
         <Pressable accessibilityRole="button" style={styles.primary} onPress={onContinueWithout}>
-          <Text style={styles.primaryText}>เข้าใช้งานแอป</Text>
+          <Text style={styles.primaryText}>{t("เข้าใช้งานแอป")}</Text>
         </Pressable>
         <Pressable style={styles.secondary} onPress={() => setDeclined(false)}>
-          <Text>กลับไปอ่านอีกครั้ง</Text>
+          <Text>{t("กลับไปอ่านอีกครั้ง")}</Text>
         </Pressable>
         <Pressable style={styles.link} onPress={onSignOut}>
-          <Text style={styles.linkText}>ออกจากระบบ</Text>
+          <Text style={styles.linkText}>{t("ออกจากระบบ")}</Text>
         </Pressable>
       </ScrollView>
     );
@@ -71,25 +75,25 @@ export function ConsentScreen({ onAccepted, onContinueWithout, onSignOut }: Prop
       <ScrollView contentContainerStyle={styles.content}>
         <EnrollmentProgress current={0} />
         <View style={styles.heroIcon}><AppIcon name="shield" size={32} /></View>
-        <Text accessibilityRole="header" style={styles.title}>ยินยอมให้ใช้ข้อมูลใบหน้า</Text>
+        <Text accessibilityRole="header" style={styles.title}>{t("ยินยอมให้ใช้ข้อมูลใบหน้า")}</Text>
         <View style={styles.reading}>
         {PARAGRAPHS.map((text) => (
           <Text key={text} style={styles.body}>
-            {text}
+            {t(text)}
           </Text>
         ))}
         </View>
         <View style={styles.notice}>
-        <View style={styles.noticeHeading}><AppIcon name="camera" size={20} /><Text style={styles.subtitle}>กล้องในห้องเรียนและห้องสอบ</Text></View>
+        <View style={styles.noticeHeading}><AppIcon name="camera" size={20} /><Text style={styles.subtitle}>{t("กล้องในห้องเรียนและห้องสอบ")}</Text></View>
         {CCTV_PARAGRAPHS.map((text) => (
           <Text key={text} style={styles.note}>
-            {text}
+            {t(text)}
           </Text>
         ))}
         </View>
       </ScrollView>
       <View style={styles.footer}>
-        {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+        {error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
         <Pressable
           style={[styles.primary, saving && styles.disabled]}
           onPress={accept}
@@ -99,18 +103,18 @@ export function ConsentScreen({ onAccepted, onContinueWithout, onSignOut }: Prop
           {saving ? (
             <ActivityIndicator color={colors.ink} />
           ) : (
-            <Text style={styles.primaryText}>ยินยอม</Text>
+            <Text style={styles.primaryText}>{t("ยินยอม")}</Text>
           )}
         </Pressable>
         <Pressable style={styles.secondary} onPress={() => setDeclined(true)} disabled={saving}>
-          <Text>ไม่ยินยอม</Text>
+          <Text>{t("ไม่ยินยอม")}</Text>
         </Pressable>
       </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ workspace, colors, typography }) => StyleSheet.create({
   root: { flex: 1, backgroundColor: workspace.background },
   content: { padding: 24, gap: 20, maxWidth: 640 },
   center: { flexGrow: 1, justifyContent: 'center', padding: 24, gap: 12, backgroundColor: workspace.background },
@@ -124,10 +128,10 @@ const styles = StyleSheet.create({
   note: { fontSize: 14, lineHeight: 24, color: colors.muted },
   footer: { width: "100%", maxWidth: 640, alignSelf: "center", padding: 24, paddingBottom: 16, gap: 10, backgroundColor: colors.surface },
   error: { color: colors.danger },
-  primary: { minHeight: 52, justifyContent: "center", backgroundColor: colors.action, borderRadius: 12, padding: 14, alignItems: 'center' },
+  primary: { minHeight: 52, justifyContent: "center", backgroundColor: colors.fill, borderRadius: 12, padding: 14, alignItems: 'center' },
   primaryText: { color: colors.onAction, fontSize: 16 },
   secondary: { minHeight: 52, justifyContent: "center", borderWidth: 1, borderColor: colors.outline, borderRadius: 12, padding: 14, alignItems: 'center' },
   disabled: { opacity: 0.5 },
   link: { alignItems: 'center', padding: 8 },
   linkText: { color: colors.muted },
-});
+}));

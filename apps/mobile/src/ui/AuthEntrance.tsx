@@ -2,8 +2,11 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AccessibilityInfo, Animated, Easing, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { LoginScreen } from '../screens/LoginScreen';
-import { colors } from './theme';
+import { themes } from './theme';
 import { Text } from './primitives';
+
+// หน้าเข้าสู่ระบบมีสีของตัวเอง ใช้เหมือนกันทั้งสองโหมด
+const { colors } = themes.light;
 
 interface Props {
   children: (onReady: (success: boolean) => void) => ReactNode;

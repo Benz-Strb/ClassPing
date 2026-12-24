@@ -1,6 +1,6 @@
 import { EnrollmentProgress } from '../ui/EnrollmentProgress';
 import { AppIcon } from '../ui/AppIcon';
-import { colors, typography, workspace } from '../ui/theme';
+import { themed, useTheme, themes } from '../ui/theme';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Linking, ScrollView as NativeScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Pressable, Text } from '../ui/primitives';
@@ -10,6 +10,7 @@ import { ApiError, apiFetch } from '../lib/api';
 import { discardCached, uploadPose, verifyIdentity } from '../lib/face';
 import { nextShotDelay } from '../lib/enroll-pace';
 import type { FaceStatus, Pose } from '../lib/types';
+import { useT } from '../lib/preferences';
 
 const POSES: Pose[] = ['front', 'left', 'right', 'up', 'down'];
 
@@ -40,8 +41,8 @@ const ARC_AT: Partial<Record<Pose, number>> = { up: -90, right: 0, down: 90, lef
 const PICTURE_SIZE = '1280x720';
 
 const GREY = 'rgba(255,255,255,0.35)';
-const BLUE = workspace.cameraActive;
-const GREEN = workspace.cameraComplete;
+const BLUE = themes.light.workspace.cameraActive;
+const GREEN = themes.light.workspace.cameraComplete;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -69,6 +70,9 @@ export function EnrollScreen({
   onComplete,
   onSignOut,
 }: Props) {
+  const t = useT();
+  const styles = useStyles();
+  const { colors, workspace } = useTheme();
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
   const window = useWindowDimensions();
@@ -195,19 +199,19 @@ export function EnrollScreen({
       <NativeScrollView style={styles.permissionRoot} contentContainerStyle={styles.center}>
         <EnrollmentProgress current={2} />
         <View style={styles.permissionIcon}><AppIcon name="camera" size={36} /></View>
-        <Text accessibilityRole="header" style={styles.permissionTitle}>พร้อมสแกนใบหน้า</Text>
-        <Text style={styles.body}>ใช้กล้องหน้าสแกน 5 มุม เลือกที่ที่แสงส่องถึงใบหน้า แล้วขยับตามคำแนะนำบนหน้าจอ</Text>
+        <Text accessibilityRole="header" style={styles.permissionTitle}>{t("พร้อมสแกนใบหน้า")}</Text>
+        <Text style={styles.body}>{t("ใช้กล้องหน้าสแกน 5 มุม เลือกที่ที่แสงส่องถึงใบหน้า แล้วขยับตามคำแนะนำบนหน้าจอ")}</Text>
         {permission.canAskAgain ? (
           <Pressable style={styles.primary} onPress={requestPermission}>
-            <Text style={styles.primaryText}>อนุญาตใช้กล้อง</Text>
+            <Text style={styles.primaryText}>{t("อนุญาตใช้กล้อง")}</Text>
           </Pressable>
         ) : (
           <Pressable style={styles.primary} onPress={() => Linking.openSettings()}>
-            <Text style={styles.primaryText}>เปิดการตั้งค่า</Text>
+            <Text style={styles.primaryText}>{t("เปิดการตั้งค่า")}</Text>
           </Pressable>
         )}
         <Pressable style={styles.link} onPress={onSignOut}>
-          <Text style={styles.linkGrey}>ออกจากระบบ</Text>
+          <Text style={styles.linkGrey}>{t("ออกจากระบบ")}</Text>
         </Pressable>
       </NativeScrollView>
     );
@@ -218,8 +222,8 @@ export function EnrollScreen({
   const direction = pose && ARC_AT[pose];
   const progress = (
     <View style={styles.top}>
-      <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={1.4}>สแกนใบหน้า</Text>
-      <Text style={styles.progressText} maxFontSizeMultiplier={1.6} accessibilityLiveRegion="polite">สำเร็จ {done.length} จาก {POSES.length} มุม</Text>
+      <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={1.4}>{t("สแกนใบหน้า")}</Text>
+      <Text style={styles.progressText} maxFontSizeMultiplier={1.6} accessibilityLiveRegion="polite">{t(`สำเร็จ ${done.length} จาก ${POSES.length} มุม`)}</Text>
     </View>
   );
 
@@ -278,7 +282,7 @@ export function EnrollScreen({
             <Path
               d="M-6 -7 L1 0 L-6 7"
               transform={`translate(${ring / 2} ${ring / 2}) rotate(${direction}) translate(${r + 20} 0)`}
-              stroke={colors.surface} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" fill="none"
+              stroke={colors.onAction} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" fill="none"
             />
           )}
         </Svg>
@@ -291,25 +295,25 @@ export function EnrollScreen({
       >
         {landscape && progress}
         <View style={styles.sheet}>
-          <Text style={styles.hint} accessibilityLiveRegion="polite">{pose ? HINT[pose] : 'สแกนครบแล้ว'}</Text>
-          <View style={styles.poseSteps} accessible accessibilityLabel={`สแกนสำเร็จ ${done.length} จาก ${POSES.length} มุม`}>
+          <Text style={styles.hint} accessibilityLiveRegion="polite">{pose ? t(HINT[pose]) : t('สแกนครบแล้ว')}</Text>
+          <View style={styles.poseSteps} accessible accessibilityLabel={t(`สแกนสำเร็จ ${done.length} จาก ${POSES.length} มุม`)}>
             {POSES.map((p, index) => <View key={p} style={styles.poseStep}>
               <View style={[styles.poseTrack, done.includes(p) ? styles.completeTrack : p === pose && styles.currentTrack]} />
-              <View style={styles.poseLabel}>{done.includes(p) && <AppIcon name="check" size={14} color={colors.success} />}<Text style={[styles.poseText, done.includes(p) && styles.completeText, p === pose && styles.activePoseText]}>{['ตรง', 'ซ้าย', 'ขวา', 'เงย', 'ก้ม'][index]}</Text></View>
+              <View style={styles.poseLabel}>{done.includes(p) && <AppIcon name="check" size={14} color={colors.success} />}<Text style={[styles.poseText, done.includes(p) && styles.completeText, p === pose && styles.activePoseText]}>{[t('ตรง'), t('ซ้าย'), t('ขวา'), t('เงย'), t('ก้ม')][index]}</Text></View>
             </View>)}
           </View>
           {stopped ? (
             <>
-              <Text accessibilityRole="alert" style={styles.error}>{stopped}</Text>
+              <Text accessibilityRole="alert" style={styles.error}>{t(stopped)}</Text>
               <Pressable style={styles.primary} onPress={() => setStopped(null)}>
-                <Text style={styles.primaryText}>ลองอีกครั้ง</Text>
+                <Text style={styles.primaryText}>{t("ลองอีกครั้ง")}</Text>
               </Pressable>
             </>
           ) : (
             <View style={styles.feedback}>
               {!message && pose && <ActivityIndicator size="small" color={colors.action} />}
               <Text style={[styles.message, !!message && styles.notice]} accessibilityLiveRegion="polite">
-                {message ?? (!pose ? 'สแกนครบทั้ง 5 มุม' : ready ? 'กำลังสแกน…' : 'กำลังเปิดกล้อง…')}
+                {message ? t(message) : (t(!pose ? 'สแกนครบทั้ง 5 มุม' : ready ? 'กำลังสแกน…' : 'กำลังเปิดกล้อง…'))}
               </Text>
             </View>
           )}
@@ -320,11 +324,11 @@ export function EnrollScreen({
               style={styles.link}
               onPress={() => onCardRejected('เลือกภาพบัตรใหม่ได้เลย')}
             >
-              <Text style={styles.linkLight}>เปลี่ยนภาพบัตร</Text>
+              <Text style={styles.linkLight}>{t("เปลี่ยนภาพบัตร")}</Text>
             </Pressable>
           )}
           <Pressable style={styles.link} onPress={onSignOut}>
-            <Text style={styles.linkLight}>ออกจากระบบ</Text>
+            <Text style={styles.linkLight}>{t("ออกจากระบบ")}</Text>
           </Pressable>
         </View>
       </NativeScrollView>
@@ -332,7 +336,7 @@ export function EnrollScreen({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ workspace, typography, colors }) => StyleSheet.create({
   root: { flex: 1, backgroundColor: workspace.camera },
   clip: { overflow: 'hidden' },
   permissionRoot: { flex: 1, backgroundColor: workspace.background },
@@ -341,13 +345,13 @@ const styles = StyleSheet.create({
   permissionIcon: { width: 80, height: 80, backgroundColor: colors.selected, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   header: { position: 'absolute', top: 10, left: 12, right: 12 },
   top: { alignItems: 'center', gap: 4 },
-  title: { color: colors.surface, fontSize: 24, lineHeight: 34, fontWeight: '600', textAlign: 'center' },
+  title: { color: colors.onAction, fontSize: 24, lineHeight: 34, fontWeight: '600', textAlign: 'center' },
   progressText: { color: '#D5E6F7', fontSize: 14, lineHeight: 22, paddingHorizontal: 14, paddingVertical: 3, borderRadius: 18, backgroundColor: '#243E58' },
   poseSteps: { flexDirection: 'row', gap: 6 },
   poseStep: { flex: 1, gap: 8 },
   poseTrack: { height: 5, borderRadius: 3, backgroundColor: colors.border },
   completeTrack: { backgroundColor: colors.success },
-  currentTrack: { backgroundColor: colors.action },
+  currentTrack: { backgroundColor: colors.fill },
   completeText: { color: colors.success },
   poseLabel: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 2 },
   poseText: { color: colors.muted, fontSize: 12, lineHeight: 20, textAlign: 'center' },
@@ -362,9 +366,9 @@ const styles = StyleSheet.create({
   links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly' },
   error: { color: colors.danger, backgroundColor: colors.dangerBg, padding: 12, borderRadius: 12, fontSize: 16, textAlign: 'center' },
   body: { fontSize: 15, lineHeight: 24, color: colors.muted },
-  primary: { minHeight: 52, justifyContent: 'center', backgroundColor: colors.action, borderRadius: 12, paddingVertical: 14, paddingHorizontal: 32, alignItems: 'center' },
+  primary: { minHeight: 52, justifyContent: 'center', backgroundColor: colors.fill, borderRadius: 12, paddingVertical: 14, paddingHorizontal: 32, alignItems: 'center' },
   primaryText: { color: colors.onAction, fontSize: 16 },
   link: { minHeight: 48, alignItems: 'center', justifyContent: 'center', padding: 8 },
   linkGrey: { color: colors.muted },
   linkLight: { color: colors.onAction, fontSize: 14, lineHeight: 24 },
-});
+}));

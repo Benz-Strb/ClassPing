@@ -2,7 +2,8 @@ import {useCallback, useEffect, useLayoutEffect, useRef, useState, type Componen
 import {AccessibilityInfo, Animated, Easing, ScrollView, StyleSheet, View, type LayoutChangeEvent} from 'react-native';
 import Svg, {Path} from 'react-native-svg';
 import {Pressable, Text} from './primitives';
-import {colors, workspace} from './theme';
+import { themed, useTheme } from './theme';
+import { useT } from '../lib/preferences';
 
 export const TABS = [
   {key: 'home', label: 'หน้าหลัก', path: 'M3 10 12 3l9 7v11h-6v-7H9v7H3Z'},
@@ -24,6 +25,9 @@ function TabItem({item, selected, localIndicator, wide, motion, onPress, onLayou
   onPress: () => void;
   onLayout: (event: LayoutChangeEvent) => void;
 }) {
+  const t = useT();
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [press] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
@@ -41,7 +45,7 @@ function TabItem({item, selected, localIndicator, wide, motion, onPress, onLayou
 
   return <Pressable
     accessibilityRole="tab"
-    accessibilityLabel={item.label}
+    accessibilityLabel={t(item.label)}
     accessibilityState={{selected}}
     onPress={onPress}
     onPressIn={() => animatePress(true)}
@@ -52,11 +56,12 @@ function TabItem({item, selected, localIndicator, wide, motion, onPress, onLayou
     <Animated.View style={[styles.icon, localIndicator && selected && styles.selectedIcon, {transform: [{scale: press}]}]}>
       <Svg width={23} height={23} viewBox="0 0 24 24" fill="none" stroke={selected ? colors.onAction : colors.muted} strokeWidth={selected ? 2 : 1.7} strokeLinecap="round" strokeLinejoin="round"><Path d={item.path}/></Svg>
     </Animated.View>
-    <Text maxFontSizeMultiplier={1.3} style={[styles.label, selected && styles.selectedLabel]}>{item.label}</Text>
+    <Text maxFontSizeMultiplier={1.3} style={[styles.label, selected && styles.selectedLabel]}>{t(item.label)}</Text>
   </Pressable>;
 }
 
 export function StudentTabBar({tab, wide, bottom, onNavigate}: {tab: Tab; wide: boolean; bottom: number; onNavigate: (tab: Tab) => void}) {
+  const styles = useStyles();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const positions = useRef<Partial<Record<Tab, number>>>({});
   const [centers, setCenters] = useState<Partial<Record<Tab, number>>>({});
@@ -127,7 +132,7 @@ export function StudentTabBar({tab, wide, bottom, onNavigate}: {tab: Tab; wide: 
   </View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ workspace, colors }) => StyleSheet.create({
   navigation: {boxShadow: '0 -4px 18px rgba(22,42,62,0.05)', flexDirection: 'row', flexShrink: 0, borderTopWidth: 1, borderColor: workspace.divider, backgroundColor: colors.surface, paddingHorizontal: 12, gap: 4},
   rail: {width: 112, flexDirection: 'column', borderTopWidth: 0, borderRightWidth: 1},
   scroll: {flex: 1},
@@ -137,7 +142,7 @@ const styles = StyleSheet.create({
   railTab: {flex: 0, marginBottom: 8, paddingVertical: 12},
   icon: {width: iconWidth, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center'},
   indicator: {position: 'absolute', top: tabTop, left: 0, width: iconWidth, height: 30, borderRadius: 15},
-  selectedIcon: {backgroundColor: colors.action},
+  selectedIcon: {backgroundColor: colors.fill},
   label: {maxWidth: '100%', fontSize: 12, lineHeight: 18, color: colors.muted, textAlign: 'center'},
   selectedLabel: {color: colors.onSelected, fontWeight: '600'},
-});
+}));

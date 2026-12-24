@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Keyboard, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { Pressable, Text } from './primitives';
-import { colors } from './theme';
+import { themed, useTheme } from './theme';
 
 interface Props {
   label: string;
@@ -14,6 +14,8 @@ interface Props {
 }
 
 export function SelectField({ label, placeholder, value, options, onChange, disabled }: Props) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [open, setOpen] = useState(false);
   const selected = options.find(option => option.value === value);
   return <View style={styles.group}>
@@ -38,7 +40,7 @@ export function SelectField({ label, placeholder, value, options, onChange, disa
   </View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ colors }) => StyleSheet.create({
   group: { gap: 8 },
   label: { fontSize: 14, fontWeight: '500', color: colors.ink },
   trigger: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 1, borderColor: colors.outline, borderRadius: 12, backgroundColor: colors.surface },
@@ -49,4 +51,4 @@ const styles = StyleSheet.create({
   option: { minHeight: 52, padding: 12, justifyContent: 'center' },
   selected: { backgroundColor: colors.selected },
   selectedText: { color: colors.identity, fontWeight: '500' },
-});
+}));

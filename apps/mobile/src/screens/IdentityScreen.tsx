@@ -1,11 +1,12 @@
 import { EnrollmentProgress } from '../ui/EnrollmentProgress';
 import { AppIcon } from '../ui/AppIcon';
-import { colors, typography, workspace } from '../ui/theme';
+import { themed, useTheme } from '../ui/theme';
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Pressable, Text, ScrollView } from '../ui/primitives';
 import * as ImagePicker from 'expo-image-picker';
 import { discardCached, prepareCard } from '../lib/face';
+import { useT } from '../lib/preferences';
 
 const STEPS = [
   'เปิดบัตรนักศึกษาออนไลน์ในแอปของมหาวิทยาลัย',
@@ -22,6 +23,9 @@ interface Props {
 
 // ภาพบัตรใช้ยืนยันว่าเป็นเจ้าของบัญชี ส่งไปตรวจแล้วไม่ถูกเก็บ
 export function IdentityScreen({ error, onPicked, onSignOut }: Props) {
+  const t = useT();
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -47,23 +51,23 @@ export function IdentityScreen({ error, onPicked, onSignOut }: Props) {
     <ScrollView contentContainerStyle={styles.root}>
       <EnrollmentProgress current={1} />
       <View style={styles.heroIcon}><AppIcon name="card" size={36} /></View>
-      <Text accessibilityRole="header" style={styles.title}>ยืนยันบัตรนักศึกษา</Text>
-      <Text style={styles.body}>ใช้ภาพบัตรของวันนี้ ระบบจะเทียบรหัสกับบัญชี และเทียบหน้าในบัตรกับหน้าคุณ</Text>
+      <Text accessibilityRole="header" style={styles.title}>{t("ยืนยันบัตรนักศึกษา")}</Text>
+      <Text style={styles.body}>{t("ใช้ภาพบัตรของวันนี้ ระบบจะเทียบรหัสกับบัญชี และเทียบหน้าในบัตรกับหน้าคุณ")}</Text>
       <View style={styles.instructions}>{STEPS.map((step, i) => (
-        <View key={step} style={styles.step}><View style={styles.stepNumber}><Text style={styles.stepNumberText}>{i + 1}</Text></View><Text style={styles.stepText}>{step}</Text></View>
+        <View key={step} style={styles.step}><View style={styles.stepNumber}><Text style={styles.stepNumberText}>{i + 1}</Text></View><Text style={styles.stepText}>{t(step)}</Text></View>
       ))}</View>
-      {(problem ?? error) && <Text accessibilityRole="alert" style={styles.error}>{problem ?? error}</Text>}
+      {(problem ?? error) && <Text accessibilityRole="alert" style={styles.error}>{t(problem ?? error ?? '')}</Text>}
       <Pressable style={styles.primary} onPress={pick} disabled={busy} accessibilityState={{ busy, disabled: busy }}>
-        {busy ? <ActivityIndicator color={colors.onAction} /> : <View style={styles.buttonContent}><AppIcon name="image" color={colors.onAction} size={22} /><Text style={styles.primaryText}>เลือกภาพบัตรนักศึกษา</Text></View>}
+        {busy ? <ActivityIndicator color={colors.onAction} /> : <View style={styles.buttonContent}><AppIcon name="image" color={colors.onAction} size={22} /><Text style={styles.primaryText}>{t("เลือกภาพบัตรนักศึกษา")}</Text></View>}
       </Pressable>
       <Pressable style={styles.link} onPress={onSignOut}>
-        <Text style={styles.linkText}>ออกจากระบบ</Text>
+        <Text style={styles.linkText}>{t("ออกจากระบบ")}</Text>
       </Pressable>
     </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ workspace, colors, typography }) => StyleSheet.create({
   root: { flexGrow: 1, justifyContent: 'center', maxWidth: 560, paddingVertical: 28, paddingHorizontal: 24, gap: 20, backgroundColor: workspace.background },
   heroIcon: { width: 80, height: 80, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.selected },
   instructions: { gap: 20, padding: 20, borderRadius: 16, backgroundColor: colors.surface },
@@ -75,8 +79,8 @@ const styles = StyleSheet.create({
   title: { ...typography.pageTitle },
   body: { fontSize: 15, lineHeight: 24, color: colors.muted },
   error: { color: colors.danger, fontSize: 15, padding: 14, borderRadius: 12, backgroundColor: colors.dangerBg },
-  primary: { minHeight: 56, justifyContent: 'center', backgroundColor: colors.action, borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 8 },
+  primary: { minHeight: 56, justifyContent: 'center', backgroundColor: colors.fill, borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 8 },
   primaryText: { color: colors.onAction, fontSize: 16 },
   link: { minHeight: 48, justifyContent: 'center', alignItems: 'center', padding: 8 },
   linkText: { color: colors.muted },
-});
+}));
