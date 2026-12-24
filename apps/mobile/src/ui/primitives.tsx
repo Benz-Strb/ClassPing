@@ -7,7 +7,7 @@ import { isLoaded } from 'expo-font';
 import { TOP, trackScroll, type BarScroll } from '../lib/scroll-hide';
 import { useBars } from './Bars';
 import { MOTION, SETTLE, useReducedMotion } from './motion';
-import { layout, themed, useTheme } from './theme';
+import { layout, pageGutter, themed, useTheme } from './theme';
 
 const InactiveControl = createContext(false);
 
@@ -112,7 +112,7 @@ export const ScrollView = forwardRef<ComponentRef<typeof NativeScrollView>, Scro
   const context = useBars();
   const bars = horizontal ? null : context;
   const barScroll = useBarScroll(bars);
-  const gutter = width < layout.compact ? 14 : width < layout.tablet ? 18 : 32;
+  const gutter = pageGutter(width);
   if (horizontal) return <NativeScrollView ref={ref} keyboardShouldPersistTaps="handled" {...props} horizontal style={[styles.scroll, style]} contentContainerStyle={contentContainerStyle} />;
   const flat = StyleSheet.flatten(contentContainerStyle);
   const space = (edge: 'paddingTop' | 'paddingBottom') => Number(flat?.[edge] ?? flat?.paddingVertical ?? flat?.padding ?? 0);

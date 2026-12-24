@@ -4,6 +4,7 @@ import Svg, {Path} from 'react-native-svg';
 import {NAV_EASE, MOTION, useReducedMotion} from './motion';
 import {Pressable, Text} from './primitives';
 import { themed, useTheme } from './theme';
+import type { Tab } from '../lib/places';
 import { useT } from '../lib/preferences';
 import type { Me } from '../lib/types';
 import { ProfileAvatar } from './ProfileAvatar';
@@ -14,7 +15,6 @@ export const TABS = [
   {key: 'leave', label: 'การลา', path: 'M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h6'},
   {key: 'account', label: 'บัญชี', path: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 22v-3a8 8 0 0 1 16 0v3'},
 ] as const;
-export type Tab = typeof TABS[number]['key'];
 
 // แคปซูลลอย ขอบในโค้งขนานกับขอบนอก
 const inset = 5;

@@ -7,6 +7,7 @@ import { decideScreen, canEnrollFace } from "../lib/access";
 import { ApiError, apiFetch, apiGet } from "../lib/api";
 import { discardCached } from "../lib/face";
 import { endSession } from "../lib/session";
+import type { Tab } from "../lib/places";
 import type { FaceStatus, Me } from "../lib/types";
 import { ConsentScreen } from "./ConsentScreen";
 import { StudentNavigator } from "./StudentNavigator";
@@ -60,7 +61,10 @@ export function MeScreen({ onReady }: Props) {
     }
   }, []);
 
-  const startEnroll = () => {
+  // ลงทะเบียนใบหน้าเสร็จแล้วกลับไปแท็บที่กดมา
+  const [startTab, setStartTab] = useState<Tab>("home");
+  const startEnroll = (from: Tab = "home") => {
+    setStartTab(from);
     setConsentDeclined(false);
   };
 
@@ -172,6 +176,7 @@ export function MeScreen({ onReady }: Props) {
       <StudentNavigator
         me={me}
         face={face}
+        startTab={startTab}
         onEnroll={startEnroll}
         onRefresh={refresh}
         onSignOut={signOut}
@@ -183,7 +188,7 @@ export function MeScreen({ onReady }: Props) {
     <SafeAreaView edges={['bottom']} style={styles.screen}><WebOnlyScreen
       me={me}
       face={face}
-      onEnroll={canEnrollFace(me) ? startEnroll : undefined}
+      onEnroll={canEnrollFace(me) ? () => startEnroll() : undefined}
       onSignOut={signOut}
     /></SafeAreaView>
   );

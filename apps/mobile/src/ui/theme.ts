@@ -42,8 +42,8 @@ function makeTheme(colors: Colors, dark: boolean) {
   };
   // การ์ดคาบถัดไป จุดเด่นจุดเดียวของหน้าแรก
   const hero = dark
-    ? { background: '#2C5484', ink: '#FFFFFF', muted: '#CFE2F3', track: 'rgba(207,226,243,0.26)' }
-    : { background: '#BAD7F0', ink: '#17293B', muted: '#36516B', track: 'rgba(23,41,59,0.16)' };
+    ? { background: '#2C5484', ink: '#FFFFFF', muted: '#CFE2F3', track: 'rgba(207,226,243,0.2)', panel: '#1E3857', accent: '#9CC6F5' }
+    : { background: '#BAD7F0', ink: '#17293B', muted: '#36516B', track: 'rgba(23,41,59,0.12)', panel: '#FFFFFF', accent: '#3474B4' };
   return {
     colors,
     workspace,
@@ -85,6 +85,8 @@ export function themed<T>(make: (theme: Theme) => T) {
 }
 
 export const layout = { compact: 360, tablet: 768, desktop: 1024, content: 1040, form: 560, target: 48 } as const;
+// ขอบซ้ายขวาของหน้า หัวด้านบนใช้ค่าเดียวกันจะได้ตรงกัน
+export const pageGutter = (width: number) => width < layout.compact ? 14 : width < layout.tablet ? 18 : 32;
 
 export const fontAssets = {
   'Kanit-Regular': require('../../assets/fonts/Kanit-400.ttf'),

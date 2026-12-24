@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { BackHandler, RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { buildAgenda, clock, duration, featuredItem, longDate, type AgendaItem } from '../lib/agenda';
 import { ApiError, apiGet } from '../lib/api';
 import { formatRate } from '../lib/attendance';
@@ -10,12 +10,11 @@ import type { StudentAttendanceSummary, StudentStudies } from '../lib/types';
 import { AppIcon } from '../ui/AppIcon';
 import { Band } from '../ui/Band';
 import { DayStrip } from '../ui/DayStrip';
-import { Reveal, Scene, useDirection } from '../ui/motion';
+import { Reveal } from '../ui/motion';
 import { Pressable, ScrollView, Text } from '../ui/primitives';
 import { AttendanceMeter, StudySkeleton } from '../ui/StudyFeedback';
 import { themed, useTheme } from '../ui/theme';
 import { TimetableGrid } from './TimetableGrid';
-import { TimetableUpload } from './TimetableUpload';
 
 interface SavedTimetable { rows: TimetableEntry[]; identity: { fullName: string; studentId: string }; expiresAt: string }
 
@@ -31,7 +30,7 @@ function useNow(active: boolean) {
   return now;
 }
 
-export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCourse, onOpenCourses, onOpenAccount, onImported, uploading, fromAccount, onUpload, onCloseUpload }: {
+export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCourse, onOpenCourses, onOpenAccount, onUpload }: {
   active: boolean;
   wide: boolean;
   refreshTick: number;
@@ -39,11 +38,7 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
   onOpenCourse: (course: AgendaItem['course']) => void;
   onOpenCourses: () => void;
   onOpenAccount: () => void;
-  onImported: () => void;
-  uploading: boolean;
-  fromAccount: boolean;
   onUpload: () => void;
-  onCloseUpload: () => void;
 }) {
   const t = useT();
   const styles = useStyles();
@@ -58,11 +53,7 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
   const [pulling, setPulling] = useState(false);
   const [reload, setReload] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
-  const [visitedUpload, setVisitedUpload] = useState(false);
-  const from = useDirection(uploading ? 1 : 0);
   const now = useNow(active);
-  // เปิดแล้วค้างไว้ข้างหลัง ที่แก้อยู่จะได้ไม่หาย
-  useEffect(() => { if (uploading) setVisitedUpload(true); }, [uploading]);
 
   useEffect(() => {
     if (!active) return;
@@ -79,12 +70,6 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
     ]).then(() => { if (current) setPulling(false); });
     return () => { current = false; };
   }, [active, refreshTick, reload]);
-
-  useEffect(() => {
-    if (!active || !uploading) return;
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => { onCloseUpload(); return true; });
-    return () => subscription.remove();
-  });
 
   const timetable = saved && Date.parse(saved.expiresAt) > Date.now() ? saved : null;
   const agenda = useMemo(() => studies ? buildAgenda(studies, timetable?.rows ?? []) : [], [studies, timetable]);
@@ -130,8 +115,7 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
     </>;
   }
 
-  return <View style={styles.root}>
-    <Scene shown={!uploading} from={from}><ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={pulling} tintColor={colors.action} onRefresh={() => { expireResponses(); setPulling(true); setReload(value => value + 1); }} />}>
+  return <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={pulling} tintColor={colors.action} onRefresh={() => { expireResponses(); setPulling(true); setReload(value => value + 1); }} />}>
       <Band><View style={styles.heading}>
         <View style={styles.headingText}>
           <Text accessibilityRole="header" style={styles.title}>{t('ตารางเรียน')}</Text>
@@ -156,13 +140,7 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
           {savedError && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.muted}>{t('โหลดตารางเรียนที่บันทึกไม่สำเร็จ')}</Text><Pressable onPress={() => setReload(value => value + 1)} style={styles.retry}><Text style={styles.link}>{t('ลองใหม่')}</Text></Pressable></View>}
         </View>
       </View>
-    </ScrollView></Scene>
-    {(visitedUpload || uploading) && <Scene shown={uploading} from={from}><ScrollView contentContainerStyle={styles.upload}>
-      <Band><Pressable style={styles.back} onPress={onCloseUpload}><AppIcon name="back" size={20} /><Text style={styles.link}>{t(fromAccount ? 'ย้อนกลับไปบัญชี' : 'ย้อนกลับไปตารางเรียน')}</Text></Pressable>
-      <Text accessibilityRole="header" style={styles.title}>{t('อัปโหลดตารางเรียน')}</Text></Band>
-      <TimetableUpload onImported={onImported} />
-    </ScrollView></Scene>}
-  </View>;
+  </ScrollView>;
 }
 
 // คาบที่กำลังเรียนหรือคาบถัดไป เป็นจุดเด่นจุดเดียวของหน้า
@@ -177,20 +155,27 @@ function FeaturedClass({ item, now, today, onPress }: { item: AgendaItem; now: n
   const course = [item.code, item.section && t(`กลุ่ม ${item.section}`), exam && item.title].filter(Boolean).join(' · ');
   // ห้องที่มีแต่เลขต้องมีคำว่าห้องนำ ส่วนชื่อห้องหรือออนไลน์ใช้ตามเดิม
   const room = t(!item.room ? 'ยังไม่ระบุห้อง' : /^\d/.test(item.room) ? `ห้อง ${item.room}` : item.room);
+  const passed = ongoing ? Math.min(100, (now - item.start) / (item.end - item.start) * 100) : 0;
   return <Pressable onPress={onPress} style={styles.hero} accessibilityLabel={[label, when, `${clock(item.start)}–${clock(item.end)}`, course, item.name, room].filter(Boolean).join(', ')}>
     <View style={styles.heroTop}><Text style={styles.heroLabel}>{label}</Text><Text style={styles.heroWhen}>{when}</Text></View>
-    <Text maxFontSizeMultiplier={1.5} style={styles.heroTime}>{clock(item.start)} – {clock(item.end)}</Text>
-    <View><Text style={styles.heroName}>{item.name || item.code}</Text>{!!course && <Text style={styles.heroCourse}>{course}</Text>}</View>
-    {ongoing && <View style={styles.heroTrack}><View style={[styles.heroFill, { width: `${Math.min(100, (now - item.start) / (item.end - item.start) * 100)}%` }]} /></View>}
-    <View style={styles.heroRoom}><AppIcon name="pin" size={20} color={hero.ink} /><Text style={styles.heroRoomText}>{room}</Text></View>
-    {'uploaded' in item.course && <Text style={styles.heroCourse}>{t('จากตารางที่อัปโหลด')}</Text>}
+    <View><Text style={styles.heroName}>{item.name || item.code}</Text>{!!course && <Text style={styles.heroCourse}>{course}</Text>}
+      {'uploaded' in item.course && <Text style={styles.heroCourse}>{t('จากตารางที่อัปโหลด')}</Text>}</View>
+    <View style={styles.heroPanel}>
+      <View style={styles.heroTimes}>
+        <Text maxFontSizeMultiplier={1.3} style={styles.heroTime}>{clock(item.start)}</Text>
+        <View style={styles.heroLine}>
+          <Text maxFontSizeMultiplier={1.3} style={styles.heroLength}>{t(duration(item.end - item.start))}</Text>
+          <View style={styles.heroTrack}><View style={[styles.heroFill, { width: `${passed}%` }]} /><View style={[styles.heroDot, { left: `${passed}%` }]} /></View>
+        </View>
+        <Text maxFontSizeMultiplier={1.3} style={styles.heroTime}>{clock(item.end)}</Text>
+      </View>
+      <View style={styles.heroRoom}><AppIcon name="pin" size={20} color={hero.accent} /><Text style={styles.heroRoomText}>{room}</Text><AppIcon name="chevron" size={18} color={hero.muted} /></View>
+    </View>
   </Pressable>;
 }
 
 const useStyles = themed(({ colors, typography, cardSurface, hero, workspace }) => StyleSheet.create({
-  root: { flex: 1 },
   content: { paddingTop: 18, paddingBottom: 32, gap: 16 },
-  upload: { paddingTop: 8, paddingBottom: 32, gap: 28, maxWidth: 800 },
   heading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   headingText: { flexShrink: 1 },
   title: { ...typography.pageTitle },
@@ -200,17 +185,23 @@ const useStyles = themed(({ colors, typography, cardSurface, hero, workspace }) 
   side: { flex: 2, minWidth: 0 },
   group: { gap: 12 },
   notice: { fontSize: 16, lineHeight: 26, color: colors.muted, paddingHorizontal: 4 },
-  hero: { gap: 14, padding: 20, borderRadius: 22, backgroundColor: hero.background },
-  heroTop: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12, rowGap: 2 },
-  heroLabel: { fontSize: 15, lineHeight: 24, fontWeight: '600', color: hero.ink },
-  heroWhen: { fontSize: 14, lineHeight: 22, color: hero.muted },
-  heroTime: { fontSize: 36, lineHeight: 44, fontWeight: '600', letterSpacing: -0.8, color: hero.ink, fontVariant: ['tabular-nums'] },
-  heroName: { fontSize: 20, lineHeight: 31, fontWeight: '500', color: hero.ink },
-  heroCourse: { fontSize: 14, lineHeight: 22, color: hero.muted },
-  heroTrack: { height: 6, borderRadius: 3, overflow: 'hidden', backgroundColor: hero.track },
-  heroFill: { height: '100%', borderRadius: 3, backgroundColor: hero.ink },
-  heroRoom: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 14, borderTopWidth: 1, borderColor: hero.track },
-  heroRoomText: { fontSize: 18, lineHeight: 28, fontWeight: '600', color: hero.ink },
+  // การ์ดฟ้า ข้างในเป็นแผ่นเวลาและห้อง เส้นระหว่างเวลาเดินตามคาบที่กำลังเรียน
+  hero: { gap: 14, padding: 8, paddingTop: 16, borderRadius: 24, backgroundColor: hero.background },
+  heroTop: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12, rowGap: 4, paddingHorizontal: 10 },
+  heroLabel: { fontSize: 14, lineHeight: 22, fontWeight: '500', color: hero.muted },
+  heroWhen: { paddingHorizontal: 12, paddingVertical: 3, borderRadius: 14, overflow: 'hidden', fontSize: 14, lineHeight: 22, fontWeight: '600', color: hero.ink, backgroundColor: hero.panel },
+  heroName: { paddingHorizontal: 10, fontSize: 23, lineHeight: 35, fontWeight: '600', color: hero.ink },
+  heroCourse: { paddingHorizontal: 10, fontSize: 14, lineHeight: 22, color: hero.muted },
+  heroPanel: { paddingHorizontal: 16, borderRadius: 16, backgroundColor: hero.panel },
+  heroTimes: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingTop: 12, paddingBottom: 10 },
+  heroTime: { fontSize: 27, lineHeight: 38, fontWeight: '600', letterSpacing: -0.5, color: hero.ink, fontVariant: ['tabular-nums'] },
+  heroLine: { flex: 1, minWidth: 0, gap: 5, paddingBottom: 14 },
+  heroLength: { fontSize: 12, lineHeight: 18, textAlign: 'center', color: hero.muted },
+  heroTrack: { height: 4, borderRadius: 2, backgroundColor: hero.track },
+  heroFill: { height: '100%', borderRadius: 2, backgroundColor: hero.accent },
+  heroDot: { position: 'absolute', top: -4, width: 12, height: 12, marginLeft: -6, borderRadius: 6, borderWidth: 3, borderColor: hero.accent, backgroundColor: hero.panel },
+  heroRoom: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12, borderTopWidth: 1, borderColor: hero.track },
+  heroRoomText: { flex: 1, fontSize: 17, lineHeight: 27, fontWeight: '600', color: hero.ink },
   list: { ...cardSurface, paddingHorizontal: 16, paddingVertical: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14 },
   divided: { borderTopWidth: 1, borderColor: colors.border },
@@ -237,5 +228,4 @@ const useStyles = themed(({ colors, typography, cardSurface, hero, workspace }) 
   blankTitle: { ...typography.sectionTitle },
   primary: { minHeight: 52, marginTop: 6, padding: 12, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.fill },
   primaryText: { fontSize: 16, fontWeight: '600', color: colors.onAction },
-  back: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 12 },
 }));

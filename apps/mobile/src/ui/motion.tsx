@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, Easing, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 
 // จังหวะเดียวกันทั้งแอป เข้าเร็วแล้วค่อยๆ หยุด
 export const SETTLE = Easing.bezier(0.2, 0.9, 0.3, 1);
@@ -67,19 +67,19 @@ export function Page({ from, children }: { from: From; children: ReactNode }) {
   return <Animated.View style={[styles.fill, { opacity: enter, transform: [{ translateX: enter.interpolate({ inputRange: [0, 1], outputRange: [start, 0] }) }] }]}>{children}</Animated.View>;
 }
 
-// หน้าที่ค้างไว้ข้างหลังเพื่อเก็บสิ่งที่กรอกอยู่ ขยับเมื่อกลับมาแสดง
+// หน้าที่ค้างไว้ข้างหลังเพื่อเก็บสิ่งที่กรอกและตำแหน่งที่เลื่อนอยู่ ขยับเมื่อกลับมาแสดง
 export function Scene({ shown, from, children }: { shown: boolean; from: From; children: ReactNode }) {
   const still = useReducedMotion();
-  const [enter] = useState(() => new Animated.Value(reduced || from === 0 ? 1 : 0));
+  const [enter] = useState(() => new Animated.Value(shown && (reduced || from === 0) ? 1 : 0));
   useLayoutEffect(() => {
-    if (still) { enter.setValue(1); return; }
     // ซ่อนแล้วตั้งค่าเริ่มต้นไว้เลย ตอนกลับมาจะไม่กะพริบ
     if (!shown) { enter.setValue(0); return; }
+    if (still) { enter.setValue(1); return; }
     const animation = Animated.timing(enter, { toValue: 1, duration: MOTION.slide, easing: SETTLE, useNativeDriver: true });
     animation.start();
     return () => animation.stop();
   }, [enter, shown, still]);
-  return <Animated.View accessibilityElementsHidden={!shown} importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'} style={[styles.fill, !shown && styles.hidden, {
+  return <Animated.View pointerEvents={shown ? 'auto' : 'none'} accessibilityElementsHidden={!shown} importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'} style={[styles.scene, !shown && styles.hidden, {
     opacity: enter, transform: [{ translateX: enter.interpolate({ inputRange: [0, 1], outputRange: [from * DISTANCE, 0] }) }],
   }]}>{children}</Animated.View>;
 }
@@ -93,4 +93,9 @@ export function useDirection(at: number): From {
   return from;
 }
 
-const styles = StyleSheet.create({ fill: { flex: 1 }, hidden: { display: 'none' } });
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  scene: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
+  // ในเครื่องจริงถ้าใช้ display none หน้าจะเหลือขนาด 0 แล้วตำแหน่งที่เลื่อนไว้หาย จึงซ่อนด้วยความโปร่งใสแทน
+  hidden: Platform.OS === 'web' ? { display: 'none' } : {},
+});

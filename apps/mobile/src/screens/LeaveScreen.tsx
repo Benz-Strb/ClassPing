@@ -1,10 +1,10 @@
 import { SelectField } from '../ui/SelectField';
 import { themed, useTheme } from '../ui/theme';
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, RefreshControl, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, StyleSheet, View } from 'react-native';
 import { AppIcon } from '../ui/AppIcon';
 import { Band } from '../ui/Band';
-import { Page, Reveal, useDirection } from "../ui/motion";
+import { Reveal, Scene, useDirection } from "../ui/motion";
 import { Pressable, ScrollView, Text, TextInput } from '../ui/primitives';
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
@@ -31,11 +31,15 @@ const MAX_EVIDENCE_BYTES = 25 * 1024 * 1024;
 
 interface Props {
   // แท็บนี้เปิดอยู่ และเลขที่เพิ่มทุกครั้งที่แอปกลับมาเปิด ใช้โหลดข้อมูลใหม่
-  active?: boolean;
-  focusTick?: number;
+  active: boolean;
+  focusTick: number;
+  // เปิดฟอร์มอยู่ กลับออกไปแล้วที่กรอกไว้ยังอยู่
+  writing: boolean;
+  onWrite: () => void;
+  onClose: () => void;
 }
 
-export function LeaveScreen({ active = true, focusTick = 0 }: Props) {
+export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Props) {
   const t = useT();
   const styles = useStyles();
   const { colors } = useTheme();
@@ -56,8 +60,6 @@ export function LeaveScreen({ active = true, focusTick = 0 }: Props) {
   const [busy, setBusy] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
-  // เปิดฟอร์มอยู่ กลับออกไปแล้วที่กรอกไว้ยังอยู่
-  const [writing, setWriting] = useState(false);
   const from = useDirection(writing ? 1 : 0);
   const drafted = sessionIds.length > 0 || !!evidence || !!reason.trim();
   const [reading, setReading] = useState(false);
@@ -96,12 +98,6 @@ export function LeaveScreen({ active = true, focusTick = 0 }: Props) {
   }, [active, focusTick]);
 
   useEffect(() => () => discardCached(evidenceUri.current), []);
-
-  useEffect(() => {
-    if (!active || !writing) return;
-    const subscription = BackHandler.addEventListener("hardwareBackPress", () => { setWriting(false); return true; });
-    return () => subscription.remove();
-  }, [active, writing]);
 
   const availableSessions = useMemo(() => {
     // คำขอที่ถูกปฏิเสธยื่นคาบเดิมใหม่ได้
@@ -240,7 +236,7 @@ export function LeaveScreen({ active = true, focusTick = 0 }: Props) {
     setCourseId(null);
     setOcrError(null);
     setSent(true);
-    setWriting(false);
+    onClose();
   }
 
   async function submit() {
@@ -297,10 +293,38 @@ export function LeaveScreen({ active = true, focusTick = 0 }: Props) {
     );
   }
 
-  if (writing) return (
-    <Page key="form" from={from}><ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-      <Band><Pressable style={styles.back} onPress={() => setWriting(false)}><AppIcon name="back" size={20} /><Text style={styles.backText}>{t("ย้อนกลับไปการลา")}</Text></Pressable>
-      <View>
+  const canRequest = availableSessions.length > 0;
+  return (
+    <View style={styles.root}><Scene shown={!writing} from={from}><ScrollView
+      contentContainerStyle={styles.container}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          tintColor={colors.action}
+          onRefresh={() => {
+            setRefreshing(true);
+            expireResponses();
+            load()
+              .catch((e: unknown) =>
+                setLoadError(e instanceof Error ? e.message : "โหลดระบบลาไม่สำเร็จ"),
+              )
+              .finally(() => setRefreshing(false));
+          }}
+        />
+      }
+    >
+      <Band><Text accessibilityRole="header" style={styles.title}>{t("การลา")}</Text></Band>
+      {loadError && <Text style={styles.error}>{t(loadError)}</Text>}
+      {sent && <Reveal><Text accessibilityLiveRegion="polite" style={styles.sent}>{t("ส่งคำขอลาแล้ว")}</Text></Reveal>}
+      <Pressable style={styles.primary} disabled={!canRequest} onPress={() => { setSent(false); onWrite(); }}>
+        <Text style={styles.primaryText}>{t(drafted ? "กรอกคำขอลาต่อ" : "ยื่นคำขอลา")}</Text>
+      </Pressable>
+      {!canRequest && <Text style={styles.help}>{t("ไม่มีคาบที่ยื่นลาได้")}</Text>}
+
+      <LeaveRequests requests={requests} />
+    </ScrollView></Scene>
+    {writing && <Scene shown from={from}><ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <Band><View>
         <Text accessibilityRole="header" style={styles.title}>{t("ยื่นคำขอลา")}</Text>
         <Text style={styles.onBand}>{t("เลือกคาบได้หลายวันและแนบหลักฐานครั้งเดียว")}</Text>
       </View></Band>
@@ -423,43 +447,12 @@ export function LeaveScreen({ active = true, focusTick = 0 }: Props) {
         </Pressable>
       </View>
 
-    </ScrollView></Page>
-  );
-
-  const canRequest = availableSessions.length > 0;
-  return (
-    <Page key="list" from={from}><ScrollView
-      contentContainerStyle={styles.container}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          tintColor={colors.action}
-          onRefresh={() => {
-            setRefreshing(true);
-            expireResponses();
-            load()
-              .catch((e: unknown) =>
-                setLoadError(e instanceof Error ? e.message : "โหลดระบบลาไม่สำเร็จ"),
-              )
-              .finally(() => setRefreshing(false));
-          }}
-        />
-      }
-    >
-      <Band><Text accessibilityRole="header" style={styles.title}>{t("การลา")}</Text></Band>
-      {loadError && <Text style={styles.error}>{t(loadError)}</Text>}
-      {sent && <Reveal><Text accessibilityLiveRegion="polite" style={styles.sent}>{t("ส่งคำขอลาแล้ว")}</Text></Reveal>}
-      <Pressable style={styles.primary} disabled={!canRequest} onPress={() => { setSent(false); setWriting(true); }}>
-        <Text style={styles.primaryText}>{t(drafted ? "กรอกคำขอลาต่อ" : "ยื่นคำขอลา")}</Text>
-      </Pressable>
-      {!canRequest && <Text style={styles.help}>{t("ไม่มีคาบที่ยื่นลาได้")}</Text>}
-
-      <LeaveRequests requests={requests} />
-    </ScrollView></Page>
+    </ScrollView></Scene>}</View>
   );
 }
 
 const useStyles = themed(({ workspace, typography, colors, cardSurface }) => StyleSheet.create({
+  root: { flex: 1 },
   container: { flexGrow: 1, width: "100%", maxWidth: 800, alignSelf: "center", paddingTop: 18, paddingBottom: 24, gap: 16, backgroundColor: workspace.background },
   center: {
     flex: 1,
@@ -468,8 +461,6 @@ const useStyles = themed(({ workspace, typography, colors, cardSurface }) => Sty
     padding: 24,
     gap: 12,
   },
-  back: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 12 },
-  backText: { fontSize: 14, lineHeight: 22, fontWeight: '500', color: colors.action },
   title: { ...typography.pageTitle },
   heading: { fontSize: 17, fontWeight: "500", marginTop: 12, color: colors.identity },
   onBand: { fontSize: 14, lineHeight: 22, color: workspace.onBand },
