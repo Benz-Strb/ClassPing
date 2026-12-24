@@ -65,3 +65,10 @@ it('บอกสถานะกล้องจากเวลาที่ติ�
   expect(cameraState(camera(null), now)).toBe('offline');
   expect(cameraState(camera(null, false), now)).toBe('unknown');
 });
+
+it('คาบล่วงหน้าและคาบที่ไม่มีผลไม่นับเป็นคาบที่มีผล', () => {
+  const result = buildOverview([course('A')], { A: report(session('2026-12-15', 5, 0, 5), session('2026-12-16', 0, 0, 0), session('2026-12-30', 0, 0, 0)) }, '', null);
+  expect(result.sessions).toBe(1);
+  expect(result.courses[0].sessions).toBe(1);
+  expect(result.weeks).toHaveLength(1);
+});

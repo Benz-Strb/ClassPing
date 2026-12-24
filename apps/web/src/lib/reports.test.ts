@@ -69,3 +69,15 @@ test('รวมคาบเป็นรายสัปดาห์ เริ่�
     [['2026-12-14', 1, 2], ['2026-12-21', 2, 4]],
   );
 });
+
+test('ลาล่วงหน้าของคาบที่ยังไม่ถึง ไม่ทำให้คนที่ขาดติดกันหายจากรายการ', () => {
+  const at = (day: string, status: 'absent' | 'leave') => ({
+    sessionId: day, onDate: `2026-12-${day}`, startsAt: `2026-12-${day}T06:00:00Z`, endsAt: '', kind: 'class' as const, title: null, status,
+  });
+  const student = {
+    studentCode: 'a', fullName: null, userId: null, totalSessions: 2, attendanceRate: 0, outOfRoomSeconds: 0,
+    counts: counts(0, 0, 2, 0, 0), sessions: [at('01', 'absent'), at('08', 'absent'), at('15', 'leave')],
+  };
+  assert.equal(frequentAbsences([student], Date.parse('2026-12-10T00:00:00Z'))[0]?.streak, 2);
+  assert.equal(frequentAbsences([student], Date.parse('2026-12-16T00:00:00Z')).length, 0);
+});

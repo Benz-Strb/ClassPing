@@ -699,3 +699,80 @@ test('a refresh in the background does not overwrite rules being edited', async 
   await page.getByRole('button', { name: 'บันทึก' }).click();
   await expect.poll(() => Object.values(saved ?? {})).toContain(7);
 });
+
+test('a new review arriving does not swap the student the teacher is looking at', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  const path = `${backend}/sessions/session-1/attendance`;
+  const pending = (studentCode: string, fullName: string) => ({ ...attendanceRow, studentCode, fullName, status: 'pending', confidence: 0.4 });
+  const second = pending('66000002', 'คนที่กำลังดู');
+  const live = { ...attendance, session: { ...attendance.session, status: 'live' } };
+  let rows = [second];
+  await page.clock.install({ time: new Date(startsAt) });
+  await page.route(path, (route) => route.fulfill({ json: { data: { ...live, rows } } }));
+  let confirmed = '';
+  await page.route(`${path}/*/review`, (route) => {
+    confirmed = route.request().url();
+    rows = rows.filter((row) => row !== second);
+    return route.fulfill({ json: { data: { ...live, rows } } });
+  });
+
+  await page.goto(`/courses/${course.id}/checkin/session-1`);
+  const review = page.getByRole('region', { name: 'ตรวจใบหน้า' });
+  await expect(review.getByText('คนที่กำลังดู')).toBeVisible();
+  rows = [pending('66000001', 'คนที่เพิ่งมา'), second];
+  await page.clock.fastForward(5_100);
+  await expect(review.getByRole('heading')).toContainText('2');
+  await expect(review.getByText('คนที่กำลังดู')).toBeVisible();
+  await review.getByRole('button', { name: 'ใช่', exact: true }).click();
+  await expect(review.getByText('คนที่เพิ่งมา')).toBeVisible();
+  expect(confirmed).toContain('66000002');
+});
+
+test('older sessions stay in the picker after opening one of them', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  await page.clock.install({ time: new Date('2026-12-12T03:00:00Z') });
+  const session = (id: string, onDate: string) => ({ id, courseId: course.id, scheduleId: null, kind: 'class', title: null, onDate, startsAt: `${onDate}T02:00:00Z`, endsAt: `${onDate}T04:00:00Z`, roomName: '1', cancelled: false, status: 'ended' });
+  const all = [session('old-2', '2026-09-15'), session('old-1', '2026-10-27'), session('new-1', '2026-12-11')];
+  await page.route(`${backend}/courses/${course.id}/sessions?*`, (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    return route.fulfill({ json: { data: all.filter((item) => item.onDate >= query.get('from')! && item.onDate <= query.get('to')!) } });
+  });
+  await page.route(`${backend}/sessions/*/attendance`, (route) => route.fulfill({ json: { data: attendance } }));
+
+  await page.goto(`/courses/${course.id}/checkin/new-1`);
+  const earlier = page.getByRole('button', { name: 'คาบก่อนหน้า' });
+  for (const id of ['old-1', 'old-2']) {
+    await earlier.click();
+    await expect(page).toHaveURL(new RegExp(`/checkin/${id}$`));
+  }
+  for (const id of ['old-1', 'new-1']) {
+    await page.getByRole('button', { name: 'คาบถัดไป' }).click();
+    await expect(page).toHaveURL(new RegExp(`/checkin/${id}$`));
+  }
+});
+
+test('being signed out while using the site explains why', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  const message = 'กรุณาเข้าสู่ระบบใหม่';
+  await page.route(`${backend}/auth/v1/logout*`, (route) => route.fulfill({ status: 204 }));
+  await page.route(`${backend}/courses`, (route) => route.fulfill({ status: 401, json: { error: { code: 'UNAUTHORIZED', message } } }));
+  await page.goto('/courses');
+  await expect(page).toHaveURL(/\/login\?error=/);
+  await expect(page.getByText(message, { exact: true })).toBeVisible();
+});
+
+test('the outside link and the list agree once the class has ended', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  const trip = (brief: boolean) => ({ id: `trip-${brief}`, outAt: '2026-12-11T03:00:00Z', backAt: '2026-12-11T03:10:00Z', backBy: 'camera', seconds: 600, brief, imageUrl: null, suggestedBackAt: null });
+  const row = (code: string, fullName: string, trips: object[]) => ({ ...attendanceRow, studentCode: code, fullName, outOfRoom: { ...attendanceRow.outOfRoom, trips } });
+  const rows = [row('66000001', 'ออกนานจริง', [trip(false)]), row('66000002', 'ออกแป๊บเดียว', [trip(true)]), row('66000003', 'ไม่ได้ออก', [])];
+  await page.route(`${backend}/sessions/session-1/attendance`, (route) => route.fulfill({ json: { data: { ...attendance, rows } } }));
+  await page.goto(`/courses/${course.id}/checkin/session-1?show=out`);
+  const roster = page.getByRole('region', { name: 'รายชื่อ' });
+  await expect(roster.getByText('ออกนานจริง')).toBeVisible();
+  await expect(roster.getByText('ออกแป๊บเดียว')).toHaveCount(0);
+  await expect(roster.getByText('ไม่ได้ออก')).toHaveCount(0);
+});

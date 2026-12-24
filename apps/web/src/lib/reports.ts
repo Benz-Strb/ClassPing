@@ -103,11 +103,12 @@ export interface FrequentAbsence {
 }
 
 // ขาดติดกันตั้งแต่ 2 คาบ หรือขาดรวมตั้งแต่ 3 คาบ
-export function frequentAbsences(students: StudentReport[]): FrequentAbsence[] {
+// ลาล่วงหน้าของคาบที่ยังไม่ถึงไม่นับว่ามาเรียนแล้ว
+export function frequentAbsences(students: StudentReport[], now = Date.now()): FrequentAbsence[] {
   return students
     .map((student) => {
       const decided = student.sessions
-        .filter((session) => session.status !== 'unrecorded' && session.status !== 'pending')
+        .filter((session) => session.status !== 'unrecorded' && session.status !== 'pending' && Date.parse(session.startsAt) <= now)
         .sort((a, b) => b.startsAt.localeCompare(a.startsAt));
       const broken = decided.findIndex((session) => session.status !== 'absent');
       return {

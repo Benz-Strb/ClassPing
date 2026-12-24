@@ -44,9 +44,14 @@ export function buildWeek(weeks: CourseWeek[], monday: string, today: string, ro
         const change = overrides.find((item) => item.scheduleId === schedule.id && item.onDate === date);
         const start = (change?.startTime ?? schedule.startTime).slice(0, 5);
         const end = (change?.endTime ?? schedule.endTime).slice(0, 5);
+        // คาบสอบของวิชานี้แทนคาบเรียนที่เวลาทับกัน
+        const startsAt = bangkokTimeToIso(date, start, '', date);
+        const endsAt = bangkokTimeToIso(date, end, '', date);
+        if (sessions.some((session) => session.kind === 'exam' && !session.cancelled
+          && Date.parse(session.startsAt) < Date.parse(endsAt) && Date.parse(startsAt) < Date.parse(session.endsAt))) continue;
         items.push({
           ...base, key: `${schedule.id}-${date}`, sessionId: null, kind: 'class', title: null, onDate: date,
-          startsAt: bangkokTimeToIso(date, start, '', date), endsAt: bangkokTimeToIso(date, end, '', date),
+          startsAt, endsAt,
           roomName: change?.roomId ? (roomNames[change.roomId] ?? schedule.roomName) : schedule.roomName,
           cancelled: change?.cancelled ?? false,
         });

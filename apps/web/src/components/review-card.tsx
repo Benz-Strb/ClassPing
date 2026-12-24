@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { confirmAction } from "@/components/notifications";
+import { keepPlace } from "@/lib/attendance";
 import { formatTime } from "@/lib/time";
 import type { AttendanceRow, SessionAttendance } from "@/lib/types";
 import { badgeClass, ui } from "@/lib/ui";
@@ -120,12 +121,13 @@ export function FaceReview({ data, faces, control, backAtFor, className = "" }: 
   backAtFor: (hhmm: string) => string;
   className?: string;
 }) {
-  const [position, setPosition] = useState(0);
+  const [place, setPlace] = useState({ key: "", index: 0 });
   const [choosing, setChoosing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const items = reviewItems(data);
   if (items.length === 0) return null;
-  const item = items[position % items.length];
+  const { item, index } = keepPlace(items, place);
+  if (place.key !== item.key || place.index !== index) setPlace({ key: item.key, index });
   const candidates = item.kind === "face" ? data.rows.filter((row) => row.status === null) : data.rows;
   const { busy } = control;
 
@@ -155,7 +157,7 @@ export function FaceReview({ data, faces, control, backAtFor, className = "" }: 
           ตรวจใบหน้า <span className={ui.count}>{items.length}</span>
         </h2>
         {items.length > 1 && (
-          <button type="button" className={`${ui.link} -mr-2.5`} onClick={() => { setPosition((value) => (value + 1) % items.length); setChoosing(null); setError(null); }}>
+          <button type="button" className={`${ui.link} -mr-2.5`} onClick={() => { const next = (index + 1) % items.length; setPlace({ key: items[next].key, index: next }); setChoosing(null); setError(null); }}>
             ข้าม
           </button>
         )}

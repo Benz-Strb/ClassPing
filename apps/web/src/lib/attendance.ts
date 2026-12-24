@@ -24,14 +24,20 @@ export function countAttendance({ rows, tripReviews, session }: Pick<SessionAtte
 
 export type CountKey = keyof ReturnType<typeof countAttendance>;
 
-export function matchesCount(row: AttendanceRow, key: CountKey, sessionStatus: string): boolean {
+// เคยออกนอกห้องในคาบนี้ ไม่นับที่ออกแป๊บเดียว
+export function wentOut(row: AttendanceRow): boolean {
+  return row.outOfRoom.trips.some((trip) => !trip.brief);
+}
+
+// reviewCodes: คนที่มีรอบออกนอกห้องรอตรวจ นับรวมในรอตรวจด้วย
+export function matchesCount(row: AttendanceRow, key: CountKey, sessionStatus: string, reviewCodes: string[] = []): boolean {
   switch (key) {
     case 'total': return true;
     case 'joined': return row.status === 'present' || row.status === 'late' || row.status === 'pending';
-    case 'review': return row.status === 'pending';
+    case 'review': return row.status === 'pending' || reviewCodes.includes(row.studentCode);
     case 'unseen': return row.status === null && !row.absentByTime;
     case 'absent': return row.status === 'absent' || (row.status === null && row.absentByTime);
-    case 'out': return isOutNow(row, sessionStatus);
+    case 'out': return sessionStatus === 'live' ? isOutNow(row, sessionStatus) : wentOut(row);
     default: return row.status === key;
   }
 }
@@ -53,4 +59,12 @@ export function initialOf(name: string | null): string {
 
 export function firstNameOf(name: string | null, fallback: string): string {
   return (name ?? '').trim().replace(/^(นางสาว|นาย|นาง|น\.ส\.)\s*/, '').split(/\s+/)[0] || fallback;
+}
+
+// รายการเปลี่ยนระหว่างที่อาจารย์กำลังดูรูปอยู่ ต้องอยู่ที่คนเดิม ไม่ใช่ลำดับเดิม
+// คนเดิมหายไป (ตรวจแล้ว) ไปคนถัดไปในลำดับนั้น
+export function keepPlace<T extends { key: string }>(items: T[], place: { key: string; index: number }): { item: T; index: number } {
+  const same = items.findIndex((item) => item.key === place.key);
+  const index = same === -1 ? place.index % items.length : same;
+  return { item: items[index], index };
 }

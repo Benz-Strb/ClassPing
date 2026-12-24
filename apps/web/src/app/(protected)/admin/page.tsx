@@ -68,27 +68,32 @@ function useOverviewData(today: string) {
 // ตารางประจำของทุกวิชา ทยอยโหลดทีละ 4 วิชา
 function useSchedules(courses: Course[] | null) {
   const [schedules, setSchedules] = useRemembered<Schedule[]>("overview-schedules");
+  const [failed, setFailed] = useState(0);
   useEffect(() => {
     if (!courses) return;
     let stopped = false;
     void (async () => {
       const all: Schedule[] = [];
+      let missing = 0;
       for (let index = 0; index < courses.length && !stopped; index += 4) {
-        const lists = await Promise.all(courses.slice(index, index + 4).map((course) => apiGet<Schedule[]>(`/courses/${course.id}/schedules`).catch(() => [])));
-        all.push(...lists.flat());
+        const lists = await Promise.all(courses.slice(index, index + 4).map((course) => apiGet<Schedule[]>(`/courses/${course.id}/schedules`).catch(() => null)));
+        missing += lists.filter((list) => !list).length;
+        all.push(...lists.flatMap((list) => list ?? []));
       }
-      if (!stopped) setSchedules(all);
+      if (stopped) return;
+      setFailed(missing);
+      setSchedules(all);
     })();
     return () => { stopped = true; };
   }, [courses, setSchedules]);
-  return schedules;
+  return { schedules, failed };
 }
 
 export default function AdminOverviewPage() {
   const [today] = useState(() => bangkokDate(new Date()));
   const { base, extra, error } = useOverviewData(today);
   const { reports, done } = useCourseReports(base?.courses ?? null);
-  const schedules = useSchedules(base?.courses ?? null);
+  const { schedules, failed: failedSchedules } = useSchedules(base?.courses ?? null);
   const [range, setRange] = useState<Range>("all");
   const [courseId, setCourseId] = useState("");
   const [table, setTable] = useState(false);
@@ -156,7 +161,7 @@ export default function AdminOverviewPage() {
                   : extra.today.length === 0 ? <p className="text-cp-muted">วันนี้ไม่มีคาบ</p>
                   : <div className="max-h-[460px] overflow-y-auto"><SessionRows sessions={extra.today} /></div>}
               </section>
-              <RoomChart rooms={base?.rooms ?? null} schedules={schedules} />
+              <RoomChart rooms={base?.rooms ?? null} schedules={schedules} failed={failedSchedules} />
             </div>
             <div className="grid min-w-0 gap-5">
               <FrequentAbsences overview={overview} />
@@ -225,7 +230,7 @@ function Todo({ base, extra }: { base: Base | null; extra: Extra | null }) {
   const items = [
     ...[...offline.values()].map((cameras) => {
       const next = extra?.today?.find((session) => session.roomName === cameras[0].roomName && session.status !== "ended");
-      return { href: "/admin/cameras", title: `กล้อง${roomLabel(cameras[0].roomName)} ไม่ติดต่อ ${cameras.length} ตัว`, detail: next ? `มีเรียน ${next.courseCode} วันนี้ ${formatTime(next.startsAt)}` : "วันนี้ไม่มีคาบแล้ว" };
+      return { href: "/admin/cameras", title: `กล้อง${roomLabel(cameras[0].roomName)} ไม่ติดต่อ ${cameras.length} ตัว`, detail: next ? `มีเรียน ${next.courseCode} วันนี้ ${formatTime(next.startsAt)}` : extra?.today ? "วันนี้ไม่มีคาบแล้ว" : "โหลดคาบวันนี้ไม่ได้" };
     }).slice(0, 5),
     ...(noTeacher ? [{ href: "/admin/courses", title: `ยังไม่มีอาจารย์ผู้สอน ${noTeacher} วิชา`, detail: "เลือกผู้สอนที่หน้ารายวิชา" }] : []),
     ...(missing ? [{ href: "/admin/users", title: `ยังไม่ลงทะเบียนใบหน้า ${missing.toLocaleString("th-TH")} คน`, detail: "กล้องยังเช็กชื่อให้ไม่ได้" }] : []),
@@ -259,13 +264,14 @@ function WeekTable({ overview }: { overview: Overview }) {
   );
 }
 
-function RoomChart({ rooms, schedules }: { rooms: Room[] | null; schedules: Schedule[] | null }) {
+function RoomChart({ rooms, schedules, failed }: { rooms: Room[] | null; schedules: Schedule[] | null; failed: number }) {
   const used = rooms && schedules && roomHours(schedules);
   const idle = used ? rooms.filter((room) => !used.some((item) => item.roomId === room.id)).length : 0;
   const longest = Math.max(1, ...(used ?? []).map((room) => room.hours));
   return (
     <section className={ui.surface} aria-labelledby="room-hours-title">
       <h2 id="room-hours-title" className="mb-2.5">ชั่วโมงใช้ห้องต่อสัปดาห์</h2>
+      {failed > 0 && <p role="alert" className="mb-3">โหลดตารางไม่ได้ {failed} วิชา ตัวเลขนี้ยังไม่ครบ</p>}
       {!used ? (
         <Skeleton>
           <ul className="grid gap-3.5">
@@ -277,7 +283,7 @@ function RoomChart({ rooms, schedules }: { rooms: Room[] | null; schedules: Sche
             ))}
           </ul>
         </Skeleton>
-      ) : used.length === 0 ? <p className="text-cp-muted">ยังไม่มีตารางประจำ</p> : (
+      ) : used.length === 0 ? <p className="text-cp-muted">{failed > 0 ? "ไม่มีข้อมูลให้แสดง" : "ยังไม่มีตารางประจำ"}</p> : (
         <ChartReveal>
           <ul className="grid gap-3.5">
             {used.slice(0, LIST_MAX).map((room, index) => (
@@ -292,7 +298,7 @@ function RoomChart({ rooms, schedules }: { rooms: Room[] | null; schedules: Sche
           </ul>
         </ChartReveal>
       )}
-      {used && (idle > 0 || used.length > LIST_MAX) && <p className="mt-4 text-sm text-cp-muted">{used.length > LIST_MAX && `อีก ${used.length - LIST_MAX} ห้องมีคาบน้อยกว่านี้ `}{idle > 0 && `อีก ${idle} ห้องยังไม่มีคาบ`}</p>}
+      {used && failed === 0 && (idle > 0 || used.length > LIST_MAX) && <p className="mt-4 text-sm text-cp-muted">{used.length > LIST_MAX && `อีก ${used.length - LIST_MAX} ห้องมีคาบน้อยกว่านี้ `}{idle > 0 && `อีก ${idle} ห้องยังไม่มีคาบ`}</p>}
     </section>
   );
 }

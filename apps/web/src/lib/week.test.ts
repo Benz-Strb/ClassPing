@@ -37,3 +37,12 @@ test('ช่วงเวลาขยายตามคาบค่ำ และ�
   assert.deepEqual(hourRange([]), { from: 8, to: 17 });
   assert.deepEqual(lanesOf(items).map(({ lane, lanes }) => [lane, lanes]), [[0, 2], [1, 2]]);
 });
+
+test('คาบสอบแทนคาบเรียนที่ทับกัน ไม่ขึ้นสองคาบ คาบสอบที่ยกเลิกหรือไม่ทับไม่มีผล', () => {
+  const [plain] = buildWeek([{ course, sessions: [], schedules: [schedule], overrides: [] }], '2027-01-04', '2026-12-22');
+  const exam = (more: object) => ({ ...session, id: 'exam', scheduleId: null, kind: 'exam' as const, onDate: plain.onDate, startsAt: plain.startsAt, endsAt: plain.endsAt, ...more });
+  const kinds = (item: ReturnType<typeof exam>) => buildWeek([{ course, sessions: [item], schedules: [schedule], overrides: [] }], '2027-01-04', '2026-12-22').map((row) => row.kind).sort();
+  assert.deepEqual(kinds(exam({})), ['exam']);
+  assert.deepEqual(kinds(exam({ cancelled: true })), ['class', 'exam']);
+  assert.deepEqual(kinds(exam({ startsAt: plain.endsAt, endsAt: new Date(Date.parse(plain.endsAt) + 3600_000).toISOString() })), ['class', 'exam']);
+});

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiGet } from "@/lib/api";
 import { useRemembered } from "@/lib/use-remembered";
-import { countAttendance } from "@/lib/attendance";
+import { countAttendance, matchesCount } from "@/lib/attendance";
 import type { LeaveRequest } from "@/lib/leave";
 import { frequentAbsences, mondayOf } from "@/lib/reports";
 import { courseLabel, roomLabel } from "@/lib/text";
@@ -213,7 +213,8 @@ function SessionBody({ item, sessionId, now, camera, side }: { item: WeekItem; s
   }, [item.courseId, item.kind]);
 
   const count = data && countAttendance(data);
-  const outside = data?.rows.filter((row) => row.outOfRoom.trips.some((trip) => !trip.brief)).length ?? 0;
+  const live = data?.session.status === "live";
+  const outside = data?.rows.filter((row) => matchesCount(row, "out", data.session.status)).length ?? 0;
   const list = courseId ? `/courses/${courseId}/checkin/${sessionId}` : `/live/${sessionId}`;
   const arrived = data?.rows.some((row) => row.firstSeenAt) ?? false;
 
@@ -240,7 +241,7 @@ function SessionBody({ item, sessionId, now, camera, side }: { item: WeekItem; s
             <div className="mt-5 mb-6"><AttendanceStrip count={count!} /></div>
             {data.session.status === "ended" && !data.session.recorded && <p className={`${badgeClass("warning")} mb-5 !whitespace-normal`}>คาบนี้ไม่มีข้อมูลจากกล้อง รายงานจึงยังไม่นับ</p>}
             {arrived && <ArrivalChart data={data} now={now} lateAfterMin={lateAfterMin} />}
-            {outside > 0 && courseId && <Link href={`${list}?show=out`} className={`${ui.link} mt-1 -ml-2.5`}>ดูคนออกนอกห้องทั้งหมด {outside} คน</Link>}
+            {outside > 0 && courseId && <Link href={`${list}?show=out`} className={`${ui.link} mt-1 -ml-2.5`}>{live ? "ดูคนที่อยู่นอกห้องตอนนี้" : "ดูคนออกนอกห้องทั้งหมด"} {outside} คน</Link>}
           </>
         )}
       </section>

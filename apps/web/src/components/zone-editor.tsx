@@ -96,6 +96,8 @@ export function ZoneEditor() {
   const [presets, setPresets] = useState<PresetList | null>(null);
   const [commands, setCommands] = useState<CommandView[]>([]);
   const [boardError, setBoardError] = useState<string | null>(null);
+  // ถามสถานะไม่ได้ชั่วคราว หายเองเมื่อถามรอบถัดไปได้
+  const [pollError, setPollError] = useState<string | null>(null);
   const [stopped, setStopped] = useState(false);
   const [moveNote, setMoveNote] = useState(false);
   const [target, setTarget] = useState<Target>({ zone: 0, zoom: null });
@@ -160,7 +162,7 @@ export function ZoneEditor() {
     const fail = async (value: unknown) => {
       if (stop) return;
       const message = await handleApiError(value, router);
-      setBoardError(message);
+      setPollError(message);
       // ไม่ใช่กล้องเช็กชื่อ / ไม่พบกล้อง / ไม่มีสิทธิ์ ถามต่อก็ไม่หาย
       if (value instanceof ApiError && [403, 404, 409].includes(value.status)) { halted = true; setStopped(true); pause(); }
     };
@@ -176,6 +178,7 @@ export function ZoneEditor() {
         if (force || until - Date.now() < RENEW_BEFORE_MS) await setup();
         const [list, recent] = await Promise.all([apiFetch<PresetList>(`${base}/presets`), apiFetch<CommandView[]>(`${base}/commands`)]);
         if (stop) return;
+        setPollError(null);
         setPresets(list);
         setCommands(newestFirst(recent));
         // คำสั่งถ่ายภาพเสร็จแล้วค่อยดึงภาพ
@@ -338,7 +341,7 @@ export function ZoneEditor() {
       <div className="flex flex-wrap items-center gap-3 rounded-[18px] bg-cp-surface px-5 py-3 shadow-cp-card" aria-live="polite">
         <span className={presetState.tone === "bad" ? "text-cp-danger" : presetState.tone === "wait" ? "text-cp-warning" : "text-cp-ink"}>{presetState.text}</span>
         <button type="button" onClick={() => refreshRef.current()} disabled={stopped} className={button}>อ่าน preset ใหม่</button>
-        {boardError && <span role="alert" className="text-cp-danger">{boardError}</span>}
+        {(boardError ?? pollError) && <span role="alert" className="text-cp-danger">{boardError ?? pollError}</span>}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">

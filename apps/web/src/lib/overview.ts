@@ -34,11 +34,12 @@ export function periodOf(startsAt: string): Period {
   return time < '12:00' ? 'morning' : time < '18:00' ? 'afternoon' : 'evening';
 }
 
+// รายงานส่งคาบล่วงหน้าและคาบที่ไม่มีผลมาด้วย ภาพรวมนับเฉพาะคาบที่มีผล
 // รวมรายงานของทุกวิชา since = นับตั้งแต่วันจันทร์นั้น, courseId ว่าง = ทุกวิชา
 export function buildOverview(courses: Course[], reports: Record<string, ReportData | null>, courseId: string, since: string | null): Overview {
   const list = courses
     .filter((course) => !courseId || course.id === courseId)
-    .map((course) => ({ course, sessions: (reports[course.id]?.sessions ?? []).filter((session) => !since || session.onDate >= since) }));
+    .map((course) => ({ course, sessions: (reports[course.id]?.sessions ?? []).filter((session) => session.counts.total > 0 && (!since || session.onDate >= since)) }));
   const all: SessionSummary[] = list.flatMap((item) => item.sessions);
   const slots = Map.groupBy(all, (session) => `${new Date(`${session.onDate}T00:00:00Z`).getUTCDay()} ${periodOf(session.startsAt)}`);
   const missed = (counts: AttendanceCounts) => (counts.absent + counts.late) / (counts.total - counts.pending);

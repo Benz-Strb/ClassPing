@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useEffect, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { countAttendance, initialOf, matchesCount, needsAttention, type CountKey } from "@/lib/attendance";
 import { roomLabel } from "@/lib/text";
@@ -72,15 +72,22 @@ function Loaded({ courseId, attendance, data, error }: { courseId: string; atten
   const search = useDeferredValue(query.trim().toLowerCase());
   const [openTrip, setOpenTrip] = useState<{ code: string; tripId: string } | null>(null);
   const { session, rows, unknown, unknownTrips } = data;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (session.status !== "live") return;
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, [session.status]);
   const count = countAttendance(data);
   const items = reviewItems(data).length;
   const faces = useRegisteredFaces(courseId, items > 0);
   const hasSide = items > 0 || unknown.length > 0 || unknownTrips.length > 0;
   const backAtFor = (hhmm: string) => bangkokTimeToIso(session.onDate, hhmm, session.startsAt, session.endsAt);
 
+  const reviewCodes = data.tripReviews.map((trip) => trip.guessCode);
+
   const visible = rows.filter((row) =>
-    // ออกนอกห้องของคาบที่จบแล้วคือทุกคนที่เคยออก
-    (filter === "out" && session.status !== "live" ? row.outOfRoom.trips.length > 0 : matchesCount(row, filter, session.status))
+    matchesCount(row, filter, session.status, reviewCodes)
     && (!search || row.studentCode.includes(search) || (row.fullName ?? "").toLowerCase().includes(search)));
   const grouped = filter === "total" && !search;
   const attention = grouped ? visible.filter((row) => needsAttention(row, session.status)) : [];
@@ -106,6 +113,7 @@ function Loaded({ courseId, attendance, data, error }: { courseId: string; atten
               key={row.studentCode}
               row={row}
               session={session}
+              now={now}
               busy={attendance.busy}
               onChange={(status) => attendance.setStatus(row.studentCode, status)}
               onOpenTrip={(tripId) => setOpenTrip({ code: row.studentCode, tripId })}
@@ -206,12 +214,14 @@ function Loaded({ courseId, attendance, data, error }: { courseId: string; atten
 function StudentRow({
   row,
   session,
+  now,
   busy,
   onChange,
   onOpenTrip,
 }: {
   row: AttendanceRow;
   session: SessionAttendance["session"];
+  now: number;
   busy: boolean;
   onChange: (status: string) => void;
   onOpenTrip: (tripId: string) => void;
@@ -237,7 +247,7 @@ function StudentRow({
       </td>
       <td>{row.firstSeenAt ? formatTime(row.firstSeenAt) : <span className="text-cp-muted">-</span>}</td>
       <td>
-        <PresenceBar row={row} session={session} />
+        <PresenceBar row={row} session={session} now={now} />
         {row.outOfRoom.trips.length > 0 && (
           <div className="mt-1.5 -ml-1 flex flex-wrap gap-x-1 gap-y-1.5">
             {row.outOfRoom.trips.map((trip) => (
@@ -278,8 +288,7 @@ function StudentRow({
 }
 
 // ช่วงที่อยู่ในห้อง เว้นช่วงที่ออกไป คาบที่ยังเรียนอยู่ยาวถึงตอนนี้
-function PresenceBar({ row, session }: { row: AttendanceRow; session: SessionAttendance["session"] }) {
-  const [now] = useState(() => Date.now());
+function PresenceBar({ row, session, now }: { row: AttendanceRow; session: SessionAttendance["session"]; now: number }) {
   const start = Date.parse(session.startsAt);
   const end = Date.parse(session.endsAt);
   const until = session.status === "ended" ? end : Math.min(end, Math.max(start, now));

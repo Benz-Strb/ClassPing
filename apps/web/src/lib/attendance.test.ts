@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { countAttendance, firstNameOf, initialOf, matchesCount, needsAttention } from './attendance.ts';
+import { countAttendance, firstNameOf, initialOf, keepPlace, matchesCount, needsAttention } from './attendance.ts';
 import type { AttendanceRow } from './types.ts';
 
 const trip = { id: 't', outAt: '', backAt: null, backBy: null, seconds: 60, brief: false, imageUrl: null, suggestedBackAt: null };
@@ -32,4 +32,25 @@ test('ตัวอักษรแรกข้ามคำนำหน้าแ�
   assert.equal(initialOf(null), '');
   assert.equal(firstNameOf('นายภูริณัฐ ตั้งใจ', '66'), 'ภูริณัฐ');
   assert.equal(firstNameOf(null, '66'), '66');
+});
+
+test('กดดูคนออกนอกห้องหลังจบคาบ เห็นคนที่เคยออก ไม่รวมออกแป๊บเดียว', () => {
+  const brief = { outOfRoom: { ...out.outOfRoom, trips: [{ ...trip, brief: true }] } };
+  assert.equal(matchesCount(row('present', out), 'out', 'ended'), true);
+  assert.equal(matchesCount(row('present', brief), 'out', 'ended'), false);
+  assert.equal(matchesCount(row('present'), 'out', 'ended'), false);
+});
+
+test('กดรอตรวจเห็นคนที่มีรอบออกนอกห้องรอตรวจด้วย', () => {
+  assert.equal(matchesCount(row('present'), 'review', 'live', ['1']), true);
+  assert.equal(matchesCount(row('present'), 'review', 'live', ['2']), false);
+});
+
+test('มีคนรอตรวจเพิ่มแทรกข้างหน้า ยังอยู่ที่คนที่กำลังดู', () => {
+  const items = (...keys: string[]) => keys.map((key) => ({ key }));
+  assert.deepEqual(keepPlace(items('b', 'c'), { key: '', index: 0 }), { item: { key: 'b' }, index: 0 });
+  assert.deepEqual(keepPlace(items('a', 'b', 'c'), { key: 'b', index: 0 }), { item: { key: 'b' }, index: 1 });
+  // ตรวจคนนั้นเสร็จแล้วไปคนถัดไป หมดท้ายรายการวนกลับคนแรก
+  assert.deepEqual(keepPlace(items('a', 'c'), { key: 'b', index: 1 }), { item: { key: 'c' }, index: 1 });
+  assert.deepEqual(keepPlace(items('a', 'b'), { key: 'c', index: 2 }), { item: { key: 'a' }, index: 0 });
 });
