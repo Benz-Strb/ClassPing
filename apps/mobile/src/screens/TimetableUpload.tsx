@@ -310,7 +310,7 @@ function SavedSkeleton() {
   const styles = useStyles();
   return <Skeleton label={t(LOADING)} style={styles.panel}>
     <View style={styles.identity}><TextBone like={styles.heading} width="52%" /><TextBone like={styles.identityText} width="44%" /><TextBone like={styles.identityText} width="60%" /></View>
-    <View style={styles.summaryText}><Text style={styles.heading}>{t('รายวิชาที่อ่านได้')}</Text><TextBone like={styles.note} width={110} /></View>
+    <View style={styles.summary}><View style={styles.summaryText}><Text style={styles.heading}>{t('รายวิชาที่อ่านได้')}</Text><TextBone like={styles.note} width={110} /></View></View>
     <View style={styles.list}>{times(4, index => <View key={index} style={[styles.row, index > 0 && styles.divided, rowFade(index)]}><View style={styles.course}>
       <TextBone like={styles.name} width={titleWidth(index)} /><TextBone like={styles.note} width="38%" /><TextBone like={styles.note} width="72%" /><TextBone like={styles.note} width="46%" />
     </View></View>)}</View>

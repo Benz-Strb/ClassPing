@@ -1,4 +1,4 @@
-import { Animated, StyleSheet, View } from 'react-native';
+import { Animated, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { formatOutOfRoom, formatRate, HISTORY_STATUS } from '../lib/attendance';
 import { useT } from '../lib/preferences';
 import type { AttendanceCounts } from '../lib/types';
@@ -16,12 +16,19 @@ export function AttendanceMeter({ rate, confirmed }: { rate: number; confirmed: 
   </View>;
 }
 
+// จอแคบหรือตัวหนังสือใหญ่ ข้อความใต้สถิติขึ้นสองบรรทัด เผื่อที่ไว้เท่ากันทั้งตอนโหลดและโหลดเสร็จ
+function useNoteSpace() {
+  const { width, fontScale } = useWindowDimensions();
+  return (width < 360 || fontScale > 1.1) && { minHeight: 11 + 42 * fontScale };
+}
+
 const COUNTS = ['present', 'late', 'absent', 'leave'] as const;
 
 // สรุปผลเข้าเรียน ใช้ทั้งของทุกวิชารวมกันและของวิชาเดียว
 export function AttendanceOverview({ label, counts, rate, outOfRoomSeconds = 0 }: { label: string; counts: AttendanceCounts; rate: number; outOfRoomSeconds?: number }) {
   const t = useT();
   const styles = useStyles();
+  const noteSpace = useNoteSpace();
   const confirmed = counts.total - counts.pending;
   const notes = [
     `มีผลแล้ว ${confirmed} คาบ`,
@@ -34,18 +41,19 @@ export function AttendanceOverview({ label, counts, rate, outOfRoomSeconds = 0 }
     <View style={styles.counts}>{COUNTS.map(key => <View key={key} accessible accessibilityLabel={`${t(HISTORY_STATUS[key])} ${t(`${counts[key]} คาบ`)}`} style={styles.count}>
       <Text style={[styles.number, counts[key] > 0 ? styles[`${key}Number`] : styles.zero]}>{counts[key]}</Text><Text style={styles.countLabel}>{t(HISTORY_STATUS[key])}</Text>
     </View>)}</View>
-    <View style={styles.note}><Text style={styles.noteText}>{notes}</Text></View>
+    <View style={[styles.note, noteSpace]}><Text style={styles.noteText}>{notes}</Text></View>
   </View>;
 }
 
 export function AttendanceOverviewSkeleton({ label }: { label: string }) {
   const t = useT();
   const styles = useStyles();
+  const noteSpace = useNoteSpace();
   return <Skeleton label={t('กำลังโหลดผลเข้าเรียน')} style={styles.summary}>
-    <View style={styles.rateRow}><Text style={styles.rateLabel}>{t(label)}</Text><TextBone like={styles.rate} width={104} /></View>
+    <View style={styles.rateRow}><Text style={styles.rateLabel}>{t(label)}</Text><TextBone like={styles.rate} width={90} /></View>
     <Bone style={styles.meterBone} />
     <View style={styles.counts}>{COUNTS.map(key => <View key={key} style={styles.count}><TextBone like={styles.number} width={22} /><Text style={styles.countLabel}>{t(HISTORY_STATUS[key])}</Text></View>)}</View>
-    <View style={styles.note}><TextBone like={styles.noteText} width={150} /></View>
+    <View style={[styles.note, noteSpace]}><TextBone like={styles.noteText} width={150} /></View>
   </Skeleton>;
 }
 

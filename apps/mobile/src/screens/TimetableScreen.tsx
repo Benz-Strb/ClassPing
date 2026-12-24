@@ -138,7 +138,8 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
           {!(ready && noCourses) && (studies || error === null) && <DayStrip key={week[0]} days={week} today={today} value={day} counts={counts} onChange={setPicked} />}
           {ready ? <Arrived waited={waited}>{schedule()}</Arrived> : error === null && <ScheduleSkeleton />}
         </View>
-        <View style={[styles.group, wide && styles.side]}>
+        {/* คาบแต่ละวันสูงไม่เท่ากัน ส่วนที่อยู่ใต้คาบรอให้คาบขึ้นก่อน จะได้ไม่ถูกดันลง */}
+        {(wide || ready || error !== null) && <View style={[styles.group, wide && styles.side]}>
           {banner}
           {!summary && !summaryFailed && error === null && <AttendanceSkeleton />}
           {!!summary?.courses.length && <Arrived waited={summaryWaited}><Reveal order={2}><Pressable onPress={onOpenCourses} style={styles.attendance}>
@@ -146,7 +147,7 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
             <AttendanceMeter rate={summary.summary.attendanceRate} confirmed={summary.summary.counts.total - summary.summary.counts.pending} />
           </Pressable></Reveal></Arrived>}
           {savedError && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.muted}>{t('โหลดตารางเรียนที่บันทึกไม่สำเร็จ')}</Text><Pressable onPress={() => setReload(value => value + 1)} style={styles.retry}><Text style={styles.link}>{t('ลองใหม่')}</Text></Pressable></View>}
-        </View>
+        </View>}
       </View>
   </ScrollView>;
 }
