@@ -1,6 +1,8 @@
 services:
   redis:
     image: redis:7.4-alpine
+    # เปิดเองทุกครั้งที่เปิด Docker
+    restart: unless-stopped
     ports:
       - "127.0.0.1:6379:6379"
     # คิวภาพเก็บเฉพาะในหน่วยความจำ ไม่เขียนลงดิสก์ (ในงานคิวมีภาพเต็มห้อง และงานทิ้งได้)
@@ -8,6 +10,7 @@ services:
 
   media:
     image: bluenviron/mediamtx:1.21.2
+    restart: unless-stopped
     ports:
       - "8554:8554"
       - "8889:8889"
