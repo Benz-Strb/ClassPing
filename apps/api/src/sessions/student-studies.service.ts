@@ -4,7 +4,7 @@ import { dbError } from '../common/db-error.js';
 import { CLOCK, type Clock } from '../common/clock.js';
 import { SUPABASE_ADMIN } from '../supabase/supabase.module.js';
 import type { AppUser } from '../users/users.service.js';
-import { addDays, bangkokDate } from './plan-day.js';
+import { addDays, bangkokDate, weekdayOf } from './plan-day.js';
 
 export interface StudentCourse { id: string; code: string; name: string; section: string | null }
 interface SessionRow {
@@ -20,8 +20,10 @@ export class StudentStudiesService {
   ) {}
 
   async get(user: AppUser) {
-    const from = bangkokDate(this.now());
-    const to = addDays(from, 6);
+    const today = bangkokDate(this.now());
+    // ตั้งแต่วันอาทิตย์ของสัปดาห์นี้ ถึงอีก 6 วันข้างหน้า ปลายสัปดาห์จะได้ยังรู้คาบถัดไป
+    const from = addDays(today, -weekdayOf(today));
+    const to = addDays(today, 6);
     if (!user.studentId) return { from, to, courses: [], sessions: [] };
 
     const enrollments: { courses: StudentCourse }[] = [];

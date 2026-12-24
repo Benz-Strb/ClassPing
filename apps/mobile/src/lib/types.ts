@@ -80,6 +80,7 @@ export interface StudentAttendanceSummary {
 }
 
 export interface StudentStudies {
+  // วันอาทิตย์ของสัปดาห์นี้ ถึงอีก 6 วันนับจากวันนี้
   from: string;
   to: string;
   courses: { id: string; code: string; name: string; section: string | null }[];

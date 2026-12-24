@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { buildAgenda, clock, dayOf, daysFrom, duration, featuredItem, longDate, type AgendaItem } from '../lib/agenda';
+import { buildAgenda, clock, dayOf, duration, featuredItem, longDate, weekOf, type AgendaItem } from '../lib/agenda';
 import { ApiError, apiGet } from '../lib/api';
 import { formatRate } from '../lib/attendance';
 import { expireResponses, recall } from '../lib/memory';
@@ -78,8 +78,9 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
   const timetable = saved && Date.parse(saved.expiresAt) > Date.now() ? saved : null;
   const agenda = useMemo(() => studies ? buildAgenda(studies, timetable?.rows ?? []) : [], [studies, timetable]);
   const counts = useMemo(() => agenda.reduce((map, item) => map.set(item.onDate, (map.get(item.onDate) ?? 0) + 1), new Map<string, number>()), [agenda]);
-  const today = studies?.from ?? dayOf(now);
-  const day = picked && daysFrom(today).includes(picked) ? picked : today;
+  const today = dayOf(now);
+  const week = weekOf(today);
+  const day = picked && week.includes(picked) ? picked : today;
   // รอครบทั้งสองอย่างก่อน คาบจากตารางที่อัปโหลดจะได้ไม่โผล่แทรกทีหลัง
   const ready = studies && savedSettled;
   const waited = useWaited(!ready);
@@ -115,7 +116,7 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
         {isToday && featured && <Reveal><FeaturedClass item={featured} now={now} today={today} onPress={() => onOpenCourse(featured.course)} /></Reveal>}
         {isToday && !agenda.some(item => item.end > now) && <Text style={styles.notice}>{t('ยังไม่มีคาบใน 7 วันนี้')}</Text>}
         {!isToday && !items.length && <Reveal><Text style={styles.notice}>{t('ไม่มีคาบในวันนี้')}</Text></Reveal>}
-        {upcoming.length > 0 && <Reveal order={1} style={styles.list}>{upcoming.map((item, index) => row(item, index))}</Reveal>}
+        {upcoming.length > 0 && <Reveal order={1} style={styles.list}>{upcoming.map((item, index) => row(item, index, day < today))}</Reveal>}
         {past.length > 0 && <Reveal order={2} style={styles.group}><Text accessibilityRole="header" style={styles.pastHeading}>{t('ผ่านไปแล้ว')}</Text><View style={styles.list}>{past.map((item, index) => row(item, index, true))}</View></Reveal>}
       </View>;
   }
@@ -134,7 +135,7 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
             <Text accessibilityRole="alert" style={styles.muted}>{t(error === 403 ? 'บัญชีนี้ยังไม่มีสิทธิ์ดูตารางเรียน' : 'ยังโหลดตารางเรียนไม่ได้ กรุณาลองอีกครั้ง')}</Text>
             <Pressable onPress={error === 403 ? onOpenAccount : () => setReload(value => value + 1)} style={styles.retry}><Text style={styles.link}>{t(error === 403 ? 'ตรวจสอบบัญชี' : 'ลองใหม่')}</Text></Pressable>
           </View>}
-          {!(ready && noCourses) && (studies || error === null) && <DayStrip from={today} value={day} counts={counts} onChange={setPicked} />}
+          {!(ready && noCourses) && (studies || error === null) && <DayStrip key={week[0]} days={week} today={today} value={day} counts={counts} onChange={setPicked} />}
           {ready ? <Arrived waited={waited}>{schedule()}</Arrived> : error === null && <ScheduleSkeleton />}
         </View>
         <View style={[styles.group, wide && styles.side]}>

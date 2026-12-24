@@ -9,11 +9,11 @@ import { StudentStudiesService } from './student-studies.service.js';
 const student = { id: 'user-a', studentId: 'student-a', role: 'student' } as AppUser;
 const course = { id: 'course-a', code: 'CS101', name: 'Programming', section: '1' };
 const session = { id: 'session-a', course_id: course.id, kind: 'exam', title: 'Final', on_date: '2026-11-04', starts_at: '2026-11-04T02:00:00Z', ends_at: '2026-11-04T04:00:00Z', rooms: { name: 'A101' } };
-function setup(enrollments: unknown[] = [{ courses: course }], sessions: unknown[] = [session]) {
+function setup(enrollments: unknown[] = [{ courses: course }], sessions: unknown[] = [session], now = '2026-11-03T18:00:00Z') {
   const enrollmentQuery = query(enrollments);
   const sessionQuery = query(sessions);
   const db = { from: vi.fn((table: string) => table === 'enrollments' ? enrollmentQuery : sessionQuery) };
-  const service = new StudentStudiesService(db as unknown as SupabaseClient, () => new Date('2026-11-03T18:00:00Z'));
+  const service = new StudentStudiesService(db as unknown as SupabaseClient, () => new Date(now));
   return { service, db, enrollmentQuery, sessionQuery };
 }
 function query(rows: unknown[]) {
@@ -37,11 +37,20 @@ describe('Student studies', () => {
     const result = await service.get(student);
     expect(enrollmentQuery.eq).toHaveBeenCalledWith('student_code', 'student-a');
     expect(sessionQuery.in).toHaveBeenCalledWith('course_id', ['course-a']);
-    expect(sessionQuery.gte).toHaveBeenCalledWith('on_date', '2026-11-04');
+    expect(sessionQuery.gte).toHaveBeenCalledWith('on_date', '2026-11-01');
     expect(sessionQuery.lte).toHaveBeenCalledWith('on_date', '2026-11-10');
-    expect(result.from).toBe('2026-11-04');
+    expect(result.from).toBe('2026-11-01');
     expect(result.courses).toEqual([course]);
     expect(result.sessions).toEqual([{ id: 'session-a', courseId: course.id, kind: 'exam', title: 'Final', onDate: '2026-11-04', startsAt: session.starts_at, endsAt: session.ends_at, roomName: 'A101' }]);
+  });
+
+  it.each([
+    ['Sunday', '2026-11-01T05:00:00Z', '2026-11-01', '2026-11-07'],
+    ['Saturday', '2026-11-07T05:00:00Z', '2026-11-01', '2026-11-13'],
+    ['Sunday just after midnight in Thailand', '2026-11-07T17:00:00Z', '2026-11-08', '2026-11-14'],
+  ])('covers this week and the next six days on %s', async (_day, now, from, to) => {
+    const { service } = setup(undefined, undefined, now);
+    expect(await service.get(student)).toMatchObject({ from, to });
   });
 
   it('does not query any data for a missing student code', async () => {

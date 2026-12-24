@@ -24,8 +24,10 @@ export interface AgendaItem {
 }
 
 export const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
-export const daysFrom = (from: string) =>
-  Array.from({ length: 7 }, (_, index) => new Date(Date.parse(`${from}T00:00:00Z`) + index * DAY_MS).toISOString().slice(0, 10));
+const addDays = (date: string, count: number) => new Date(Date.parse(`${date}T00:00:00Z`) + count * DAY_MS).toISOString().slice(0, 10);
+export const daysFrom = (from: string) => Array.from({ length: 7 }, (_, index) => addDays(from, index));
+// สัปดาห์เริ่มวันอาทิตย์
+export const weekOf = (date: string) => daysFrom(addDays(date, -weekdayOf(date)));
 export function longDate(date: string) {
   const [, month, day] = date.split('-').map(Number);
   return `วัน${WEEKDAYS[weekdayOf(date)]}ที่ ${day} ${MONTHS[month - 1]}`;
@@ -54,18 +56,19 @@ export function buildAgenda(studies: StudentStudies, rows: TimetableEntry[]): Ag
     };
   });
   const known = items.length;
+  const days = Array.from({ length: (Date.parse(studies.to) - Date.parse(studies.from)) / DAY_MS + 1 }, (_, index) => addDays(studies.from, index));
   for (const course of uploadedCourses(rows, studies.courses)) {
     for (const [index, row] of course.rows.entries()) {
       const from = timeMinutes(row.startTime);
       const to = timeMinutes(row.endTime);
       if (row.weekday === null || from === null || to === null || from >= to) continue;
-      const onDate = daysFrom(studies.from).find((date) => weekdayOf(date) === row.weekday);
-      if (!onDate) continue;
-      const start = Date.parse(`${onDate}T${row.startTime}:00+07:00`);
-      const end = Date.parse(`${onDate}T${row.endTime}:00+07:00`);
-      // วิชาเดียวกันที่ระบบมีคาบอยู่แล้ว ไม่แสดงซ้ำ
-      if (items.slice(0, known).some((item) => item.code === course.code && item.start < end && start < item.end)) continue;
-      items.push({ key: `${course.key}${index}`, onDate, start, end, kind: 'class', code: course.code, name: course.name, section: course.section || null, title: null, room: row.roomName || null, course: { uploaded: course.key } });
+      for (const onDate of days.filter((date) => weekdayOf(date) === row.weekday)) {
+        const start = Date.parse(`${onDate}T${row.startTime}:00+07:00`);
+        const end = Date.parse(`${onDate}T${row.endTime}:00+07:00`);
+        // วิชาเดียวกันที่ระบบมีคาบอยู่แล้ว ไม่แสดงซ้ำ
+        if (items.slice(0, known).some((item) => item.code === course.code && item.start < end && start < item.end)) continue;
+        items.push({ key: `${course.key}${index}-${onDate}`, onDate, start, end, kind: 'class', code: course.code, name: course.name, section: course.section || null, title: null, room: row.roomName || null, course: { uploaded: course.key } });
+      }
     }
   }
   return items.sort((a, b) => a.start - b.start || a.end - b.end);

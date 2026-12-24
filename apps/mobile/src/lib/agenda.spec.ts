@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { buildAgenda, clock, daysFrom, duration, featuredItem, longDate, monthTitle, monthWeeks } from './agenda';
+import { buildAgenda, clock, daysFrom, duration, featuredItem, longDate, monthTitle, monthWeeks, weekOf } from './agenda';
 import { MESSAGES } from './messages';
 import type { TimetableEntry } from './timetable-grid';
 import { createTranslate } from './translate';
@@ -26,6 +26,19 @@ it('เรียงคาบตามเวลาและเวลาเป็�
 it('วิชาจากตารางที่อัปโหลดลงวันที่ตรงกับวันในสัปดาห์', () => {
   const items = buildAgenda(studies, [row({}), row({ courseCode: 'GE102', weekday: 3, roomName: '201' })]);
   expect(items.slice(2).map((item) => [item.code, item.onDate, item.room])).toEqual([['GE101', '2026-12-25', null], ['GE102', '2026-12-30', '201']]);
+});
+
+it('วิชาจากตารางที่อัปโหลดขึ้นทุกครั้งที่ตรงวัน ทั้งที่ผ่านไปแล้วและสัปดาห์หน้า', () => {
+  const items = buildAgenda({ ...studies, from: '2026-12-20', to: '2026-12-30', sessions: [] }, [row({ weekday: 1 }), row({ courseCode: 'GE102', weekday: 5 })]);
+  expect(items.map((item) => item.onDate)).toEqual(['2026-12-21', '2026-12-25', '2026-12-28']);
+  expect(new Set(items.map((item) => item.key)).size).toBe(3);
+});
+
+it('สัปดาห์เริ่มวันอาทิตย์และเปลี่ยนทั้งแถวเมื่อขึ้นวันอาทิตย์ใหม่', () => {
+  expect(weekOf('2026-12-24')).toEqual(['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26']);
+  expect(weekOf('2026-12-26')[0]).toBe('2026-12-20');
+  expect(weekOf('2026-12-27')[0]).toBe('2026-12-27');
+  expect(weekOf('2027-01-01')[0]).toBe('2026-12-27');
 });
 
 it('ไม่แสดงซ้ำเมื่อวิชานั้นมีในระบบแล้ว', () => {

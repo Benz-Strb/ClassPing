@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { RefreshControl, StyleSheet, View } from 'react-native';
-import { clock, shortDate } from '../lib/agenda';
+import { clock, dayOf, shortDate } from '../lib/agenda';
 import { apiFetch, apiGet } from '../lib/api';
 import { expireResponses, recall } from '../lib/memory';
 import type { CourseRef } from '../lib/places';
@@ -56,7 +56,8 @@ export function CourseDetail({ course: ref, active, refreshTick, onReplace, onEn
   const uploaded = data && 'uploaded' in ref ? uploadedCourses(timetable?.rows ?? [], data.courses).find(({ key }) => key === ref.uploaded) : undefined;
   const ownershipProof = timetable?.ownershipProof;
   const missing = !!data && !connecting && ('id' in ref ? !course : saved !== undefined && !uploaded);
-  const sessions = data?.sessions.filter(({ courseId }) => courseId === course?.id) ?? [];
+  const today = dayOf(Date.now());
+  const sessions = data?.sessions.filter(({ courseId, onDate }) => courseId === course?.id && onDate >= today) ?? [];
   const heading = course ?? uploaded;
   const loading = !heading && !missing && !error;
   const waited = useWaited(loading);
