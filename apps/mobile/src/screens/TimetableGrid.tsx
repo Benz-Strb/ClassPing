@@ -5,12 +5,12 @@ import Svg, { SvgXml } from 'react-native-svg';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import { Pressable, Text } from '../ui/primitives';
+import { Pressable, ScrollView, Text } from '../ui/primitives';
 import { themed, useTheme } from '../ui/theme';
 import { buildTimetableGrid, type TimetableEntry } from '../lib/timetable-grid';
 import { useT } from '../lib/preferences';
 
-export function TimetableGrid({ rows, identity, disabled, inlinePreview = false }: { rows: TimetableEntry[]; identity?: { fullName: string; studentId: string }; disabled?: boolean; inlinePreview?: boolean }) {
+export function TimetableGrid({ rows, identity }: { rows: TimetableEntry[]; identity?: { fullName: string; studentId: string } }) {
   const t = useT();
   const styles = useStyles();
   const { colors } = useTheme();
@@ -19,10 +19,10 @@ export function TimetableGrid({ rows, identity, disabled, inlinePreview = false 
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
-  const [inlineWidth, setInlineWidth] = useState(0);
   const [previewBounds, setPreviewBounds] = useState({ width: 1, height: 1 });
   const insets = useSafeAreaInsets();
-  const previewScale = Math.min(previewBounds.width / grid.width, previewBounds.height / grid.height);
+  // เต็มความสูงจอแล้วเลื่อนซ้ายขวา ย่อให้พอดีความกว้างมือถือจะเล็กจนอ่านไม่ออก
+  const previewScale = Math.min(0.7, previewBounds.height / grid.height);
 
   async function download() {
     setExporting(true); setError(null);
@@ -68,17 +68,10 @@ export function TimetableGrid({ rows, identity, disabled, inlinePreview = false 
     }
   }
 
-  return <View style={styles.section}>
-    <View style={styles.heading}>
-      <Text accessibilityRole="header" style={styles.title}>{t("ตารางเรียนรายสัปดาห์")}</Text>
-      <Pressable disabled={disabled || !grid.placements.length} onPress={() => { setError(null); setOpen(true); }} style={styles.download}>
-        <Text style={styles.link}>{t("ดูตารางเรียน")}</Text>
-      </Pressable>
-    </View>
-    {inlinePreview && <Pressable accessibilityLabel={t("ขยายภาพตารางเรียนรายสัปดาห์")} disabled={disabled || !grid.placements.length} onPress={() => { setError(null); setOpen(true); }} style={styles.inlinePreview} onLayout={event => setInlineWidth(event.nativeEvent.layout.width)}>
-      {inlineWidth > 0 && <SvgXml xml={grid.xml} width={inlineWidth} height={inlineWidth * grid.height / grid.width} accessible={false} />}
-    </Pressable>}
-    {grid.omitted > 0 && <Text style={styles.warning}>{t(`อีก ${grid.omitted} วิชายังวางในตารางไม่ได้ กรุณาตรวจวันและเวลาในการ์ดด้านล่าง`)}</Text>}
+  return <>
+    <Pressable disabled={!grid.placements.length} onPress={() => { setError(null); setOpen(true); }} style={styles.download}>
+      <Text style={styles.link}>{t("ดูทั้งสัปดาห์")}</Text>
+    </Pressable>
     <Modal visible={open} animationType="fade" presentationStyle="fullScreen" onRequestClose={() => { if (!exporting) setOpen(false); }}>
       <View style={[styles.viewer, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 16 }]}>
         <View style={styles.heading}>
@@ -86,30 +79,28 @@ export function TimetableGrid({ rows, identity, disabled, inlinePreview = false 
           <Pressable disabled={exporting} accessibilityLabel={t("ปิดตารางเรียน")} style={styles.download} onPress={() => setOpen(false)}><Text style={styles.link}>{t("ปิด")}</Text></Pressable>
         </View>
         <View style={styles.preview} onLayout={event => setPreviewBounds({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })}>
-          <View style={{ width: grid.width * previewScale, height: grid.height * previewScale, overflow: 'hidden', backgroundColor: colors.surface }}>
+          <ScrollView horizontal contentContainerStyle={styles.previewContent}><View style={{ width: grid.width * previewScale, height: grid.height * previewScale, overflow: 'hidden', backgroundColor: colors.surface }}>
             <View style={{ position: 'absolute', width: grid.width, height: grid.height, transform: [{ scale: previewScale }], transformOrigin: 'top left' }}>
               <SvgXml xml={grid.xml} override={{ ref: svg, width: grid.width, height: grid.height, accessibilityLabel: t('ตารางเรียนครบทั้งสัปดาห์') }} />
             </View>
-          </View>
+          </View></ScrollView>
         </View>
         {error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
         <Pressable disabled={exporting} style={styles.primary} onPress={() => void download()}><Text style={styles.primaryText}>{t(exporting ? 'กำลังสร้างรูป…' : 'ดาวน์โหลด PNG')}</Text></Pressable>
       </View>
     </Modal>
-  </View>;
+  </>;
 }
 
 const useStyles = themed(({ colors, workspace }) => StyleSheet.create({
-  section: { gap: 12 },
-  inlinePreview: { width: '100%', minHeight: 120, backgroundColor: colors.surface, borderRadius: 12, overflow: 'hidden', justifyContent: 'center' },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
   title: { fontSize: 18, lineHeight: 28, fontWeight: '600', color: colors.identity },
-  download: { minHeight: 48, paddingHorizontal: 14, justifyContent: 'center', borderWidth: 1, borderColor: colors.action, borderRadius: 10 },
+  download: { minHeight: 48, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 12, backgroundColor: colors.surface },
   link: { color: colors.action, fontSize: 14, lineHeight: 24, fontWeight: '500' },
   viewer: { flex: 1, paddingHorizontal: 16, gap: 16, backgroundColor: workspace.background },
-  preview: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  preview: { flex: 1, overflow: 'hidden' },
+  previewContent: { alignItems: 'center' },
   primary: { minHeight: 52, padding: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.fill, borderRadius: 12 },
   primaryText: { color: colors.onAction, fontSize: 16, fontWeight: '600' },
-  warning: { color: colors.warning, fontSize: 14, lineHeight: 24 },
   error: { color: colors.danger, fontSize: 14, lineHeight: 24 },
 }));

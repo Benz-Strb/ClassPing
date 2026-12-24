@@ -125,7 +125,7 @@ const useStyles = themed(({ workspace, colors, typography }) => StyleSheet.creat
   title: { ...typography.pageTitle },
   body: { fontSize: 16, lineHeight: 27, color: colors.ink },
   subtitle: { fontSize: 16, lineHeight: 26, fontWeight: '500', flex: 1 },
-  note: { fontSize: 14, lineHeight: 24, color: colors.muted },
+  note: { fontSize: 14, lineHeight: 24, color: workspace.onBand },
   footer: { width: "100%", maxWidth: 640, alignSelf: "center", padding: 24, paddingBottom: 16, gap: 10, backgroundColor: colors.surface },
   error: { color: colors.danger },
   primary: { minHeight: 52, justifyContent: "center", backgroundColor: colors.fill, borderRadius: 12, padding: 14, alignItems: 'center' },

@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { discardCached } from './face';
-import { coversSessions, EMPTY_DOCUMENT_DETAILS, normalizeDocumentDates, previewLeave, submitLeave } from './leave';
+import { coversSessions, EMPTY_DOCUMENT_DETAILS, filterLeaves, NO_LEAVE_FILTER, normalizeDocumentDates, previewLeave, sentOn, submitLeave } from './leave';
+import type { LeaveRequest } from './types';
 
 const remove = vi.hoisted(() => vi.fn());
 vi.mock('expo-file-system', () => ({
@@ -123,4 +124,21 @@ it('เน็ตหลุดตอนส่ง ถือว่าส่งถึ
   expect(coversSessions([request('a', 'pending'), request('b', 'rejected')], ['a', 'b'])).toBe(false);
   expect(coversSessions([], ['a'])).toBe(false);
   expect(coversSessions([], [])).toBe(false);
+});
+
+it('กรองใบลาตามสถานะ วิชา และวันที่ของคาบ', () => {
+  const leave = (id: string, status: string, courseId: string, onDate: string) => ({ id, status, session: { courseId, onDate } }) as unknown as LeaveRequest;
+  const all = [leave('a', 'pending', 'c1', '2026-12-24'), leave('b', 'approved', 'c2', '2026-12-24'), leave('c', 'approved', 'c1', '2026-12-20')];
+  const ids = (filter: Partial<typeof NO_LEAVE_FILTER>) => filterLeaves(all, { ...NO_LEAVE_FILTER, ...filter }).map(({ id }) => id).join('');
+  expect(ids({})).toBe('abc');
+  expect(ids({ status: 'approved' })).toBe('bc');
+  expect(ids({ courseId: 'c1' })).toBe('ac');
+  expect(ids({ onDate: '2026-12-24' })).toBe('ab');
+  expect(ids({ courseId: 'c1', onDate: '2026-12-24' })).toBe('a');
+  expect(ids({ status: 'rejected' })).toBe('');
+});
+
+it('วันที่ส่งใบลาเป็นวันตามเวลาไทย', () => {
+  expect(sentOn('2026-12-23T18:30:00.000Z')).toBe('2026-12-24');
+  expect(sentOn('2026-12-24T16:59:00.000Z')).toBe('2026-12-24');
 });

@@ -8,8 +8,8 @@ import { createTranslate } from './translate';
 const THAI = /[\u0e00-\u0e7f]/;
 const translate = createTranslate(MESSAGES);
 
-// ชื่อวันเต็มมีคำแปลเป็นคำๆ อยู่แล้ว
-const NOT_TEXT = new Set(['วัน{0}']);
+// ชื่อวันกับวันที่มีตัวแปลของตัวเองอยู่แล้ว
+const NOT_TEXT = new Set(['วัน{0}', 'วัน{0}ที่ {1} {2}']);
 
 it('ข้อความไทยทุกคำในแอปมีคำแปล', () => {
   const missing = [];

@@ -34,5 +34,5 @@ const useStyles = themed(({ colors }) => StyleSheet.create({
   group: { gap: 10, width: '100%', paddingVertical: 10 },
   line: { height: 12, borderRadius: 6, backgroundColor: colors.border },
   track: { height: 8, borderRadius: 4, backgroundColor: colors.selected },
-  fill: { transformOrigin: 'left', height: '100%', borderRadius: 4, backgroundColor: colors.fill },
+  fill: { transformOrigin: 'left', height: '100%', borderRadius: 4, backgroundColor: colors.chart },
 }));

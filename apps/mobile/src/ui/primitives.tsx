@@ -1,9 +1,11 @@
 import { Children, cloneElement, isValidElement, forwardRef, createContext, useContext, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   Text as NativeText, TextInput as NativeTextInput, ScrollView as NativeScrollView, Pressable as NativePressable,
-  ActivityIndicator, Animated, StyleSheet, useWindowDimensions, type ActivityIndicatorProps, type TextProps, type TextInputProps, type ScrollViewProps, type PressableProps,
+  ActivityIndicator, Animated, StyleSheet, useWindowDimensions, type ActivityIndicatorProps, type TextProps, type TextInputProps, type ScrollViewProps, type PressableProps, type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
 import { isLoaded } from 'expo-font';
+import { TOP, trackScroll, type BarScroll } from '../lib/scroll-hide';
+import { useBars } from './Bars';
 import { MOTION, SETTLE, useReducedMotion } from './motion';
 import { layout, themed, useTheme } from './theme';
 
@@ -71,11 +73,53 @@ export const TextInput = forwardRef<ComponentRef<typeof NativeTextInput>, TextIn
     onBlur={event => { setFocused(false); onBlur?.(event); }} {...props} placeholderTextColor={placeholderTextColor ?? colors.muted} selectionColor={colors.action} style={[styles.input, style, focused && styles.focused, fontStyle(style)]} />;
 });
 
-export const ScrollView = forwardRef<ComponentRef<typeof NativeScrollView>, ScrollViewProps>(function ScrollView({ contentContainerStyle, style, horizontal, ...props }, ref) {
+// เลื่อนหน้าแล้วให้หัวกับเมนูล่างขยับตาม
+function useBarScroll(bars: ReturnType<typeof useBars>) {
+  const place = useRef<BarScroll>(TOP);
+  const size = useRef({ content: 0, view: 0 });
+  const dragging = useRef(false);
+  const motion = bars?.motion;
+  // หน้าที่เพิ่งเปิดเริ่มแบบเห็นหัวกับเมนูเสมอ
+  useEffect(() => { motion?.show(); }, [motion]);
+  if (!bars) return undefined;
+  const settle = () => { if (!dragging.current) bars.motion.settle(place.current, bars.top); };
+  return {
+    scrollEventThrottle: 16,
+    scrollIndicatorInsets: { top: bars.top, bottom: bars.bottom },
+    onScroll: ({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (!layoutMeasurement.height) return;
+      size.current = { content: contentSize.height, view: layoutMeasurement.height };
+      const max = contentSize.height - layoutMeasurement.height;
+      const last = place.current;
+      place.current = trackScroll(last, contentOffset.y, Math.max(0, max));
+      // หน้าที่เลื่อนได้นิดเดียวไม่ต้องซ่อน
+      if (max <= bars.top + bars.bottom) { bars.motion.show(); return; }
+      bars.motion.follow(place.current.y - last.y, bars.top + bars.bottom);
+      settle();
+    },
+    onScrollBeginDrag: () => { dragging.current = true; bars.motion.hold(); },
+    onScrollEndDrag: () => { dragging.current = false; settle(); },
+    // เนื้อหาสั้นลง เช่นหลังกรองรายการ หน้าอาจเลื่อนไม่ได้แล้ว แท็บที่ซ่อนอยู่สูง 0 ไม่นับ
+    onContentSizeChange: (_width: number, height: number) => {
+      if (height > 0 && size.current.view && height - size.current.view <= bars.top + bars.bottom) bars.motion.show();
+    },
+  };
+}
+
+export const ScrollView = forwardRef<ComponentRef<typeof NativeScrollView>, ScrollViewProps>(function ScrollView({ contentContainerStyle, style, horizontal, refreshControl, ...props }, ref) {
   const styles = useStyles();
   const { width } = useWindowDimensions();
+  const context = useBars();
+  const bars = horizontal ? null : context;
+  const barScroll = useBarScroll(bars);
   const gutter = width < layout.compact ? 14 : width < layout.tablet ? 18 : 32;
-  return <NativeScrollView ref={ref} keyboardShouldPersistTaps="handled" {...props} horizontal={horizontal} style={[styles.scroll, style]} contentContainerStyle={horizontal ? contentContainerStyle : [styles.content, contentContainerStyle, { paddingHorizontal: gutter }]} />;
+  if (horizontal) return <NativeScrollView ref={ref} keyboardShouldPersistTaps="handled" {...props} horizontal style={[styles.scroll, style]} contentContainerStyle={contentContainerStyle} />;
+  const flat = StyleSheet.flatten(contentContainerStyle);
+  const space = (edge: 'paddingTop' | 'paddingBottom') => Number(flat?.[edge] ?? flat?.paddingVertical ?? flat?.padding ?? 0);
+  return <NativeScrollView ref={ref} keyboardShouldPersistTaps="handled" {...props} style={[styles.scroll, style]}
+    refreshControl={refreshControl && bars ? cloneElement(refreshControl, { progressViewOffset: bars.top }) : refreshControl}
+    {...barScroll}
+    contentContainerStyle={[styles.content, contentContainerStyle, { paddingHorizontal: gutter }, bars && { paddingTop: space('paddingTop') + bars.top, paddingBottom: space('paddingBottom') + bars.bottom }]} />;
 });
 
 const useStyles = themed(({ colors }) => StyleSheet.create({

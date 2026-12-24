@@ -193,9 +193,6 @@ export function TimetableUpload({ onImported }: { onImported: () => void }) {
   const saved = results.length > 0 && !results.some(result => result.status === 'failed');
   return <View style={[styles.panel, !hasRead && styles.emptyPanel]}>
     {identity && <View style={styles.identityHeader}><Text style={styles.heading}>{identity.fullName}</Text><Text selectable style={styles.label}>{t(`เลขนักศึกษา ${identity.studentId}`)}</Text><Text style={styles.note}>{t(ownershipProof ? 'เลขนักศึกษาตรงกับบัญชีแล้ว' : 'ข้อมูลที่อ่านจากเอกสาร · ยังไม่ได้ตรวจสอบกับบัญชี')}</Text></View>}
-    {hasRead && <Pressable style={styles.reset} disabled={!!busy} onPress={confirmReset}>
-      <Text style={styles.resetText}>{t("รีเซ็ตตารางเรียนที่อัปโหลด")}</Text>
-    </Pressable>}
     {!hasRead && !busy && !loadFailed && <Text style={styles.note}>{t("ใช้ใบรายงานการลงทะเบียนหรือตารางรายสัปดาห์ที่เห็นชื่อและเลขทะเบียนครบ หากข้อความถูกตัด ให้ใช้ใบรายงานการลงทะเบียน")}</Text>}
     {!persisted && !loadFailed && <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!busy }}
       style={({ pressed }) => [styles.primary, styles.upload, pressed && styles.pressed, !!busy && styles.disabled]}
@@ -255,6 +252,9 @@ export function TimetableUpload({ onImported }: { onImported: () => void }) {
         {matchedCount > 0 && !!ownershipProof && <Pressable accessibilityRole="button" disabled={!!busy || saved} style={[styles.primary, (!!busy || saved) && styles.disabled]} onPress={() => void confirm()}><Text style={styles.primaryText}>{t(saved ? 'ยืนยันรายวิชาแล้ว' : `ยืนยันเพิ่ม ${matchedCount} วิชาที่จับคู่ได้`)}</Text></Pressable>}
         <Text style={styles.note}>{t("ระบบจับคู่ด้วยรหัสวิชาและเลขกลุ่มเรียนเท่านั้น")}</Text>
       </View>}
+      <Pressable style={styles.reset} disabled={!!busy} onPress={confirmReset}>
+        <Text style={styles.resetText}>{t("รีเซ็ตตารางเรียนที่อัปโหลด")}</Text>
+      </Pressable>
     </>}
   </View>;
 }
@@ -292,5 +292,5 @@ const useStyles = themed(({ colors }) => StyleSheet.create({
   link: { color: colors.action, fontSize: 16, lineHeight: 24 }, primary: { minHeight: 48, padding: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.fill, borderRadius: 12 },
   primaryText: { color: colors.onAction, fontSize: 16, fontWeight: '600' }, disabled: { opacity: 0.5 },
   error: { color: colors.danger, fontSize: 16, lineHeight: 24 }, busy: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-  feedback: { padding: 12, gap: 8, borderRadius: 12, backgroundColor: colors.selected },
+  feedback: { padding: 14, gap: 8, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
 }));

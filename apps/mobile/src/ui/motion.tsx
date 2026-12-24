@@ -3,7 +3,11 @@ import { AccessibilityInfo, Animated, Easing, StyleSheet, type StyleProp, type V
 
 // จังหวะเดียวกันทั้งแอป เข้าเร็วแล้วค่อยๆ หยุด
 export const SETTLE = Easing.bezier(0.2, 0.9, 0.3, 1);
-export const MOTION = { press: 110, release: 220, slide: 340, enter: 380, stagger: 55 };
+export const MOTION = { press: 110, release: 220, slide: 340, nav: 260, enter: 380, stagger: 55 };
+// แถบเมนูเคลื่อนช้าและนุ่มกว่าส่วนอื่น
+// จังหวะเดียวกับเมนูข้างของเว็บ (--ease-out-soft)
+export const NAV_EASE = Easing.bezier(0.22, 1, 0.36, 1);
+export const GLIDE = Easing.bezier(0.45, 0, 0.15, 1);
 const DISTANCE = 28;
 
 let reduced = true;

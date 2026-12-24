@@ -42,6 +42,21 @@ export const OCR_STATUS_LABEL = {
   failed: "อ่านข้อความไม่สำเร็จ กรุณารออาจารย์ตรวจหลักฐาน",
 } as const;
 
+export interface LeaveFilter {
+  status: LeaveRequest["status"] | "all";
+  courseId: string | null;
+  // วันที่ของคาบที่ลา ไม่ใช่วันที่ส่งคำขอ
+  onDate: string | null;
+}
+export const NO_LEAVE_FILTER: LeaveFilter = { status: "all", courseId: null, onDate: null };
+
+export const filterLeaves = (requests: LeaveRequest[], { status, courseId, onDate }: LeaveFilter) =>
+  requests.filter(({ status: is, session }) =>
+    (status === "all" || is === status) && (!courseId || session.courseId === courseId) && (!onDate || session.onDate === onDate));
+
+// วันที่ส่งตามเวลาไทย
+export const sentOn = (createdAt: string) => new Date(Date.parse(createdAt) + 7 * 3_600_000).toISOString().slice(0, 10);
+
 export function formatLeaveSession(session: LeaveSession) {
   const section = session.section ? ` กลุ่ม ${session.section}` : "";
   const room = session.roomName ? ` · ${session.roomName.startsWith('ห้อง') ? '' : 'ห้อง '}${session.roomName}` : "";
