@@ -1,10 +1,11 @@
 import {useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef} from 'react';
-import {Animated, Easing, Platform, ScrollView, StyleSheet, View, type LayoutChangeEvent} from 'react-native';
+import {Animated, Easing, PanResponder, Platform, ScrollView, StyleSheet, View, type LayoutChangeEvent} from 'react-native';
 import Svg, {Path} from 'react-native-svg';
 import {NAV_EASE, MOTION, useReducedMotion} from './motion';
 import {Pressable, Text} from './primitives';
 import { themed, useTheme } from './theme';
 import type { Tab } from '../lib/places';
+import { give, isTabDrag, pillLeft, tabUnder } from '../lib/tab-drag';
 import { useT } from '../lib/preferences';
 import type { Me } from '../lib/types';
 import { ProfileAvatar } from './ProfileAvatar';
@@ -24,10 +25,12 @@ const capsuleHeight = tabHeight + inset * 2 + 2;
 const gapBelow = (bottom: number) => Platform.OS === 'ios' ? Math.max(12, bottom - 10) : bottom + 12;
 export const tabBarSpace = (bottom: number) => capsuleHeight + gapBelow(bottom);
 
-function TabItem({item, me, selected, localIndicator, wide, motion, onPress, onLayout}: {
+function TabItem({item, me, selected, current, localIndicator, wide, motion, onPress, onLayout}: {
   item: typeof TABS[number];
   me: Me;
+  // แท็บที่เน้นสีอยู่ ระหว่างลากอาจยังไม่ใช่แท็บที่เปิด
   selected: boolean;
+  current: boolean;
   localIndicator: boolean;
   wide: boolean;
   motion: boolean;
@@ -56,7 +59,7 @@ function TabItem({item, me, selected, localIndicator, wide, motion, onPress, onL
     still
     accessibilityRole="tab"
     accessibilityLabel={t(item.label)}
-    accessibilityState={{selected}}
+    accessibilityState={{selected: current}}
     onPress={onPress}
     onPressIn={() => animatePress(true)}
     onPressOut={() => animatePress(false)}
@@ -80,6 +83,93 @@ export function StudentTabBar({me, tab, wide, bottom, away, onNavigate}: {away: 
   const previousTab = useRef<Tab | null>(null);
   const target = wide ? undefined : lefts[tab];
   const motion = !useReducedMotion();
+  const [hover, setHover] = useState<Tab | null>(null);
+  const [capsuleLeft, setCapsuleLeft] = useState(0);
+  // ระยะที่แถบเลือกยังตามนิ้วไม่ทัน ตอนเริ่มลากจากแท็บอื่น
+  const [lag] = useState(() => new Animated.Value(0));
+  const [lift] = useState(() => new Animated.Value(0));
+  const [pillLeftNow] = useState(() => Animated.add(indicator, lag));
+  // กรอบเมนูเอนตามนิ้ว pull คือแรงลากตอนนี้ rebound คือระยะที่ยังดีดกลับไม่จบ
+  const [pull] = useState(() => new Animated.ValueXY());
+  const [rebound] = useState(() => new Animated.ValueXY());
+  const [frame] = useState(() => {
+    const x = Animated.add(pull.x, rebound.x);
+    const stretch = (most: number) => x.interpolate({inputRange: [-20, 0, 20], outputRange: [most, 1, most], extrapolate: 'clamp'});
+    const grow = lift.interpolate({inputRange: [0, 1], outputRange: [1, 1.025]});
+    return {transform: [{translateX: x}, {translateY: Animated.add(pull.y, rebound.y)}, {scaleX: Animated.multiply(grow, stretch(1.04))}, {scaleY: Animated.multiply(grow, stretch(0.965))}]};
+  });
+  const at = useRef({indicator: 0, lag: 0, reboundX: 0, reboundY: 0});
+  useEffect(() => {
+    const first = indicator.addListener(({value}) => { at.current.indicator = value; });
+    const second = lag.addListener(({value}) => { at.current.lag = value; });
+    const third = rebound.x.addListener(({value}) => { at.current.reboundX = value; });
+    const fourth = rebound.y.addListener(({value}) => { at.current.reboundY = value; });
+    return () => { indicator.removeListener(first); lag.removeListener(second); rebound.x.removeListener(third); rebound.y.removeListener(fourth); };
+  }, [indicator, lag, rebound]);
+  const dragging = useRef(false);
+  const droppedAt = useRef(0);
+  const slide = useCallback((to: number) => {
+    const animation = Animated.timing(indicator, {toValue: to, duration: MOTION.nav, easing: NAV_EASE, useNativeDriver: true});
+    animation.start();
+    return animation;
+  }, [indicator]);
+
+  const order = TABS.map(({key}) => lefts[key]).filter(left => left !== undefined);
+  const live = useRef({tab, order, tabWidth, capsuleLeft, motion, target, onNavigate});
+  live.current = {tab, order, tabWidth, capsuleLeft, motion, target, onNavigate};
+  const [pan] = useState(() => {
+    const raise = (to: 0 | 1) => {
+      if (!live.current.motion) { lift.setValue(0); return; }
+      Animated.timing(lift, {toValue: to, duration: to ? MOTION.press : MOTION.release, easing: Easing.out(Easing.cubic), useNativeDriver: true}).start();
+    };
+    let pulled = {x: 0, y: 0};
+    let over: Tab = 'home';
+    const follow = (pageX: number, dx: number, dy: number) => {
+      const {order, tabWidth, capsuleLeft, motion} = live.current;
+      const reach = pageX - capsuleLeft - tabWidth / 2;
+      // เลยแท็บริมไปแล้วแถบเลือกไปต่อไม่ได้ แรงที่เหลือไปดึงกรอบแทน
+      const beyond = reach - pillLeft(pageX - capsuleLeft, order, tabWidth);
+      pulled = motion ? {x: give(dx, 12) + give(beyond, 10), y: give(dy, 8)} : {x: 0, y: 0};
+      pull.setValue(pulled);
+      const x = pageX - capsuleLeft - pulled.x;
+      indicator.setValue(pillLeft(x, order, tabWidth));
+      over = TABS[tabUnder(x, order, tabWidth)].key;
+      setHover(over);
+    };
+    const finish = (cancelled: boolean) => {
+      dragging.current = false;
+      droppedAt.current = Date.now();
+      raise(0);
+      rebound.setValue({x: pulled.x + at.current.reboundX, y: pulled.y + at.current.reboundY});
+      pulled = {x: 0, y: 0};
+      pull.setValue(pulled);
+      Animated.spring(rebound, {toValue: {x: 0, y: 0}, stiffness: 240, damping: 18, mass: 1, useNativeDriver: true}).start();
+      const {tab, motion, target, onNavigate} = live.current;
+      const next = cancelled ? tab : over;
+      setHover(null);
+      if (next !== tab) onNavigate(next);
+      else if (target !== undefined) { if (motion) slide(target); else indicator.setValue(target); }
+    };
+    return PanResponder.create({
+      // แตะเฉยๆ ปล่อยให้ปุ่มรับ ลากเมื่อไหร่แถบทั้งแถบค่อยรับแทน
+      onMoveShouldSetPanResponderCapture: (_event, {dx, dy}) => live.current.order.length === TABS.length && isTabDrag(dx, dy),
+      onPanResponderGrant: (_event, {moveX, dx, dy}) => {
+        dragging.current = true;
+        const from = at.current.indicator + at.current.lag;
+        indicator.stopAnimation();
+        lag.stopAnimation();
+        const {order, tabWidth, capsuleLeft, motion} = live.current;
+        lag.setValue(motion ? from - pillLeft(moveX - capsuleLeft, order, tabWidth) : 0);
+        follow(moveX, dx, dy);
+        if (motion) Animated.timing(lag, {toValue: 0, duration: MOTION.release, easing: NAV_EASE, useNativeDriver: true}).start();
+        raise(1);
+      },
+      onPanResponderMove: (_event, {moveX, dx, dy}) => follow(moveX, dx, dy),
+      onPanResponderRelease: () => finish(false),
+      onPanResponderTerminate: () => finish(true),
+      onPanResponderTerminationRequest: () => false,
+    });
+  });
   useLayoutEffect(() => {
     if (target === undefined) {
       previousTab.current = null;
@@ -87,16 +177,14 @@ export function StudentTabBar({me, tab, wide, bottom, away, onNavigate}: {away: 
     }
     const shouldSlide = motion && previousTab.current !== null && previousTab.current !== tab;
     previousTab.current = tab;
+    if (dragging.current) return;
     if (!shouldSlide) {
       indicator.setValue(target);
       return;
     }
-    const animation = Animated.timing(indicator, {
-      toValue: target, duration: MOTION.nav, easing: NAV_EASE, useNativeDriver: true,
-    });
-    animation.start();
+    const animation = slide(target);
     return () => animation.stop();
-  }, [indicator, motion, tab, target]);
+  }, [indicator, motion, slide, tab, target]);
   const revealSelected = useCallback(() => {
     if (wide && positions.current[tab] !== undefined) scroll.current?.scrollTo({y: Math.max(0, positions.current[tab]! - 8), animated: false});
   }, [tab, wide]);
@@ -105,11 +193,13 @@ export function StudentTabBar({me, tab, wide, bottom, away, onNavigate}: {away: 
     key={item.key}
     item={item}
     me={me}
-    selected={tab === item.key}
+    selected={(hover ?? tab) === item.key}
+    current={tab === item.key}
     localIndicator={target === undefined}
     wide={wide}
     motion={motion}
-    onPress={() => onNavigate(item.key)}
+    // เบราว์เซอร์นับการปล่อยนิ้วหลังลากเป็นการกดด้วย
+    onPress={() => { if (Date.now() - droppedAt.current > 60) onNavigate(item.key); }}
     onLayout={event => {
       const {x, y, width} = event.nativeEvent.layout;
       if (wide) {
@@ -125,10 +215,10 @@ export function StudentTabBar({me, tab, wide, bottom, away, onNavigate}: {away: 
     <ScrollView ref={scroll} style={styles.scroll} contentContainerStyle={styles.railContent} onLayout={revealSelected} onContentSizeChange={revealSelected}>{items}</ScrollView>
   </View>;
   return <Animated.View pointerEvents="box-none" style={[styles.floating, {paddingBottom: gapBelow(bottom), transform: [{translateY: away}]}]}>
-    <View accessibilityRole="tablist" style={styles.capsule}>
-      {target !== undefined && <Animated.View pointerEvents="none" style={[styles.indicator, styles.selected, {width: tabWidth, transform: [{translateX: indicator}]}]} />}
+    <Animated.View accessibilityRole="tablist" style={[styles.capsule, frame]} onLayout={event => setCapsuleLeft(event.nativeEvent.layout.x)} {...pan.panHandlers}>
+      {target !== undefined && <Animated.View pointerEvents="none" style={[styles.indicator, styles.selected, {width: tabWidth, transform: [{translateX: pillLeftNow}, {scale: lift.interpolate({inputRange: [0, 1], outputRange: [1, 1.06]})}]}]} />}
       {items}
-    </View>
+    </Animated.View>
   </Animated.View>;
 }
 
