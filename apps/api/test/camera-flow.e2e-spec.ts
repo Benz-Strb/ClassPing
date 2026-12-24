@@ -166,7 +166,8 @@ describe('flow กล้อง 3 ตัว (e2e)', () => {
         rules: { lateAfterMin: 15, absentAfterMin: 30, outOfRoomLimitMin: 15 },
       }),
       faceEmbeddings: async (userIds) => gallery.filter((e) => userIds.includes(e.userId)),
-      find: async (_s, userId) => rows.get(userId) ?? null,
+      findMany: async (_s, userIds) =>
+        new Map(userIds.flatMap((id) => (rows.has(id) ? [[id, rows.get(id)!] as const] : []))),
       insertIfAbsent: async (record) => {
         if (rows.has(record.userId)) return false;
         rows.set(record.userId, {
@@ -174,6 +175,7 @@ describe('flow กล้อง 3 ตัว (e2e)', () => {
           updatedBy: null,
           imagePath: record.imagePath,
           reviewReason: record.reviewReason,
+          firstSeenAt: record.firstSeenAt,
         });
         return true;
       },

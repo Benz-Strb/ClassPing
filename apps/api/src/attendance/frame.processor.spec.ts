@@ -105,6 +105,9 @@ function setup(
   const unknowns: string[] = [];
   let faces: DetectedFace[] = [];
   let failWrite = false;
+  let failFind = false;
+  const finds: string[][] = [];
+  let failUpload = false;
   let beforeWrite = () => {};
   let detectCalls = 0;
   const verifyCalls: Buffer[] = [];
@@ -132,7 +135,11 @@ function setup(
       modelsAsked.push(model);
       return embeddings.filter((e) => userIds.includes(e.userId));
     },
-    find: async (_s, userId) => rows.get(userId) ?? null,
+    findMany: async (_s, userIds) => {
+      finds.push(userIds);
+      if (failFind) throw new Error('db down');
+      return new Map(userIds.flatMap((id) => (rows.has(id) ? [[id, rows.get(id)!] as const] : [])));
+    },
     insertIfAbsent: async (record) => {
       beforeWrite();
       if (failWrite) throw new Error('db down');
@@ -142,6 +149,7 @@ function setup(
         updatedBy: null,
         imagePath: record.imagePath,
         reviewReason: record.reviewReason,
+        firstSeenAt: record.firstSeenAt,
         record,
       });
       return true;
@@ -156,6 +164,7 @@ function setup(
         updatedBy: null,
         imagePath: record.imagePath,
         reviewReason: record.reviewReason,
+        firstSeenAt: record.firstSeenAt,
         record,
       });
       return true;
@@ -163,7 +172,10 @@ function setup(
     insertUnknown: async (_s, path) => void unknowns.push(path),
     unknownBefore: async () => [],
     deleteUnknown: async () => undefined,
-    uploadCapture: async (path) => void uploads.push(path),
+    uploadCapture: async (path) => {
+      if (failUpload) throw new Error('storage down');
+      uploads.push(path);
+    },
     removeCaptures: async (paths) => void removed.push(...paths),
   };
   const door: DoorRepo = {
@@ -264,6 +276,9 @@ function setup(
     unknowns,
     show: (list: DetectedFace[]) => (faces = list),
     breakWrites: () => (failWrite = true),
+    breakUploads: (value: boolean) => (failUpload = value),
+    breakFind: () => (failFind = true),
+    finds,
     teacherEdits: (userId: string) => {
       const row = rows.get(userId)!;
       rows.set(userId, { ...row, updatedBy: 'teacher1' });
@@ -569,9 +584,78 @@ describe('FrameProcessor', () => {
     const oldPath = t.uploads[0];
 
     t.show([face(A)]);
-    await t.processor.process(job(20));
-    expect(t.rows.get('a')!.status).toBe('late');
+    await t.processor.process(job(10));
+    expect(t.rows.get('a')!.status).toBe('present');
     expect(t.removed).toEqual([oldPath]);
+  });
+
+  it('รอตรวจตั้งแต่ยังมาทัน แล้วเจอแบบมั่นใจหลังเลยเกณฑ์สาย เก็บรูปและเวลาแรกไว้ให้อาจารย์ตัดสิน', async () => {
+    const t = setup();
+    t.show([face(between)]);
+    await t.processor.process(job(5));
+    const first = t.rows.get('a')!;
+    t.show([face(A)]);
+    await t.processor.process(job(20));
+    expect(t.rows.get('a')).toEqual(first);
+    expect(t.uploads).toHaveLength(1);
+    expect(t.removed).toEqual([]);
+  });
+
+  it('รอตรวจตอนสายแล้ว เจอแบบมั่นใจตอนยังสายเหมือนเดิม บันทึกว่าสายได้เลย', async () => {
+    const t = setup();
+    t.show([face(between)]);
+    await t.processor.process(job(20));
+    t.show([face(A)]);
+    await t.processor.process(job(25));
+    expect(t.rows.get('a')!.status).toBe('late');
+  });
+
+  it('face service ล่มช่วงต้นคาบ คนที่มาทันไม่กลายเป็นสายตอนระบบกลับมา และบอร์ดไม่ต้องซูมซ้ำ', async () => {
+    const t = setup();
+    t.verifyAs(async () => {
+      throw new Error('face down');
+    });
+    await t.processor.process(boardJob(5, [face(A)]));
+    expect(t.rows.get('a')!.status).toBe('pending');
+    t.verifyAs(async () => A);
+    await t.processor.process(boardJob(20, [face(A)]));
+    expect(t.rows.get('a')).toMatchObject({
+      status: 'pending',
+      firstSeenAt: new Date(START.getTime() + 5 * 60_000),
+    });
+    expect(t.faceResults.get('cam1', FRAME_ID)).toMatchObject([{ kind: 'match', settled: true }]);
+  });
+
+  it('ที่เก็บรูปล่ม ยังเช็กชื่อได้ทุกคนในเฟรม และหน้าไม่รู้จักเก็บใหม่ตอนกลับมา', async () => {
+    const t = setup();
+    t.breakUploads(true);
+    t.show([face(stranger), face(A), face(B)]);
+    await t.processor.process(job(5));
+    expect(t.rows.get('a')).toMatchObject({ status: 'present', imagePath: null });
+    expect(t.rows.get('b')).toMatchObject({ status: 'present', imagePath: null });
+    expect(t.unknowns).toEqual([]);
+    t.breakUploads(false);
+    await t.processor.process(job(6));
+    expect(t.unknowns).toHaveLength(1);
+  });
+
+  it('ถามแถวเช็กชื่อครั้งเดียวต่อเฟรม และไม่ถามเมื่อไม่รู้จักใครเลย', async () => {
+    const t = setup();
+    t.show([face(A), face(B), face(A)]);
+    await t.processor.process(job(5));
+    expect(t.finds).toEqual([['a', 'b']]);
+    expect(t.uploads).toHaveLength(2);
+    t.show([face(stranger)]);
+    await t.processor.process(job(6));
+    expect(t.finds).toHaveLength(1);
+  });
+
+  it('อ่านแถวเช็กชื่อไม่ได้ ไม่เขียนทับอะไร', async () => {
+    const t = setup();
+    t.breakFind();
+    t.show([face(A)]);
+    await expect(t.processor.process(job(5))).rejects.toThrow('db down');
+    expect(t.uploads).toEqual([]);
   });
 
   it('แถวที่อาจารย์แก้แล้ว กล้องไม่แตะ', async () => {
@@ -650,6 +734,7 @@ describe('FrameProcessor', () => {
         updatedBy: 'teacher1',
         imagePath: null,
         reviewReason: null,
+        firstSeenAt: null,
         record: {} as CameraRecord,
       });
     });
@@ -1312,7 +1397,7 @@ describe('FrameProcessor ผลรายหน้าให้บอร์ดต�
     expect(t.faceResults.get('cam1', FRAME_ID)).toEqual([res('match')]);
   });
 
-  it('student_zone_set_on_verified_match_only', async () => {
+  it('จำโซนจาก match ในห้องเท่านั้น', async () => {
     const t = setup({ liveness: true });
     // B: ครอปตรวจได้ A -> ไม่ผ่าน ไม่จำโซน · คะแนนกลางไม่จำ · spoof ไม่จำ
     await t.processor.process(boardJob(5, [face(A), face(B), face(between)], { preset: 'p1' }));
@@ -1323,9 +1408,12 @@ describe('FrameProcessor ผลรายหน้าให้บอร์ดต�
     await t.processor.process(boardJob(6, [face(A)], { preset: 'p2', flags: decideOnly(1) }));
     expect(t.zones.get('s1', 'a')).toBe('p1');
 
-    // มาแล้ว ไม่ได้ตรวจครอปในเฟรมนี้ (ไม่มีรอบนอกห้อง) ไม่เปลี่ยนโซน
+    // เช็กชื่อที่ประตูแล้วเข้าไปนั่ง เฟรมหลังไม่ตรวจครอปแล้ว แต่ต้องรู้ว่านั่งโซนไหน
     await t.processor.process(boardJob(7, [face(A)], { preset: 'p3' }));
-    expect(t.zones.get('s1', 'a')).toBe('p1');
+    expect(t.zones.get('s1', 'a')).toBe('p3');
+    // มุมประตูไม่ใช่ที่นั่ง
+    await t.processor.process(boardJob(8, [face(A)], { preset: 'door', atDoor: true }));
+    expect(t.zones.get('s1', 'a')).toBe('p3');
 
     // กลับจากนอกห้อง ตรวจครอปผ่านตอนปิดรอบ -> จำโซนใหม่
     await t.openTrips.add('s1', 'a');

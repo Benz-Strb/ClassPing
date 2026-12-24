@@ -135,6 +135,7 @@ export class SessionsService implements SessionSyncer {
     }
     const existing = rows.filter((r) => r.kind === 'class');
     const existingKeys = new Set(existing.map(keyOf));
+    const activeKeys = new Set(existing.filter((r) => !r.cancelledAt).map(keyOf));
     const cancelledByTeacher = new Set(overrides.filter((o) => o.cancelled).map(keyOf));
     const toRemove: string[] = [];
     const toCancel: string[] = [];
@@ -146,7 +147,14 @@ export class SessionsService implements SessionSyncer {
     for (const row of existing) {
       const wanted = row.scheduleId ? planned.get(keyOf(row)) : undefined;
       if (row.cancelledAt && !wanted) continue;
+      // แถวที่ลบไปแล้วและมีคาบใหม่แทนในวันเดียวกัน ไม่ต้องดึงกลับ
+      if (row.cancelledAt && activeKeys.has(keyOf(row))) continue;
       const started = cameraOpened(row.startsAt, now, this.config?.cameraOpenBeforeMin);
+      // ลบหลังกล้องเปิด แล้วเลื่อนไปเวลาที่ยังไม่ถึง แถวเดิมจบไปแล้ว สร้างคาบใหม่ตามเวลาใหม่
+      if (row.cancelledAt && started && wanted && !sameSlot(row, wanted) && wanted.startsAt > now) {
+        existingKeys.delete(keyOf(row));
+        continue;
+      }
       if (!row.cancelledAt && started && cancelledByTeacher.has(keyOf(row))) {
         toCancel.push(row.id);
         continue;
@@ -175,8 +183,19 @@ export class SessionsService implements SessionSyncer {
         taken.set(id, session.startsAt.getTime());
       }
     }
+    // คาบที่เช็กชื่อไปแล้วยังอยู่ ตารางใหม่ที่ทับเวลากันไม่สร้างซ้อน ไม่งั้นวันเดียวนับสองคาบ
+    const running = existing.filter(
+      (r) =>
+        taken.has(r.id) &&
+        !toUpdate.some((u) => u.id === r.id) &&
+        cameraOpened(r.startsAt, now, this.config?.cameraOpenBeforeMin),
+    );
     const toInsert = [...planned.values()].filter(
-      (s) => !existingKeys.has(keyOf(s)) && s.endsAt > now && !isTaken(s.startsAt),
+      (s) =>
+        !existingKeys.has(keyOf(s)) &&
+        s.endsAt > now &&
+        !isTaken(s.startsAt) &&
+        !running.some((r) => overlaps(r, s)),
     );
 
     // ลบก่อนเพิ่ม กันชน unique (course_id, starts_at)

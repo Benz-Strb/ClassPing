@@ -107,7 +107,7 @@ describe('API (e2e)', () => {
     ['post', '/admin/rooms'],
     ['get', '/admin/video-views'],
     ['get', '/admin/cameras'],
-    ['post', '/admin/cameras/x/token'],
+    ['post', '/admin/cameras/x/setup'],
     ['get', '/admin/catalog/reference'],
     ['post', '/admin/catalog/reference'],
     ['put', '/admin/catalog/reference/x'],

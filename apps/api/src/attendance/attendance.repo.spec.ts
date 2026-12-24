@@ -17,11 +17,11 @@ function fakeDb(result: unknown = []) {
   const q: Record<string, unknown> = {};
   q.upsert = (row: Record<string, unknown>) => (writes.push(row), q);
   q.update = (row: Record<string, unknown>) => (writes.push(row), q);
-  for (const name of ['eq', 'is']) q[name] = () => q;
+  for (const name of ['eq', 'is', 'in']) q[name] = () => q;
   q.select = () => q;
   q.maybeSingle = async () => ({ data: result, error: null });
   q.then = (resolve: (v: unknown) => void) =>
-    resolve({ data: [{ student_id: 'u1' }], error: null });
+    resolve({ data: Array.isArray(result) ? [{ student_id: 'u1' }] : [result], error: null });
   const db = { from: () => q };
   return { db: db as unknown as SupabaseClient, writes };
 }
@@ -45,14 +45,19 @@ it('replacePending เขียน review_reason ตาม record และล�
   expect(b.writes[0]).toMatchObject({ status: 'present', review_reason: null });
 });
 
-it('find คืน reviewReason', async () => {
+it('findMany คืนสถานะและเวลาที่เห็นครั้งแรก แยกตามคน', async () => {
   const { db } = fakeDb({
+    student_id: 'u1',
+    first_seen_at: '2026-10-20T02:00:00Z',
     status: 'pending',
     updated_by: null,
     image_path: 'x',
     review_reason: 'spoof',
   });
-  expect(await new SupabaseAttendanceRepo(db).find('s1', 'u1')).toMatchObject({
+  const rows = await new SupabaseAttendanceRepo(db).findMany('s1', ['u1', 'u2']);
+  expect(rows.get('u1')).toMatchObject({
     reviewReason: 'spoof',
+    firstSeenAt: new Date('2026-10-20T02:00:00Z'),
   });
+  expect(rows.has('u2')).toBe(false);
 });

@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { allRows } from '../common/all-rows.js';
 import { dbError } from '../common/db-error.js';
 import { SUPABASE_ADMIN } from '../supabase/supabase.module.js';
 
@@ -84,13 +85,16 @@ export class SupabaseSessionsRepo implements SessionsRepo {
   }
 
   async courseIdsInRange(from: string, to: string): Promise<string[]> {
-    const { data, error } = await this.db
-      .from('sessions')
-      .select('course_id')
-      .gte('on_date', from)
-      .lte('on_date', to);
-    if (error) throw dbError();
-    return [...new Set((data as { course_id: string }[]).map((r) => r.course_id))];
+    const rows = await allRows<{ course_id: string }>((a, b) =>
+      this.db
+        .from('sessions')
+        .select('course_id')
+        .gte('on_date', from)
+        .lte('on_date', to)
+        .order('id')
+        .range(a, b),
+    );
+    return [...new Set(rows.map((r) => r.course_id))];
   }
 
   async insert(sessions: NewSessionRow[]): Promise<void> {

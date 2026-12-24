@@ -366,7 +366,8 @@ export class SupabaseReportsRepo implements ReportsRepo {
           { addedAt: addedAtByCode.get(code), sessionHasRows: sessionsWithRows.has(s.id) },
         );
 
-        if (finalStatus !== 'unrecorded') {
+        // คาบล่วงหน้าที่อนุมัติลาไว้แล้ว ยังไม่นับจนกว่าคาบจะเริ่ม ให้ตรงกับจำนวนคาบ
+        if (finalStatus !== 'unrecorded' && startsAt <= now) {
           studentCounts[finalStatus]++;
           studentCounts.total++;
 
