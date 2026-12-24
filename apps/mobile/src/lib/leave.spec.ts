@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { discardCached } from './face';
-import { coversSessions, EMPTY_DOCUMENT_DETAILS, filterLeaves, NO_LEAVE_FILTER, normalizeDocumentDates, previewLeave, sentOn, submitLeave } from './leave';
+import { coversSessions, EMPTY_DOCUMENT_DETAILS, filterLeaves, NO_LEAVE_FILTER, normalizeDocumentDates, readableDetails, setDocumentDate, previewLeave, sentOn, submitLeave } from './leave';
 import type { LeaveRequest } from './types';
 
 const remove = vi.hoisted(() => vi.fn());
@@ -141,4 +141,17 @@ it('กรองใบลาตามสถานะ วิชา และว�
 it('วันที่ส่งใบลาเป็นวันตามเวลาไทย', () => {
   expect(sentOn('2026-12-23T18:30:00.000Z')).toBe('2026-12-24');
   expect(sentOn('2026-12-24T16:59:00.000Z')).toBe('2026-12-24');
+});
+
+it('เปลี่ยนวันเริ่มไปหลังวันสิ้นสุดหรือล้างวันเริ่ม แล้ววันสิ้นสุดเดิมหายไป', () => {
+  const dates = { ...EMPTY_DOCUMENT_DETAILS, leaveStartDate: '2026-12-20', leaveEndDate: '2026-12-22' };
+  expect(setDocumentDate(dates, 'leaveStartDate', '2026-12-22').leaveEndDate).toBe('2026-12-22');
+  expect(setDocumentDate(dates, 'leaveStartDate', '2026-12-23').leaveEndDate).toBe('');
+  expect(setDocumentDate(dates, 'leaveStartDate', '').leaveEndDate).toBe('');
+  expect(setDocumentDate(dates, 'documentDate', '2026-12-30')).toEqual({ ...dates, documentDate: '2026-12-30' });
+});
+
+it('วันที่ที่อ่านจากหลักฐานเป็น ค.ศ. เสมอ และค่าที่ใช้ไม่ได้กลายเป็นว่าง', () => {
+  expect(readableDetails({ facility: 'รพ.', documentDate: '2569-12-01', leaveStartDate: '1/12/69', leaveEndDate: '' }))
+    .toEqual({ facility: 'รพ.', documentDate: '2026-12-01', leaveStartDate: '', leaveEndDate: '' });
 });

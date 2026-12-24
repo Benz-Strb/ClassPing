@@ -2,7 +2,7 @@ import { SelectField } from '../ui/SelectField';
 import { themed, useTheme } from '../ui/theme';
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, RefreshControl, StyleSheet, View } from 'react-native';
-import { AppIcon } from '../ui/AppIcon';
+import { AppIcon, type AppIconName } from '../ui/AppIcon';
 import { Band } from '../ui/Band';
 import { Arrived, Reveal, Scene, useDirection, useWaited } from "../ui/motion";
 import { Pressable, ScrollView, Text, TextInput } from '../ui/primitives';
@@ -21,13 +21,23 @@ import {
   previewLeave,
   EMPTY_DOCUMENT_DETAILS,
   DOCUMENT_FIELDS,
+  readableDetails,
+  sessionDay,
+  sessionHours,
   type DocumentDetails,
 } from "../lib/leave";
 import type { LeaveRequest, LeaveSession } from "../lib/types";
 import { useT } from '../lib/preferences';
+import { LeaveDocumentFields } from './LeaveDocumentFields';
 import { LeaveRequests, LeaveRequestsSkeleton } from './LeaveRequests';
 
 const MAX_EVIDENCE_BYTES = 25 * 1024 * 1024;
+const MAX_SESSIONS = 30;
+const SOURCES = [
+  ["camera", "camera", "ถ่ายรูป"],
+  ["photos", "image", "คลังภาพ"],
+  ["files", "file", "ไฟล์"],
+] as const satisfies readonly (readonly [string, AppIconName, string])[];
 
 interface Props {
   // แท็บนี้เปิดอยู่ และเลขที่เพิ่มทุกครั้งที่แอปกลับมาเปิด ใช้โหลดข้อมูลใหม่
@@ -54,6 +64,8 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Pr
   const [evidence, setEvidence] = useState<{ uri: string; fileName: string } | null>(
     null,
   );
+  // แนบไฟล์แล้วซ่อนวิธีแนบไว้ กดเปลี่ยนไฟล์ค่อยขึ้น
+  const [changing, setChanging] = useState(false);
   const evidenceUri = useRef<string | null>(null);
   // เหตุผลที่กรอกให้จากไฟล์ล่าสุด เปลี่ยนไฟล์แล้วต้องล้าง แต่ไม่ล้างที่นักศึกษาพิมพ์เอง
   const autoReason = useRef("");
@@ -106,7 +118,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Pr
         ?.filter((request) => request.status !== "rejected")
         .map((request) => request.sessionId) ?? [],
     );
-    return sessions?.filter((session) => !requested.has(session.id)) ?? [];
+    return (sessions?.filter((session) => !requested.has(session.id)) ?? []).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   }, [requests, sessions]);
 
   const courses = useMemo(() => Array.from(new Map(availableSessions.map(session => [session.courseId, {
@@ -128,8 +140,9 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Pr
       setWrongName(draft.nameCheck === "mismatch");
       setReason(current => current.trim() ? current : draft.reason);
       autoReason.current = draft.reason;
+      const read = readableDetails(draft.documentDetails);
       setDocumentDetails(current => Object.fromEntries(
-        DOCUMENT_FIELDS.map(([key]) => [key, current[key] || draft.documentDetails[key] || '']),
+        DOCUMENT_FIELDS.map(([key]) => [key, current[key] || read[key]]),
       ) as unknown as DocumentDetails);
     } catch (e) {
       setOcrError(previewErrorMessage(e));
@@ -179,7 +192,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Pr
         } finally {
           discardCached(asset.uri);
         }
-        fileName = `${(asset.fileName || "หลักฐานการลา").replace(/\.[^.]+$/, "")}.jpg`;
+        fileName = `${(asset.fileName || t("หลักฐานการลา")).replace(/\.[^.]+$/, "")}.jpg`;
       }
       if (new File(candidateUri).size > MAX_EVIDENCE_BYTES) {
         setOcrError("ไฟล์หลักฐานต้องมีขนาดไม่เกิน 25 MB");
@@ -189,6 +202,8 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Pr
       const uri = candidateUri;
       evidenceUri.current = uri;
       setEvidence({ uri, fileName });
+      setChanging(false);
+      setError(null);
       setWarnings([]);
       setWrongName(false);
       const previousReason = autoReason.current;
@@ -209,10 +224,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Pr
 
   async function readEvidence() {
     if (busy || reading) return;
-    if (!sessionId || !evidence) {
-      setOcrError("กรุณาเลือกคาบและหลักฐานก่อนอ่านร่าง");
-      return;
-    }
+    if (!sessionId || !evidence) return;
     setBusy(true);
     setOcrError(null);
     try {
@@ -227,6 +239,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Pr
     evidenceUri.current = null;
     autoReason.current = "";
     setEvidence(null);
+    setChanging(false);
     setWarnings([]);
     setWrongName(false);
     setOcrText(null);
@@ -245,12 +258,12 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Pr
       setError("กรุณาเลือกคาบที่ต้องการลา");
       return;
     }
-    if (!reason.trim()) {
-      setError("กรุณาระบุเหตุผลการลา");
-      return;
-    }
     if (!evidence) {
       setError("กรุณาเลือกหลักฐานการลา");
+      return;
+    }
+    if (!reason.trim()) {
+      setError("กรุณาระบุเหตุผลการลา");
       return;
     }
     const details = normalizeDocumentDates(documentDetails);
@@ -298,6 +311,15 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Pr
     );
   }
 
+  const describeSession = (session: LeaveSession, withCourse = true) => [
+    withCourse && session.courseCode,
+    session.kind === "exam" && t("สอบ"),
+    t(sessionDay(session)),
+    sessionHours(session),
+    session.roomName && t(/^\d/.test(session.roomName) ? `ห้อง ${session.roomName}` : session.roomName),
+    session.title,
+  ].filter(Boolean).join(" · ");
+
   const canRequest = availableSessions.length > 0;
   return (
     <View style={styles.root}><Scene shown={!writing} from={from}><ScrollView
@@ -336,107 +358,97 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Pr
       {loadError && <Text style={styles.error}>{t(loadError)}</Text>}
 
       <View style={styles.card}>
+        <Text accessibilityRole="header" style={styles.heading}>{t("คาบที่ต้องการลา")}</Text>
+        {selectedSessions.length > 0 && <View style={styles.chosen}>{selectedSessions.map(session => (
+          <Reveal key={session.id} style={styles.session}>
+            <View style={styles.sessionText}>
+              <Text style={styles.sessionName}>{session.courseName}</Text>
+              <Text style={styles.sessionWhen}>{describeSession(session)}</Text>
+            </View>
+            <Pressable
+              bare
+              style={styles.remove}
+              disabled={busy || reading}
+              accessibilityLabel={t(`นำคาบออก ${formatLeaveSession(session)}`)}
+              onPress={() => setSessionIds(current => current.filter(id => id !== session.id))}
+            ><AppIcon name="close" size={18} color={colors.muted} /></Pressable>
+          </Reveal>
+        ))}</View>}
         {availableSessions.length === 0 ? <Text style={styles.help}>{t("ไม่มีคาบที่ยื่นลาได้")}</Text> : <>
           <SelectField label={t("รายวิชา")} placeholder={t("เลือกรายวิชาที่ต้องการลา")} value={courseId}
             options={courses} disabled={busy}
             onChange={setCourseId} />
-          <SelectField key={courseId ?? 'no-course'} label={t("เพิ่มคาบที่ต้องการลา")} placeholder={t(courseId ? 'เลือกวันและคาบเรียน' : 'เลือกรายวิชาก่อน')}
-            value={null} options={courseSessions.map(session => ({ value: session.id,
-              label: `${session.kind === 'exam' ? t('สอบ · ') : ''}${t(formatLeaveSession(session).split('\n').slice(1).join('\n'))}${session.title ? ` · ${session.title}` : ''}`,
-            }))} onChange={(value) => {
-              if (!value || sessionIds.length >= 30 || sessionIds.includes(value)) return;
+          {courseId && <Reveal key={courseId}><SelectField label={t(selectedSessions.length ? "เพิ่มคาบอื่น" : "วันและคาบเรียน")}
+            placeholder={t(sessionIds.length >= MAX_SESSIONS ? `เลือกได้สูงสุด ${MAX_SESSIONS} คาบ` : courseSessions.length ? "เลือกวันและคาบเรียน" : "เลือกครบทุกคาบของวิชานี้แล้ว")}
+            value={null} options={courseSessions.map(session => ({ value: session.id, label: describeSession(session, false) }))}
+            onChange={(value) => {
+              if (sessionIds.length >= MAX_SESSIONS || sessionIds.includes(value)) return;
               setSent(false);
+              setError(null);
               setSessionIds(current => [...current, value]);
               if (!sessionId && evidence && (ocrText === null || !reason.trim()) && !reading) {
                 setBusy(true);
                 void autoReadEvidence(value, evidence.uri).finally(() => setBusy(false));
               }
-            }} disabled={busy || !courseId || !courseSessions.length || sessionIds.length >= 30} />
+            }} disabled={busy || !courseSessions.length || sessionIds.length >= MAX_SESSIONS} /></Reveal>}
         </>}
+      </View>
 
-        {selectedSessions.map(session => (
-          <Reveal key={session.id}><Pressable
-            style={styles.secondary}
-            disabled={busy || reading}
-            accessibilityRole="button"
-            accessibilityLabel={t(`นำคาบออก ${formatLeaveSession(session)}`)}
-            onPress={() => setSessionIds(current => current.filter(id => id !== session.id))}
-          >
-            <Text>{t(`${formatLeaveSession(session)} · นำออก`)}</Text>
-          </Pressable></Reveal>
-        ))}
-
-        <SelectField
-          label={t("แนบหลักฐานการลา")}
-          placeholder={t("เลือกวิธีแนบหลักฐาน")}
-          value={null}
-          options={[
-            { value: "camera", label: t("ถ่ายรูป") },
-            { value: "photos", label: t("เลือกจากคลังภาพ") },
-            { value: "files", label: t("เลือกไฟล์ PDF / รูปภาพ") },
-          ]}
-          onChange={(source) => {
-            if (source === "camera" || source === "photos" || source === "files") {
-              void pickEvidence(source);
-            }
-          }}
-          disabled={busy || reading}
-        />
-        {evidence && <Reveal key={evidence.uri}><Text accessibilityLiveRegion="polite">{t(`ไฟล์ที่เลือก: ${evidence.fileName}`)}</Text></Reveal>}
-        <Text style={styles.help}>{t("รองรับ PDF, JPG และ PNG ขนาดไม่เกิน 25 MB · แนบได้ครั้งละ 1 ไฟล์")}</Text>
-        {reading ? (
-          <View style={styles.readingStatus}>
-            <ActivityIndicator color={colors.action} />
-            <Text style={styles.readingText}>{t("กำลังอ่านข้อความจากหลักฐานอัตโนมัติ...")}</Text>
-          </View>
-        ) : (
-          <Pressable
-            style={styles.secondary}
-            onPress={readEvidence}
-            disabled={busy || !sessionId || !evidence}
-          >
-            <Text>{t(ocrText !== null ? "อ่านหลักฐานช่วยกรอกเหตุผลอีกครั้ง" : "อ่านหลักฐานช่วยกรอกเหตุผล")}</Text>
+      <View style={styles.card}>
+        <View>
+          <Text accessibilityRole="header" style={styles.heading}>{t("หลักฐานการลา")}</Text>
+          <Text style={styles.help}>{t("PDF, JPG หรือ PNG ไม่เกิน 25 MB")}</Text>
+        </View>
+        {evidence && <Reveal key={evidence.uri} style={styles.file}>
+          <AppIcon name={/\.pdf$/i.test(evidence.fileName) ? "file" : "image"} size={22} />
+          <Text accessibilityLiveRegion="polite" numberOfLines={2} style={styles.fileName}>{evidence.fileName}</Text>
+          <Pressable bare style={styles.change} disabled={busy || reading} onPress={() => setChanging(!changing)}>
+            <Text style={styles.changeText}>{t(changing ? "ยกเลิก" : "เปลี่ยน")}</Text>
           </Pressable>
-        )}
+        </Reveal>}
+        {(!evidence || changing) && <View style={styles.sources}>{SOURCES.map(([source, icon, label]) => (
+          <Pressable key={source} style={styles.source} disabled={busy || reading} onPress={() => void pickEvidence(source)}>
+            <AppIcon name={icon} size={24} color={busy || reading ? colors.muted : colors.action} />
+            <Text style={styles.sourceText}>{t(label)}</Text>
+          </Pressable>
+        ))}</View>}
+        {reading && <View accessibilityLiveRegion="polite" style={styles.readingStatus}>
+          <ActivityIndicator color={colors.action} />
+          <Text style={styles.readingText}>{t("กำลังอ่านหลักฐาน…")}</Text>
+        </View>}
         {ocrError && <Text accessibilityRole="alert" style={styles.error}>{t(ocrError)}</Text>}
         {!reading && warnings.map((warning) => <Text key={warning} accessibilityRole="alert" style={styles.error}>{t(warning)}</Text>)}
-        {ocrText !== null && (
-          <View accessibilityLiveRegion="polite">
-            <Text style={styles.help}>
-              {t(ocrText ? "ระบบแยกข้อมูลที่อ่านพบลงฟอร์มร่างแล้ว ตรวจสอบและแก้ไขก่อนส่ง" : "ไม่พบข้อความ กรุณากรอกข้อมูลเอง")}
-            </Text>
-          </View>
-        )}
-        <Text style={styles.help}>
-          {t("OCR เป็นข้อมูลร่าง ไม่รับรองความแท้ของหลักฐาน การอ่านร่างยังไม่ส่งคำขอลา")}
-        </Text>
+        {evidence && !reading && !wrongName && <>
+          {!sessionId ? <Text style={styles.help}>{t("เลือกคาบที่ต้องการลาก่อน แล้วระบบจะช่วยกรอกข้อมูลจากหลักฐานให้")}</Text>
+            : ocrText !== null && <Text accessibilityLiveRegion="polite" style={styles.help}>{t(ocrText ? "กรอกข้อมูลจากหลักฐานให้แล้ว ตรวจอีกครั้งก่อนส่ง" : "ไม่พบข้อความ กรุณากรอกข้อมูลเอง")}</Text>}
+          {sessionId && !ocrText && <Pressable bare style={styles.again} disabled={busy} onPress={readEvidence}><Text style={styles.changeText}>{t("อ่านหลักฐานอีกครั้ง")}</Text></Pressable>}
+        </>}
+      </View>
 
-
-        <Text style={styles.heading}>{t("ระบุเหตุผล")}</Text>
+      <View style={styles.card}>
+        <Text accessibilityRole="header" style={styles.heading}>{t("เหตุผลการลา")}</Text>
         <TextInput
           accessibilityLabel={t("เหตุผลการลา")}
           multiline
           maxLength={1000}
           value={reason}
-          onChangeText={setReason}
+          onChangeText={(value) => { setReason(value); setError(null); }}
           editable={!busy}
           placeholder={t("เช่น มีไข้สูง แพทย์ให้พักรักษาตัว")}
           style={styles.input}
         />
+      </View>
 
-        <Text style={styles.heading}>{t("ข้อมูลร่างจากหลักฐาน")}</Text>
-        <Text style={styles.help}>{t("ตรวจแก้ก่อนส่ง ช่องที่อ่านไม่พบเว้นว่างได้ วันที่เหล่านี้ไม่เปลี่ยนคาบเรียนที่เลือก")}</Text>
-        {DOCUMENT_FIELDS.map(([key, label]) => (
-          <View key={key}>
-            <Text>{t(label)}</Text>
-            <TextInput accessibilityLabel={t(label)} value={documentDetails[key]}
-              maxLength={key === 'facility' ? 200 : 10} editable={!busy && !reading}
-              placeholder={t(key === 'facility' ? 'ชื่อสถานพยาบาล (ถ้ามี)' : 'ปปปป-ดด-วว เช่น 2569-11-08')}
-              onChangeText={value => setDocumentDetails(current => ({ ...current, [key]: value }))}
-              style={styles.input} />
-          </View>
-        ))}
+      {/* ยังไม่ได้อ่านหลักฐานก็ยังไม่ต้องกรอก */}
+      {evidence && sessionId && !reading && !wrongName && <Reveal key={`${evidence.uri}-details`} style={styles.card}>
+        <View>
+          <Text accessibilityRole="header" style={styles.heading}>{t("ข้อมูลในหลักฐาน")}</Text>
+          <Text style={styles.help}>{t("ไม่มีในหลักฐาน เว้นว่างได้")}</Text>
+        </View>
+        <LeaveDocumentFields value={documentDetails} disabled={busy} onChange={setDocumentDetails} />
+      </Reveal>}
 
+      <View style={styles.finish}>
         {error && <Reveal key={error}><Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text></Reveal>}
         {wrongName && !reading && <Text style={styles.help}>{t("ส่งไม่ได้ เพราะชื่อในหลักฐานไม่ตรงกับบัญชี กรุณาแนบไฟล์ใหม่")}</Text>}
         <Pressable
@@ -460,9 +472,9 @@ const useStyles = themed(({ workspace, typography, colors, cardSurface }) => Sty
   root: { flex: 1 },
   container: { flexGrow: 1, width: "100%", maxWidth: 800, alignSelf: "center", paddingTop: 18, paddingBottom: 24, gap: 16, backgroundColor: workspace.background },
   title: { ...typography.pageTitle },
-  heading: { fontSize: 17, fontWeight: "500", marginTop: 12, color: colors.identity },
+  heading: { fontSize: 17, lineHeight: 27, fontWeight: "600" },
   onBand: { fontSize: 14, lineHeight: 22, color: workspace.onBand },
-  help: { color: colors.muted, lineHeight: 20 },
+  help: { fontSize: 14, lineHeight: 22, color: colors.muted },
   error: {
     color: colors.danger,
     backgroundColor: colors.dangerBg,
@@ -475,15 +487,22 @@ const useStyles = themed(({ workspace, typography, colors, cardSurface }) => Sty
     padding: 16,
     gap: 14,
   },
-  input: {
-    color: colors.ink, backgroundColor: colors.surface,
-    minHeight: 90,
-    borderWidth: 1,
-    borderColor: colors.outline,
-    borderRadius: 12,
-    padding: 12,
-    textAlignVertical: "top",
-  },
+  finish: { gap: 12 },
+  chosen: { gap: 8 },
+  session: { flexDirection: "row", alignItems: "center", paddingLeft: 14, borderRadius: 12, backgroundColor: colors.selected },
+  sessionText: { flex: 1, minWidth: 0, paddingVertical: 10 },
+  sessionName: { fontSize: 15, lineHeight: 24, fontWeight: "500", color: colors.onSelected },
+  sessionWhen: { fontSize: 14, lineHeight: 22, color: colors.muted },
+  remove: { width: 48, minHeight: 48, alignItems: "center", justifyContent: "center" },
+  sources: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  source: { flexGrow: 1, flexBasis: 80, minHeight: 80, alignItems: "center", justifyContent: "center", gap: 6, padding: 8, borderWidth: 1, borderColor: colors.outline, borderRadius: 12, backgroundColor: colors.surface },
+  sourceText: { fontSize: 14, lineHeight: 22, fontWeight: "500", textAlign: "center" },
+  file: { flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 14, borderRadius: 12, backgroundColor: colors.selected },
+  fileName: { flex: 1, minWidth: 0, paddingVertical: 10, fontSize: 15, lineHeight: 24 },
+  change: { minHeight: 48, justifyContent: "center", paddingHorizontal: 14 },
+  changeText: { fontSize: 14, lineHeight: 22, fontWeight: "500", color: colors.action },
+  again: { alignSelf: "flex-start", justifyContent: "center" },
+  input: { minHeight: 96, borderWidth: 1, borderColor: colors.outline, padding: 12, textAlignVertical: "top" },
   primary: {
     minHeight: 48, justifyContent: "center",
     backgroundColor: colors.fill,
@@ -505,9 +524,7 @@ const useStyles = themed(({ workspace, typography, colors, cardSurface }) => Sty
   readingStatus: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
     gap: 8,
-    paddingVertical: 12,
   },
   readingText: {
     color: colors.action,

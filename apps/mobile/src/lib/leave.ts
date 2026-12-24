@@ -23,6 +23,7 @@ export const DOCUMENT_FIELDS = [
   ['leaveEndDate', 'วันสิ้นสุดลา'],
 ] as const;
 
+import { shortDate } from "./agenda";
 import { parseFilterDate } from "./attendance";
 import { File, Paths } from "expo-file-system";
 import { apiFetch } from "./api";
@@ -67,6 +68,25 @@ export function formatLeaveSession(session: LeaveSession) {
   });
   const cancelled = session.cancelled ? "\nคาบนี้ถูกลบแล้ว" : "";
   return `${session.courseCode}${section} · ${session.courseName}\n${startsAt}${room}${cancelled}`;
+}
+
+const bangkokClock = (at: string) => new Date(Date.parse(at) + 7 * 3_600_000).toISOString().slice(11, 16);
+export const sessionDay = (session: LeaveSession) => shortDate(session.onDate);
+export const sessionHours = (session: LeaveSession) => `${bangkokClock(session.startsAt)}–${bangkokClock(session.endsAt)}`;
+
+export type DocumentDateKey = Exclude<keyof DocumentDetails, "facility">;
+
+// เปลี่ยนวันเริ่มไปหลังวันสิ้นสุดหรือล้างวันเริ่ม วันสิ้นสุดเดิมใช้ไม่ได้แล้ว
+export function setDocumentDate(details: DocumentDetails, key: DocumentDateKey, day: string): DocumentDetails {
+  const next = { ...details, [key]: day };
+  if (key === "leaveStartDate" && next.leaveEndDate && (!day || day > next.leaveEndDate)) next.leaveEndDate = "";
+  return next;
+}
+
+// วันที่ที่อ่านมาผิดรูปแบบขึ้นในปฏิทินไม่ได้ ปล่อยว่างให้เลือกเอง
+export function readableDetails(details: DocumentDetails): DocumentDetails {
+  const day = (text: string) => { const date = parseFilterDate(text); return date.ok ? date.value ?? "" : ""; };
+  return { facility: details.facility, documentDate: day(details.documentDate), leaveStartDate: day(details.leaveStartDate), leaveEndDate: day(details.leaveEndDate) };
 }
 
 // วันที่ที่นักศึกษากรอกรับทั้ง พ.ศ. และ ค.ศ. ส่งให้ API เป็น ค.ศ.
