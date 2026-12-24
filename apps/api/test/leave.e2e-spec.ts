@@ -89,7 +89,7 @@ class MemoryLeaveRepo implements LeaveRepo {
 
   async createBatch(input: LeaveBatchInput) {
     return Promise.all(input.sessionIds.map(async sessionId => {
-      const request = await this.createRequest({ ...input, sessionId });
+      const request = await this.createRequest({ ...input, sessionId, ocrText: '', ocrStatus: 'pending' });
       await this.createAttachment({ ...input, requestId: request.id });
       return request;
     }));
@@ -306,6 +306,7 @@ describe('ระบบลา (e2e)', () => {
     expect(response.body.data.requestIds).toEqual(repo.requests.map(item => item.id));
     expect(repo.requests.map(item => item.session.onDate)).toEqual([SESSION.onDate, NEXT_SESSION.onDate]);
     expect(repo.requests.every(item => item.attachments.length === 1)).toBe(true);
+    expect(repo.requests.every(item => item.ocrStatus === 'completed' && item.ocrText === OWN_LEAVE)).toBe(true);
     await submit().expect(409);
     expect(repo.requests).toHaveLength(2);
   });

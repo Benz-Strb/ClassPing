@@ -92,8 +92,18 @@ describe('LeaveService', () => {
       .resolves.toMatchObject({ requestIds: ['leave-1', 'leave-2'] });
     expect(repo.uploadEvidence).toHaveBeenCalledTimes(1);
     expect(repo.createBatch).toHaveBeenCalledTimes(1);
-    expect(repo.createBatch).toHaveBeenCalledWith(expect.objectContaining({ ocrText: OWN_LEAVE, ocrStatus: 'completed' }));
+    expect(repo.saveOcrResult.mock.calls).toEqual([['leave-1', OWN_LEAVE, 'completed'], ['leave-2', OWN_LEAVE, 'completed']]);
     expect(ocr.readLeaveDocument).toHaveBeenCalledTimes(1);
+  });
+
+  it('ลาหลายคาบแล้วเขียนข้อความที่อ่านไว้ไม่สำเร็จ อ่านใหม่เบื้องหลัง คำขอไม่หาย', async () => {
+    const { service, repo, ocr } = setup();
+    repo.saveOcrResult.mockRejectedValueOnce(new Error('db down'));
+    await expect(service.submit(student, [SESSION_ID, '22222222-2222-4222-8222-222222222222'], 'ป่วย', evidence))
+      .resolves.toMatchObject({ requestIds: ['leave-1', 'leave-2'], ocrStatus: 'pending' });
+    await vi.waitFor(() => expect(repo.saveOcrResult).toHaveBeenCalledTimes(4));
+    expect(ocr.readLeaveDocument).toHaveBeenCalledTimes(2);
+    expect(repo.deleteEvidence).not.toHaveBeenCalled();
   });
 
   it.each(['admin', 'teacher'] as const)('ปฏิเสธ %s แม้มีรหัสนักศึกษา', async (role) => {

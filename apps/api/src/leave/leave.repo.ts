@@ -14,7 +14,7 @@ export interface LeaveRequestInput {
   ocrStatus: 'pending' | 'completed' | 'failed';
 }
 
-export interface LeaveBatchInput extends Omit<LeaveRequestInput, 'sessionId'> {
+export interface LeaveBatchInput extends Omit<LeaveRequestInput, 'sessionId' | 'ocrText' | 'ocrStatus'> {
   sessionIds: string[];
   path: string;
   fileName: string;

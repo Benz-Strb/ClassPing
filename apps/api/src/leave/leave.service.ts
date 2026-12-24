@@ -204,7 +204,6 @@ export class LeaveService {
           sessionIds,
           reason: cleanReason,
           documentDetails: details,
-          ...ocrResult,
           path,
           fileName: evidence.originalname,
           mime: evidence.mimetype,
@@ -218,8 +217,11 @@ export class LeaveService {
         throw error;
       }
       const requestIds = requests.map(({ id }) => id);
-      this.finishRead(requestIds, evidence, user, text);
-      return { id: requestIds[0], requestIds, status: 'pending', ocrStatus: ocrResult.ocrStatus };
+      // ฟังก์ชันในฐานสร้างทุกคำขอเป็นรออ่าน ข้อความที่อ่านแล้วต้องเขียนตาม เขียนไม่ได้ให้อ่านใหม่เบื้องหลัง
+      const saved = text !== null && await Promise.all(requestIds.map(id => this.repo.saveOcrResult(id, text, 'completed')))
+        .then(() => true, () => false);
+      this.finishRead(requestIds, evidence, user, saved ? text : null);
+      return { id: requestIds[0], requestIds, status: 'pending', ocrStatus: saved ? 'completed' : 'pending' };
     }
 
     // อัปโหลดก่อนบันทึก ถ้าเซิร์ฟเวอร์ดับกลางทางจะไม่เหลือคำขอที่ไม่มีหลักฐาน ไฟล์ค้างถูกเก็บกวาดเอง
