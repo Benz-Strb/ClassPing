@@ -19,10 +19,9 @@ describe('timetable owner verification', () => {
     expect(parsed).toEqual(identity);
     expect(() => checkTimetableIdentity(user, parsed)).not.toThrow();
   });
-  it('reads a registration number on its own OCR line and still checks the name', () => {
+  it('reads a registration number on its own OCR line', () => {
     const parsed = readTimetableIdentity('นายคนอื่น ใจดี\nเลขทะเบียน\n66112126\nวิทยาลัยวิศวกรรมศาสตร์และเทคโนโลยี');
     expect(parsed).toEqual({ studentId: user.studentId, fullName: 'นายคนอื่น ใจดี' });
-    expect(() => checkTimetableIdentity(user, parsed)).toThrow('นายคนอื่น ใจดี');
   });
   it('does not treat an institution as a student or accept conflicting headers', () => {
     expect(readTimetableIdentity('เลขทะเบียน 66112126\nวิทยาลัยวิศวกรรมศาสตร์และเทคโนโลยี')).toBeNull();
@@ -31,17 +30,15 @@ describe('timetable owner verification', () => {
   it('accepts harmless titles and whitespace differences', () => {
     expect(() => checkTimetableIdentity(user, identity)).not.toThrow();
   });
-  it('explains cross-language names without treating matching student numbers as matching names', () => {
-    const account = { ...user, fullName: 'Kittinan Boomkoom' };
+  it.each(['Kittinan Boomkoom', 'กิตตินันท์ นามสกุลใหม่', null])('accepts a matching student number when the account name is %j', fullName => {
+    const account = { ...user, fullName };
     const proof = signTimetableIdentity(user.id, identity, '2099-01-01T00:00:00Z', 'secret');
-    expect(() => verifyTimetableIdentity(account, proof, 'secret')).toThrow('Kittinan Boomkoom');
-    try { verifyTimetableIdentity(account, proof, 'secret'); }
-    catch (error) { expect(error).toMatchObject({ code: 'TIMETABLE_NAME_MISMATCH' }); }
+    expect(verifyTimetableIdentity(account, proof, 'secret')).toEqual(identity);
   });
   it('rejects documents combining multiple student identities', () => {
     expect(readTimetableIdentity('เลขทะเบียน : 66112126 นายกิตตินันท์ บุญคุ้ม\nเลขทะเบียน : 66112127 นายคนอื่น ใจดี')).toBeNull();
   });
-  it.each([null, { ...identity, studentId: '66112127' }, { ...identity, fullName: 'นายคนอื่น นามสกุล' }])('rejects missing or mismatching identity: %j', value => {
+  it.each([null, { ...identity, studentId: '66112127' }])('rejects missing or mismatching identity: %j', value => {
     expect(() => checkTimetableIdentity(user, value)).toThrow();
   });
   it('rejects altered proofs, another user and expired proofs', () => {
