@@ -263,6 +263,6 @@ const useStyles = themed(({ workspace, colors }) => StyleSheet.create({
   avatar: {width: 25, height: 25, borderRadius: 12.5, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.fill},
   initial: {fontSize: 13, lineHeight: 20, fontWeight: '600', color: colors.onAction},
   labelBox: {maxWidth: '100%'},
-  label: {maxWidth: '100%', userSelect: 'none', fontSize: 11.5, lineHeight: 17, color: colors.muted, textAlign: 'center'},
+  label: {maxWidth: '100%', userSelect: 'none', fontSize: 12, lineHeight: 17, color: colors.muted, textAlign: 'center'},
   selectedLabel: {color: colors.onSelected, fontWeight: '600'},
 }));

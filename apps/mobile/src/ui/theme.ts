@@ -4,10 +4,10 @@ import { useScheme as useChosenScheme, type Scheme } from '../lib/preferences';
 // ฟ้าโทนเดียวกับเว็บ (apps/web/src/app/globals.css) แต่ปุ่มและการ์ดเด่นใช้ฟ้าที่อ่อนกว่ากรมของเว็บ
 const lightColors = {
   background: '#F4F7FA', surface: '#FFFFFF', raised: '#FFFFFF', ink: '#17293B', muted: '#566879',
-  border: '#E2E9F0', outline: '#8BA3B9', action: '#1F5C94', fill: '#3474B4', chart: '#4F90D2',
+  border: '#E2E9F0', outline: '#7C91A6', action: '#1F5C94', fill: '#3474B4', chart: '#4F90D2',
   selected: '#E6F0F9', onAction: '#FFFFFF', danger: '#B82828', dangerBg: '#FDECEC',
-  success: '#0F7A53', successBg: '#E9F7F1',
-  warning: '#92580A', warningBg: '#FEF5E4', infoBg: '#E6F0F9',
+  success: '#1F5C94', successBg: '#E6F0F9',
+  warning: '#75552B', warningBg: '#F8F2E7',
   actionFill: '#A9CCEB', focus: 'rgba(169,204,235,0.5)',
   identity: '#17293B', subtle: '#F8FAFC', onSelected: '#1F5C94',
 };
@@ -18,8 +18,8 @@ const darkColors: Colors = {
   background: '#111824', surface: '#1B2433', raised: '#34455F', ink: '#EEF3FB', muted: '#A9B6CA',
   border: '#2C384C', outline: '#64748F', action: '#9CC6F5', fill: '#3A78BC', chart: '#76B0EC',
   selected: '#263B58', onAction: '#FFFFFF', danger: '#FF9F94', dangerBg: '#3F252D',
-  success: '#7AD8B0', successBg: '#1B3B37',
-  warning: '#FFCD73', warningBg: '#3D3424', infoBg: '#263B58',
+  success: '#9CC6F5', successBg: '#263B58',
+  warning: '#E3CBA2', warningBg: '#343539',
   actionFill: '#34557F', focus: 'rgba(156,198,245,0.28)',
   identity: '#EEF3FB', subtle: '#202A3B', onSelected: '#BBDAFA',
 };

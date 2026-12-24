@@ -71,7 +71,7 @@ const useStyles = themed(({ colors, cardSurface }) => StyleSheet.create({
   presentNumber: { color: colors.success },
   lateNumber: { color: colors.warning },
   absentNumber: { color: colors.danger },
-  leaveNumber: { color: colors.action },
+  leaveNumber: { color: colors.ink },
   zero: { color: colors.muted, fontWeight: '400' },
   countLabel: { fontSize: 13, lineHeight: 21, color: colors.muted },
   note: { borderTopWidth: 1, borderColor: colors.border, paddingTop: 10 },

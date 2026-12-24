@@ -137,7 +137,7 @@ const useStyles = themed(({ workspace, colors }) => StyleSheet.create({
   // แถบเวลาของเครื่องเป็นสีเดียวกับหัวหน้า
   statusBar: { position: 'absolute', left: 0, right: 0, backgroundColor: workspace.band },
   brandGroup: { minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  wordmark: { fontSize: 19, fontWeight: '700', letterSpacing: -0.45, color: workspace.title },
+  wordmark: { fontSize: 18, fontWeight: '700', letterSpacing: -0.45, color: workspace.title },
   brandMark: { width: 36, height: 36, borderRadius: 12, backgroundColor: colors.actionFill, alignItems: 'center', justifyContent: 'center' },
   secondary: { fontSize: 16, color: workspace.onBand, lineHeight: 24 },
   banner: { gap: 10, padding: 16, borderRadius: 16, backgroundColor: workspace.tint },
