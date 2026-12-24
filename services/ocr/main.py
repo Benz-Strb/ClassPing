@@ -139,7 +139,7 @@ def create_app(reader, token: str) -> FastAPI:
         except FaceError as error:
             return JSONResponse(status_code=error.status, content={'error': {'code': error.code, 'message': error.message}})
         except Exception:
-            return JSONResponse(status_code=400, content={'error': {'code': 'INVALID_DOCUMENT', 'message': 'อ่านเอกสารไม่ได้ กรุณาตรวจไฟล์หรือลองใหม่'}})
+            return JSONResponse(status_code=503, content={'error': {'code': 'OCR_UNAVAILABLE', 'message': 'บริการอ่านตารางเรียนยังไม่พร้อม'}})
 
     return app
 

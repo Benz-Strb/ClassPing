@@ -10,7 +10,7 @@ from app.config import Settings, load_settings
 from app.crops import face_crop
 from app.engine import DetectedFace, FaceEngine, InsightFaceEngine
 from app.errors import FaceError, error_response, install_error_handlers
-from app.images import decode_image, read_upload
+from app.images import MAX_DOCUMENT_PIXELS, decode_image, read_upload
 from app.liveness import InsightFaceLiveness, LivenessModel
 from app.matching import match
 from app.quality import face_size, pick_enrollment_face, real_faces, sharpness
@@ -145,7 +145,9 @@ def create_app(
     @app.post("/cards/read")
     def read_card(image: UploadFile):
         frame = decode_image(
-            read_upload(image.file, settings.max_card_bytes), settings.max_card_bytes
+            read_upload(image.file, settings.max_card_bytes),
+            settings.max_card_bytes,
+            MAX_DOCUMENT_PIXELS,
         )
         faces = sorted(real_faces(engine.analyze(frame)), key=lambda f: -face_size(f.bbox))
         return {"data": {"faces": [detected_json(face, None) for face in faces]}}

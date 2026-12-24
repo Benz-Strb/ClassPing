@@ -148,6 +148,22 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn('100', response.json()['error']['message'])
 
+    def test_timetable_engine_failure_is_not_the_users_file(self):
+        class Unavailable:
+            def read(self, image, cancelled=None):
+                raise RuntimeError('private provider detail')
+        client = TestClient(worker.create_app(Unavailable(), 'x' * 32))
+        data = io.BytesIO()
+        Image.new('RGB', (100, 100), 'white').save(data, format='PNG')
+        response = client.post('/schedules/ocr', headers=self.headers, files={'image': ('x.png', data.getvalue())})
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn('private provider detail', response.text)
+
+    def test_broken_timetable_pdf_is_the_users_file(self):
+        response = self.client.post('/schedules/ocr', headers=self.headers,
+                                    files={'image': ('x.pdf', b'%PDF-1.7 broken', 'application/pdf')})
+        self.assertEqual(response.status_code, 400)
+
     def test_health_and_no_face_engine(self):
         self.assertEqual(self.client.get('/health').json()['service'], 'leave-ocr')
         self.assertNotIn('app.engine', sys.modules)
