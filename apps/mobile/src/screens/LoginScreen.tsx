@@ -1,6 +1,6 @@
 import { FixedScheme, themes } from '../ui/theme';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { AccessibilityInfo, ActivityIndicator, AppState, Animated, Easing, Image, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, AppState, Animated, Easing, Image, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { classPingLogo, LoginClockIntro } from '../ui/LoginClockIntro';
@@ -11,6 +11,8 @@ import * as WebBrowser from 'expo-web-browser';
 import { supabase } from '../lib/supabase';
 import { loginErrorMessage } from '../lib/errors';
 import { getMobileAuthRedirectUri } from '../lib/auth-redirect';
+import type { LoginDrop } from '../ui/login-drop';
+import { LoginDropScene } from '../ui/LoginDropScene';
 import { LanguageMenu } from '../ui/LanguageMenu';
 import { TextSwap } from '../ui/TextSwap';
 import { useLang, useT } from '../lib/preferences';
@@ -22,25 +24,25 @@ WebBrowser.maybeCompleteAuthSession();
 
 interface Props {
   error: string | null;
-  transitionZoom?: Animated.Value;
+  // ส่งมาเมื่อเข้าสู่ระบบแล้ว หน้านี้กำลังเปลี่ยนเป็นหน้าแอป
+  drop?: LoginDrop;
   preparing?: boolean;
 }
 
-export function LoginScreen({ error: initialError, transitionZoom, preparing = false }: Props) {
+export function LoginScreen({ error: initialError, drop, preparing = false }: Props) {
   const t = useT();
   const lang = useLang();
   const [signingIn, setLoading] = useState(false);
-  const loading = signingIn || !!transitionZoom;
-  const { width, height } = useWindowDimensions();
+  const loading = signingIn || !!drop;
   const [error, setError] = useState(initialError);
   const screenRef = useRef<ComponentRef<typeof View>>(null);
   const emblemRef = useRef<ComponentRef<typeof View>>(null);
   const [emblemPosition, setEmblemPosition] = useState<{ x: number; y: number } | null>(null);
 
   function measureEmblem() {
-    if (!transitionZoom || !screenRef.current) return;
+    if (!drop || !screenRef.current) return;
     emblemRef.current?.measureLayout(screenRef.current, (x, y, areaWidth, areaHeight) => {
-      setEmblemPosition({ x: x + areaWidth / 2 - 56, y: y + areaHeight / 2 - 56 });
+      setEmblemPosition({ x: x + areaWidth / 2, y: y + areaHeight / 2 });
     });
   }
 
@@ -50,8 +52,8 @@ export function LoginScreen({ error: initialError, transitionZoom, preparing = f
   const reduceMotion = useRef(true);
   const [motionReduced, setMotionReduced] = useState(true);
   const waitingMotion = useRef(new Animated.Value(0)).current;
-  const waiting = transitionZoom ? preparing : signingIn;
-  const drift = Animated.multiply(waitingMotion, transitionZoom ? transitionZoom.interpolate({ inputRange: [0, 0.2, 1], outputRange: [1, 0, 0] }) : 1);
+  const waiting = drop ? preparing : signingIn;
+  const drift = Animated.multiply(waitingMotion, drop ? drop.fold.interpolate({ inputRange: [0, 0.2, 1], outputRange: [1, 0, 0] }) : 1);
   const waitingTransform = [
     { translateY: drift.interpolate({ inputRange: [-1, 0, 1], outputRange: [3, 0, -5] }) },
     { rotate: drift.interpolate({ inputRange: [-1, 0, 1], outputRange: ['-8deg', '-6deg', '-3deg'] }) },
@@ -87,7 +89,7 @@ export function LoginScreen({ error: initialError, transitionZoom, preparing = f
       entrance.setValue(1);
       ping.setValue(1);
       press.setValue(1);
-      if (reduced || !active || transitionZoom) return;
+      if (reduced || !active || drop) return;
       entrance.setValue(0);
       ping.setValue(0);
       animation = Animated.parallel([
@@ -99,7 +101,7 @@ export function LoginScreen({ error: initialError, transitionZoom, preparing = f
     const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', updateMotion);
     AccessibilityInfo.isReduceMotionEnabled().then(value => { if (active) updateMotion(value); }).catch(() => {});
     return () => { active = false; subscription.remove(); animation?.stop(); press.stopAnimation(); };
-  }, [entrance, ping, press, transitionZoom]);
+  }, [entrance, ping, press, drop]);
 
   function animatePress(pressed: boolean) {
     if (reduceMotion.current) return;
@@ -171,14 +173,15 @@ export function LoginScreen({ error: initialError, transitionZoom, preparing = f
       </View>
       <SafeAreaView style={styles.safeContent}>
       <ScrollView contentContainerStyle={styles.container}>
-      <View style={styles.content}>
+      <Animated.View style={[styles.content, drop && {
+        opacity: drop.fold.interpolate({ inputRange: [0, 0.45, 1], outputRange: [1, 0.9, 0] }),
+        transform: [{ perspective: 900 }, { translateY: drop.fold.interpolate({ inputRange: [0, 1], outputRange: [0, 36] }) }, { rotateX: drop.fold.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-78deg'] }) }],
+      }]}>
         <View style={styles.hero}>
           <View ref={emblemRef} onLayout={measureEmblem} collapsable={false} style={styles.emblemArea} accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <Animated.View style={[styles.pingRing, { opacity: ping.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 0.45, 0] }), transform: [{ scale: ping.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1.45] }) }] }]} />
-            <Animated.View style={[styles.emblem, { transform: waitingTransform }, transitionZoom && emblemPosition && { opacity: 0 }]}>
-              <Animated.View style={transitionZoom ? { opacity: transitionZoom.interpolate({ inputRange: [0, 0.3, 1], outputRange: [1, 0, 0] }) } : undefined}>
+            <Animated.View style={[styles.emblem, { transform: waitingTransform }, drop && emblemPosition && { opacity: 0 }]}>
               <Image source={classPingLogo} style={styles.logo} accessible={false} />
-              </Animated.View>
             </Animated.View>
           </View>
           <Text style={styles.brand}>ClassPing</Text>
@@ -199,16 +202,12 @@ export function LoginScreen({ error: initialError, transitionZoom, preparing = f
           </Animated.View>
           <TextSwap id={lang} order={1} reduced={motionReduced}><Text style={styles.subtitle}>{t('สำหรับบัญชี')} <Text style={styles.domain}>@dpu.ac.th</Text></Text></TextSwap>
         </Animated.View>
-      </View>
+      </Animated.View>
       </ScrollView>
       </SafeAreaView>
       <LanguageMenu reduced={motionReduced} disabled={loading} />
       {!motionReduced && <LoginClockIntro hidden={loading || !!error} />}
-      {transitionZoom && emblemPosition && <Animated.View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.emblem, { position: 'absolute', left: emblemPosition.x, top: emblemPosition.y, transform: [...waitingTransform, { scale: transitionZoom.interpolate({ inputRange: [0, 1], outputRange: [1, Math.hypot(width, height) / 25] }) }] }]}>
-        <Animated.View style={{ opacity: transitionZoom.interpolate({ inputRange: [0, 0.3, 1], outputRange: [1, 0, 0] }) }}>
-          <Image source={classPingLogo} style={styles.logo} accessible={false} />
-        </Animated.View>
-      </Animated.View>}
+      {drop && emblemPosition && <LoginDropScene drop={drop} from={emblemPosition} tilt={waitingTransform} />}
     </View>
     </FixedScheme>
   );
@@ -218,7 +217,7 @@ const styles = StyleSheet.create({
   safeContent: { flex: 1 },
   screen: { flex: 1, backgroundColor: '#102133', overflow: 'hidden' },
   container: { flexGrow: 1, justifyContent: 'center', paddingVertical: 64 },
-  content: { width: '100%', maxWidth: 420, paddingHorizontal: 20, paddingVertical: 32, borderWidth: 1, borderColor: 'rgba(205,225,245,0.24)', backgroundColor: 'rgba(13,29,47,0.84)', borderRadius: 26, boxShadow: '0 20px 48px rgba(6,16,28,0.45)', alignSelf: 'center' },
+  content: { width: '100%', maxWidth: 420, paddingHorizontal: 20, paddingVertical: 32, borderWidth: 1, borderColor: 'rgba(205,225,245,0.24)', backgroundColor: 'rgba(13,29,47,0.84)', borderRadius: 26, transformOrigin: 'center bottom', boxShadow: '0 20px 48px rgba(6,16,28,0.45)', alignSelf: 'center' },
   brand: { fontSize: 32, lineHeight: 44, fontWeight: '700', color: colors.surface, letterSpacing: -1 },
   hero: { zIndex: 1, paddingBottom: 28, alignItems: 'center' },
   emblemArea: { width: 180, height: 148, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },

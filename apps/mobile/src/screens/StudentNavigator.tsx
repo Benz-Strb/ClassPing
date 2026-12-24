@@ -120,7 +120,7 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
         </Animated.View>
       </Animated.View>
     </View>
-    <StudentTabBar me={me} tab={tab} wide={wide} bottom={bottom} away={Animated.multiply(bars.away, tabHeight + 24)} onNavigate={next => move(goTo(place, next))} />
+    <StudentTabBar me={me} tab={tab} wide={wide} bottom={bottom} shrink={bars.away} onGrow={bars.show} onNavigate={next => move(goTo(place, next))} />
     <View pointerEvents="none" style={[styles.statusBar, { top: -top, height: top }]} />
   </View>;
 }

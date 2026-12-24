@@ -74,7 +74,7 @@ interface Bars {
 const BarsContext = createContext<Bars | null>(null);
 export const useBars = () => useContext(BarsContext);
 
-// หัวและเมนูล่างลอยทับเนื้อหา ซ่อนได้โดยเนื้อหาไม่ขยับ
+// หัวและเมนูล่างลอยทับเนื้อหา ตอนเลื่อนอ่านหัวซ่อน เมนูหดเล็ก โดยเนื้อหาไม่ขยับ
 export function useHidingBars() {
   const still = useReducedMotion();
   const [motion] = useState(createBars);
