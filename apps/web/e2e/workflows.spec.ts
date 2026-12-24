@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 
 const backend = 'http://127.0.0.1:3211';
 const course = { id: 'course-1', code: 'CS101', name: 'วิชาทดสอบ', section: null };
@@ -588,6 +588,63 @@ test('course names stay readable on a phone', async ({ context, page }) => {
   expect((await page.getByRole('heading', { name: course.name }).boundingBox())!.width).toBeGreaterThan(150);
   await page.goto('/live');
   expect((await page.getByText(liveSession.courseName).boundingBox())!.width).toBeGreaterThan(150);
+});
+
+test('student and user tables fit a phone without sideways scrolling', async ({ context, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockCourse(page);
+  await page.route(`${backend}/courses/${course.id}/students`, (route) =>
+    route.fulfill({ json: { data: [{ ...student, hasLoggedIn: true, faceEnrolled: false, faceImageUrl: null }] } }));
+  await page.route(`${backend}/admin/users`, (route) => route.fulfill({ json: { data: [{
+    id: 'student-1', email: 'a.very.long.email.address@student.example.test', fullName: student.fullName,
+    role: 'student', studentId: student.studentCode, hasFace: true,
+  }] } }));
+  const fits = async (...items: Locator[]) => {
+    for (const item of items) {
+      await expect(item).toBeVisible();
+      const box = (await item.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(390);
+    }
+  };
+  await setSession(context, 'teacher');
+  await page.goto(`/courses/${course.id}/students`);
+  await fits(page.getByText('ยังไม่ลงทะเบียนใบหน้า', { exact: true }), page.getByRole('button', { name: 'เอาออก' }));
+  await setSession(context, 'admin');
+  await page.goto('/admin/users');
+  await fits(page.getByRole('combobox', { name: /^บทบาทของ/ }), page.getByText('ลงทะเบียนแล้ว', { exact: true }),
+    page.getByRole('button', { name: 'รีเซ็ตใบหน้า' }), page.getByRole('button', { name: 'ถอนความยินยอม' }));
+});
+
+test('the status of a class today never covers its course code', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await page.clock.install({ time: new Date('2026-12-11T09:30:00+07:00') });
+  const at = (hour: string) => `2026-12-11T${hour}:00+07:00`;
+  const today = { ...liveSession, courseId: course.id, scheduleId: null, roomId: null, onDate: '2026-12-11', cancelled: false };
+  const sessions = [
+    { ...today, id: 'short', status: 'live', startsAt: at('09:00'), endsAt: at('10:00') },
+    { ...today, id: 'wide', status: 'upcoming', startsAt: at('13:00'), endsAt: at('21:00') },
+  ];
+  await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [course] } }));
+  await page.route(`${backend}/courses/${course.id}/sessions?*`, (route) => route.fulfill({ json: { data: sessions } }));
+  for (const path of [`/courses/${course.id}/schedules`, `/courses/${course.id}/overrides?*`, '/live/sessions?*', '/leave-requests/pending']) {
+    await page.route(backend + path, (route) => route.fulfill({ json: { data: [] } }));
+  }
+  await page.goto('/');
+  const block = page.locator('.cp-block[data-state=live]');
+  await expect(block).toBeVisible();
+  const covered = () => block.evaluate((node) => {
+    const status = node.querySelector('.state')!;
+    const range = document.createRange();
+    range.selectNodeContents(status);
+    const text = range.getBoundingClientRect();
+    const shown = text.top < status.getBoundingClientRect().bottom - 2;
+    return shown && text.left < node.querySelector('strong')!.getBoundingClientRect().right;
+  });
+  for (const width of [1440, 1100, 800, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await covered()).toBe(false);
+  }
 });
 
 test('going back shows the last data at once, then the new data', async ({ context, page }) => {

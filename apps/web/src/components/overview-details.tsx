@@ -75,7 +75,7 @@ const PERIODS: { key: Period; label: string; hint: string }[] = [
   { key: "evening", label: "ค่ำ", hint: "ตั้งแต่ 18:00" },
 ];
 
-// อัตราเข้าเรียนแยกวันและช่วงเวลาที่เริ่มคาบ ยิ่งเข้าเรียนมากสียิ่งเข้ม
+// อัตราเข้าเรียนแยกวันและช่วงเวลาที่เริ่มคาบ ยิ่งเข้าเรียนมากสียิ่งชัด
 export function SlotRates({ overview }: { overview: Overview | null }) {
   const t = useT();
   const slots = overview?.slots.filter((slot) => rateOf(slot.counts) !== null);
@@ -108,7 +108,7 @@ export function SlotRates({ overview }: { overview: Overview | null }) {
                     <td
                       key={period.key}
                       className="h-10 rounded-lg !border-0 !p-0 text-center font-semibold"
-                      style={{ background: `color-mix(in srgb, var(--color-cp-present) ${strength}%, white)` }}
+                      style={{ background: `color-mix(in srgb, var(--color-cp-present) ${strength}%, var(--color-cp-surface))` }}
                       data-tip={t(`${WEEKDAYS[day]} ${period.label} ${slot.sessions} คาบ\nมา ${slot.counts.present} สาย ${slot.counts.late} ขาด ${slot.counts.absent} ลา ${slot.counts.leave}`)}
                     >
                       {percent(rate)}

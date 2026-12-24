@@ -31,7 +31,7 @@ const LABEL: Record<CameraKind, string> = {
   door: "กล้องประตู",
 };
 const SHORT: Record<CameraKind, string> = { front: "หน้าห้อง", door: "ประตู" };
-const COLOR: Record<CameraKind, string> = { front: "#7fb2e0", door: "#ffb63d" };
+const COLOR: Record<CameraKind, string> = { front: "#7fb2e0", door: "#dfab5c" };
 const SPEEDS = [1, 2, 4, 8, 16];
 const TICK_MS = 250;
 // ระหว่างคาบไฟล์อัดยาวขึ้นเรื่อย ๆ ดึงรายการช่วงใหม่ทุกเท่านี้

@@ -28,7 +28,7 @@
   --color-cp-on-band: #3d5a75;
   --color-cp-link: #1f5c94;
   --color-cp-present: #5b95cc;
-  --color-cp-late: #ffb63d;
+  --color-cp-late: #dfab5c;
   --color-cp-absent: #d9695a;
   --color-cp-leave: #b5c4d3;
   --color-cp-track: #e2eaf1;
@@ -48,9 +48,9 @@
   --color-cp-success: #1f5c94;
   --color-cp-success-bg: #e6f0f9;
   --color-cp-success-border: #cfe2f3;
-  --color-cp-warning: #7a4700;
-  --color-cp-warning-bg: #fff1d6;
-  --color-cp-warning-border: #ffe2ad;
+  --color-cp-warning: #75552b;
+  --color-cp-warning-bg: #f8f2e7;
+  --color-cp-warning-border: #eadcc2;
   --color-cp-danger: #c23b2a;
   --color-cp-danger-bg: #fbeceb;
   --color-cp-danger-border: #f2cdc8;
@@ -150,7 +150,7 @@
   --color-cp-selected-strong: #2a4470;
   --color-cp-chart: #5fa4ff;
   --color-cp-present: #4f97f7;
-  --color-cp-late: #ffc04d;
+  --color-cp-late: #e3c878;
   --color-cp-absent: #ff7b69;
   --color-cp-leave: #8b9bb8;
   --color-cp-pending: #f1f5fc;
@@ -160,9 +160,9 @@
   --color-cp-success: #8cbaff;
   --color-cp-success-bg: #1a2f52;
   --color-cp-success-border: #2a4a7c;
-  --color-cp-warning: #ffcd73;
-  --color-cp-warning-bg: #2f2a22;
-  --color-cp-warning-border: #5b4a28;
+  --color-cp-warning: #e3cba2;
+  --color-cp-warning-bg: #2a2a2e;
+  --color-cp-warning-border: #4d4639;
   --color-cp-danger: #ff9385;
   --color-cp-danger-bg: #351f28;
   --color-cp-danger-border: #64343a;
@@ -272,6 +272,15 @@
 
 @media (max-width: 39.99rem) {
   .app-content table { min-width: 34rem; }
+  /* จอมือถือเรียงแต่ละแถวเป็นสองบรรทัด ไม่ต้องเลื่อนข้าง */
+  div:has(> table.cp-stack) { overflow: visible; }
+  .app-content table.cp-stack { display: block; min-width: 0; }
+  .cp-stack > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cp-stack > tbody { display: block; }
+  .cp-stack > tbody > tr { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; padding: 11px 0; border-bottom: 1px solid var(--color-cp-border); }
+  .cp-stack > tbody > tr:last-child { border-bottom: 0; }
+  .cp-stack > tbody > tr > td { padding: 0; border: 0; }
+  .cp-stack > tbody > tr > td:first-child { flex: 1 1 calc(100% - 9rem); min-width: 0; }
 }
 
 /* ช่องกรอกของเรา ใช้ element จริงอยู่ข้างใต้ */
@@ -449,9 +458,13 @@
 .cp-block[data-state=past]:hover { background: rgb(from var(--color-cp-raise) r g b / .8); }
 .cp-block[data-state=live] { background: var(--color-cp-action); color: var(--color-cp-on-action); }
 .cp-block[data-state=live] :is(.when, .state) { color: inherit; opacity: .8; }
+[data-theme=dark] .cp-block[data-state=live] :is(.when, .state) { opacity: 1; }
 .cp-block[data-state=cancelled] { background: none; box-shadow: inset 0 0 0 1px rgb(from var(--color-cp-on-band) r g b / .35); }
 .cp-block[data-state=cancelled] :is(strong, .when) { text-decoration: line-through; color: var(--color-cp-on-band); }
-.cp-day[data-today=true] .cp-block { display: grid; grid-template-columns: minmax(0, auto) auto; align-content: center; justify-content: space-between; padding: 0 13px; }
+.cp-day[data-today=true] .cp-block { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; padding: 0 13px; }
+/* กล่องแคบจนสถานะไม่พอดี ให้ตกบรรทัดไปถูกตัดทิ้งทั้งคำ ไม่ทับรหัสวิชา */
+.cp-day[data-today=true] .cp-block .state { display: flex; flex-wrap: wrap; justify-content: flex-end; height: 1.5em; overflow: hidden; }
+.cp-day[data-today=true] .cp-block .state::before { content: ''; width: 1px; height: 1.5em; }
 .cp-day[data-today=true] .cp-block strong { font-size: 17px; line-height: 1.35; }
 .cp-day[data-today=true] .cp-block .when { grid-column: 1 / -1; grid-row: 2; font-size: 14px; }
 .cp-day[data-today=true] .cp-block[data-state=past] { background: rgb(from var(--color-cp-raise) r g b / .85); }

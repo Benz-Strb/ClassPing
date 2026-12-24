@@ -6,7 +6,7 @@ import { useT } from "@/lib/i18n";
 
 const ITEMS: { key: CountKey; label: string; dot: string }[] = [
   { key: "review", label: "รอตรวจ", dot: "bg-cp-pending" },
-  { key: "out", label: "นอกห้อง", dot: "border-2 border-[#e39a1f]" },
+  { key: "out", label: "นอกห้อง", dot: "border-2 border-cp-late" },
   { key: "unseen", label: "ยังไม่เห็น", dot: "bg-cp-unseen" },
   { key: "late", label: "สาย", dot: "bg-cp-late" },
   { key: "absent", label: "ขาด", dot: "bg-cp-absent" },

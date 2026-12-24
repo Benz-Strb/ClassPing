@@ -22,6 +22,9 @@ const rosterKey = (rows: RosterEntry[]) =>
   JSON.stringify(rows.map((row) => [row.studentCode, row.fullName, row.hasLoggedIn, row.faceEnrolled]));
 const stateOf = (student: RosterEntry) => (!student.hasLoggedIn ? "ยังไม่เคยเข้าแอป" : !student.faceEnrolled ? "ยังไม่ลงทะเบียนใบหน้า" : null);
 
+// จอมือถือ สถานะลงไปอยู่ใต้ชื่อ ปุ่มอยู่ขวาของชื่อ
+const BELOW_NAME = "max-sm:order-1 max-sm:basis-full max-sm:!pl-13";
+
 export function StudentsView() {
   const t = useT();
   const { id } = useParams<{ id: string }>();
@@ -87,12 +90,13 @@ export function StudentsView() {
           </div>
         </div>
         <TableSkeleton
+          className="cp-stack"
           rows={9}
           head={[{ label: t("นักศึกษา") }, { label: t("สถานะ") }, { label: "" }]}
           cells={(index) => (
             <>
               <td className="!py-2"><div className="flex items-center gap-3"><Bone className="size-10 shrink-0 !rounded-xl" /><p className="flex flex-wrap gap-x-2.5"><TextBone className={titleWidth(index)} /><TextBone className="w-18" /></p></div></td>
-              <td><TextBone className="w-24" /></td>
+              <td className={BELOW_NAME}><TextBone className="w-24" /></td>
               <td className="!py-1 text-right"><TextBone className="w-10" /></td>
             </>
           )}
@@ -113,7 +117,7 @@ export function StudentsView() {
         <div className="flex flex-wrap items-center gap-x-4">
           <h2 id="students-title">{t(`นักศึกษา ${roster.length} คน`)}</h2>
           {notReady > 0 && (
-            <button type="button" aria-pressed={onlyNotReady} className={`${ui.link} -ml-2.5 !text-cp-warning aria-pressed:bg-cp-warning-bg`} onClick={() => setOnlyNotReady((value) => !value)}>
+            <button type="button" aria-pressed={onlyNotReady} className={`${ui.link} -ml-2.5 aria-pressed:bg-cp-selected`} onClick={() => setOnlyNotReady((value) => !value)}>
               {t(`ยังเช็กชื่อด้วยใบหน้าไม่ได้ ${notReady} คน`)}
             </button>
           )}
@@ -130,7 +134,7 @@ export function StudentsView() {
         <p className="text-cp-muted">{t("ไม่พบ")}</p>
       ) : (
         <div className={ui.tableWrap}>
-          <table>
+          <table className="cp-stack">
             <thead>
               <tr><th scope="col">{t("นักศึกษา")}</th><th scope="col">{t("สถานะ")}</th><th><span className="sr-only">{t("จัดการ")}</span></th></tr>
             </thead>
@@ -148,7 +152,12 @@ export function StudentsView() {
                       </p>
                     </div>
                   </td>
-                  <td className={stateOf(student) ? "text-cp-warning" : ""}>{t(stateOf(student) ?? "พร้อมเช็กชื่อ")}</td>
+                  <td className={BELOW_NAME}>
+                    <span className="flex items-center gap-2">
+                      <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${stateOf(student) ? "bg-cp-late" : "bg-cp-present"}`} />
+                      {t(stateOf(student) ?? "พร้อมเช็กชื่อ")}
+                    </span>
+                  </td>
                   <td className="!py-1 text-right">
                     <button type="button" className={`${ui.link} -mr-2.5`} data-tone="quiet" onClick={() => void remove(student)}>{t("เอาออก")}</button>
                   </td>

@@ -120,7 +120,7 @@ export default function AdminUsersPage() {
             </div>
             <Skeleton className="flex min-h-13 items-center gap-3 border-t border-cp-border text-lg"><TextBone className="w-24" /><TextBone className="w-12" /></Skeleton>
             <TableSkeleton
-              className="table-fixed !min-w-[720px]"
+              className="cp-stack table-fixed sm:min-w-[720px]"
               head={[{ label: t("ชื่อ") }, { label: t("บทบาท"), className: "w-40" }, { label: t("ใบหน้า"), className: "w-44" }, { label: "", className: "w-64" }]}
               cells={(index) => (
                 <>
@@ -153,7 +153,7 @@ export default function AdminUsersPage() {
                 {t(group.title)} <span className="text-sm font-normal text-cp-muted">{t(`${group.members.length} คน`)}</span>
               </summary>
               <div className={`${ui.tableWrap} pb-3`} role="region" aria-label={t(group.title)} tabIndex={0}>
-                <table className="table-fixed !min-w-[720px]">
+                <table className="cp-stack table-fixed sm:min-w-[720px]">
                   <thead>
                     <tr><th scope="col">{t("ชื่อ")}</th><th scope="col" className="w-40">{t("บทบาท")}</th><th scope="col" className="w-44">{t("ใบหน้า")}</th><th className="w-64"><span className="sr-only">{t("จัดการ")}</span></th></tr>
                   </thead>
