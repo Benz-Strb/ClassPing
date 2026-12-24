@@ -58,7 +58,7 @@ export function LeaveRequests({ requests }: { requests: LeaveRequest[] }) {
         <SelectField label={t('รายวิชา')} placeholder={t('ทุกวิชา')} value={filter.courseId ?? ''}
           options={[{ value: '', label: t('ทุกวิชา') }, ...courses.map(item => ({ value: item.courseId, label: `${item.courseCode} · ${item.courseName}` }))]}
           onChange={value => change({ courseId: value || null })} />
-        <View style={styles.dates}><Text style={styles.label}>{t('วันที่ของคาบ')}</Text><MonthCalendar value={filter.onDate} marks={marks} onChange={onDate => change({ onDate })} /></View>
+        <View style={styles.dates}><Text style={styles.label}>{t('วันที่ของคาบ')}</Text><MonthCalendar countLabel={count => `${count} ใบ`} value={filter.onDate} marks={marks} onChange={onDate => change({ onDate })} /></View>
       </Reveal>}
       {picked.length > 0 && <View style={styles.picked}>
         {picked.map(item => <Pressable key={item.key} accessibilityLabel={t(`เลิกกรอง ${item.label}`)} onPress={item.clear} style={styles.pick}><Text style={styles.pickText}>{item.label}</Text><AppIcon name="close" size={16} color={colors.onSelected} /></Pressable>)}

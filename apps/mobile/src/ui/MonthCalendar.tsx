@@ -9,7 +9,7 @@ import { themed, useTheme } from './theme';
 const shift = (month: string, by: number) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)) - 1 + by, 1)).toISOString().slice(0, 7);
 
 // ปฏิทินที่กดได้เฉพาะวันที่มีรายการ กดวันเดิมซ้ำคือเลิกเลือก
-export function MonthCalendar({ value, marks, onChange }: { value: string | null; marks: Map<string, number>; onChange: (day: string | null) => void }) {
+export function MonthCalendar({ value, marks, countLabel, onChange }: { value: string | null; countLabel: (count: number) => string; marks: Map<string, number>; onChange: (day: string | null) => void }) {
   const t = useT();
   const styles = useStyles();
   const { colors } = useTheme();
@@ -33,7 +33,7 @@ export function MonthCalendar({ value, marks, onChange }: { value: string | null
       const selected = day === value;
       const number = Number(day.slice(8));
       if (!count && !selected) return <View key={at} style={styles.cell}><Text maxFontSizeMultiplier={1.2} style={[styles.number, styles.quiet]}>{number}</Text></View>;
-      return <Pressable key={at} accessibilityLabel={`${t(longDate(day))}, ${t(`${count} ใบ`)}`} accessibilityState={{ selected }} onPress={() => onChange(selected ? null : day)} style={styles.cell}>
+      return <Pressable key={at} accessibilityLabel={`${t(longDate(day))}, ${t(countLabel(count))}`} accessibilityState={{ selected }} onPress={() => onChange(selected ? null : day)} style={styles.cell}>
         <View style={[styles.day, selected && styles.selected]}><Text maxFontSizeMultiplier={1.2} style={[styles.number, styles.marked, selected && styles.selectedText]}>{number}</Text></View>
       </Pressable>;
     })}</View>)}

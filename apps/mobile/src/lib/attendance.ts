@@ -8,13 +8,13 @@ export function formatRate(
   return counts.total - counts.pending > 0 ? `${rate}%` : "-";
 }
 
-const MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+export const MONTHS_SHORT = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 
 // วันที่จาก API (YYYY-MM-DD ค.ศ.) แสดงเป็น พ.ศ. เช่น 7 พ.ย. 2569
 export function formatBuddhistDate(date: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   if (!match) return date;
-  return `${Number(match[3])} ${MONTHS[Number(match[2]) - 1] ?? match[2]} ${Number(match[1]) + 543}`;
+  return `${Number(match[3])} ${MONTHS_SHORT[Number(match[2]) - 1] ?? match[2]} ${Number(match[1]) + 543}`;
 }
 
 export type FilterDate = { ok: true; value: string | null } | { ok: false; message: string };
@@ -52,4 +52,51 @@ export function formatOutOfRoom(seconds: number): string | null {
   if (!(seconds > 0)) return null;
   const minutes = Math.floor(seconds / 60);
   return minutes > 0 ? `นอกห้อง ${minutes} นาที` : "นอกห้อง ไม่ถึง 1 นาที";
+}
+
+export interface AttendedSession {
+  sessionId: string;
+  onDate: string;
+  startsAt: string;
+  endsAt: string;
+  kind: "class" | "exam";
+  title: string | null;
+  roomName?: string;
+  firstSeenAt?: string | null;
+  imageUrl?: string | null;
+  outOfRoomSeconds?: number;
+  status: "present" | "late" | "absent" | "leave" | "pending" | "unrecorded";
+}
+
+export const HISTORY_STATUS: Record<AttendedSession["status"], string> = {
+  present: "มาเรียน",
+  late: "มาสาย",
+  absent: "ขาด",
+  leave: "ลา",
+  pending: "รอตรวจ",
+  unrecorded: "ยังไม่มีผล",
+};
+
+export interface HistoryFilter {
+  status: AttendedSession["status"] | null;
+  kind: AttendedSession["kind"] | null;
+  onDate: string | null;
+}
+export const NO_HISTORY_FILTER: HistoryFilter = { status: null, kind: null, onDate: null };
+
+// API ส่งมาจากเก่าไปใหม่ แต่หน้าจอให้คาบล่าสุดขึ้นก่อน
+export const filterHistory = (sessions: AttendedSession[], filter: HistoryFilter) =>
+  sessions
+    .filter((session) => (!filter.status || session.status === filter.status) && (!filter.kind || session.kind === filter.kind) && (!filter.onDate || session.onDate === filter.onDate))
+    .sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt));
+
+// sessions ต้องเรียงตามเวลามาแล้ว
+export function byMonth(sessions: AttendedSession[]) {
+  const months: { month: string; sessions: AttendedSession[] }[] = [];
+  for (const session of sessions) {
+    const month = session.onDate.slice(0, 7);
+    if (months.at(-1)?.month !== month) months.push({ month, sessions: [] });
+    months.at(-1)!.sessions.push(session);
+  }
+  return months;
 }

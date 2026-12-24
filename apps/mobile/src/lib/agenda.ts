@@ -1,3 +1,4 @@
+import { MONTHS_SHORT } from './attendance';
 import { timeMinutes, type TimetableEntry } from './timetable-grid';
 import type { StudentStudies } from './types';
 import { uploadedCourses } from './uploaded-courses';
@@ -28,6 +29,10 @@ export const daysFrom = (from: string) =>
 export function longDate(date: string) {
   const [, month, day] = date.split('-').map(Number);
   return `วัน${WEEKDAYS[weekdayOf(date)]}ที่ ${day} ${MONTHS[month - 1]}`;
+}
+export function shortDate(date: string) {
+  const [, month, day] = date.split('-').map(Number);
+  return `${WEEKDAYS_SHORT[weekdayOf(date)]} ${day} ${MONTHS_SHORT[month - 1]}`;
 }
 
 // month คือ YYYY-MM

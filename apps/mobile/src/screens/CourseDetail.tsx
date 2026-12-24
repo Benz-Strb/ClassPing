@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { RefreshControl, StyleSheet, View } from 'react-native';
+import { clock, shortDate } from '../lib/agenda';
 import { apiFetch, apiGet } from '../lib/api';
 import { expireResponses, recall } from '../lib/memory';
 import type { CourseRef } from '../lib/places';
@@ -8,18 +9,14 @@ import type { TimetableEntry } from '../lib/timetable-grid';
 import type { StudentStudies } from '../lib/types';
 import { uploadedCourses } from '../lib/uploaded-courses';
 import { Band } from '../ui/Band';
-import { Reveal } from '../ui/motion';
+import { Arrived, Reveal, useWaited } from '../ui/motion';
 import { Pressable, ScrollView, Text } from '../ui/primitives';
-import { StudySkeleton } from '../ui/StudyFeedback';
+import { Skeleton, TextBone } from '../ui/Skeleton';
 import { themed, useTheme } from '../ui/theme';
 import { AttendanceCourseSection } from './AttendanceCourseSection';
 
 interface SavedRows { rows: TimetableEntry[]; expiresAt: string; ownershipProof: string }
 
-const time = (value: string) => new Date(value).toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' });
-const dateLabel = (value: string) => new Date(`${value}T12:00:00+07:00`).toLocaleDateString('th-TH', {
-  timeZone: 'Asia/Bangkok', weekday: 'short', day: 'numeric', month: 'short',
-});
 const weekdays = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
 
 // รายละเอียดวิชาเดียว เปิดซ้อนได้จากทั้งแท็บตารางเรียนและรายวิชา
@@ -61,6 +58,8 @@ export function CourseDetail({ course: ref, active, refreshTick, onReplace, onEn
   const missing = !!data && !connecting && ('id' in ref ? !course : saved !== undefined && !uploaded);
   const sessions = data?.sessions.filter(({ courseId }) => courseId === course?.id) ?? [];
   const heading = course ?? uploaded;
+  const loading = !heading && !missing && !error;
+  const waited = useWaited(loading);
 
   async function connect() {
     if (!uploaded || !ownershipProof || connecting) return;
@@ -83,22 +82,29 @@ export function CourseDetail({ course: ref, active, refreshTick, onReplace, onEn
   const retry = () => { expireResponses(); setReload(value => value + 1); };
 
   return <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => { setPulling(true); retry(); }} tintColor={colors.action} />}>
-    <Band>{heading && <View><Text accessibilityRole="header" style={styles.title}>{heading.name || t('ยังไม่ระบุชื่อวิชา')}</Text>
+    <Band>{loading && <Skeleton label={t("กำลังโหลดรายวิชา")} tone="band"><TextBone like={styles.title} width="64%" /><TextBone like={styles.onBand} width="36%" /></Skeleton>}{heading && <View><Text accessibilityRole="header" style={styles.title}>{heading.name || t('ยังไม่ระบุชื่อวิชา')}</Text>
         <Text style={styles.onBand}>{uploaded ? `${uploaded.code} · ${t(`กลุ่ม ${uploaded.section || t('ยังไม่ระบุ')} · จากตารางที่อัปโหลด`)}` : `${heading.code}${t(heading.section ? ` · กลุ่ม ${heading.section}` : '')}`}</Text></View>}</Band>
     {error && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text><Pressable style={styles.retry} onPress={retry}><Text style={styles.link}>{t("ลองใหม่")}</Text></Pressable></View>}
-    {!heading && !missing && !error && <StudySkeleton label={t("กำลังโหลดรายวิชา")} />}
     {missing && !error && <Text style={styles.empty}>{t("ไม่พบรายวิชา")}</Text>}
-    {course && <>
-      <AttendanceCourseSection courseId={course.id} refreshTick={refreshTick + reload} />
-      <Text style={styles.heading}>{t("คาบเรียนและสอบ · 7 วัน")}</Text>
-      {sessions.length ? sessions.map((session, index) => <Reveal key={session.id} order={index} style={styles.session}>
-        <Text style={styles.time}>{time(session.startsAt)}–{time(session.endsAt)}</Text>
-        <View style={styles.sessionBody}>
-          <Text style={styles.text}>{t(dateLabel(session.onDate))}</Text>
-          <Text style={styles.muted}>{t(session.kind === 'exam' ? 'สอบ' : 'เรียน')}{session.title ? ` · ${session.title}` : ''} · {session.roomName || t('ยังไม่ระบุห้อง')}</Text>
-        </View>
-      </Reveal>) : <Text style={styles.empty}>{t('ยังไม่มีคาบใน 7 วันนี้')}</Text>}
+    {/* รู้รหัสวิชาอยู่แล้ว โหลดผลเข้าเรียนไปพร้อมกันได้ ไม่ต้องรอชื่อวิชา */}
+    {'id' in ref && (course || loading) && <>
+      <AttendanceCourseSection courseId={ref.id} refreshTick={refreshTick + reload}>
+        <Text accessibilityRole="header" style={styles.heading}>{t("คาบใน 7 วันนี้")}</Text>
+        {loading ? <Skeleton label={t("กำลังโหลดคาบเรียน")} style={styles.list}><View style={styles.session}>
+          <View style={styles.sessionText}><TextBone like={styles.day} width={92} /><TextBone like={styles.muted} width={132} /></View>
+        </View></Skeleton> : <Arrived waited={waited}><Reveal style={styles.list}>{sessions.length ? sessions.map((session, index) => <View key={session.id} style={[styles.session, index > 0 && styles.divided]}>
+          <View style={styles.sessionText}>
+            <Text style={styles.day}>{t(shortDate(session.onDate))}</Text>
+            <Text style={styles.muted}>{clock(Date.parse(session.startsAt))}–{clock(Date.parse(session.endsAt))} · {session.roomName ? t(`ห้อง ${session.roomName}`) : t('ยังไม่ระบุห้อง')}{session.title ? ` · ${session.title}` : ''}</Text>
+          </View>
+          {session.kind === 'exam' && <Text maxFontSizeMultiplier={1.4} style={styles.exam}>{t('สอบ')}</Text>}
+        </View>) : <Text style={[styles.muted, styles.none]}>{t('ยังไม่มีคาบใน 7 วันนี้')}</Text>}</Reveal></Arrived>}
+      </AttendanceCourseSection>
     </>}
+    {'uploaded' in ref && loading && <Skeleton label={t("กำลังโหลดรายวิชา")} style={styles.rows}>
+      <View style={styles.panel}><Text style={styles.heading}>{t("ผลเข้าเรียนของฉัน")}</Text><TextBone like={styles.muted} width="94%" /><TextBone like={styles.muted} width="70%" /></View>
+      <View style={styles.panel}><TextBone like={styles.text} width="58%" /><TextBone like={styles.muted} width="34%" /><TextBone like={styles.muted} width="46%" /></View>
+    </Skeleton>}
     {uploaded && <>
       <View style={styles.panel}><Text accessibilityRole="header" style={styles.heading}>{t("ผลเข้าเรียนของฉัน")}</Text><Text style={styles.muted}>{t("วิชานี้ยังไม่เชื่อมกับรายวิชาที่ลงทะเบียนในระบบ จึงยังแสดงผลมาเรียน มาสาย ขาด และลาไม่ได้")}</Text>
         <Pressable disabled={connecting || !ownershipProof} accessibilityState={{ disabled: connecting || !ownershipProof, busy: connecting }} style={styles.action} onPress={() => void connect()}><Text style={styles.actionText}>{t(connecting ? 'กำลังตรวจสอบรายวิชา…' : 'ยืนยันเข้ารายวิชาเพื่อดูผลเข้าเรียน')}</Text></Pressable>
@@ -120,12 +126,17 @@ const useStyles = themed(({ colors, typography, cardSurface, workspace }) => Sty
   text: { fontSize: 16, lineHeight: 26, color: colors.ink },
   onBand: { fontSize: 14, lineHeight: 22, color: workspace.onBand },
   muted: { fontSize: 14, lineHeight: 22, color: colors.muted },
+  rows: { gap: 16 },
   panel: { ...cardSurface, padding: 18, gap: 8 },
   link: { fontSize: 14, lineHeight: 22, color: colors.action, textDecorationLine: 'underline' },
   retry: { minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start', paddingHorizontal: 8 },
-  session: { ...cardSurface, padding: 16, gap: 10, flexDirection: 'row', flexWrap: 'wrap' },
-  time: { minWidth: 112, fontSize: 15, lineHeight: 28, color: colors.ink, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  sessionBody: { gap: 4, flex: 1, minWidth: 160 },
+  list: { ...cardSurface },
+  session: { minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 10 },
+  divided: { borderTopWidth: 1, borderColor: colors.border },
+  day: { fontSize: 16, lineHeight: 26, fontWeight: '500', color: colors.ink },
+  sessionText: { flex: 1, minWidth: 0 },
+  exam: { fontSize: 13, lineHeight: 21, fontWeight: '500', borderRadius: 999, overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 3, color: colors.warning, backgroundColor: colors.warningBg },
+  none: { padding: 16 },
   empty: { ...cardSurface, paddingHorizontal: 14, paddingVertical: 32, fontSize: 16, lineHeight: 26, color: colors.muted, textAlign: 'center' },
   feedback: { gap: 8 },
   error: { fontSize: 16, lineHeight: 24, color: colors.danger },
