@@ -25,7 +25,7 @@ export function EnrollmentProgress({ current }: { current: 0 | 1 | 2 }) {
 }
 
 const useStyles = themed(({ colors }) => StyleSheet.create({
-  row: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  row: { flexDirection: 'row', gap: 8 },
   step: { flex: 1, minWidth: 0, gap: 10 },
   track: { height: 3, borderRadius: 2, backgroundColor: colors.border },
   activeTrack: { flex: 1, borderRadius: 2, backgroundColor: colors.fill, transformOrigin: 'left' },

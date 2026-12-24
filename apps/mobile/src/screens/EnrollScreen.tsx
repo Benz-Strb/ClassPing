@@ -1,4 +1,4 @@
-import { EnrollmentProgress } from '../ui/EnrollmentProgress';
+import { EnrollmentStep } from '../ui/EnrollmentStep';
 import { AppIcon } from '../ui/AppIcon';
 import { themed, useTheme, themes } from '../ui/theme';
 import { useEffect, useRef, useState } from 'react';
@@ -186,21 +186,12 @@ export function EnrollScreen({
     };
   }, [ready, foreground, stopped]);
 
-  if (!permission) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator color={colors.action} />
-      </View>
-    );
-  }
+  // เห็นแถบขั้นตอนต่อเนื่องระหว่างถามสิทธิ์กล้อง
+  if (!permission) return <EnrollmentStep current={2} />;
 
   if (!permission.granted) {
     return (
-      <NativeScrollView style={styles.permissionRoot} contentContainerStyle={styles.center}>
-        <EnrollmentProgress current={2} />
-        <View style={styles.permissionIcon}><AppIcon name="camera" size={36} /></View>
-        <Text accessibilityRole="header" style={styles.permissionTitle}>{t("พร้อมสแกนใบหน้า")}</Text>
-        <Text style={styles.body}>{t("ใช้กล้องหน้าสแกน 5 มุม เลือกที่ที่แสงส่องถึงใบหน้า แล้วขยับตามคำแนะนำบนหน้าจอ")}</Text>
+      <EnrollmentStep current={2} icon="camera" title={t("พร้อมสแกนใบหน้า")} footer={<>
         {permission.canAskAgain ? (
           <Pressable style={styles.primary} onPress={requestPermission}>
             <Text style={styles.primaryText}>{t("อนุญาตใช้กล้อง")}</Text>
@@ -210,10 +201,12 @@ export function EnrollScreen({
             <Text style={styles.primaryText}>{t("เปิดการตั้งค่า")}</Text>
           </Pressable>
         )}
-        <Pressable style={styles.link} onPress={onSignOut}>
+        <Pressable style={styles.signOut} onPress={onSignOut}>
           <Text style={styles.linkGrey}>{t("ออกจากระบบ")}</Text>
         </Pressable>
-      </NativeScrollView>
+      </>}>
+        <Text style={styles.body}>{t("ใช้กล้องหน้าสแกน 5 มุม เลือกที่ที่แสงส่องถึงใบหน้า แล้วขยับตามคำแนะนำบนหน้าจอ")}</Text>
+      </EnrollmentStep>
     );
   }
 
@@ -339,10 +332,6 @@ export function EnrollScreen({
 const useStyles = themed(({ workspace, typography, colors }) => StyleSheet.create({
   root: { flex: 1, backgroundColor: workspace.camera },
   clip: { overflow: 'hidden' },
-  permissionRoot: { flex: 1, backgroundColor: workspace.background },
-  center: { flexGrow: 1, justifyContent: 'center', padding: 24, gap: 20, backgroundColor: workspace.background },
-  permissionTitle: { ...typography.pageTitle },
-  permissionIcon: { width: 80, height: 80, backgroundColor: colors.selected, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   header: { position: 'absolute', top: 10, left: 12, right: 12 },
   top: { alignItems: 'center', gap: 4 },
   title: { color: colors.onAction, fontSize: 24, lineHeight: 34, fontWeight: '600', textAlign: 'center' },
@@ -369,6 +358,7 @@ const useStyles = themed(({ workspace, typography, colors }) => StyleSheet.creat
   primary: { minHeight: 52, justifyContent: 'center', backgroundColor: colors.fill, borderRadius: 12, paddingVertical: 14, paddingHorizontal: 32, alignItems: 'center' },
   primaryText: { color: colors.onAction, fontSize: 16 },
   link: { minHeight: 48, alignItems: 'center', justifyContent: 'center', padding: 8 },
+  signOut: { minHeight: 54, alignItems: 'center', justifyContent: 'center', padding: 8 },
   linkGrey: { color: colors.muted },
   linkLight: { color: colors.onAction, fontSize: 14, lineHeight: 24 },
 }));

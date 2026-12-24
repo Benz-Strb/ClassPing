@@ -1,9 +1,9 @@
-import { EnrollmentProgress } from '../ui/EnrollmentProgress';
+import { EnrollmentStep } from '../ui/EnrollmentStep';
 import { AppIcon } from '../ui/AppIcon';
 import { themed, useTheme } from '../ui/theme';
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { Pressable, Text, ScrollView } from '../ui/primitives';
+import { Pressable, Text } from '../ui/primitives';
 import * as ImagePicker from 'expo-image-picker';
 import { discardCached, prepareCard } from '../lib/face';
 import { useT } from '../lib/preferences';
@@ -48,14 +48,7 @@ export function IdentityScreen({ error, onPicked, onSignOut }: Props) {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.root}>
-      <EnrollmentProgress current={1} />
-      <View style={styles.heroIcon}><AppIcon name="card" size={36} /></View>
-      <Text accessibilityRole="header" style={styles.title}>{t("ยืนยันบัตรนักศึกษา")}</Text>
-      <Text style={styles.body}>{t("ใช้ภาพบัตรของวันนี้ ระบบจะเทียบรหัสกับบัญชี และเทียบหน้าในบัตรกับหน้าคุณ")}</Text>
-      <View style={styles.instructions}>{STEPS.map((step, i) => (
-        <View key={step} style={styles.step}><View style={styles.stepNumber}><Text style={styles.stepNumberText}>{i + 1}</Text></View><Text style={styles.stepText}>{t(step)}</Text></View>
-      ))}</View>
+    <EnrollmentStep current={1} from={error ? -1 : 1} icon="card" title={t("ยืนยันบัตรนักศึกษา")} footer={<>
       {(problem ?? error) && <Text accessibilityRole="alert" style={styles.error}>{t(problem ?? error ?? '')}</Text>}
       <Pressable style={styles.primary} onPress={pick} disabled={busy} accessibilityState={{ busy, disabled: busy }}>
         {busy ? <ActivityIndicator color={colors.onAction} /> : <View style={styles.buttonContent}><AppIcon name="image" color={colors.onAction} size={22} /><Text style={styles.primaryText}>{t("เลือกภาพบัตรนักศึกษา")}</Text></View>}
@@ -63,24 +56,26 @@ export function IdentityScreen({ error, onPicked, onSignOut }: Props) {
       <Pressable style={styles.link} onPress={onSignOut}>
         <Text style={styles.linkText}>{t("ออกจากระบบ")}</Text>
       </Pressable>
-    </ScrollView>
+    </>}>
+      <Text style={styles.body}>{t("ใช้ภาพบัตรของวันนี้ ระบบจะเทียบรหัสกับบัญชี และเทียบหน้าในบัตรกับหน้าคุณ")}</Text>
+      <View style={styles.instructions}>{STEPS.map((step, i) => (
+        <View key={step} style={styles.step}><View style={styles.stepNumber}><Text style={styles.stepNumberText}>{i + 1}</Text></View><Text style={styles.stepText}>{t(step)}</Text></View>
+      ))}</View>
+    </EnrollmentStep>
   );
 }
 
-const useStyles = themed(({ workspace, colors, typography }) => StyleSheet.create({
-  root: { flexGrow: 1, justifyContent: 'center', maxWidth: 560, paddingVertical: 28, paddingHorizontal: 24, gap: 20, backgroundColor: workspace.background },
-  heroIcon: { width: 80, height: 80, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.selected },
+const useStyles = themed(({ colors }) => StyleSheet.create({
   instructions: { gap: 20, padding: 20, borderRadius: 16, backgroundColor: colors.surface },
   step: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
   stepNumber: { width: 28, height: 28, borderRadius: 10, backgroundColor: colors.selected, alignItems: 'center', justifyContent: 'center' },
   stepNumberText: { fontSize: 14, fontWeight: '500', color: colors.action },
   stepText: { flex: 1, fontSize: 15, lineHeight: 25, color: colors.ink },
   buttonContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
-  title: { ...typography.pageTitle },
   body: { fontSize: 15, lineHeight: 24, color: colors.muted },
   error: { color: colors.danger, fontSize: 15, padding: 14, borderRadius: 12, backgroundColor: colors.dangerBg },
-  primary: { minHeight: 56, justifyContent: 'center', backgroundColor: colors.fill, borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 8 },
+  primary: { minHeight: 52, justifyContent: 'center', backgroundColor: colors.fill, borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
   primaryText: { color: colors.onAction, fontSize: 16 },
-  link: { minHeight: 48, justifyContent: 'center', alignItems: 'center', padding: 8 },
+  link: { minHeight: 54, justifyContent: 'center', alignItems: 'center', padding: 8 },
   linkText: { color: colors.muted },
 }));
