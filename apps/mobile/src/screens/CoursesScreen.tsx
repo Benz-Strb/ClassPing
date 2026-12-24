@@ -83,6 +83,7 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onReplace, 
   const imported = uploadedCourses(uploadedRows, data?.courses ?? []);
   const matchesSearch = (item: { code: string; name: string; section: string | null }) => `${item.code} ${item.name} ${item.section ?? ''}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase());
   const searchable = (data?.courses.length ?? 0) + imported.length >= SEARCH_FROM;
+  const found = data?.courses.filter(matchesSearch) ?? [];
   const filteredImported = imported.filter(matchesSearch);
   const from = useDirection(opened ? 1 : 0);
 
@@ -90,30 +91,33 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onReplace, 
     <Band><Text accessibilityRole="header" style={styles.title}>{t('รายวิชาของฉัน')}</Text></Band>
     {error && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text><Pressable accessibilityRole="button" style={styles.back} onPress={() => setReload((value) => value + 1)}><Text style={styles.link}>{t("ลองใหม่")}</Text></Pressable></View>}
     {(data || !error) && <>
-      <View style={styles.panel}><AttendanceSummarySection active={active} refreshTick={refreshTick + reload} onOpenAccount={onOpenAccount} /></View>
-      <Text accessibilityRole="header" style={styles.heading}>{t("รายวิชาทั้งหมด")}</Text>
+      <AttendanceSummarySection active={active} refreshTick={refreshTick + reload} onOpenAccount={onOpenAccount} />
+      {(!data || data.courses.length > 0) && <Text accessibilityRole="header" style={styles.heading}>{t("รายวิชาทั้งหมด")}</Text>}
     </>}
-    {!data ? !error && <Skeleton label={t("กำลังโหลดรายวิชา")} style={styles.rows}>{times(4, index => <View key={index} style={[styles.course, rowFade(index)]}>
+    {!data ? !error && <Skeleton label={t("กำลังโหลดรายวิชา")} style={styles.list}>{times(4, index => <View key={index} style={[styles.course, index > 0 && styles.divided, rowFade(index)]}>
       <View style={styles.courseText}><TextBone like={styles.courseName} width={titleWidth(index)} /><TextBone like={styles.muted} width={detailWidth(index)} /></View>
       <View style={styles.result}><TextBone like={styles.rate} width={50} /><TextBone like={styles.muted} width={36} /></View>
       <AppIcon name="chevron" size={18} color={colors.muted} />
     </View>)}</Skeleton> : <Arrived waited={waited}>
-      {searchable && <View style={styles.searchField}><AppIcon name="search" color={colors.muted} size={20} /><TextInput accessibilityLabel={t("ค้นหารายวิชา")} placeholder={t("ค้นหารหัสหรือชื่อวิชา")} placeholderTextColor={colors.muted} value={search} onChangeText={setSearch} style={styles.search} autoCapitalize="none" /></View>}
-      {data.courses.filter(matchesSearch).map((item, index) => {
+      {searchable && <View style={styles.searchField}><TextInput accessibilityLabel={t("ค้นหารายวิชา")} placeholder={t("ค้นหารหัสหรือชื่อวิชา")} placeholderTextColor={colors.muted} value={search} onChangeText={setSearch} style={styles.search} autoCapitalize="none" /><View pointerEvents="none" style={styles.searchIcon}><AppIcon name="search" color={colors.muted} size={20} /></View></View>}
+      {found.length > 0 && <Reveal order={1} style={styles.list}>{found.map((item, index) => {
         const result = report?.courses.find(({ course: { id } }) => id === item.id);
-        return <Reveal key={item.id} order={search ? 0 : index + 1}><Pressable accessibilityRole="button" onPress={() => onOpen({ id: item.id })} style={styles.course}>
+        return <Pressable still key={item.id} onPress={() => onOpen({ id: item.id })} style={[styles.course, index > 0 && styles.divided]}>
           <View style={styles.courseText}><Text style={styles.courseName}>{item.name}</Text><Text style={styles.muted}>{item.code}{t(item.section ? ` · กลุ่ม ${item.section}` : '')}</Text></View>
           {!report && !reportFailed && <Skeleton label={t("กำลังโหลดสถิติการเข้าเรียน")} style={styles.result}><TextBone like={styles.rate} width={50} /><TextBone like={styles.muted} width={36} /></Skeleton>}
-          {result && <View style={styles.result}><Text style={styles.rate}>{formatRate(result.counts, result.attendanceRate)}</Text><Text style={[styles.muted, result.counts.absent > 0 && styles.absent]}>{t(`ขาด ${result.counts.absent}`)}</Text></View>}
+          {result && <View style={styles.result}><Text style={styles.rate}>{formatRate(result.counts, result.attendanceRate)}</Text>{result.counts.absent > 0 && <Text style={[styles.muted, styles.absent]}>{t(`ขาด ${result.counts.absent}`)}</Text>}</View>}
           <AppIcon name="chevron" size={18} color={colors.muted} />
-        </Pressable></Reveal>;
-      })}
-      {data.courses.length === 0 && imported.length === 0 && !uploadError && !uploadedLoading ? <Text style={styles.empty}>{t("ยังไม่มีรายวิชาที่ลงทะเบียน")}</Text> : !filteredImported.length && !uploadError && !uploadedLoading && !data.courses.some(matchesSearch) && <Text style={styles.empty}>{t("ไม่พบรายวิชา")}</Text>}
+        </Pressable>;
+      })}</Reveal>}
+      {!found.length && !filteredImported.length && !uploadError && !uploadedLoading && <Text style={styles.empty}>{t(data.courses.length || imported.length ? "ไม่พบรายวิชา" : "ยังไม่มีรายวิชาที่ลงทะเบียน")}</Text>}
     </Arrived>}
-    {(data || error) && filteredImported.map((item, index) => <Reveal key={item.key} order={search ? 0 : (data?.courses.length ?? 0) + index + 1}><Pressable accessibilityLabel={t(`ดูรายละเอียด ${item.code} จากตารางที่อัปโหลด`)} onPress={() => onOpen({ uploaded: item.key })} style={styles.course}>
-      <View style={styles.courseText}><Text style={styles.courseName}>{item.name || t('ยังไม่ระบุชื่อวิชา')}</Text><Text style={styles.muted}>{item.code}{t(item.section ? ` · กลุ่ม ${item.section}` : '')}</Text><Text style={styles.uploadedBadge}>{t("จากตารางที่อัปโหลด")}</Text></View>
-      <AppIcon name="chevron" size={18} color={colors.muted} />
-    </Pressable></Reveal>)}
+    {(data || error) && filteredImported.length > 0 && <>
+      <Text accessibilityRole="header" style={styles.heading}>{t("จากตารางที่อัปโหลด")}</Text>
+      <Reveal order={2} style={styles.list}>{filteredImported.map((item, index) => <Pressable still key={item.key} accessibilityLabel={t(`ดูรายละเอียด ${item.code} จากตารางที่อัปโหลด`)} onPress={() => onOpen({ uploaded: item.key })} style={[styles.course, index > 0 && styles.divided]}>
+        <View style={styles.courseText}><Text style={styles.courseName}>{item.name || t('ยังไม่ระบุชื่อวิชา')}</Text><Text style={styles.muted}>{item.code}{t(item.section ? ` · กลุ่ม ${item.section}` : '')}</Text></View>
+        <AppIcon name="chevron" size={18} color={colors.muted} />
+      </Pressable>)}</Reveal>
+    </>}
     {uploadError && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.error}>{t("โหลดรายวิชาจากตารางที่บันทึกไม่สำเร็จ")}</Text><Pressable style={styles.back} onPress={() => setReload(value => value + 1)}><Text style={styles.link}>{t("ลองใหม่")}</Text></Pressable></View>}
   </ScrollView></Scene>
     {opened && <Scene key={JSON.stringify(opened)} shown from={from}><CourseDetail course={opened} active={active} refreshTick={refreshTick} onReplace={onReplace} onEnrollmentChanged={onEnrollmentChanged} /></Scene>}
@@ -122,17 +126,17 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onReplace, 
 
 const useStyles = themed(({ colors, typography, cardSurface }) => StyleSheet.create({
   root: { flex: 1 },
-  uploadedBadge: { fontSize: 12, lineHeight: 20, color: colors.action },
   content: { flexGrow: 1, paddingTop: 18, paddingBottom: 24, gap: 16, width: '100%', maxWidth: 800, alignSelf: 'center' },
   title: { ...typography.pageTitle },
   heading: { fontSize: 18, lineHeight: 28, fontWeight: '600', color: colors.ink, marginTop: 8 },
   muted: { fontSize: 14, lineHeight: 22, color: colors.muted },
-  searchField: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.outline, borderRadius: 14 },
-  search: { flex: 1, minWidth: 0, minHeight: 52, paddingHorizontal: 0, fontSize: 16, color: colors.ink },
+  searchField: { justifyContent: 'center' },
+  searchIcon: { position: 'absolute', left: 14 },
+  search: { minHeight: 52, paddingLeft: 42, paddingRight: 14, borderWidth: 1, borderColor: colors.outline, borderRadius: 14 },
   courseName: { fontSize: 17, lineHeight: 27, fontWeight: '500', color: colors.ink },
-  course: { ...cardSurface, padding: 16, gap: 12, flexDirection: 'row', alignItems: 'center' },
-  panel: { ...cardSurface, padding: 18, gap: 8 },
-  rows: { gap: 16 },
+  list: { ...cardSurface },
+  divided: { borderTopWidth: 1, borderColor: colors.border },
+  course: { minHeight: 80, paddingHorizontal: 16, paddingVertical: 12, gap: 12, flexDirection: 'row', alignItems: 'center' },
   courseText: { flex: 1, minWidth: 0 },
   result: { alignItems: 'flex-end' },
   rate: { fontSize: 18, lineHeight: 28, fontWeight: '600', color: colors.ink, fontVariant: ['tabular-nums'] },

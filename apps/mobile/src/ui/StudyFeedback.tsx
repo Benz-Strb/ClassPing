@@ -1,5 +1,10 @@
 import { Animated, StyleSheet, View } from 'react-native';
+import { formatOutOfRoom, formatRate, HISTORY_STATUS } from '../lib/attendance';
+import { useT } from '../lib/preferences';
+import type { AttendanceCounts } from '../lib/types';
 import { useEnter } from './motion';
+import { Text } from './primitives';
+import { Bone, Skeleton, TextBone } from './Skeleton';
 import { themed } from './theme';
 
 export function AttendanceMeter({ rate, confirmed }: { rate: number; confirmed: number }) {
@@ -11,7 +16,56 @@ export function AttendanceMeter({ rate, confirmed }: { rate: number; confirmed: 
   </View>;
 }
 
-const useStyles = themed(({ colors }) => StyleSheet.create({
+const COUNTS = ['present', 'late', 'absent', 'leave'] as const;
+
+// สรุปผลเข้าเรียน ใช้ทั้งของทุกวิชารวมกันและของวิชาเดียว
+export function AttendanceOverview({ label, counts, rate, outOfRoomSeconds = 0 }: { label: string; counts: AttendanceCounts; rate: number; outOfRoomSeconds?: number }) {
+  const t = useT();
+  const styles = useStyles();
+  const confirmed = counts.total - counts.pending;
+  const notes = [
+    `มีผลแล้ว ${confirmed} คาบ`,
+    counts.pending > 0 && `รอตรวจ ${counts.pending} คาบ`,
+    formatOutOfRoom(outOfRoomSeconds),
+  ].filter(note => !!note).map(note => t(note as string)).join(' · ');
+  return <View style={styles.summary}>
+    <View style={styles.rateRow}><Text style={styles.rateLabel}>{t(label)}</Text><Text style={styles.rate}>{t(formatRate(counts, rate))}</Text></View>
+    <AttendanceMeter rate={rate} confirmed={confirmed} />
+    <View style={styles.counts}>{COUNTS.map(key => <View key={key} accessible accessibilityLabel={`${t(HISTORY_STATUS[key])} ${t(`${counts[key]} คาบ`)}`} style={styles.count}>
+      <Text style={[styles.number, counts[key] > 0 ? styles[`${key}Number`] : styles.zero]}>{counts[key]}</Text><Text style={styles.countLabel}>{t(HISTORY_STATUS[key])}</Text>
+    </View>)}</View>
+    <View style={styles.note}><Text style={styles.noteText}>{notes}</Text></View>
+  </View>;
+}
+
+export function AttendanceOverviewSkeleton({ label }: { label: string }) {
+  const t = useT();
+  const styles = useStyles();
+  return <Skeleton label={t('กำลังโหลดผลเข้าเรียน')} style={styles.summary}>
+    <View style={styles.rateRow}><Text style={styles.rateLabel}>{t(label)}</Text><TextBone like={styles.rate} width={104} /></View>
+    <Bone style={styles.meterBone} />
+    <View style={styles.counts}>{COUNTS.map(key => <View key={key} style={styles.count}><TextBone like={styles.number} width={22} /><Text style={styles.countLabel}>{t(HISTORY_STATUS[key])}</Text></View>)}</View>
+    <View style={styles.note}><TextBone like={styles.noteText} width={150} /></View>
+  </Skeleton>;
+}
+
+const useStyles = themed(({ colors, cardSurface }) => StyleSheet.create({
   track: { height: 8, borderRadius: 4, backgroundColor: colors.selected },
   fill: { transformOrigin: 'left', height: '100%', borderRadius: 4, backgroundColor: colors.chart },
+  summary: { ...cardSurface, padding: 18, gap: 12 },
+  rateRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12 },
+  rateLabel: { fontSize: 16, lineHeight: 26, fontWeight: '500', color: colors.ink },
+  rate: { fontSize: 32, lineHeight: 44, fontWeight: '600', color: colors.action, fontVariant: ['tabular-nums'] },
+  meterBone: { height: 8, borderRadius: 4 },
+  counts: { flexDirection: 'row', marginTop: 4 },
+  count: { flex: 1, alignItems: 'center' },
+  number: { fontSize: 20, lineHeight: 30, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  presentNumber: { color: colors.success },
+  lateNumber: { color: colors.warning },
+  absentNumber: { color: colors.danger },
+  leaveNumber: { color: colors.action },
+  zero: { color: colors.muted, fontWeight: '400' },
+  countLabel: { fontSize: 13, lineHeight: 21, color: colors.muted },
+  note: { borderTopWidth: 1, borderColor: colors.border, paddingTop: 10 },
+  noteText: { fontSize: 13, lineHeight: 21, color: colors.muted },
 }));

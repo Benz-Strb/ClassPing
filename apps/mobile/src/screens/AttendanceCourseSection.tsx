@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, Image, StyleSheet, View } from 'react-native';
 import { clock, monthTitle, shortDate } from '../lib/agenda';
 import { apiGet } from '../lib/api';
-import { byMonth, filterHistory, formatBuddhistDate, formatOutOfRoom, formatRate, HISTORY_STATUS, NO_HISTORY_FILTER, type AttendedSession, type HistoryFilter } from '../lib/attendance';
+import { byMonth, filterHistory, formatBuddhistDate, formatOutOfRoom, HISTORY_STATUS, NO_HISTORY_FILTER, type AttendedSession, type HistoryFilter } from '../lib/attendance';
 import { expireResponses, recall } from '../lib/memory';
 import { useT } from '../lib/preferences';
 import type { AttendanceCounts } from '../lib/types';
@@ -12,7 +12,7 @@ import { Arrived, Reveal, useSlide, useWaited } from '../ui/motion';
 import { Pressable, Text } from '../ui/primitives';
 import { SelectField } from '../ui/SelectField';
 import { Bone, rowFade, Skeleton, TextBone, times } from '../ui/Skeleton';
-import { AttendanceMeter } from '../ui/StudyFeedback';
+import { AttendanceOverview, AttendanceOverviewSkeleton } from '../ui/StudyFeedback';
 import { themed, useTheme } from '../ui/theme';
 
 interface CourseAttendance {
@@ -24,7 +24,6 @@ interface CourseAttendance {
   };
 }
 
-const COUNTS = ['present', 'late', 'absent', 'leave'] as const;
 // คาบล่าสุดที่เห็นก่อนกดดูทั้งหมด
 const RECENT = 6;
 
@@ -53,28 +52,11 @@ export function AttendanceCourseSection({ courseId, refreshTick = 0, children }:
 
   const refresh = () => { expireResponses(); setReload(value => value + 1); };
   const student = data?.student;
-  const notes = student ? [
-    `มีผลแล้ว ${student.counts.total - student.counts.pending} คาบ`,
-    student.counts.pending > 0 && `รอตรวจ ${student.counts.pending} คาบ`,
-    formatOutOfRoom(student.outOfRoomSeconds ?? 0),
-  ].filter(note => !!note).map(note => t(note as string)).join(' · ') : '';
 
   return <View style={styles.root}>
     {error && <View style={styles.error}><Text accessibilityRole="alert" style={styles.errorText}>{t(error)}</Text><Pressable style={styles.textButton} onPress={refresh}><Text style={styles.link}>{t('ลองใหม่')}</Text></Pressable></View>}
-    {!student && !error && <Skeleton label={t('กำลังโหลดผลเข้าเรียน')} style={styles.summary}>
-      <View style={styles.rateRow}><Text style={styles.rateLabel}>{t('อัตราเข้าเรียน')}</Text><TextBone like={styles.rate} width={104} /></View>
-      <Bone style={styles.meterBone} />
-      <View style={styles.counts}>{COUNTS.map(key => <View key={key} style={styles.count}><TextBone like={styles.number} width={22} /><Text style={styles.countLabel}>{t(HISTORY_STATUS[key])}</Text></View>)}</View>
-      <View style={styles.note}><TextBone like={styles.noteText} width={150} /></View>
-    </Skeleton>}
-    {student && <Arrived waited={waited}><Reveal style={styles.summary}>
-      <View style={styles.rateRow}><Text style={styles.rateLabel}>{t('อัตราเข้าเรียน')}</Text><Text style={styles.rate}>{formatRate(student.counts, student.attendanceRate)}</Text></View>
-      <AttendanceMeter rate={student.attendanceRate} confirmed={student.counts.total - student.counts.pending} />
-      <View style={styles.counts}>{COUNTS.map(key => <View key={key} accessible accessibilityLabel={`${t(HISTORY_STATUS[key])} ${t(`${student.counts[key]} คาบ`)}`} style={styles.count}>
-        <Text style={[styles.number, student.counts[key] > 0 ? styles[`${key}Number`] : styles.zero]}>{student.counts[key]}</Text><Text style={styles.countLabel}>{t(HISTORY_STATUS[key])}</Text>
-      </View>)}</View>
-      <View style={styles.note}><Text style={styles.noteText}>{notes}</Text></View>
-    </Reveal></Arrived>}
+    {!student && !error && <AttendanceOverviewSkeleton label="อัตราเข้าเรียน" />}
+    {student && <Arrived waited={waited}><Reveal><AttendanceOverview label="อัตราเข้าเรียน" counts={student.counts} rate={student.attendanceRate} outOfRoomSeconds={student.outOfRoomSeconds} /></Reveal></Arrived>}
     {children}
     {student ? <Arrived waited={waited}><History sessions={student.sessions} onRefresh={refresh} /></Arrived> : !error && <HistorySkeleton />}
   </View>;
@@ -187,22 +169,6 @@ function HistorySkeleton() {
 
 const useStyles = themed(({ typography, cardSurface, colors }) => StyleSheet.create({
   root: { gap: 12 },
-  summary: { ...cardSurface, padding: 18, gap: 12 },
-  rateRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12 },
-  rateLabel: { fontSize: 16, lineHeight: 26, fontWeight: '500', color: colors.ink },
-  rate: { fontSize: 32, lineHeight: 44, fontWeight: '600', color: colors.action, fontVariant: ['tabular-nums'] },
-  meterBone: { height: 8, borderRadius: 4 },
-  counts: { flexDirection: 'row', marginTop: 4 },
-  count: { flex: 1, alignItems: 'center' },
-  number: { fontSize: 20, lineHeight: 30, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  presentNumber: { color: colors.success },
-  lateNumber: { color: colors.warning },
-  absentNumber: { color: colors.danger },
-  leaveNumber: { color: colors.action },
-  zero: { color: colors.muted, fontWeight: '400' },
-  countLabel: { fontSize: 13, lineHeight: 21, color: colors.muted },
-  note: { borderTopWidth: 1, borderColor: colors.border, paddingTop: 10 },
-  noteText: { fontSize: 13, lineHeight: 21, color: colors.muted },
   top: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 8 },
   heading: { ...typography.sectionTitle },
   toggle: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
