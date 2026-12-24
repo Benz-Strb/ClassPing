@@ -1,9 +1,10 @@
 import { SectionHeading } from '../ui/SectionHeading';
 import { themed, useTheme } from '../ui/theme';
 import { useEffect, useState } from "react";
-import { StudySkeleton, AttendanceMeter } from '../ui/StudyFeedback';
+import { AttendanceMeter } from '../ui/StudyFeedback';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Reveal } from "../ui/motion";
+import { Arrived, Reveal, useWaited } from "../ui/motion";
+import { Bone, Skeleton, TextBone } from "../ui/Skeleton";
 import { Pressable, Text } from '../ui/primitives';
 import { ApiError, apiGet } from "../lib/api";
 import { recall } from "../lib/memory";
@@ -26,7 +27,8 @@ const STATUSES: {
   { key: "pending", label: "รอตรวจ" },
 ];
 
-function StatusCounts({ counts }: { counts: AttendanceCounts }) {
+// ยังไม่มีตัวเลขให้ส่ง null ป้ายยังเป็นของจริง
+function StatusCounts({ counts }: { counts: AttendanceCounts | null }) {
   const t = useT();
   const styles = useStyles();
   const { colors, workspace } = useTheme();
@@ -39,9 +41,9 @@ function StatusCounts({ counts }: { counts: AttendanceCounts }) {
     <View style={styles.statsRow}>
       {STATUSES.map((status) => (
         <View key={status.key} style={[styles.statItem, { backgroundColor: background[status.key] }, fontScale > 1.6 && styles.largeStatItem]}>
-          <Text style={[styles.statNumber, styles[status.key]]}>
+          {counts ? <Text style={[styles.statNumber, styles[status.key]]}>
             {counts[status.key]}
-          </Text>
+          </Text> : <TextBone like={styles.statNumber} width={22} />}
           <Text style={styles.statLabel}>{t(status.label)}</Text>
         </View>
       ))}
@@ -68,6 +70,7 @@ export function AttendanceSummarySection({
   const t = useT();
   const styles = useStyles();
   const [data, setData] = useState<StudentAttendanceSummary | null>(() => recall<StudentAttendanceSummary>("/me/reports/attendance") ?? null);
+  const waited = useWaited(!data);
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -113,15 +116,18 @@ export function AttendanceSummarySection({
         </View>
       )}
       {forbidden ? null : !data ? !error && (
-        <View style={[styles.messageCard, onOpenAccount && styles.homeMessage]}>
-          <StudySkeleton label={t("กำลังโหลดสถิติการเข้าเรียน")} />
-        </View>
+        <Skeleton label={t("กำลังโหลดสถิติการเข้าเรียน")} style={styles.overallCard}>
+          <View style={styles.overallHeading}><Text style={styles.cardLabel}>{t("อัตราการเข้าเรียนรวม")}</Text><TextBone like={styles.rate} width={76} /></View>
+          <Bone style={styles.meterBone} />
+          <StatusCounts counts={null} />
+          <Text style={styles.muted}>{t("รอตรวจยังไม่ใช่ผลยืนยันการเข้าเรียน")}</Text>
+        </Skeleton>
       ) : data.courses.length === 0 ? (
         <View style={[styles.messageCard, onOpenAccount && styles.homeMessage]}>
           <Text style={styles.muted}>{t("ยังไม่มีรายวิชาที่ลงทะเบียน")}</Text>
         </View>
       ) : (
-        <>
+        <Arrived waited={waited}>
           {mode === "summary" && <Reveal order={1} style={styles.overallCard}>
             <View style={styles.overallHeading}><Text style={styles.cardLabel}>{t("อัตราการเข้าเรียนรวม")}</Text><Text style={styles.rate}>{t(formatRate(data.summary.counts, data.summary.attendanceRate))}</Text></View>
             <AttendanceMeter rate={data.summary.attendanceRate} confirmed={data.summary.counts.total - data.summary.counts.pending} />
@@ -159,7 +165,7 @@ export function AttendanceSummarySection({
               )}
             </View>
           ))}
-        </>
+        </Arrived>
       )}
     </View>
   );
@@ -180,6 +186,7 @@ const useStyles = themed(({ colors, workspace }) => StyleSheet.create({
   overallCard: {
     gap: 8,
   },
+  meterBone: { height: 8, borderRadius: 4 },
   courseCard: {
     backgroundColor: colors.surface,
     borderWidth: 1,

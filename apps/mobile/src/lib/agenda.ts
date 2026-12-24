@@ -78,4 +78,5 @@ export function duration(ms: number) {
   return minutes % 60 ? `${hours} ชม. ${minutes % 60} นาที` : `${hours} ชม.`;
 }
 
+export const dayOf = (at: number) => new Date(at + 7 * 3_600_000).toISOString().slice(0, 10);
 export const clock = (at: number) => new Date(at + 7 * 3_600_000).toISOString().slice(11, 16);

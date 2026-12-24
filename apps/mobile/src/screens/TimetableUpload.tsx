@@ -6,10 +6,12 @@ import * as ImagePicker from 'expo-image-picker';
 import { File } from 'expo-file-system';
 import { Pressable, Text, TextInput } from '../ui/primitives';
 import { SelectField } from '../ui/SelectField';
+import { Bone, BoneTone, rowFade, Skeleton, TextBone, times, titleWidth } from '../ui/Skeleton';
 import { themed, useTheme } from '../ui/theme';
 import { courseKey } from '../lib/uploaded-courses';
 import { ApiError, apiFetch } from '../lib/api';
 import { prepareDocument } from '../lib/face';
+import { recall } from '../lib/memory';
 import { useT } from '../lib/preferences';
 
 interface Row {
@@ -26,6 +28,8 @@ interface SavedTimetable { identity: TimetableIdentity; ownershipProof: string; 
 const days = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
 const fields = [['courseCode', 'รหัสวิชา', 'CE360'], ['courseName', 'ชื่อวิชา', 'ชื่อรายวิชา'], ['section', 'กลุ่มเรียน', '001'], ['teacherName', 'อาจารย์ผู้สอน', 'ชื่อและนามสกุล'], ['startTime', 'เวลาเริ่มเรียน', '09:00'], ['endTime', 'เวลาสิ้นสุดเรียน', '12:00'], ['roomName', 'ห้องเรียน / ออนไลน์', '51106 หรือ ออนไลน์']] as const;
 
+const LOADING = 'กำลังโหลดตารางที่บันทึก…';
+
 export function TimetableUpload({ onImported }: { onImported: () => void }) {
   const t = useT();
   const styles = useStyles();
@@ -38,7 +42,7 @@ export function TimetableUpload({ onImported }: { onImported: () => void }) {
   const [matches, setMatches] = useState<Match[] | null>(null);
   const [results, setResults] = useState<Result[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
-  const [busy, setBusy] = useState<string | null>('กำลังโหลดตารางที่บันทึก…');
+  const [busy, setBusy] = useState<string | null>(LOADING);
   const [error, setError] = useState<string | null>(null);
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
   const [persisted, setPersisted] = useState(false);
@@ -52,7 +56,7 @@ export function TimetableUpload({ onImported }: { onImported: () => void }) {
     setIdentity(value.identity); setOwnershipProof(value.ownershipProof); setRows(value.rows); setExpiresAt(value.expiresAt); setPersisted(true); setHasRead(true); setEditing(null);
   }, []);
   const load = useCallback(async () => {
-    setBusy('กำลังโหลดตารางที่บันทึก…'); setError(null); setLoadFailed(false);
+    setBusy(LOADING); setError(null); setLoadFailed(false);
     try {
       const value = await apiFetch<SavedTimetable | null>('/me/timetable');
       if (mounted.current && value) showSaved(value);
@@ -191,6 +195,8 @@ export function TimetableUpload({ onImported }: { onImported: () => void }) {
   }
   const matchedCount = new Set(matches?.flatMap(item => item.status === 'matched' && item.course ? [item.course.id] : [])).size;
   const saved = results.length > 0 && !results.some(result => result.status === 'failed');
+  // รู้อยู่แล้วว่ายังไม่เคยอัปโหลดก็ไม่ต้องขึ้นโครงของรายวิชา
+  if (busy === LOADING && !hasRead && recall('/me/timetable') !== null) return <SavedSkeleton />;
   return <View style={[styles.panel, !hasRead && styles.emptyPanel]}>
     {identity && <View style={styles.identityHeader}><Text style={styles.heading}>{identity.fullName}</Text><Text selectable style={styles.label}>{t(`เลขนักศึกษา ${identity.studentId}`)}</Text><Text style={styles.note}>{t(ownershipProof ? 'เลขนักศึกษาตรงกับบัญชีแล้ว' : 'ข้อมูลที่อ่านจากเอกสาร · ยังไม่ได้ตรวจสอบกับบัญชี')}</Text></View>}
     {!hasRead && !busy && !loadFailed && <Text style={styles.note}>{t("ใช้ใบรายงานการลงทะเบียนหรือตารางรายสัปดาห์ที่เห็นชื่อและเลขทะเบียนครบ หากข้อความถูกตัด ให้ใช้ใบรายงานการลงทะเบียน")}</Text>}
@@ -259,6 +265,24 @@ export function TimetableUpload({ onImported }: { onImported: () => void }) {
   </View>;
 }
 
+function SavedSkeleton() {
+  const t = useT();
+  const styles = useStyles();
+  return <Skeleton label={t(LOADING)} style={styles.panel}>
+    <BoneTone value="band"><View style={styles.identityHeader}><TextBone like={styles.heading} width="52%" /><TextBone like={styles.label} width="44%" /><TextBone like={styles.note} width="48%" /></View></BoneTone>
+    <View style={styles.feedback}><TextBone like={styles.label} width="66%" /><TextBone like={styles.note} width="86%" /></View>
+    <View style={styles.summary}><Text style={styles.heading}>{t("รายวิชาที่อ่านได้")}</Text><TextBone like={styles.count} width={110} /></View>
+    <Text style={styles.note}>{t("ตรวจรหัสวิชาและเลขกลุ่มเรียนก่อนยืนยัน")}</Text>
+    {times(3, index => <View key={index} style={[styles.row, rowFade(index)]}>
+      <View style={styles.cardTop}><TextBone like={styles.code} width={130} /><Bone style={styles.badgeBone} /></View>
+      <TextBone like={styles.courseTitle} width={titleWidth(index)} />
+      <View style={styles.schedule}><TextBone like={styles.scheduleText} width={64} /><TextBone like={styles.scheduleText} width={104} /></View>
+      <View style={styles.details}><View style={styles.detail}><Text style={styles.note}>{t("ห้องเรียน")}</Text><TextBone like={styles.detailValue} width={60} /></View></View>
+      <View style={styles.field}><Text style={styles.note}>{t("อาจารย์ผู้สอน")}</Text><TextBone like={styles.detailValue} width="46%" /></View>
+    </View>)}
+  </Skeleton>;
+}
+
 const useStyles = themed(({ colors }) => StyleSheet.create({
   identityHeader: { gap: 4, paddingBottom: 16, borderBottomWidth: 1, borderColor: colors.border },
   panel: { gap: 16, paddingVertical: 16 }, emptyPanel: { flexGrow: 1, justifyContent: 'center' },
@@ -276,6 +300,7 @@ const useStyles = themed(({ colors }) => StyleSheet.create({
   badge: { color: colors.identity, backgroundColor: colors.selected, fontSize: 12, lineHeight: 20, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
   warningBadge: { color: colors.warning, backgroundColor: colors.warningBg },
   warningText: { color: colors.warning, fontSize: 14, lineHeight: 24 },
+  badgeBone: { width: 76, height: 28, borderRadius: 12 },
   courseTitle: { color: colors.ink, fontSize: 20, lineHeight: 30, fontWeight: '600' },
   schedule: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingVertical: 12, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.border },
   scheduleText: { color: colors.identity, fontSize: 16, lineHeight: 26, fontWeight: '500' },

@@ -44,10 +44,15 @@ function makeTheme(colors: Colors, dark: boolean) {
   const hero = dark
     ? { background: '#2C5484', ink: '#FFFFFF', muted: '#CFE2F3', track: 'rgba(207,226,243,0.2)', panel: '#1E3857', accent: '#9CC6F5' }
     : { background: '#BAD7F0', ink: '#17293B', muted: '#36516B', track: 'rgba(23,41,59,0.12)', panel: '#FFFFFF', accent: '#3474B4' };
+  // แท่งเทาระหว่างโหลด สีเดียวกับเว็บ บนพื้นฟ้าใช้สีโปร่งให้กลืนกับพื้น
+  const bone = dark
+    ? { plain: { base: '#2A3548', light: '#3A475D' }, band: { base: 'rgba(238,243,251,0.15)', light: 'rgba(238,243,251,0.16)' }, hero: { base: 'rgba(238,243,251,0.17)', light: 'rgba(238,243,251,0.16)' } }
+    : { plain: { base: '#E2E4E7', light: '#F3F4F5' }, band: { base: 'rgba(23,41,59,0.15)', light: 'rgba(255,255,255,0.4)' }, hero: { base: 'rgba(23,41,59,0.15)', light: 'rgba(255,255,255,0.4)' } };
   return {
     colors,
     workspace,
     hero,
+    bone,
     cardSurface: {
       backgroundColor: colors.surface,
       borderRadius: 18,

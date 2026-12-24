@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, RefreshControl, StyleSheet, View } from 'react-native';
 import { AppIcon } from '../ui/AppIcon';
 import { Band } from '../ui/Band';
-import { Reveal, Scene, useDirection } from "../ui/motion";
+import { Arrived, Reveal, Scene, useDirection, useWaited } from "../ui/motion";
 import { Pressable, ScrollView, Text, TextInput } from '../ui/primitives';
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
@@ -25,7 +25,7 @@ import {
 } from "../lib/leave";
 import type { LeaveRequest, LeaveSession } from "../lib/types";
 import { useT } from '../lib/preferences';
-import { LeaveRequests } from './LeaveRequests';
+import { LeaveRequests, LeaveRequestsSkeleton } from './LeaveRequests';
 
 const MAX_EVIDENCE_BYTES = 25 * 1024 * 1024;
 
@@ -279,17 +279,22 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Pr
     }
   }
 
+  const waited = useWaited(sessions === null || requests === null);
   if (sessions === null || requests === null) {
     return (
-      <View style={styles.center}>
+      <View style={styles.root}><ScrollView contentContainerStyle={styles.container}>
+        <Band><Text accessibilityRole="header" style={styles.title}>{t("การลา")}</Text></Band>
         {loadError ? <>
           <Text accessibilityRole="alert" style={styles.error}>{t(loadError)}</Text>
           <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => {
             setLoadError(null);
             void load().catch((cause: unknown) => setLoadError(cause instanceof Error ? cause.message : "โหลดระบบลาไม่สำเร็จ"));
           }}><Text>{t("ลองใหม่")}</Text></Pressable>
-        </> : <ActivityIndicator color={colors.action} />}
-      </View>
+        </> : <>
+          <View accessible accessibilityRole="button" accessibilityState={{ disabled: true }} style={[styles.primary, styles.disabled]}><Text style={styles.primaryText}>{t("ยื่นคำขอลา")}</Text></View>
+          <LeaveRequestsSkeleton />
+        </>}
+      </ScrollView></View>
     );
   }
 
@@ -321,7 +326,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Pr
       </Pressable>
       {!canRequest && <Text style={styles.help}>{t("ไม่มีคาบที่ยื่นลาได้")}</Text>}
 
-      <LeaveRequests requests={requests} />
+      <Arrived waited={waited}><LeaveRequests requests={requests} /></Arrived>
     </ScrollView></Scene>
     {writing && <Scene shown from={from}><ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
       <Band><View>
@@ -454,13 +459,6 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Pr
 const useStyles = themed(({ workspace, typography, colors, cardSurface }) => StyleSheet.create({
   root: { flex: 1 },
   container: { flexGrow: 1, width: "100%", maxWidth: 800, alignSelf: "center", paddingTop: 18, paddingBottom: 24, gap: 16, backgroundColor: workspace.background },
-  center: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 24,
-    gap: 12,
-  },
   title: { ...typography.pageTitle },
   heading: { fontSize: 17, fontWeight: "500", marginTop: 12, color: colors.identity },
   onBand: { fontSize: 14, lineHeight: 22, color: workspace.onBand },

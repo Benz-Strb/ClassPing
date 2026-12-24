@@ -9,6 +9,7 @@ import { AppIcon } from '../ui/AppIcon';
 import { MonthCalendar } from '../ui/MonthCalendar';
 import { Reveal, useSlide } from '../ui/motion';
 import { Pressable, Text } from '../ui/primitives';
+import { Bone, rowFade, Skeleton, TextBone, times, titleWidth } from '../ui/Skeleton';
 import { SelectField } from '../ui/SelectField';
 import { themed, useTheme } from '../ui/theme';
 
@@ -66,6 +67,22 @@ export function LeaveRequests({ requests }: { requests: LeaveRequest[] }) {
       {shown.map((request, index) => <Reveal key={request.id} order={index}><LeaveCard request={request} /></Reveal>)}
       {filtered && <Pressable onPress={() => setFilter(NO_LEAVE_FILTER)} style={styles.clear}><Text style={styles.clearText}>{t('ล้างตัวกรอง')}</Text></Pressable>}
     </>}
+  </View>;
+}
+
+export function LeaveRequestsSkeleton() {
+  const t = useT();
+  const styles = useStyles();
+  const { colors } = useTheme();
+  return <View style={styles.root}>
+    <View style={styles.top}><Text accessibilityRole="header" style={styles.heading}>{t('คำขอลาของฉัน')}</Text><View style={[styles.toggle, styles.toggleWaiting]}><AppIcon name="filter" size={18} color={colors.muted} /><Text style={[styles.toggleText, styles.muted]}>{t('ตัวกรอง')}</Text></View></View>
+    <Skeleton label={t('กำลังโหลดคำขอลา')} style={styles.root}>
+      <View style={styles.chipBones}>{[46, 52, 70, 64].map((width, index) => <View key={index} style={styles.chip}><TextBone like={styles.chipText} width={width} /></View>)}</View>
+      {times(4, index => <View key={index} style={[styles.card, styles.summary, rowFade(index)]}>
+        <View style={styles.summaryText}><TextBone like={styles.name} width={titleWidth(index)} /><TextBone like={styles.muted} width="30%" /><TextBone like={styles.muted} width="76%" /></View>
+        <Bone style={styles.statusBone} />
+      </View>)}
+    </Skeleton>
   </View>;
 }
 
@@ -140,6 +157,9 @@ const useStyles = themed(({ colors, cardSurface }) => StyleSheet.create({
   approved: { color: colors.success, backgroundColor: colors.successBg },
   pending: { color: colors.warning, backgroundColor: colors.warningBg },
   rejected: { color: colors.danger, backgroundColor: colors.dangerBg },
+  toggleWaiting: { minHeight: 48 },
+  chipBones: { flexDirection: 'row', gap: 8 },
+  statusBone: { width: 72, height: 27, borderRadius: 14 },
   details: { gap: 12, marginHorizontal: 16, paddingVertical: 14, borderTopWidth: 1, borderColor: colors.border },
   detailLabel: { fontSize: 13, lineHeight: 21, color: colors.muted },
   value: { fontSize: 15, lineHeight: 24 },

@@ -486,4 +486,6 @@ export const MESSAGES: Messages = {
   "พฤ.": ["Thu", "四"],
   "ศ.": ["Fri", "五"],
   "ส.": ["Sat", "六"],
+  "กำลังโหลดผลเข้าเรียน": ["Loading attendance", "正在加载考勤"],
+  "กำลังโหลดคำขอลา": ["Loading leave requests", "正在加载请假申请"],
 };

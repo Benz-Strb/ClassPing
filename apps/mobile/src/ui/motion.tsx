@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 
 // จังหวะเดียวกันทั้งแอป เข้าเร็วแล้วค่อยๆ หยุด
@@ -53,9 +53,24 @@ export function useEnter({ order = 0, still = false, duration = MOTION.enter } =
   return value;
 }
 
+// เนื้อหาที่มาแทนโครงระหว่างโหลดขึ้นแทนที่เดิมทันที ไม่ลอยเข้ามาซ้ำ ของที่เปิดทีหลังยังขยับตามปกติ
+const InPlace = createContext(false);
+export function Arrived({ waited, children }: { waited: boolean; children: ReactNode }) {
+  const [inPlace, setInPlace] = useState(waited);
+  useEffect(() => { setInPlace(false); }, []);
+  return <InPlace.Provider value={inPlace}>{children}</InPlace.Provider>;
+}
+// เคยต้องรอข้อมูลมาก่อนไหม ใช้คู่กับ Arrived
+export function useWaited(loading: boolean) {
+  const [waited, setWaited] = useState(loading);
+  if (loading && !waited) setWaited(true);
+  return waited;
+}
+
 // เนื้อหาที่เพิ่งโหลดหรือเพิ่งเปิด ลอยขึ้นมาทีละชิ้นตาม order
 export function Reveal({ order, still, rise = 12, style, children }: { order?: number; still?: boolean; rise?: number; style?: StyleProp<ViewStyle>; children: ReactNode }) {
-  const enter = useEnter({ order, still });
+  const inPlace = useContext(InPlace);
+  const enter = useEnter({ order, still: still ?? inPlace });
   return <Animated.View style={[style, { opacity: enter, transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [rise, 0] }) }] }]}>{children}</Animated.View>;
 }
 

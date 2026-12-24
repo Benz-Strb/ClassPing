@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { buildAgenda, clock, duration, featuredItem, longDate, type AgendaItem } from '../lib/agenda';
+import { buildAgenda, clock, dayOf, daysFrom, duration, featuredItem, longDate, type AgendaItem } from '../lib/agenda';
 import { ApiError, apiGet } from '../lib/api';
 import { formatRate } from '../lib/attendance';
 import { expireResponses, recall } from '../lib/memory';
@@ -10,9 +10,10 @@ import type { StudentAttendanceSummary, StudentStudies } from '../lib/types';
 import { AppIcon } from '../ui/AppIcon';
 import { Band } from '../ui/Band';
 import { DayStrip } from '../ui/DayStrip';
-import { Reveal } from '../ui/motion';
+import { Arrived, Reveal, useWaited } from '../ui/motion';
 import { Pressable, ScrollView, Text } from '../ui/primitives';
-import { AttendanceMeter, StudySkeleton } from '../ui/StudyFeedback';
+import { Bone, BoneTone, Skeleton, TextBone } from '../ui/Skeleton';
+import { AttendanceMeter } from '../ui/StudyFeedback';
 import { themed, useTheme } from '../ui/theme';
 import { TimetableGrid } from './TimetableGrid';
 
@@ -48,8 +49,11 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
   const [saved, setSaved] = useState(() => recall<SavedTimetable | null>('/me/timetable') ?? null);
   const [savedReady, setSavedReady] = useState(() => recall('/me/timetable') !== undefined);
   const [summary, setSummary] = useState(() => recall<StudentAttendanceSummary>('/me/reports/attendance') ?? null);
+  const [summaryFailed, setSummaryFailed] = useState(false);
   const [error, setError] = useState<number | null>(null);
   const [savedError, setSavedError] = useState(false);
+  // รู้ผลของตารางที่อัปโหลดแล้ว ไม่ว่าจะโหลดได้หรือไม่
+  const [savedSettled, setSavedSettled] = useState(savedReady);
   const [pulling, setPulling] = useState(false);
   const [reload, setReload] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
@@ -64,9 +68,9 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
       apiGet<StudentStudies>('/me/studies').then(value => { if (current) setStudies(value); })
         .catch((cause: unknown) => { if (current) setError(cause instanceof ApiError ? cause.status : 0); }),
       apiGet<SavedTimetable | null>('/me/timetable').then(value => { if (current) { setSaved(value); setSavedReady(true); } })
-        .catch(() => { if (current) setSavedError(true); }),
+        .catch(() => { if (current) setSavedError(true); }).finally(() => { if (current) setSavedSettled(true); }),
       // สถิติเป็นข้อมูลเสริมของหน้านี้ โหลดไม่ได้ก็ไม่ขึ้น ดูแบบเต็มที่หน้ารายวิชา
-      apiGet<StudentAttendanceSummary>('/me/reports/attendance').then(value => { if (current) setSummary(value); }).catch(() => {}),
+      apiGet<StudentAttendanceSummary>('/me/reports/attendance').then(value => { if (current) setSummary(value); }).catch(() => { if (current) setSummaryFailed(true); }),
     ]).then(() => { if (current) setPulling(false); });
     return () => { current = false; };
   }, [active, refreshTick, reload]);
@@ -74,8 +78,12 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
   const timetable = saved && Date.parse(saved.expiresAt) > Date.now() ? saved : null;
   const agenda = useMemo(() => studies ? buildAgenda(studies, timetable?.rows ?? []) : [], [studies, timetable]);
   const counts = useMemo(() => agenda.reduce((map, item) => map.set(item.onDate, (map.get(item.onDate) ?? 0) + 1), new Map<string, number>()), [agenda]);
-  const today = studies?.from ?? '';
-  const day = studies && picked && picked >= studies.from && picked <= studies.to ? picked : today;
+  const today = studies?.from ?? dayOf(now);
+  const day = picked && daysFrom(today).includes(picked) ? picked : today;
+  // รอครบทั้งสองอย่างก่อน คาบจากตารางที่อัปโหลดจะได้ไม่โผล่แทรกทีหลัง
+  const ready = studies && savedSettled;
+  const waited = useWaited(!ready);
+  const summaryWaited = useWaited(!summary);
   const isToday = day === today;
   const featured = featuredItem(agenda, now);
   const items = agenda.filter(item => item.onDate === day);
@@ -96,30 +104,27 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
     <AppIcon name="chevron" size={18} color={colors.muted} />
   </Pressable>;
 
-  function schedule(data: StudentStudies) {
+  function schedule() {
     if (noCourses) return <Reveal style={styles.blank}>
       <Text accessibilityRole="header" style={styles.blankTitle}>{t('ยังไม่มีตารางเรียน')}</Text>
       <Text style={styles.muted}>{t('อัปโหลดตารางเทอมนี้ แล้วคาบเรียนจะขึ้นที่นี่')}</Text>
       <Pressable style={styles.primary} onPress={onUpload}><Text style={styles.primaryText}>{t('อัปโหลดตารางเรียน')}</Text></Pressable>
     </Reveal>;
-    return <>
-      <DayStrip from={data.from} value={day} counts={counts} onChange={setPicked} />
-      <View key={day} style={styles.group}>
+    return <View key={day} style={styles.group}>
         {isToday && featured?.onDate !== today && <Reveal><Text style={styles.notice}>{t(items.length ? 'วันนี้เรียนครบแล้ว' : 'วันนี้ไม่มีคาบเรียนหรือสอบ')}</Text></Reveal>}
         {isToday && featured && <Reveal><FeaturedClass item={featured} now={now} today={today} onPress={() => onOpenCourse(featured.course)} /></Reveal>}
         {isToday && !agenda.some(item => item.end > now) && <Text style={styles.notice}>{t('ยังไม่มีคาบใน 7 วันนี้')}</Text>}
         {!isToday && !items.length && <Reveal><Text style={styles.notice}>{t('ไม่มีคาบในวันนี้')}</Text></Reveal>}
         {upcoming.length > 0 && <Reveal order={1} style={styles.list}>{upcoming.map((item, index) => row(item, index))}</Reveal>}
         {past.length > 0 && <Reveal order={2} style={styles.group}><Text accessibilityRole="header" style={styles.pastHeading}>{t('ผ่านไปแล้ว')}</Text><View style={styles.list}>{past.map((item, index) => row(item, index, true))}</View></Reveal>}
-      </View>
-    </>;
+      </View>;
   }
 
   return <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={pulling} tintColor={colors.action} onRefresh={() => { expireResponses(); setPulling(true); setReload(value => value + 1); }} />}>
       <Band><View style={styles.heading}>
         <View style={styles.headingText}>
           <Text accessibilityRole="header" style={styles.title}>{t('ตารางเรียน')}</Text>
-          {!!day && <Text style={styles.onBand}>{t(longDate(day))}</Text>}
+          <Text style={styles.onBand}>{t(longDate(day))}</Text>
         </View>
         {timetable && <TimetableGrid rows={timetable.rows} identity={timetable.identity} />}
       </View></Band>
@@ -129,18 +134,53 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
             <Text accessibilityRole="alert" style={styles.muted}>{t(error === 403 ? 'บัญชีนี้ยังไม่มีสิทธิ์ดูตารางเรียน' : 'ยังโหลดตารางเรียนไม่ได้ กรุณาลองอีกครั้ง')}</Text>
             <Pressable onPress={error === 403 ? onOpenAccount : () => setReload(value => value + 1)} style={styles.retry}><Text style={styles.link}>{t(error === 403 ? 'ตรวจสอบบัญชี' : 'ลองใหม่')}</Text></Pressable>
           </View>}
-          {studies ? schedule(studies) : error === null && <View style={styles.list}><StudySkeleton label={t('กำลังโหลดคาบเรียน')} /></View>}
+          {!(ready && noCourses) && (studies || error === null) && <DayStrip from={today} value={day} counts={counts} onChange={setPicked} />}
+          {ready ? <Arrived waited={waited}>{schedule()}</Arrived> : error === null && <ScheduleSkeleton />}
         </View>
         <View style={[styles.group, wide && styles.side]}>
           {banner}
-          {!!summary?.courses.length && <Reveal order={2}><Pressable onPress={onOpenCourses} style={styles.attendance}>
+          {!summary && !summaryFailed && error === null && <AttendanceSkeleton />}
+          {!!summary?.courses.length && <Arrived waited={summaryWaited}><Reveal order={2}><Pressable onPress={onOpenCourses} style={styles.attendance}>
             <View style={styles.attendanceTop}><Text style={styles.attendanceLabel}>{t('อัตราการเข้าเรียนรวม')}</Text><Text style={styles.rate}>{formatRate(summary.summary.counts, summary.summary.attendanceRate)}</Text><AppIcon name="chevron" size={18} color={colors.muted} /></View>
             <AttendanceMeter rate={summary.summary.attendanceRate} confirmed={summary.summary.counts.total - summary.summary.counts.pending} />
-          </Pressable></Reveal>}
+          </Pressable></Reveal></Arrived>}
           {savedError && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.muted}>{t('โหลดตารางเรียนที่บันทึกไม่สำเร็จ')}</Text><Pressable onPress={() => setReload(value => value + 1)} style={styles.retry}><Text style={styles.link}>{t('ลองใหม่')}</Text></Pressable></View>}
         </View>
       </View>
   </ScrollView>;
+}
+
+// การ์ดคาบถัดไปกับคาบที่เหลือ ใช้สไตล์เดียวกับของจริง
+function ScheduleSkeleton() {
+  const t = useT();
+  const styles = useStyles();
+  return <Skeleton label={t('กำลังโหลดคาบเรียน')} style={styles.group}>
+    <BoneTone value="hero"><View style={styles.hero}>
+      <View style={styles.heroTop}><TextBone like={styles.heroLabel} width={58} /><Bone style={styles.heroWhenBone} /></View>
+      <View><TextBone like={styles.heroName} width="68%" /><TextBone like={styles.heroCourse} width="42%" /></View>
+      <View style={styles.heroPanel}>
+        <View style={styles.heroTimes}>
+          <TextBone like={styles.heroTime} width={70} />
+          <View style={styles.heroLine}><View style={styles.heroLengthBone}><TextBone like={styles.heroLength} width={36} /></View><View style={styles.heroTrack} /></View>
+          <TextBone like={styles.heroTime} width={70} />
+        </View>
+        <View style={styles.heroRoom}><Bone style={styles.pinBone} /><TextBone like={styles.heroRoomText} width={90} /></View>
+      </View>
+    </View></BoneTone>
+    <View style={styles.list}><View style={styles.row}>
+      <View style={styles.times}><TextBone like={styles.start} width={46} /><TextBone like={styles.muted} width={38} /></View>
+      <View style={styles.details}><TextBone like={styles.name} width="72%" /><TextBone like={styles.muted} width="46%" /></View>
+    </View></View>
+  </Skeleton>;
+}
+
+function AttendanceSkeleton() {
+  const t = useT();
+  const styles = useStyles();
+  return <Skeleton label={t('กำลังโหลดสถิติการเข้าเรียน')} style={styles.attendance}>
+    <View style={styles.attendanceTop}><Text style={styles.attendanceLabel}>{t('อัตราการเข้าเรียนรวม')}</Text><TextBone like={styles.rate} width={54} /></View>
+    <Bone style={styles.meterBone} />
+  </Skeleton>;
 }
 
 // คาบที่กำลังเรียนหรือคาบถัดไป เป็นจุดเด่นจุดเดียวของหน้า
@@ -202,6 +242,10 @@ const useStyles = themed(({ colors, typography, cardSurface, hero, workspace }) 
   heroDot: { position: 'absolute', top: -4, width: 12, height: 12, marginLeft: -6, borderRadius: 6, borderWidth: 3, borderColor: hero.accent, backgroundColor: hero.panel },
   heroRoom: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12, borderTopWidth: 1, borderColor: hero.track },
   heroRoomText: { flex: 1, fontSize: 17, lineHeight: 27, fontWeight: '600', color: hero.ink },
+  heroWhenBone: { width: 96, height: 28, borderRadius: 14 },
+  heroLengthBone: { alignItems: 'center' },
+  pinBone: { width: 20, height: 20, borderRadius: 10 },
+  meterBone: { height: 8, borderRadius: 4 },
   list: { ...cardSurface, paddingHorizontal: 16, paddingVertical: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14 },
   divided: { borderTopWidth: 1, borderColor: colors.border },
