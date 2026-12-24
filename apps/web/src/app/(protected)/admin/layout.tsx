@@ -16,6 +16,6 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 
 async function AdminOnly({ children }: { children: ReactNode }) {
   const user = await requireWebUser();
-  if (user.role !== 'admin') redirect('/me');
+  if (user.role !== 'admin') redirect('/');
   return children;
 }

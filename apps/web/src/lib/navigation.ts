@@ -27,7 +27,6 @@ const ADMIN: NavigationLink[] = [
 const STUDENT: NavigationLink[] = [
   { href: '/', label: 'หน้าหลัก', icon: 'today' },
   { href: '/leave', label: 'ยื่นลา', icon: 'leave' },
-  { href: '/me', label: 'บัญชี', icon: 'user' },
 ];
 const GUEST: NavigationLink[] = [
   { href: '/', label: 'หน้าหลัก', icon: 'today' },

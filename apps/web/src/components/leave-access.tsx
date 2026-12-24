@@ -8,7 +8,7 @@ export function LeaveAccess({ role, children }: { role: "student" | "teacher"; c
   const user = useWebUser();
   if (!user) redirect('/login');
   if (user.role !== role || (role === 'student' && !user.studentId)) {
-    redirect(user.role === 'teacher' ? '/leave/review' : '/me');
+    redirect(user.role === 'teacher' ? '/leave/review' : user.role === 'admin' ? '/admin' : '/');
   }
   return children;
 }

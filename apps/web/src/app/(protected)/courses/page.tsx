@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { CourseFields, CourseRow, type CourseFormValue } from "@/components/course-list";
 import { DeleteCourseButton } from "@/components/delete-course-button";
 import { Dialog } from "@/components/dialog";
-import { notify } from "@/components/notifications";
+import { confirmAction, notify } from "@/components/notifications";
 import { RetryButton } from "@/components/retry-button";
 import { TimetableImport } from "@/components/timetable-import";
 import { apiFetch, apiGet } from "@/lib/api";
@@ -51,6 +51,7 @@ export default function CoursesPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [version, setVersion] = useState(0);
+  const [clearing, setClearing] = useState(false);
   const next = useNextSessions(courses);
   const { reports } = useCourseReports(courses);
   const [today] = useState(() => bangkokDate(new Date()));
@@ -84,6 +85,21 @@ export default function CoursesPage() {
       setFormError(await handleApiError(e, router));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function clearTimetable() {
+    if (!(await confirmAction("ตารางประจำทุกวิชาและคาบที่เปลี่ยนเฉพาะวันจะถูกลบทั้งหมด กู้คืนไม่ได้\nรายวิชาและประวัติเช็กชื่อยังอยู่", { title: "ล้างตารางสอน?", confirmLabel: "ล้างตาราง", danger: true }))) return;
+    setClearing(true);
+    setError(null);
+    try {
+      await apiFetch("/teacher/timetable", { method: "DELETE" });
+      notify("ล้างตารางสอนแล้ว");
+      setVersion((v) => v + 1);
+    } catch (e) {
+      setError(await handleApiError(e, router));
+    } finally {
+      setClearing(false);
     }
   }
 
@@ -141,6 +157,9 @@ export default function CoursesPage() {
               />
             ))}
           </ul>
+          <div className="mt-4 flex justify-end border-t border-cp-border pt-3">
+            <button type="button" className={`${ui.link} -mr-2.5`} data-tone="quiet" disabled={clearing} onClick={() => void clearTimetable()}>{clearing ? "กำลังล้าง..." : "ล้างตารางสอน"}</button>
+          </div>
         </section>
       )}
 

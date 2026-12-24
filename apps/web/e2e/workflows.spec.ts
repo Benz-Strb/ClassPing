@@ -186,7 +186,7 @@ test('admin changes a user role', async ({ context, page }) => {
 test('teacher cannot open the admin user page', async ({ context, page }) => {
   await setSession(context, 'teacher');
   await page.goto('/admin/users');
-  await expect(page).toHaveURL(/\/me$/);
+  await expect(page).toHaveURL('/');
   await expect(page.getByRole('combobox', { name: /บทบาทของ/ })).toHaveCount(0);
 });
 
@@ -276,7 +276,7 @@ for (const role of ['guest', 'student', 'teacher', 'admin'] as const) {
         await expect(page.getByText(adminCourses ? 'ยังไม่มีรายวิชา' : marker, { exact: true })).toBeVisible();
       } else {
         await page.goto(path);
-        const destination = role === 'guest' ? /\/login$/ : role === 'student' ? /\/login\?error=/ : /\/me$/;
+        const destination = role === 'guest' ? /\/login$/ : role === 'student' ? /\/login\?error=/ : role === 'admin' ? '/admin' : '/';
         await expect(page).toHaveURL(destination);
         expect(calls).toBe(0);
       }
@@ -320,7 +320,7 @@ test('a teacher cannot load a different teacher’s course when the API returns 
   await expect(page.getByText(student.fullName, { exact: true })).toHaveCount(0);
 });
 
-test('teacher reviews OCR on the account page, then edits an imported course', async ({ page, context }) => {
+test('teacher reviews OCR on the courses page, then edits an imported course', async ({ page, context }) => {
   await setSession(context, 'teacher');
   const row = { courseCode: 'CS101', courseName: 'ชื่อจากไฟล์', section: '001', teacherName: '', weekday: 1, startTime: '09:00', endTime: '10:30', roomName: '101' };
   const imported = { ...course, section: '001' };
@@ -337,10 +337,9 @@ test('teacher reviews OCR on the account page, then edits an imported course', a
     imported.name = route.request().postDataJSON().name;
     return route.fulfill({ json: { data: imported } });
   });
-  await page.goto('/me');
+  await page.goto('/courses');
   await page.getByRole('button', { name: 'อัปโหลดตารางเรียน' }).click();
   await page.getByLabel('ไฟล์ตารางเรียน').setInputFiles({ name: 'test.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-test') });
-  await expect(page.getByRole('img', { name: 'ตารางสอนที่บันทึกแล้ว' })).toBeVisible();
   await expect(page.getByRole('img', { name: 'ภาพตัวอย่างก่อนบันทึก' })).toBeVisible();
   await page.getByLabel('ชื่อวิชา').fill(course.name);
   await page.getByRole('button', { name: 'ยืนยันสร้างวิชาและบันทึกคาบ' }).click();
@@ -840,4 +839,64 @@ test('students who upload a timetable appear in the roster without a reload', as
   roster = [entry, { ...entry, studentCode: '66000002', fullName: 'คนที่สอง' }];
   await page.clock.runFor(30_000);
   await expect(page.getByRole('heading', { name: 'นักศึกษา 2 คน' })).toBeVisible();
+});
+
+test('the account menu shows who is signed in and remembers dark mode', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [course] } }));
+  await page.goto('/courses');
+  const html = page.locator('html');
+  const trigger = page.getByRole('button', { name: /อาจารย์/ });
+  const menu = page.getByRole('group', { name: 'บัญชีและการตั้งค่า' });
+
+  await trigger.click();
+  await expect(menu).toContainText('teacher@example.test');
+  await expect(page).toHaveURL('/courses');
+  const dark = menu.getByRole('switch', { name: 'โหมดมืด' });
+  await expect(dark).not.toBeChecked();
+  await dark.click();
+  await expect(dark).toBeChecked();
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  // เลื่อนจากเมนูกลับมาที่ปุ่มยังเปิดอยู่ เอาเมาส์ออกไปแล้วปิดเอง
+  await trigger.hover();
+  await page.waitForTimeout(400);
+  await expect(menu).toBeVisible();
+  await page.mouse.move(900, 500, { steps: 5 });
+  await expect(menu).toBeHidden();
+
+  await page.reload();
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+
+  // คีย์บอร์ด: เปิดแล้วไปที่ปุ่มแรก Esc แล้วกลับมาที่เดิม
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  await expect(dark).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(html).not.toHaveAttribute('data-theme', 'dark');
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  await menu.getByRole('button', { name: 'ออกจากระบบ' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test('teacher clears the timetable from the courses page after confirming', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  let cleared = 0;
+  await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [course] } }));
+  await page.route(`${backend}/teacher/timetable`, (route) => {
+    expect(route.request().method()).toBe('DELETE');
+    cleared += 1;
+    return route.fulfill({ json: { data: { ok: true } } });
+  });
+  await page.goto('/courses');
+  await page.getByRole('button', { name: 'ล้างตารางสอน' }).click();
+  await page.getByRole('button', { name: 'ยกเลิก' }).click();
+  expect(cleared).toBe(0);
+  await page.getByRole('button', { name: 'ล้างตารางสอน' }).click();
+  await page.getByRole('button', { name: 'ล้างตาราง', exact: true }).click();
+  await expect(page.getByText('ล้างตารางสอนแล้ว')).toBeVisible();
+  expect(cleared).toBe(1);
 });

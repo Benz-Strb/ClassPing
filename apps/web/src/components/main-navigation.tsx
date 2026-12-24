@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { AccountMenu, ROLE_LABEL } from "@/components/account-menu";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { useWebUser } from "@/components/web-access";
 import { apiFetch, apiGet } from "@/lib/api";
@@ -12,7 +13,6 @@ import type { LeaveRequest } from "@/lib/leave";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { Icon } from "./icon";
 
-const ROLE_LABEL = { admin: "ผู้ดูแล", teacher: "อาจารย์", student: "นักศึกษา" } as const;
 export const LEAVE_REVIEWED = "classping:leave-reviewed";
 // ใบที่รอตรวจล่าสุด ส่งให้หน้าที่เปิดอยู่ใช้ต่อ ไม่ต้องถามเซิร์ฟเวอร์ซ้ำ
 export const LEAVE_PENDING = "classping:leave-pending";
@@ -102,14 +102,14 @@ export function MainNavigation() {
   return (
     <>
       <div className="cp-topbar">
-        <button ref={opener} type="button" aria-label="เปิดเมนู" aria-expanded={open} aria-controls="main-menu" className="grid size-11 place-items-center hover:bg-white/50" onClick={() => setOpen(true)}>
+        <button ref={opener} type="button" aria-label="เปิดเมนู" aria-expanded={open} aria-controls="main-menu" className="grid size-11 place-items-center hover:bg-cp-raise/50" onClick={() => setOpen(true)}>
           <Icon name="menu" className="size-6" />
         </button>
         <Logo href={home} compact />
         {me && (
-          <Link href="/me" aria-label="บัญชี" className="ml-auto grid size-11 place-items-center">
-            <ProfileAvatar user={me} className="grid size-9 place-items-center rounded-full bg-white font-semibold text-cp-ink" />
-          </Link>
+          <AccountMenu user={me} label="บัญชี" className="ml-auto grid size-11 place-items-center">
+            <ProfileAvatar user={me} className="grid size-9 place-items-center rounded-full bg-cp-raise font-semibold text-cp-ink" />
+          </AccountMenu>
         )}
       </div>
       <button type="button" aria-label="ปิดเมนู" tabIndex={open ? 0 : -1} className="cp-scrim" data-open={open} onClick={close} />
@@ -134,13 +134,13 @@ export function MainNavigation() {
         </nav>
         <div className="mt-3 flex">
           {me && (
-            <Link href="/me" onClick={close} className="cp-account flex-1 !gap-3 !px-1.5 py-1.5" aria-current={pathname === "/me" ? "page" : undefined}>
+            <AccountMenu user={me} className="cp-account flex-1 !gap-3 !px-1.5 py-1.5 text-left">
               <ProfileAvatar user={me} className="grid size-[34px] shrink-0 place-items-center rounded-full bg-cp-selected-strong/60 font-semibold text-cp-ink" />
               <span className="label min-w-0 text-[13.5px] leading-snug font-normal">
                 <span className="block truncate text-cp-ink">{me.fullName ?? "บัญชีของฉัน"}</span>
                 <span className="text-cp-muted">{ROLE_LABEL[me.role]}</span>
               </span>
-            </Link>
+            </AccountMenu>
           )}
         </div>
       </header>

@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
   experimental: {
     agentUpgrade: "security",
   },
+  // ปุ่มของ Next ตอนพัฒนา ไม่ให้ทับปุ่มบัญชีที่มุมซ้ายล่าง
+  devIndicators: { position: "bottom-right" },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
