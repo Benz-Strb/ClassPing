@@ -5,7 +5,7 @@ import { apiFetch, apiGet } from '../lib/api';
 import { expireResponses, recall } from '../lib/memory';
 import type { CourseRef } from '../lib/places';
 import { useT } from '../lib/preferences';
-import type { TimetableEntry } from '../lib/timetable-grid';
+import { roomLabel, type TimetableEntry } from '../lib/timetable-grid';
 import type { StudentStudies } from '../lib/types';
 import { uploadedCourses } from '../lib/uploaded-courses';
 import { Band } from '../ui/Band';
@@ -69,12 +69,12 @@ export function CourseDetail({ course: ref, active, refreshTick, onReplace, onEn
     try {
       const result = await apiFetch<{ results: { status: string; message: string; courseId?: string }[] }>('/me/timetable/enroll', { method: 'POST', body: JSON.stringify({ rows: uploaded.rows, ownershipProof }) });
       const connected = result.results.find(item => (item.status === 'enrolled' || item.status === 'existing') && item.courseId);
-      if (!connected) throw new Error(result.results[0]?.message ?? 'ยังเชื่อมรายวิชาไม่ได้');
+      if (!connected) throw new Error(result.results[0]?.message ?? 'ยังเข้าร่วมรายวิชานี้ไม่ได้');
       onEnrollmentChanged();
       setData(await apiGet<StudentStudies>('/me/studies'));
       onReplace({ id: connected.courseId! });
     } catch (cause) {
-      setConnectError(cause instanceof Error ? cause.message : 'เชื่อมรายวิชาไม่สำเร็จ กรุณาลองใหม่');
+      setConnectError(cause instanceof Error ? cause.message : 'เข้าร่วมรายวิชาไม่สำเร็จ กรุณาลองใหม่');
     } finally {
       setConnecting(false);
     }
@@ -96,27 +96,33 @@ export function CourseDetail({ course: ref, active, refreshTick, onReplace, onEn
         </View></Skeleton> : <Arrived waited={waited}><Reveal style={styles.list}>{sessions.length ? sessions.map((session, index) => <View key={session.id} style={[styles.session, index > 0 && styles.divided]}>
           <View style={styles.sessionText}>
             <Text style={styles.day}>{t(shortDate(session.onDate))}</Text>
-            <Text style={styles.muted}>{clock(Date.parse(session.startsAt))}–{clock(Date.parse(session.endsAt))} · {session.roomName ? t(`ห้อง ${session.roomName}`) : t('ยังไม่ระบุห้อง')}{session.title ? ` · ${session.title}` : ''}</Text>
+            <Text style={styles.muted}>{clock(Date.parse(session.startsAt))}–{clock(Date.parse(session.endsAt))} · {t(session.roomName ? roomLabel(session.roomName) : 'ยังไม่ระบุห้อง')}{session.title ? ` · ${session.title}` : ''}</Text>
           </View>
           {session.kind === 'exam' && <Text maxFontSizeMultiplier={1.4} style={styles.exam}>{t('สอบ')}</Text>}
         </View>) : <Text style={[styles.muted, styles.none]}>{t('ยังไม่มีคาบใน 7 วันนี้')}</Text>}</Reveal></Arrived>}
       </AttendanceCourseSection>
     </>}
     {'uploaded' in ref && loading && <Skeleton label={t("กำลังโหลดรายวิชา")} style={styles.rows}>
-      <View style={styles.panel}><Text style={styles.heading}>{t("ผลเข้าเรียนของฉัน")}</Text><TextBone like={styles.muted} width="94%" /><TextBone like={styles.muted} width="70%" /></View>
-      <View style={styles.panel}><TextBone like={styles.text} width="58%" /><TextBone like={styles.muted} width="34%" /><TextBone like={styles.muted} width="46%" /></View>
+      <Text style={styles.heading}>{t('เวลาเรียน')}</Text>
+      <View style={styles.list}><View style={styles.session}><View style={styles.sessionText}><TextBone like={styles.day} width={92} /><TextBone like={styles.muted} width={148} /><TextBone like={styles.muted} width={110} /></View></View></View>
+      <View style={styles.panel}><Text style={styles.panelTitle}>{t("ผลเข้าเรียนของฉัน")}</Text><Text style={styles.muted}>{t('เข้าร่วมรายวิชานี้ก่อน จึงจะเห็นผลเข้าเรียน')}</Text><Pressable disabled style={styles.action}><Text style={styles.actionText}>{t('เข้าร่วมรายวิชา')}</Text></Pressable></View>
     </Skeleton>}
-    {uploaded && <>
-      <View style={styles.panel}><Text accessibilityRole="header" style={styles.heading}>{t("ผลเข้าเรียนของฉัน")}</Text><Text style={styles.muted}>{t("วิชานี้ยังไม่เชื่อมกับรายวิชาที่ลงทะเบียนในระบบ จึงยังแสดงผลมาเรียน มาสาย ขาด และลาไม่ได้")}</Text>
-        <Pressable disabled={connecting || !ownershipProof} accessibilityState={{ disabled: connecting || !ownershipProof, busy: connecting }} style={styles.action} onPress={() => void connect()}><Text style={styles.actionText}>{t(connecting ? 'กำลังตรวจสอบรายวิชา…' : 'ยืนยันเข้ารายวิชาเพื่อดูผลเข้าเรียน')}</Text></Pressable>
+    {uploaded && <Arrived waited={waited}><Reveal style={styles.rows}>
+      <Text accessibilityRole="header" style={styles.heading}>{t('เวลาเรียน')}</Text>
+      <View style={styles.list}>{uploaded.rows.map((row, index) => <View key={index} style={[styles.session, index > 0 && styles.divided]}>
+        <View style={styles.sessionText}>
+          <Text style={styles.day}>{t(row.weekday === null ? 'ยังไม่ระบุวัน' : `วัน${weekdays[row.weekday]}`)}</Text>
+          <Text style={styles.muted}>{row.startTime && row.endTime ? `${row.startTime}–${row.endTime}` : t('ยังไม่ระบุเวลา')} · {t(row.roomName ? roomLabel(row.roomName) : 'ยังไม่ระบุห้อง')}</Text>
+          <Text style={styles.muted}>{row.teacherName || t('ยังไม่ระบุอาจารย์')}</Text>
+        </View>
+      </View>)}</View>
+      <View style={styles.panel}>
+        <Text accessibilityRole="header" style={styles.panelTitle}>{t("ผลเข้าเรียนของฉัน")}</Text>
+        <Text style={styles.muted}>{t('เข้าร่วมรายวิชานี้ก่อน จึงจะเห็นผลเข้าเรียน')}</Text>
+        <Pressable disabled={connecting || !ownershipProof} accessibilityState={{ disabled: connecting || !ownershipProof, busy: connecting }} style={styles.action} onPress={() => void connect()}><Text style={styles.actionText}>{t(connecting ? 'กำลังเข้าร่วม…' : 'เข้าร่วมรายวิชา')}</Text></Pressable>
         {connectError && <Text accessibilityRole="alert" style={styles.error}>{t(connectError)}</Text>}
       </View>
-      {uploaded.rows.map((row, index) => <View key={index} style={styles.panel}>
-        <Text style={styles.text}>{t(row.weekday === null ? 'ยังไม่ระบุวัน' : `วัน${weekdays[row.weekday]}`)} · {row.startTime || '—'}–{row.endTime || '—'}</Text>
-        <Text style={styles.muted}>{row.roomName || t('ยังไม่ระบุห้อง')}</Text>
-        <Text style={styles.muted}>{row.teacherName || t('ยังไม่ระบุอาจารย์')}</Text>
-      </View>)}
-    </>}
+    </Reveal></Arrived>}
   </ScrollView>;
 }
 
@@ -124,10 +130,10 @@ const useStyles = themed(({ colors, typography, cardSurface, workspace }) => Sty
   content: { flexGrow: 1, paddingTop: 18, paddingBottom: 24, gap: 16, width: '100%', maxWidth: 800, alignSelf: 'center' },
   title: { ...typography.pageTitle },
   heading: { fontSize: 18, lineHeight: 28, fontWeight: '600', color: colors.ink, marginTop: 8 },
-  text: { fontSize: 16, lineHeight: 26, color: colors.ink },
   onBand: { fontSize: 14, lineHeight: 22, color: workspace.onBand },
   muted: { fontSize: 14, lineHeight: 22, color: colors.muted },
   rows: { gap: 16 },
+  panelTitle: { fontSize: 18, lineHeight: 28, fontWeight: '600', color: colors.ink },
   panel: { ...cardSurface, padding: 18, gap: 8 },
   link: { fontSize: 14, lineHeight: 22, color: colors.action, textDecorationLine: 'underline' },
   retry: { minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start', paddingHorizontal: 8 },
@@ -141,6 +147,6 @@ const useStyles = themed(({ colors, typography, cardSurface, workspace }) => Sty
   empty: { ...cardSurface, paddingHorizontal: 14, paddingVertical: 32, fontSize: 16, lineHeight: 26, color: colors.muted, textAlign: 'center' },
   feedback: { gap: 8 },
   error: { fontSize: 16, lineHeight: 24, color: colors.danger },
-  action: { minHeight: 48, backgroundColor: colors.fill, padding: 16, alignItems: 'center', borderRadius: 12 },
+  action: { minHeight: 48, marginTop: 8, backgroundColor: colors.fill, padding: 16, alignItems: 'center', borderRadius: 12 },
   actionText: { fontSize: 16, fontWeight: '600', color: colors.onAction },
 }));
