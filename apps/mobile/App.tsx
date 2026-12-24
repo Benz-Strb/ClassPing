@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet } from 'react-native';
 import { useFonts } from 'expo-font';
 import { colors, fontAssets } from './src/ui/theme';
 import { StatusBar } from 'expo-status-bar';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './src/lib/supabase';
+import { onSessionEnded } from './src/lib/session';
 import { forgetAll } from './src/lib/memory';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { AuthEntrance } from './src/ui/AuthEntrance';
@@ -28,11 +29,15 @@ export default function App() {
       setSession(next);
       if (event === 'SIGNED_IN') setLoginError(null);
     });
-    return () => data.subscription.unsubscribe();
+    const stop = onSessionEnded((message) => {
+      forgetAll();
+      userId.current = null;
+      setLoginError(message);
+      setSession(null);
+    });
+    return () => { stop(); data.subscription.unsubscribe(); };
   }, []);
 
-  const onSignedOut = useCallback(() => setLoginError(null), []);
-  const onRejected = useCallback((message: string) => setLoginError(message), []);
 
   return (
     <SafeAreaProvider>
@@ -40,7 +45,7 @@ export default function App() {
       {!fontsLoaded && !fontError || session === undefined ? (
         <ActivityIndicator color={colors.action} style={styles.root} />
       ) : session ? (
-        <AuthEntrance key={session.user.id}>{onReady => <SafeAreaView edges={['top', 'left', 'right']} style={styles.authenticatedScreen}><MeScreen onReady={onReady} onRejected={onRejected} onSignedOut={onSignedOut} /></SafeAreaView>}</AuthEntrance>
+        <AuthEntrance key={session.user.id}>{onReady => <SafeAreaView edges={['top', 'left', 'right']} style={styles.authenticatedScreen}><MeScreen onReady={onReady} /></SafeAreaView>}</AuthEntrance>
       ) : (
         <LoginScreen key={loginError ?? ''} error={loginError} />
       )}

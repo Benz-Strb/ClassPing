@@ -7,7 +7,8 @@ import { Pressable, Text } from '../ui/primitives';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { ApiError, apiFetch } from '../lib/api';
-import { discardCard, uploadPose, verifyIdentity } from '../lib/face';
+import { discardCached, uploadPose, verifyIdentity } from '../lib/face';
+import { nextShotDelay } from '../lib/enroll-pace';
 import type { FaceStatus, Pose } from '../lib/types';
 
 const POSES: Pose[] = ['front', 'left', 'right', 'up', 'down'];
@@ -58,7 +59,6 @@ interface Props {
   card: string | null;
   onCardRejected: (message: string) => void;
   onComplete: (status: FaceStatus) => void;
-  onUnauthorized: (message: string) => void;
   onSignOut: () => void;
 }
 
@@ -67,10 +67,9 @@ export function EnrollScreen({
   card,
   onCardRejected,
   onComplete,
-  onUnauthorized,
   onSignOut,
 }: Props) {
-  const [permission, requestPermission] = useCameraPermissions();
+  const [permission, requestPermission, getPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
   const window = useWindowDimensions();
   const [bounds, setBounds] = useState<{ width: number; height: number } | null>(null);
@@ -84,18 +83,28 @@ export function EnrollScreen({
   const [message, setMessage] = useState<string | null>(null);
   const [stopped, setStopped] = useState<string | null>(null);
   const busy = useRef(false);
-  const callbacks = useRef({ card, onCardRejected, onComplete, onUnauthorized });
-  callbacks.current = { card, onCardRejected, onComplete, onUnauthorized };
+  const callbacks = useRef({ card, onCardRejected, onComplete });
+  callbacks.current = { card, onCardRejected, onComplete };
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => setForeground(state === 'active'));
     return () => sub.remove();
   }, []);
 
+  // เปิดสิทธิ์กล้องในการตั้งค่าแล้วกลับมา ต้องถามสถานะใหม่เอง
+  const granted = permission?.granted;
+  useEffect(() => {
+    if (foreground && granted === false) void getPermission();
+  }, [foreground]);
+
   // ถ่ายแล้วส่งตรวจไปเรื่อยๆ ทีละรูป จนครบทุกท่าหรือเจอ error ที่ถ่ายใหม่ไม่ช่วย
   useEffect(() => {
     if (!ready || !foreground || stopped) return;
     let cancelled = false;
+    const pause = async (ms: number) => {
+      const until = Date.now() + ms;
+      while (!cancelled && Date.now() < until) await wait(100);
+    };
 
     (async () => {
       // รอบเก่าที่ยังรอ API อยู่ต้องจบก่อน จะได้ไม่ส่งซ้อนกัน
@@ -104,8 +113,11 @@ export function EnrollScreen({
         const pose = POSES.find((p) => !doneRef.current.includes(p));
         if (!pose || !camera.current) return;
         busy.current = true;
+        const startedAt = Date.now();
+        let shot: string | null = null;
         try {
           const photo = await camera.current.takePictureAsync({ quality: 0.7, shutterSound: false });
+          shot = photo.uri;
           if (cancelled) return;
           const { card: cardUri } = callbacks.current;
           if (pose === 'front' && !cardUri) {
@@ -116,7 +128,7 @@ export function EnrollScreen({
             pose === 'front' && cardUri
               ? await verifyIdentity(cardUri, photo)
               : await uploadPose(pose, photo);
-          if (pose === 'front') discardCard(cardUri);
+          if (pose === 'front') discardCached(cardUri);
           doneRef.current = status.done;
           setDone(status.done);
           setMessage(null);
@@ -124,8 +136,7 @@ export function EnrollScreen({
             callbacks.current.onComplete(status);
             return;
           }
-          // ให้เวลาเปลี่ยนท่า รูปที่ถ่ายเร็วไปจะยังเป็นท่าเดิมแล้วโดนตีกลับ
-          await wait(1200);
+          await pause(nextShotDelay(pose, 'passed', Date.now() - startedAt));
         } catch (e) {
           if (cancelled) return;
           if (e instanceof ApiError && (CARD_ERRORS.has(e.code) || e.code === 'IDENTITY_REQUIRED')) {
@@ -139,14 +150,16 @@ export function EnrollScreen({
           }
           if (e instanceof ApiError && e.status === 422) {
             setMessage(e.message);
-            // ตอนส่งบัตรไปด้วย เว้นจังหวะไม่ให้ส่งภาพบัตรซ้ำถี่ ๆ
-            if (pose === 'front') await wait(1200);
+            await pause(nextShotDelay(pose, 'retake', Date.now() - startedAt));
             continue;
           }
-          if (e instanceof ApiError && e.status === 401) {
-            callbacks.current.onUnauthorized(e.message);
-            return;
+          if (e instanceof ApiError && e.status === 429) {
+            setMessage(e.message);
+            await pause(nextShotDelay(pose, 'rate-limited', 0));
+            continue;
           }
+          // กลับไปหน้าเข้าสู่ระบบแล้ว
+          if (e instanceof ApiError && e.status === 401) return;
           // ลงทะเบียนครบจากเครื่องอื่นไปแล้ว
           if (e instanceof ApiError && e.code === 'ALREADY_ENROLLED') {
             const status = await apiFetch<FaceStatus>('/me/face').catch(() => null);
@@ -158,6 +171,7 @@ export function EnrollScreen({
           setStopped(e instanceof Error ? e.message : 'ส่งรูปไม่สำเร็จ');
           return;
         } finally {
+          discardCached(shot);
           busy.current = false;
         }
       }

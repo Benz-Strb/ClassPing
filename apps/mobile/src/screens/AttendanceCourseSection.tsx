@@ -1,6 +1,6 @@
 import { AttendanceMeter } from '../ui/StudyFeedback';
 import { cardSurface, colors, typography, workspace } from '../ui/theme';
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
 import { Pressable, Text, TextInput } from '../ui/primitives';
 import { apiGet } from "../lib/api";
@@ -45,7 +45,7 @@ const time = (value: string) =>
     minute: "2-digit",
   });
 
-export function AttendanceCourseSection({ courseId }: { courseId: string }) {
+export function AttendanceCourseSection({ courseId, refreshTick = 0 }: { courseId: string; refreshTick?: number }) {
   const [statusFilter, setStatusFilter] = useState<keyof typeof STATUS | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [kind, setKind] = useState("all");
@@ -57,10 +57,13 @@ export function AttendanceCourseSection({ courseId }: { courseId: string }) {
   const path = `/me/reports/attendance/${encodeURIComponent(courseId)}?${query}`;
   const [data, setData] = useState<CourseAttendance | null>(() => recall<CourseAttendance>(path) ?? null);
   const [error, setError] = useState<string | null>(null);
+  const shown = useRef(path);
 
   useEffect(() => {
     let active = true;
-    setData(recall<CourseAttendance>(path) ?? null);
+    // โหลดซ้ำวิชาเดิมไม่ต้องล้างจอ
+    setData((current) => recall<CourseAttendance>(path) ?? (shown.current === path ? current : null));
+    shown.current = path;
     setError(null);
     apiGet<CourseAttendance>(path)
       .then((result) => {
@@ -75,7 +78,7 @@ export function AttendanceCourseSection({ courseId }: { courseId: string }) {
     return () => {
       active = false;
     };
-  }, [path, reload]);
+  }, [path, reload, refreshTick]);
 
   const sessions = data?.student.sessions.filter(session => !statusFilter || session.status === statusFilter) ?? [];
   const summaries = [

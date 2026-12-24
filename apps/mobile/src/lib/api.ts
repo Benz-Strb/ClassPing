@@ -1,6 +1,7 @@
 import Constants from "expo-constants";
 import { defaultErrorText } from "./errors";
 import { expireResponses, forgetAll, FRESH_MS, reuse } from "./memory";
+import { endSession } from "./session";
 import { supabase } from "./supabase";
 
 export class ApiError extends Error {
@@ -51,7 +52,11 @@ export function apiGet<T>(path: string, freshMs = FRESH_MS): Promise<T> {
 }
 
 async function request<T>(path: string, init: RequestInit, timeoutMs: number): Promise<T> {
-  const { data } = await supabase.auth.getSession();
+  const { data, error } = await supabase.auth.getSession();
+  // ต่ออายุ token ไม่ได้เพราะเน็ตหลุด ยังเข้าสู่ระบบอยู่ ไม่ใช่หมดสิทธิ์
+  if (error?.name === "AuthRetryableFetchError") {
+    throw new ApiError(0, "NETWORK", "ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง");
+  }
   const token = data.session?.access_token;
 
   const headers = new Headers(init.headers);
@@ -83,11 +88,14 @@ async function request<T>(path: string, init: RequestInit, timeoutMs: number): P
   const body = await res.json().catch(() => null);
 
   if (!res.ok) {
-    throw new ApiError(
+    const failure = new ApiError(
       res.status,
       body?.error?.code ?? "HTTP_ERROR",
       body?.error?.message ?? defaultErrorText(res.status),
     );
+    // หมดสิทธิ์ใช้งานแล้ว ทุกหน้าต้องกลับไปเข้าสู่ระบบใหม่
+    if (res.status === 401 && failure.code === "UNAUTHORIZED") await endSession(failure.message);
+    throw failure;
   }
   if (!body || typeof body !== "object" || !("data" in body)) {
     throw new ApiError(res.status, "INVALID_RESPONSE", "เซิร์ฟเวอร์ตอบข้อมูลไม่ถูกต้อง ลองใหม่อีกครั้ง");

@@ -46,9 +46,13 @@ export function TimetableGrid({ rows, identity, disabled, inlinePreview = false 
         });
         output = new File(Paths.cache, `classping-timetable-${Date.now()}.png`);
         output.write(base64, { encoding: 'base64' });
-        const image = await ImageManipulator.manipulate(output.uri).resize({ width: grid.width * 2 }).renderAsync();
-        const png = await image.saveAsync({ format: SaveFormat.PNG });
-        rendered = new File(png.uri);
+        // รูปตารางใหญ่ คืนหน่วยความจำก่อนเปิดหน้าต่างแชร์
+        const context = ImageManipulator.manipulate(output.uri).resize({ width: grid.width * 2 });
+        try {
+          const image = await context.renderAsync();
+          try { rendered = new File((await image.saveAsync({ format: SaveFormat.PNG })).uri); }
+          finally { image.release(); }
+        } finally { context.release(); }
         await Sharing.shareAsync(rendered.uri, { mimeType: 'image/png', UTI: 'public.png', dialogTitle: 'บันทึกหรือแชร์ตารางเรียน' });
       }
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'บันทึกรูปไม่สำเร็จ กรุณาลองใหม่'); }

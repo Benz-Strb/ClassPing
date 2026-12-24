@@ -149,7 +149,7 @@ export function CoursesScreen({ active, refreshTick = 0, onEnrollmentChanged }: 
     {error && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.error}>{error}</Text><Pressable accessibilityRole="button" style={styles.back} onPress={() => setReload((value) => value + 1)}><Text style={styles.link}>ลองใหม่</Text></Pressable></View>}
     {!course && mode === 'timetable' && <SavedTimetableSection active={active} refreshTick={refreshTick + reload} />}
     {!data ? loading && <StudySkeleton label="กำลังโหลดรายวิชา" /> : course ? <>
-      <AttendanceCourseSection key={course.id} courseId={course.id} />
+      <AttendanceCourseSection key={course.id} courseId={course.id} refreshTick={refreshTick + reload} />
       <Text style={styles.heading}>คาบเรียนและสอบ · 7 วัน</Text>
       {sessionList()}
     </> : mode === 'courses' ? <>

@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Pressable, Text, ScrollView } from '../ui/primitives';
 import * as ImagePicker from 'expo-image-picker';
-import { discardCard, prepareCard } from '../lib/face';
+import { discardCached, prepareCard } from '../lib/face';
 
 const STEPS = [
   'เปิดบัตรนักศึกษาออนไลน์ในแอปของมหาวิทยาลัย',
@@ -34,7 +34,7 @@ export function IdentityScreen({ error, onPicked, onSignOut }: Props) {
       if (!asset) return;
       const card = await prepareCard(asset);
       // สำเนาที่ตัวเลือกรูปคัดลอกมาไม่ใช้แล้ว
-      discardCard(asset.uri);
+      discardCached(asset.uri);
       onPicked(card);
     } catch {
       setProblem('เปิดภาพไม่สำเร็จ ลองเลือกใหม่อีกครั้ง');

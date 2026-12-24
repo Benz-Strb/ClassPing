@@ -4,8 +4,8 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Pressable, Text } from '../ui/primitives';
 import { decideScreen, canEnrollFace } from "../lib/access";
 import { ApiError, apiFetch, apiGet } from "../lib/api";
-import { discardCard } from "../lib/face";
-import { supabase } from "../lib/supabase";
+import { discardCached } from "../lib/face";
+import { endSession } from "../lib/session";
 import type { FaceStatus, Me } from "../lib/types";
 import { ConsentScreen } from "./ConsentScreen";
 import { StudentNavigator } from "./StudentNavigator";
@@ -15,15 +15,11 @@ import { WebOnlyScreen } from "./WebOnlyScreen";
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 interface Props {
-  // เด้งกลับหน้า login พร้อมข้อความ
-  onRejected: (message: string) => void;
-  // ออกจากระบบตามปกติ ให้ล้างข้อความเก่าที่หน้า login
-  onSignedOut?: () => void;
   onReady?: (success: boolean) => void;
 }
 
 // นักศึกษาต้องยินยอมก่อน ยืนยันบัตร แล้วถ่ายรูปให้ครบ ถึงจะเห็นข้อมูลบัญชี
-export function MeScreen({ onRejected, onSignedOut, onReady }: Props) {
+export function MeScreen({ onReady }: Props) {
   const [me, setMe] = useState<Me | null>(null);
   const [face, setFace] = useState<FaceStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -40,12 +36,11 @@ export function MeScreen({ onRejected, onSignedOut, onReady }: Props) {
   cardRef.current = card;
 
   // ภาพบัตรที่ค้างอยู่ต้องไม่ติดเครื่องเมื่อออกจากระบบกลางทาง
-  useEffect(() => () => discardCard(cardRef.current), []);
+  useEffect(() => () => discardCached(cardRef.current), []);
 
   const signOut = () => {
-    discardCard(cardRef.current);
-    onSignedOut?.();
-    return supabase.auth.signOut();
+    discardCached(cardRef.current);
+    return endSession();
   };
 
   // ดึงสถานะใหม่ เช่นแอดมินรีเซ็ตใบหน้าหรือถอนความยินยอม
@@ -75,8 +70,9 @@ export function MeScreen({ onRejected, onSignedOut, onReady }: Props) {
       setFace(status);
     })().catch(async (e: unknown) => {
       if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
-        await supabase.auth.signOut();
-        onRejected(
+        // 401 ออกจากระบบให้แล้วตอนเรียก API
+        if (e.status === 401) return;
+        await endSession(
           e.code === "DOMAIN_NOT_ALLOWED"
             ? "ใช้ได้เฉพาะเมล @dpu.ac.th"
             : e.message,
@@ -85,7 +81,7 @@ export function MeScreen({ onRejected, onSignedOut, onReady }: Props) {
       }
       setError(e instanceof Error ? e.message : "เรียกระบบไม่สำเร็จ");
     });
-  }, [onRejected, attempt]);
+  }, [attempt]);
 
   if (error) {
     return (
@@ -151,7 +147,7 @@ export function MeScreen({ onRejected, onSignedOut, onReady }: Props) {
         done={face.verified ? face.done : []}
         card={face.verified ? null : card}
         onCardRejected={(message) => {
-          discardCard(card);
+          discardCached(card);
           setFace({ ...face, verified: false });
           setCard(null);
           setCardError(message);
@@ -160,10 +156,6 @@ export function MeScreen({ onRejected, onSignedOut, onReady }: Props) {
           setFace(status);
           // ยืนยันบัตรแล้วชื่อไทย คณะ สาขาเปลี่ยน ดึงข้อมูลบัญชีใหม่
           void refresh();
-        }}
-        onUnauthorized={async (message) => {
-          await supabase.auth.signOut();
-          onRejected(message);
         }}
         onSignOut={signOut}
       /></SafeAreaView>
