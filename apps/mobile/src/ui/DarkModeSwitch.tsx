@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
-import { Animated, Easing, StyleSheet } from 'react-native';
+import { Animated, StyleSheet } from 'react-native';
 import { setScheme, useScheme, useT } from '../lib/preferences';
 import { AppIcon } from './AppIcon';
+import { useSlide } from './motion';
 import { Pressable, Text } from './primitives';
 import { themed, useTheme } from './theme';
 
@@ -12,13 +12,8 @@ export function DarkModeSwitch() {
   const { colors } = useTheme();
   const t = useT();
   const dark = useScheme() === 'dark';
-  const [slide] = useState(() => new Animated.Value(dark ? 1 : 0));
-  useEffect(() => {
-    const animation = Animated.timing(slide, { toValue: dark ? 1 : 0, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true });
-    animation.start();
-    return () => animation.stop();
-  }, [dark, slide]);
-  return <Pressable accessibilityRole="switch" accessibilityLabel={t('โหมดมืด')} accessibilityState={{ checked: dark }} onPress={() => setScheme(dark ? 'light' : 'dark')} style={styles.row}>
+  const slide = useSlide(dark ? 1 : 0);
+  return <Pressable still accessibilityRole="switch" accessibilityLabel={t('โหมดมืด')} accessibilityState={{ checked: dark }} onPress={() => setScheme(dark ? 'light' : 'dark')} style={styles.row}>
     <AppIcon name="moon" size={18} color={colors.muted} />
     <Text style={styles.label}>{t('โหมดมืด')}</Text>
     <Animated.View style={[styles.track, dark && styles.trackOn]}>

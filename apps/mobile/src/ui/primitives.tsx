@@ -1,9 +1,10 @@
-import { Children, cloneElement, isValidElement, forwardRef, createContext, useContext, useState, type ComponentRef } from 'react';
+import { Children, cloneElement, isValidElement, forwardRef, createContext, useContext, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   Text as NativeText, TextInput as NativeTextInput, ScrollView as NativeScrollView, Pressable as NativePressable,
-  ActivityIndicator, StyleSheet, useWindowDimensions, type ActivityIndicatorProps, type TextProps, type TextInputProps, type ScrollViewProps, type PressableProps,
+  ActivityIndicator, Animated, StyleSheet, useWindowDimensions, type ActivityIndicatorProps, type TextProps, type TextInputProps, type ScrollViewProps, type PressableProps,
 } from 'react-native';
 import { isLoaded } from 'expo-font';
+import { MOTION, SETTLE, useReducedMotion } from './motion';
 import { layout, themed, useTheme } from './theme';
 
 const InactiveControl = createContext(false);
@@ -30,17 +31,35 @@ export function Text({ style, children, ...props }: TextProps) {
   return <NativeText {...props} style={[styles.text, { lineHeight }, style, inactive && {color: colors.muted}, CHINESE.test(content) ? null : fontStyle(style, latin)]}>{children}</NativeText>;
 }
 
-export const Pressable = forwardRef<ComponentRef<typeof NativePressable>, PressableProps>(function Pressable({ style, children, disabled, accessibilityState, ...props }, ref) {
+const AnimatedPressable = Animated.createAnimatedComponent(NativePressable);
+
+// กดแล้วยุบลงเล็กน้อย ใส่ still เมื่อปุ่มนั้นมี motion ของตัวเองหรือเป็นแถวเต็มความกว้าง
+export const Pressable = forwardRef<ComponentRef<typeof NativePressable>, PressableProps & { still?: boolean }>(function Pressable({ style, children, disabled, accessibilityState, still, onPressIn, onPressOut, ...props }, ref) {
   const styles = useStyles();
   const { colors } = useTheme();
   const inactive = disabled || accessibilityState?.disabled;
-  return <NativePressable ref={ref} accessibilityRole="button" {...props} disabled={inactive} accessibilityState={accessibilityState} style={state => [styles.target, typeof style === 'function' ? style(state) : style, state.pressed && !inactive && styles.pressed, inactive && styles.disabled]}>
-    {state => <InactiveControl.Provider value={!!inactive}>{Children.map(typeof children === 'function' ? children(state) : children, child => {
+  const reduced = useReducedMotion();
+  const [held, setHeld] = useState(false);
+  const pressed = held && !inactive;
+  const [scale] = useState(() => new Animated.Value(1));
+  const shrunk = pressed && !still && !reduced;
+  const wasShrunk = useRef(false);
+  useEffect(() => {
+    if (wasShrunk.current === shrunk) return;
+    wasShrunk.current = shrunk;
+    const animation = Animated.timing(scale, { toValue: shrunk ? 0.97 : 1, duration: shrunk ? MOTION.press : MOTION.release, easing: SETTLE, useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [scale, shrunk]);
+  const state = { pressed, hovered: false };
+  return <AnimatedPressable ref={ref} accessibilityRole="button" {...props} disabled={inactive} accessibilityState={accessibilityState} onPressIn={event => { setHeld(true); onPressIn?.(event); }} onPressOut={event => { setHeld(false); onPressOut?.(event); }}
+    style={[styles.target, typeof style === 'function' ? style(state) : style, pressed && styles.pressed, inactive && styles.disabled, !still && { transform: [{ scale }] }]}>
+    <InactiveControl.Provider value={!!inactive}>{Children.map(typeof children === 'function' ? children(state) : children, child => {
       if (!inactive) return child;
       if (isValidElement<ActivityIndicatorProps>(child) && child.type === ActivityIndicator) return cloneElement(child, { color: colors.muted });
       return child;
-    })}</InactiveControl.Provider>}
-  </NativePressable>;
+    })}</InactiveControl.Provider>
+  </AnimatedPressable>;
 });
 
 export const TextInput = forwardRef<ComponentRef<typeof NativeTextInput>, TextInputProps>(function TextInput({ style, onFocus, onBlur, placeholderTextColor, ...props }, ref) {

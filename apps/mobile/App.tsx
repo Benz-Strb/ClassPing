@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Animated, Easing, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Animated, Easing, StyleSheet, View } from 'react-native';
 import { useFonts } from 'expo-font';
 import { fontAssets, themed, useTheme } from './src/ui/theme';
+import { useReducedMotion } from './src/ui/motion';
 import { StatusBar } from 'expo-status-bar';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './src/lib/supabase';
@@ -18,23 +19,17 @@ function useLookChange(onLogin: boolean) {
   const look = `${useLang()} ${useScheme()}`;
   const shown = useRef(look);
   const [opacity] = useState(() => new Animated.Value(1));
-  const reduced = useRef(true);
-  useEffect(() => {
-    let active = true;
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', value => { reduced.current = value; });
-    AccessibilityInfo.isReduceMotionEnabled().then(value => { if (active) reduced.current = value; }).catch(() => {});
-    return () => { active = false; subscription.remove(); };
-  }, []);
+  const reduced = useReducedMotion();
   useLayoutEffect(() => {
     if (shown.current === look) return;
     const modeChanged = shown.current.split(' ')[1] !== look.split(' ')[1];
     shown.current = look;
-    if (reduced.current || onLogin) return;
+    if (reduced || onLogin) return;
     opacity.setValue(modeChanged ? 0 : 0.25);
     const animation = Animated.timing(opacity, { toValue: 1, duration: modeChanged ? 480 : 360, easing: Easing.out(Easing.quad), useNativeDriver: true });
     animation.start();
     return () => { animation.stop(); opacity.setValue(1); };
-  }, [look, onLogin, opacity]);
+  }, [look, onLogin, opacity, reduced]);
   return opacity;
 }
 

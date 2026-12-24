@@ -49,9 +49,9 @@ export function LanguageMenu({ reduced, disabled }: { reduced: boolean; disabled
   }, [open]);
 
   return <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-    {open && <Pressable accessible={false} tabIndex={-1} style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />}
+    {open && <Pressable still accessible={false} tabIndex={-1} style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />}
     <View pointerEvents="box-none" style={[styles.corner, { top: top + 8, right: right + 16 }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${t('ภาษา')}: ${LANGUAGES.find(item => item.code === lang)?.name}`} accessibilityState={{ expanded: open, disabled }} disabled={disabled} onPress={() => setOpen(!open)} style={({ pressed }) => [styles.trigger, (open || pressed) && styles.triggerActive]}>
+      <Pressable still accessibilityRole="button" accessibilityLabel={`${t('ภาษา')}: ${LANGUAGES.find(item => item.code === lang)?.name}`} accessibilityState={{ expanded: open, disabled }} disabled={disabled} onPress={() => setOpen(!open)} style={({ pressed }) => [styles.trigger, (open || pressed) && styles.triggerActive]}>
         <Animated.View style={{ transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }}><AppIcon name="globe" size={20} color="#FFFFFF" /></Animated.View>
         <TextSwap id={lang} reduced={reduced}><Text maxFontSizeMultiplier={1.3} style={styles.code}>{SHORT[lang]}</Text></TextSwap>
       </Pressable>
@@ -66,7 +66,7 @@ export function LanguageMenu({ reduced, disabled }: { reduced: boolean; disabled
             opacity: unfold.interpolate({ inputRange: [0, from, from + 0.5, 1], outputRange: [0, 0, 1, 1] }),
             transform: [{ translateY: unfold.interpolate({ inputRange: [0, from, 1], outputRange: [-8, -8, 0] }) }],
           }}>
-            <Pressable accessibilityRole="radio" accessibilityState={{ checked: selected }} onPress={() => { setLang(item.code); setOpen(false); }} style={({ pressed }) => [styles.option, selected && styles.selected, pressed && styles.pressed]}>
+            <Pressable still accessibilityRole="radio" accessibilityState={{ checked: selected }} onPress={() => { setLang(item.code); setOpen(false); }} style={({ pressed }) => [styles.option, selected && styles.selected, pressed && styles.pressed]}>
               <Text maxFontSizeMultiplier={1.4} style={[styles.name, selected && styles.selectedName]}>{item.name}</Text>
               {selected && <AppIcon name="check" size={18} color="#A9CDEC" />}
             </Pressable>

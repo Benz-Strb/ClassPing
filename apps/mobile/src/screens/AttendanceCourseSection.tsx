@@ -2,6 +2,7 @@ import { AttendanceMeter } from '../ui/StudyFeedback';
 import { themed, useTheme } from '../ui/theme';
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
+import { Reveal } from '../ui/motion';
 import { Pressable, Text, TextInput } from '../ui/primitives';
 import { apiGet } from "../lib/api";
 import { expireResponses, recall } from "../lib/memory";
@@ -95,7 +96,7 @@ export function AttendanceCourseSection({ courseId, refreshTick = 0 }: { courseI
   return (
     <View style={{ gap: 16, marginTop: 16 }}>
       <Text accessibilityRole="header" style={styles.heading}>{t("ผลเข้าเรียนของฉัน")}</Text>
-      {data && <View style={styles.summary}>
+      {data && <Reveal style={styles.summary}>
         <Text style={styles.rate}>{t(`อัตราเข้าเรียน ${formatRate(data.student.counts, data.student.attendanceRate)}`)}</Text>
         <AttendanceMeter rate={data.student.attendanceRate} confirmed={data.student.counts.total - data.student.counts.pending} />
         <View style={styles.stats}>
@@ -104,12 +105,12 @@ export function AttendanceCourseSection({ courseId, refreshTick = 0 }: { courseI
           </Pressable>)}
         </View>
         <Text style={styles.note}>{t(`รอตรวจ ${data.student.counts.pending} คาบ · ยังไม่ใช่ผลยืนยัน`)}</Text>
-      </View>}
+      </Reveal>}
       <View style={styles.toolbar}>
         <Pressable accessibilityState={{ selected: statusFilter === null }} onPress={() => setStatusFilter(null)} style={styles.filterButton}><Text style={styles.link}>{t("ทั้งหมด")}</Text></Pressable>
         <Pressable accessibilityState={{ expanded: filtersOpen }} onPress={() => setFiltersOpen(value => !value)} style={styles.filterButton}><Text style={styles.link}>{t(filtersOpen ? 'ซ่อนตัวกรอง' : 'กรองวัน / ประเภทคาบ')}</Text></Pressable>
       </View>
-      {filtersOpen && <View style={styles.filters}>
+      {filtersOpen && <Reveal rise={-8} style={styles.filters}>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
         {[
           ["all", t("ทั้งหมด")],
@@ -176,7 +177,7 @@ export function AttendanceCourseSection({ courseId, refreshTick = 0 }: { courseI
         <Text style={{ color: colors.action, padding: 8 }}>{t("แสดงผล / โหลดใหม่")}</Text>
       </Pressable>
       {filterError && <Text accessibilityRole="alert" style={{ color: colors.danger }}>{t(filterError)}</Text>}
-      </View>}
+      </Reveal>}
       {error && (
         <View style={styles.filters}><Text accessibilityRole="alert" style={{ color: colors.danger }}>{t(error)}</Text><Pressable style={styles.filterButton} onPress={() => setReload(value => value + 1)}><Text style={styles.link}>{t("ลองใหม่")}</Text></Pressable></View>
       )}
@@ -190,8 +191,9 @@ export function AttendanceCourseSection({ courseId, refreshTick = 0 }: { courseI
           {sessions.length === 0 && (
             <Text>{t("ไม่มีคาบตามสถานะหรือตัวกรองที่เลือก")}</Text>
           )}
-          {sessions.map((session) => (
-            <View
+          {sessions.map((session, index) => (
+            <Reveal
+              order={index}
               key={session.sessionId}
               style={{
                 backgroundColor: colors.surface,
@@ -227,7 +229,7 @@ export function AttendanceCourseSection({ courseId, refreshTick = 0 }: { courseI
               ) : (
                 <Text>{t("ไม่มีภาพเช็กชื่อ")}</Text>
               )}
-            </View>
+            </Reveal>
           ))}
           <Text style={{ color: colors.muted }}>{t("หากภาพหมดอายุ ให้กดโหลดใหม่")}</Text>
         </>

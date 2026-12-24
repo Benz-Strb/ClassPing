@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef} from 'react';
-import {AccessibilityInfo, Animated, Easing, ScrollView, StyleSheet, View, type LayoutChangeEvent} from 'react-native';
+import {Animated, Easing, ScrollView, StyleSheet, View, type LayoutChangeEvent} from 'react-native';
 import Svg, {Path} from 'react-native-svg';
+import {MOTION, SETTLE, useReducedMotion} from './motion';
 import {Pressable, Text} from './primitives';
 import { themed, useTheme } from './theme';
 import { useT } from '../lib/preferences';
@@ -38,12 +39,13 @@ function TabItem({item, selected, localIndicator, wide, motion, onPress, onLayou
   const animatePress = (pressed: boolean) => {
     if (!motion) return;
     Animated.timing(press, {
-      toValue: pressed ? 0.9 : 1, duration: pressed ? 90 : 150,
+      toValue: pressed ? 0.9 : 1, duration: pressed ? MOTION.press : MOTION.release,
       easing: Easing.out(Easing.cubic), useNativeDriver: true,
     }).start();
   };
 
   return <Pressable
+    still
     accessibilityRole="tab"
     accessibilityLabel={t(item.label)}
     accessibilityState={{selected}}
@@ -68,7 +70,7 @@ export function StudentTabBar({tab, wide, bottom, onNavigate}: {tab: Tab; wide: 
   const [indicator] = useState(() => new Animated.Value(0));
   const previousTab = useRef<Tab | null>(null);
   const target = wide ? undefined : centers[tab];
-  const [motion, setMotion] = useState(false);
+  const motion = !useReducedMotion();
   useLayoutEffect(() => {
     if (target === undefined) {
       previousTab.current = null;
@@ -81,25 +83,11 @@ export function StudentTabBar({tab, wide, bottom, onNavigate}: {tab: Tab; wide: 
       return;
     }
     const animation = Animated.timing(indicator, {
-      toValue: target, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+      toValue: target, duration: MOTION.slide, easing: SETTLE, useNativeDriver: true,
     });
     animation.start();
     return () => animation.stop();
   }, [indicator, motion, tab, target]);
-  useEffect(() => {
-    let pending = true;
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', reduced => {
-      pending = false;
-      setMotion(!reduced);
-    });
-    AccessibilityInfo.isReduceMotionEnabled().then(reduced => {
-      if (pending) setMotion(!reduced);
-    }).catch(() => {});
-    return () => {
-      pending = false;
-      subscription.remove();
-    };
-  }, []);
   const revealSelected = useCallback(() => {
     if (wide && positions.current[tab] !== undefined) scroll.current?.scrollTo({y: Math.max(0, positions.current[tab]! - 8), animated: false});
   }, [tab, wide]);

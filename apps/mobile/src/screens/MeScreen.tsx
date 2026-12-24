@@ -1,6 +1,7 @@
 import { themed, useTheme } from '../ui/theme';
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { Page } from '../ui/motion';
 import { Pressable, Text } from '../ui/primitives';
 import { decideScreen, canEnrollFace } from "../lib/access";
 import { ApiError, apiFetch, apiGet } from "../lib/api";
@@ -124,23 +125,23 @@ export function MeScreen({ onReady }: Props) {
   });
 
   if (screen === "consent") {
-    return <SafeAreaView edges={['bottom']} style={styles.screen}><ConsentScreen
+    return <SafeAreaView edges={['bottom']} style={styles.screen}><Page key="consent" from={1}><ConsentScreen
       onAccepted={setMe}
       onContinueWithout={() => setConsentDeclined(true)}
       onSignOut={signOut}
-    /></SafeAreaView>;
+    /></Page></SafeAreaView>;
   }
 
   if (screen === "identity") {
     return (
-      <SafeAreaView edges={['bottom']} style={styles.screen}><IdentityScreen
+      <SafeAreaView edges={['bottom']} style={styles.screen}><Page key="identity" from={1}><IdentityScreen
         error={cardError}
         onPicked={(uri) => {
           setCard(uri);
           setCardError(null);
         }}
         onSignOut={signOut}
-      /></SafeAreaView>
+      /></Page></SafeAreaView>
     );
   }
 

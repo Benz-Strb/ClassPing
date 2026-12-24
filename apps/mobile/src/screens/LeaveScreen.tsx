@@ -2,6 +2,7 @@ import { SelectField } from '../ui/SelectField';
 import { themed, useTheme } from '../ui/theme';
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, RefreshControl, StyleSheet, View } from 'react-native';
+import { Page, Reveal } from "../ui/motion";
 import { Pressable, ScrollView, Text, TextInput } from '../ui/primitives';
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
@@ -289,7 +290,7 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
   }
 
   return (
-    <ScrollView
+    <Page from={0}><ScrollView
       automaticallyAdjustKeyboardInsets
       contentContainerStyle={styles.container}
       keyboardShouldPersistTaps="handled"
@@ -340,8 +341,7 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
         </>}
 
         {selectedSessions.map(session => (
-          <Pressable
-            key={session.id}
+          <Reveal key={session.id}><Pressable
             style={styles.secondary}
             disabled={busy || reading}
             accessibilityRole="button"
@@ -349,7 +349,7 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
             onPress={() => setSessionIds(current => current.filter(id => id !== session.id))}
           >
             <Text>{t(`${formatLeaveSession(session)} · นำออก`)}</Text>
-          </Pressable>
+          </Pressable></Reveal>
         ))}
 
         <SelectField
@@ -368,7 +368,7 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
           }}
           disabled={busy || reading}
         />
-        {evidence && <Text accessibilityLiveRegion="polite">{t(`ไฟล์ที่เลือก: ${evidence.fileName}`)}</Text>}
+        {evidence && <Reveal key={evidence.uri}><Text accessibilityLiveRegion="polite">{t(`ไฟล์ที่เลือก: ${evidence.fileName}`)}</Text></Reveal>}
         <Text style={styles.help}>{t("รองรับ PDF, JPG และ PNG ขนาดไม่เกิน 25 MB · แนบได้ครั้งละ 1 ไฟล์")}</Text>
         {reading ? (
           <View style={styles.readingStatus}>
@@ -423,9 +423,9 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
           </View>
         ))}
 
-        {error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
+        {error && <Reveal key={error}><Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text></Reveal>}
         {wrongName && !reading && <Text style={styles.help}>{t("ส่งไม่ได้ เพราะชื่อในหลักฐานไม่ตรงกับบัญชี กรุณาแนบไฟล์ใหม่")}</Text>}
-        {sent && !error && <Text accessibilityLiveRegion="polite" style={styles.sent}>{t("ส่งคำขอลาแล้ว")}</Text>}
+        {sent && !error && <Reveal><Text accessibilityLiveRegion="polite" style={styles.sent}>{t("ส่งคำขอลาแล้ว")}</Text></Reveal>}
         <Pressable
           style={[styles.primary, (busy || reading || wrongName) && styles.disabled]}
           onPress={submit}
@@ -443,8 +443,8 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
       {requests.length === 0 ? (
         <Text style={styles.help}>{t("ยังไม่มีคำขอลา")}</Text>
       ) : (
-        requests.map((request) => (
-          <View key={request.id} style={styles.card}>
+        requests.map((request, index) => (
+          <Reveal key={request.id} order={index} style={styles.card}>
             <View style={styles.requestHeader}>
               <Text style={styles.requestTitle}>
                 {request.session.courseCode}
@@ -464,10 +464,10 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
             {request.reviewNote && (
               <Text>{t(`หมายเหตุจากอาจารย์: ${request.reviewNote}`)}</Text>
             )}
-          </View>
+          </Reveal>
         ))
       )}
-    </ScrollView>
+    </ScrollView></Page>
   );
 }
 

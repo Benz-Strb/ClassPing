@@ -5,6 +5,7 @@ import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { ApiError, apiGet } from '../lib/api';
 import { recall } from '../lib/memory';
 import type { StudentStudies } from '../lib/types';
+import { Reveal } from '../ui/motion';
 import { Pressable, Text } from '../ui/primitives';
 import { themed } from '../ui/theme';
 import { useT } from '../lib/preferences';
@@ -27,13 +28,13 @@ export function HomeStudies({ refreshTick = 0, onOpenCourses, onOpenAccount }: {
   return <View style={styles.section}>
     <SectionHeading icon="calendar">{t("คาบเรียนวันนี้")}</SectionHeading>
     {error !== null && <View style={styles.feedback}><Text style={styles.muted}>{t(error === 403 ? 'บัญชีนี้ยังไม่มีสิทธิ์ดูตารางเรียน' : 'ยังโหลดตารางเรียนไม่ได้ กรุณาลองอีกครั้ง')}</Text><Pressable onPress={error === 403 ? onOpenAccount : () => setRevision(value => value + 1)} style={styles.retry}><Text style={styles.retryText}>{t(error === 403 ? 'ตรวจสอบบัญชี' : 'ลองใหม่')}</Text></Pressable></View>}
-    {error === 403 ? null : !data ? error === null && <StudySkeleton label={t("กำลังโหลดคาบเรียน")} /> : sessions.length ? sessions.map(session => {
+    {error === 403 ? null : !data ? error === null && <StudySkeleton label={t("กำลังโหลดคาบเรียน")} /> : sessions.length ? sessions.map((session, index) => {
       const course = data.courses.find(item => item.id === session.courseId);
-      return <Pressable key={session.id} onPress={onOpenCourses} style={[styles.lesson, fontScale > 1.6 && styles.lessonStacked]} accessibilityLabel={t(`ดูรายละเอียด ${course?.code ?? t('รายวิชา')}`)}>
+      return <Reveal key={session.id} order={index}><Pressable onPress={onOpenCourses} style={[styles.lesson, fontScale > 1.6 && styles.lessonStacked]} accessibilityLabel={t(`ดูรายละเอียด ${course?.code ?? t('รายวิชา')}`)}>
         <View style={[styles.time, fontScale > 1.6 && styles.timeExpanded]}><Text style={styles.startTime}>{time(session.startsAt)}</Text><Text style={styles.muted}>{time(session.endsAt)}</Text></View>
         <View style={styles.details}><Text style={styles.code}>{course?.code}{t(course?.section ? ` · กลุ่ม ${course.section}` : '')}</Text><Text style={styles.courseName}>{course?.name}</Text><Text style={styles.muted}>{session.roomName || t('ยังไม่ระบุห้อง')} · {t(session.kind === 'exam' ? 'คาบสอบ' : 'คาบเรียน')}</Text></View>
-      </Pressable>;
-    }) : <View style={styles.empty}><Text style={styles.muted}>{t("วันนี้ไม่มีคาบเรียนหรือสอบ")}</Text></View>}
+      </Pressable></Reveal>;
+    }) : <Reveal style={styles.empty}><Text style={styles.muted}>{t("วันนี้ไม่มีคาบเรียนหรือสอบ")}</Text></Reveal>}
   </View>;
 }
 

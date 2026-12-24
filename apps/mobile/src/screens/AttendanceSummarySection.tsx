@@ -3,6 +3,7 @@ import { themed, useTheme } from '../ui/theme';
 import { useEffect, useState } from "react";
 import { StudySkeleton, AttendanceMeter } from '../ui/StudyFeedback';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Reveal } from "../ui/motion";
 import { Pressable, Text } from '../ui/primitives';
 import { ApiError, apiGet } from "../lib/api";
 import { recall } from "../lib/memory";
@@ -121,14 +122,14 @@ export function AttendanceSummarySection({
         </View>
       ) : (
         <>
-          {mode === "summary" && <View style={styles.overallCard}>
+          {mode === "summary" && <Reveal order={1} style={styles.overallCard}>
             <View style={styles.overallHeading}><Text style={styles.cardLabel}>{t("อัตราการเข้าเรียนรวม")}</Text><Text style={styles.rate}>{t(formatRate(data.summary.counts, data.summary.attendanceRate))}</Text></View>
             <AttendanceMeter rate={data.summary.attendanceRate} confirmed={data.summary.counts.total - data.summary.counts.pending} />
             <StatusCounts counts={data.summary.counts} />
             <Text style={styles.muted}>
               {t("รอตรวจยังไม่ใช่ผลยืนยันการเข้าเรียน")}
             </Text>
-          </View>}
+          </Reveal>}
 
           {mode === "courses" && data.courses.map(({ course, counts }) => (
             <View key={course.id} style={styles.courseCard}>

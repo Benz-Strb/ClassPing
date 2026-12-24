@@ -14,6 +14,7 @@ import { CoursesScreen } from './CoursesScreen';
 import { DocumentsScreen } from './DocumentsScreen';
 import { AccountScreen } from './AccountScreen';
 import {StudentTabBar, TABS, type Tab} from '../ui/StudentTabBar';
+import { Scene, useDirection } from '../ui/motion';
 import { useT } from '../lib/preferences';
 
 
@@ -40,6 +41,7 @@ export function StudentNavigator({ me, face, onEnroll, onRefresh, onSignOut }: {
     return () => subscription.remove();
   }, []);
   const [tab, setTab] = useState<Tab>('home');
+  const from = useDirection(TABS.findIndex(({ key }) => key === tab));
   const [visited, setVisited] = useState<Set<Tab>>(() => new Set(['home']));
   const { width, height } = useWindowDimensions();
   const { bottom } = useSafeAreaInsets();
@@ -77,7 +79,7 @@ export function StudentNavigator({ me, face, onEnroll, onRefresh, onSignOut }: {
         <View style={styles.brandGroup} accessible accessibilityLabel="ClassPing"><View style={styles.brandMark}><Svg width={25} height={25} viewBox="0 0 64 64" fill="none" accessible={false}><Path d="M43 16a22 22 0 1 0 5 31m-24-16 8 8 19-22" stroke={colors.ink} strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" /></Svg></View><Text style={styles.wordmark}>ClassPing</Text></View>
         <Pressable accessibilityLabel={t("เปิดข้อมูลบัญชี")} onPress={() => navigate('account')} style={styles.avatarButton}><ProfileAvatar user={me} style={styles.avatar} textStyle={styles.avatarText} /></Pressable>
       </View>
-      {TABS.map(({ key }) => visited.has(key) && <View key={key} style={[styles.scene, tab !== key && styles.hidden]} accessibilityElementsHidden={tab !== key} importantForAccessibility={tab === key ? 'auto' : 'no-hide-descendants'}>
+      {TABS.map(({ key }) => visited.has(key) && <Scene key={key} shown={tab === key} from={from}>
         {key === 'home' && <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={pulling} tintColor={colors.action} onRefresh={() => { expireResponses(); setPulling(true); setPullTick((value) => value + 1); }} />}>
           <View style={styles.greeting}>
             <Text accessibilityRole="header" maxFontSizeMultiplier={1.8} style={styles.homeName}>{t("วันนี้ของคุณ")}</Text>
@@ -102,7 +104,7 @@ export function StudentNavigator({ me, face, onEnroll, onRefresh, onSignOut }: {
         {key === 'courses' && <CoursesScreen active={tab === 'courses'} refreshTick={focusTick + pullTick} onEnrollmentChanged={() => setFocusTick(value => value + 1)} />}
         {key === 'leave' && <DocumentsScreen active={tab === 'leave'} focusTick={focusTick} onTimetableImported={() => setFocusTick(value => value + 1)} />}
         {key === 'account' && <AccountScreen me={me} face={face} banner={enrollBanner} onSignOut={onSignOut} />}
-      </View>)}
+      </Scene>)}
     </View>
     <StudentTabBar tab={tab} wide={wide} bottom={bottom} onNavigate={navigate} />
   </View>;
@@ -116,8 +118,6 @@ const useStyles = themed(({ workspace, colors, typography, cardSurface }) => Sty
   brandGroup: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
   wordmark: { fontSize: 19, fontWeight: '700', letterSpacing: -0.45, color: workspace.title },
   brandMark: { width: 36, height: 36, borderRadius: 12, backgroundColor: colors.actionFill, alignItems: 'center', justifyContent: 'center' },
-  scene: { flex: 1 },
-  hidden: { display: 'none' },
   content: { paddingTop: 18, gap: 16, flexGrow: 1, width: '100%', maxWidth: 1040, alignSelf: 'center', paddingBottom: 32 },
   avatarButton: { width: 48, height: 48, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
   avatar: { width: 44, height: 44, flexShrink: 0, borderRadius: 22, backgroundColor: colors.selected, alignItems: 'center', justifyContent: 'center' },
