@@ -41,7 +41,7 @@ export function WeeklyTimetable({ rows, title }: { rows: TimetableEntry[]; title
   }
 
   const picture = <Image unoptimized src={src} width={grid.width} height={grid.height}
-    alt={title} className="h-auto w-full rounded-xl border border-cp-border bg-white" />;
+    alt={title} className="h-auto w-full rounded-xl border border-cp-border bg-white cp-paper" />;
   return (
     <section aria-label={title} className="min-w-0">
       <div className={ui.sectionHeader}>

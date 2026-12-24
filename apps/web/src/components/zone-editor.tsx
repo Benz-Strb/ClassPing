@@ -77,7 +77,7 @@ function PresetSelect({ id, value, presets, empty, onChange }: { id: string; val
 // กรอบบนภาพเป็น % ของภาพ (ภาพแสดงเต็มความกว้าง ไม่มีขอบว่าง)
 function RectBox({ rect, label, active }: { rect: ZoneRect; label: string; active: boolean }) {
   return <div className={`pointer-events-none absolute border-2 ${active ? "border-cp-late" : "border-[#a9cceb]"}`} style={{ left: `${rect.x1 * 100}%`, top: `${rect.y1 * 100}%`, width: `${(rect.x2 - rect.x1) * 100}%`, height: `${(rect.y2 - rect.y1) * 100}%` }}>
-    <span className={`absolute left-0 top-0 px-1.5 text-sm font-semibold text-cp-ink ${active ? "bg-cp-late" : "bg-[#a9cceb]"}`}>{label}</span>
+    <span className={`absolute left-0 top-0 px-1.5 text-sm font-semibold text-cp-on-bright ${active ? "bg-cp-late" : "bg-[#a9cceb]"}`}>{label}</span>
   </div>;
 }
 

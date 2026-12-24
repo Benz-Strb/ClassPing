@@ -139,7 +139,7 @@ export function TeacherHome() {
           <h1><time dateTime={today}>{formatLongDay(today)}</time></h1>
           <div className="flex items-center gap-2">
             <button type="button" aria-label="สัปดาห์ก่อน" className={ui.arrow} onClick={() => setMonday((value) => addDays(value, -7))}><Icon name="left" /></button>
-            <button type="button" className="min-w-30 rounded-[11px] px-2 text-center font-normal whitespace-nowrap hover:bg-white/45 disabled:opacity-100 disabled:hover:bg-transparent" disabled={monday === thisMonday} data-tip={monday === thisMonday ? undefined : "กลับสัปดาห์นี้"} onClick={() => setMonday(thisMonday)}>{range}</button>
+            <button type="button" className="min-w-30 rounded-[11px] px-2 text-center font-normal whitespace-nowrap hover:bg-cp-raise/45 disabled:opacity-100 disabled:hover:bg-transparent" disabled={monday === thisMonday} data-tip={monday === thisMonday ? undefined : "กลับสัปดาห์นี้"} onClick={() => setMonday(thisMonday)}>{range}</button>
             <button type="button" aria-label="สัปดาห์ถัดไป" className={ui.arrow} onClick={() => setMonday((value) => addDays(value, 7))}><Icon name="right" /></button>
           </div>
         </div>

@@ -4,9 +4,9 @@ import type { countAttendance, CountKey } from "@/lib/attendance";
 import { TextBone } from "./skeleton";
 
 const ITEMS: { key: CountKey; label: string; dot: string }[] = [
-  { key: "review", label: "รอตรวจ", dot: "bg-cp-action" },
+  { key: "review", label: "รอตรวจ", dot: "bg-cp-pending" },
   { key: "out", label: "นอกห้อง", dot: "border-2 border-[#e39a1f]" },
-  { key: "unseen", label: "ยังไม่เห็น", dot: "bg-[#c3d0dc]" },
+  { key: "unseen", label: "ยังไม่เห็น", dot: "bg-cp-unseen" },
   { key: "late", label: "สาย", dot: "bg-cp-late" },
   { key: "absent", label: "ขาด", dot: "bg-cp-absent" },
   { key: "leave", label: "ลา", dot: "bg-cp-leave" },

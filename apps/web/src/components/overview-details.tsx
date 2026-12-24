@@ -28,7 +28,7 @@ export const STATUSES: { key: Exclude<keyof AttendanceCounts, "total">; label: s
   { key: "late", label: "สาย", color: "bg-cp-late" },
   { key: "absent", label: "ขาด", color: "bg-cp-absent" },
   { key: "leave", label: "ลา", color: "bg-cp-leave" },
-  { key: "pending", label: "รอตรวจ", color: "bg-cp-action" },
+  { key: "pending", label: "รอตรวจ", color: "bg-cp-pending" },
 ];
 
 function Segments({ counts, className }: { counts: AttendanceCounts; className: string }) {
@@ -253,7 +253,7 @@ export function FacesByYear({ users, today }: { users: AdminUser[] | null; today
                 return line(
                   year ?? "none",
                   year === null ? "ไม่ระบุ" : `ชั้นปีที่ ${year}`,
-                  <span className="block overflow-hidden rounded bg-cp-track"><span className="cp-bar block h-4.5 bg-[#3f7fc1]" style={{ width: `${(done / members.length) * 100}%` }} /></span>,
+                  <span className="block overflow-hidden rounded bg-cp-track"><span className="cp-bar block h-4.5 bg-cp-chart" style={{ width: `${(done / members.length) * 100}%` }} /></span>,
                   <><strong className="font-semibold">{count(done)}</strong> <span className="text-cp-muted">/ {count(members.length)}</span></>,
                   index,
                 );

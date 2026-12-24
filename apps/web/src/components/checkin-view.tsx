@@ -24,9 +24,9 @@ const STATUS: Record<AttendanceStatus, { label: string; dot: string }> = {
   late: { label: "สาย", dot: "bg-cp-late" },
   absent: { label: "ขาด", dot: "bg-cp-absent" },
   leave: { label: "ลา", dot: "bg-cp-leave" },
-  pending: { label: "รอตรวจ", dot: "bg-cp-action" },
+  pending: { label: "รอตรวจ", dot: "bg-cp-pending" },
 };
-const UNSEEN = { label: "ยังไม่เห็น", dot: "bg-[#c3d0dc]" };
+const UNSEEN = { label: "ยังไม่เห็น", dot: "bg-cp-unseen" };
 const EDITABLE = ["present", "late", "absent"] as const;
 
 const OUT_LABEL = {
@@ -301,7 +301,7 @@ function PresenceBar({ row, session, now }: { row: AttendanceRow; session: Sessi
           <span className="absolute inset-y-0 rounded-full bg-cp-present" style={{ left: `${at(seen)}%`, width: `${Math.max(0, at(until) - at(seen))}%` }} />
           {row.outOfRoom.trips.filter((trip) => !trip.brief).map((trip) => {
             const from = at(Date.parse(trip.outAt));
-            return <span key={trip.id} className="absolute inset-y-0 border-y border-cp-present bg-white" style={{ left: `${from}%`, width: `${Math.max(0.5, at(trip.backAt ? Date.parse(trip.backAt) : until) - from)}%` }} />;
+            return <span key={trip.id} className="absolute inset-y-0 border-y border-cp-present bg-cp-raise" style={{ left: `${from}%`, width: `${Math.max(0.5, at(trip.backAt ? Date.parse(trip.backAt) : until) - from)}%` }} />;
           })}
         </>
       )}

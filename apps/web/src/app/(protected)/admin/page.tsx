@@ -290,7 +290,7 @@ function RoomChart({ rooms, schedules, failed }: { rooms: Room[] | null; schedul
               <li key={room.roomId} style={order(index)} className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-3">
                 <strong className="font-semibold [overflow-wrap:anywhere]">{room.roomName}</strong>
                 <span className="flex items-center gap-2.5">
-                  <span className="cp-bar h-4.5 rounded-r bg-[#3f7fc1]" style={{ width: `${(room.hours / longest) * 84}%` }} />
+                  <span className="cp-bar h-4.5 rounded-r bg-cp-chart" style={{ width: `${(room.hours / longest) * 84}%` }} />
                   <span className="cp-bar-label font-semibold tabular-nums">{Number(room.hours.toFixed(1))}</span>
                 </span>
               </li>

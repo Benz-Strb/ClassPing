@@ -8,7 +8,7 @@ import type { Course } from "@/lib/types";
 import { ui } from "@/lib/ui";
 import { RateSkeleton } from "./skeleton";
 
-const COLORS = ["#cfe2f3", "#cde7e3", "#f2dfd3"];
+const COLORS = ["var(--color-cp-tint-sky)", "var(--color-cp-tint-mint)", "var(--color-cp-tint-peach)"];
 const BARS = 10;
 
 // แถวรายวิชา ใช้ทั้งของอาจารย์และผู้ดูแล
@@ -16,7 +16,7 @@ export function CourseRow({ course, index, href, detail, report, actions }: { co
   return (
     <li className="flex-wrap !gap-x-5 !gap-y-2">
       <Link href={href} className="group flex min-w-0 flex-[1_1_320px] items-center gap-4 text-cp-ink no-underline max-sm:basis-full">
-        <span className="grid min-h-13 w-23 shrink-0 place-items-center rounded-xl px-2 py-1.5 text-center font-display text-base font-semibold [overflow-wrap:anywhere]" style={{ background: COLORS[index % COLORS.length] }}>
+        <span className="grid min-h-13 w-23 shrink-0 place-items-center rounded-xl px-2 py-1.5 text-center font-display text-base font-semibold text-cp-ink [overflow-wrap:anywhere]" style={{ background: COLORS[index % COLORS.length] }}>
           {course.code}
         </span>
         <span className="min-w-0 flex-1">

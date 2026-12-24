@@ -21,7 +21,7 @@ type View = "students" | "sessions" | "grid";
 
 const COUNTS: { key: keyof AttendanceCounts; label: string; className?: string }[] = [
   { key: "present", label: "มา" },
-  { key: "late", label: "สาย", className: "text-[#a45c00]" },
+  { key: "late", label: "สาย", className: "text-cp-warning" },
   { key: "absent", label: "ขาด", className: "text-cp-danger" },
   { key: "leave", label: "ลา" },
   { key: "pending", label: "รอตรวจ" },
@@ -32,7 +32,7 @@ const CELLS: Record<StudentSessionStatus["status"], { label: string; className: 
   late: { label: "สาย", className: "bg-cp-late" },
   absent: { label: "ขาด", className: "bg-cp-absent" },
   leave: { label: "ลา", className: "bg-cp-leave" },
-  pending: { label: "รอตรวจ", className: "bg-cp-action" },
+  pending: { label: "รอตรวจ", className: "bg-cp-pending" },
   unrecorded: { label: "ไม่มีผล", className: "border border-cp-border bg-cp-surface" },
 };
 

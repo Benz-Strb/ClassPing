@@ -59,7 +59,7 @@ export function ArrivalChart({ data, now, lateAfterMin }: { data: SessionAttenda
       {width > 0 && (
         <>
           <div className="relative overflow-hidden rounded-2xl bg-cp-bg-elevated" style={{ height: PLOT }} role="img" aria-label={`เข้าห้องแล้ว ${people.length} คน`}>
-            <div className="absolute inset-y-0 left-0 bg-[#d9e7f5]" style={{ width: nowX }} />
+            <div className="absolute inset-y-0 left-0 bg-cp-selected" style={{ width: nowX }} />
             {live && <div className="absolute inset-y-0 right-0 bg-[repeating-linear-gradient(135deg,transparent_0_9px,rgb(29_54_80/.05)_9px_10px)]" style={{ left: nowX }} />}
             {lateAt !== null && lateAt < end && (
               <div className="absolute top-7 bottom-0 border-l border-dashed border-cp-muted" style={{ left: x(lateAt) }}>
@@ -70,7 +70,7 @@ export function ArrivalChart({ data, now, lateAfterMin }: { data: SessionAttenda
               <span
                 key={row.studentCode}
                 data-tip={`${row.fullName ?? row.studentCode}\nเข้า ${formatTime(new Date(at).toISOString())}`}
-                className={`absolute grid place-items-center rounded-full leading-none font-semibold ${row.status === "pending" ? "bg-cp-action text-white" : row.status === "late" ? "bg-cp-late text-cp-ink" : "bg-white text-cp-ink"}`}
+                className={`absolute grid place-items-center rounded-full leading-none font-semibold ${row.status === "pending" ? "bg-cp-pending text-cp-surface" : row.status === "late" ? "bg-cp-late text-cp-on-bright" : "bg-cp-raise text-cp-ink"}`}
                 style={{ left: bin * size, bottom: 7 + index * (size + 1), width: size - 1, height: size - 1, fontSize: size * 0.6 }}
               >
                 {size >= 14 && (row.status === "pending" ? "?" : initialOf(row.fullName))}
@@ -78,7 +78,7 @@ export function ArrivalChart({ data, now, lateAfterMin }: { data: SessionAttenda
             )))}
             {live && now > from && (
               <div className="absolute inset-y-0 w-0.5 bg-cp-action" style={{ left: nowX - 1 }}>
-                <span className="absolute top-2 left-1 rounded-lg bg-cp-action px-2 py-0.5 font-display text-[13px] font-medium text-white" style={nowX > width - 60 ? { left: "auto", right: 4 } : undefined}>
+                <span className="absolute top-2 left-1 rounded-lg bg-cp-action px-2 py-0.5 font-display text-[13px] font-medium text-cp-on-action" style={nowX > width - 60 ? { left: "auto", right: 4 } : undefined}>
                   {formatTime(new Date(now).toISOString())}
                 </span>
               </div>
@@ -100,7 +100,7 @@ export function ArrivalChart({ data, now, lateAfterMin }: { data: SessionAttenda
                 const flip = right > width - 170;
                 return (
                   <li key={trip.id} className="relative h-7 text-sm">
-                    <span className={`absolute top-2.5 h-2 rounded-full ${open || trip.seconds > limit ? "bg-cp-late" : "bg-[#9db8cf]"}`} style={{ left, width: Math.max(5, right - left) }} />
+                    <span className={`absolute top-2.5 h-2 rounded-full ${open || trip.seconds > limit ? "bg-cp-late" : "bg-cp-hint"}`} style={{ left, width: Math.max(5, right - left) }} />
                     <span className="absolute top-0.5 whitespace-nowrap" style={flip ? { right: width - left + 8 } : { left: Math.max(right, left + 5) + 8 }}>{label}</span>
                   </li>
                 );

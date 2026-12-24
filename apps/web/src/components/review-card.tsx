@@ -210,7 +210,7 @@ function Face({ src, label, alt, dark = false }: { src: string | null; label: st
       {src ? (
         <Photo src={src} alt={alt} size="aspect-[5/4] w-full" />
       ) : (
-        <div className={`grid aspect-[5/4] w-full place-items-center rounded-xl ${dark ? "bg-[#7e90a3] text-white/70" : "bg-cp-selected text-cp-present/60"}`}>
+        <div className={`grid aspect-[5/4] w-full place-items-center rounded-xl ${dark ? "bg-cp-photo text-white/70" : "bg-cp-selected text-cp-present/60"}`}>
           <Icon name="user" className="size-12" />
         </div>
       )}

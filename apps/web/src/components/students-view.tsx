@@ -111,7 +111,7 @@ export function StudentsView() {
         <div className="flex flex-wrap items-center gap-x-4">
           <h2 id="students-title">นักศึกษา {roster.length} คน</h2>
           {notReady > 0 && (
-            <button type="button" aria-pressed={onlyNotReady} className={`${ui.link} -ml-2.5 !text-[#8a5300] aria-pressed:bg-cp-warning-bg`} onClick={() => setOnlyNotReady((value) => !value)}>
+            <button type="button" aria-pressed={onlyNotReady} className={`${ui.link} -ml-2.5 !text-cp-warning aria-pressed:bg-cp-warning-bg`} onClick={() => setOnlyNotReady((value) => !value)}>
               ยังเช็กชื่อด้วยใบหน้าไม่ได้ {notReady} คน
             </button>
           )}
@@ -138,7 +138,7 @@ export function StudentsView() {
                   <td className="!py-2">
                     <div className="flex items-center gap-3">
                       {student.faceImageUrl ? <Photo src={student.faceImageUrl} size="size-10 shrink-0" /> : (
-                        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-cp-bg-elevated text-[#9db2c6]"><Icon name="user" /></span>
+                        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-cp-bg-elevated text-cp-hint"><Icon name="user" /></span>
                       )}
                       <p className="flex min-w-0 flex-wrap gap-x-2.5">
                         <strong className="font-semibold">{student.fullName ?? "ยังไม่มีชื่อ"}</strong>
@@ -146,7 +146,7 @@ export function StudentsView() {
                       </p>
                     </div>
                   </td>
-                  <td className={stateOf(student) ? "text-[#8a5300]" : ""}>{stateOf(student) ?? "พร้อมเช็กชื่อ"}</td>
+                  <td className={stateOf(student) ? "text-cp-warning" : ""}>{stateOf(student) ?? "พร้อมเช็กชื่อ"}</td>
                   <td className="!py-1 text-right">
                     <button type="button" className={`${ui.link} -mr-2.5`} data-tone="quiet" onClick={() => void remove(student)}>เอาออก</button>
                   </td>

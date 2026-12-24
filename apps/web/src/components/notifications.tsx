@@ -107,8 +107,8 @@ export function Notifications() {
               <button
                 type="button"
                 data-danger={shown.danger}
-                className={`min-h-11 rounded-[11px] border border-transparent px-4.5 py-2 font-medium text-white ${
-                  shown.danger ? 'bg-cp-danger hover:bg-red-700' : 'bg-cp-action hover:bg-cp-action-hover'
+                className={`min-h-11 rounded-[11px] border border-transparent px-4.5 py-2 font-medium ${
+                  shown.danger ? 'bg-cp-danger text-cp-on-danger hover:bg-cp-danger/85' : 'bg-cp-action text-cp-on-action hover:bg-cp-action-hover'
                 }`}
                 onClick={() => settle(shown.id, true)}
               >

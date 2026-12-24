@@ -20,9 +20,9 @@ import { Bone, Skeleton, TextBone, times, titleWidth } from "./skeleton";
 const FACES_MS = 1000;
 
 const KIND = {
-  match: { label: "", box: "border-[#a9cceb]", tag: "bg-[#a9cceb] text-cp-ink" },
-  review: { label: "ไม่แน่ใจ", box: "border-cp-late", tag: "bg-cp-late text-cp-ink" },
-  unknown: { label: "ไม่รู้จัก", box: "border-[#c3d0dc]", tag: "bg-[#c3d0dc] text-cp-ink" },
+  match: { label: "", box: "border-[#a9cceb]", tag: "bg-[#a9cceb] text-cp-on-bright" },
+  review: { label: "ไม่แน่ใจ", box: "border-cp-late", tag: "bg-cp-late text-cp-on-bright" },
+  unknown: { label: "ไม่รู้จัก", box: "border-[#c3d0dc]", tag: "bg-[#c3d0dc] text-cp-on-bright" },
 };
 
 // หน้ากล้องวงจรปิดของคาบ: ดูสดระหว่างคาบ ดูย้อนหลังได้ทั้งระหว่างและหลังจบคาบในตัวเล่นเดียวกัน

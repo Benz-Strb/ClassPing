@@ -11,8 +11,10 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="th">
+    <html lang="th" suppressHydrationWarning>
       <head>
+        {/* ใส่โหมดสีก่อนวาดหน้า จะได้ไม่เห็นสีขาวแวบ */}
+        <script dangerouslySetInnerHTML={{ __html: `try{if(localStorage.getItem("classping:theme")==="dark")document.documentElement.dataset.theme="dark"}catch{}` }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Mitr:wght@400;500;600&display=swap" />
@@ -22,7 +24,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Notifications />
         <a
           href="#main-content"
-          className="fixed left-4 -top-20 z-[100] rounded-lg bg-cp-action px-4 py-3 font-medium text-white no-underline focus:top-4"
+          className="fixed left-4 -top-20 z-[100] rounded-lg bg-cp-action px-4 py-3 font-medium text-cp-on-action no-underline focus:top-4"
         >
           ข้ามไปเนื้อหา
         </a>

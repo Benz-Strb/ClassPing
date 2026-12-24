@@ -61,8 +61,8 @@ export function RateChart({ weeks }: { weeks: WeekSummary[] }) {
               ))}
             </svg>
             <svg key={drawn} width={width} height={HEIGHT} role="group" aria-label="กราฟอัตราเข้าเรียนรายสัปดาห์" className="cp-draw absolute inset-0 overflow-visible text-[13px]">
-              {points.length > 1 && <path d={`${line}L${x(last)} ${HEIGHT - PAD.bottom}L${x(0)} ${HEIGHT - PAD.bottom}Z`} fill="#3f7fc1" opacity=".1" />}
-              <path d={line} fill="none" stroke="#3f7fc1" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+              {points.length > 1 && <path d={`${line}L${x(last)} ${HEIGHT - PAD.bottom}L${x(0)} ${HEIGHT - PAD.bottom}Z`} fill="var(--color-cp-chart)" opacity=".1" />}
+              <path d={line} fill="none" stroke="var(--color-cp-chart)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
               {points.map((point, index) => (
                 <g
                   key={point.week}
@@ -73,13 +73,13 @@ export function RateChart({ weeks }: { weeks: WeekSummary[] }) {
                   className="group outline-none"
                 >
                   <rect x={x(index) - band / 2} y={PAD.top} width={band} height={plot.height} fill="transparent" />
-                  <path d={`M${x(index)} ${PAD.top}V${HEIGHT - PAD.bottom}`} stroke="#9db8cf" className="opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
-                  <circle cx={x(index)} cy={y(point.rate)} r="4.5" fill="#3f7fc1" stroke="#fff" strokeWidth="2" />
+                  <path d={`M${x(index)} ${PAD.top}V${HEIGHT - PAD.bottom}`} stroke="var(--color-cp-hint)" className="opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
+                  <circle cx={x(index)} cy={y(point.rate)} r="4.5" fill="var(--color-cp-chart)" stroke="var(--color-cp-surface)" strokeWidth="2" />
                 </g>
               ))}
               {[...new Set([last, low])].map((index) => {
                 const below = index !== last && y(lowest) + 20 < HEIGHT - PAD.bottom;
-                return <text key={index} x={x(index)} y={y(points[index].rate) + (below ? 22 : -12)} textAnchor="middle" fill="var(--color-cp-ink)" stroke="#fff" strokeWidth="4" paintOrder="stroke" className="cp-draw-label pointer-events-none font-semibold">{points[index].rate.toFixed(1)}%</text>;
+                return <text key={index} x={x(index)} y={y(points[index].rate) + (below ? 22 : -12)} textAnchor="middle" fill="var(--color-cp-ink)" stroke="var(--color-cp-surface)" strokeWidth="4" paintOrder="stroke" className="cp-draw-label pointer-events-none font-semibold">{points[index].rate.toFixed(1)}%</text>;
               })}
             </svg>
           </>
