@@ -1,6 +1,9 @@
+"use client";
+
 import type { Rules } from "@/lib/types";
 import { ui } from "@/lib/ui";
 import { NumberInput } from "./controls";
+import { useT } from "@/lib/i18n";
 
 // ช่องตัวเลขเก็บเป็นข้อความ ให้ลบแล้วพิมพ์ใหม่ได้
 export interface RulesForm {
@@ -25,28 +28,29 @@ export const fromRulesForm = (form: RulesForm): Rules => ({
 
 // เกณฑ์เช็กชื่อ ใช้ทั้งของวิชาและของคาบสอบ
 export function RuleFields<T extends RulesForm>({ form, onChange }: { form: T; onChange: (form: T) => void }) {
+  const t = useT();
   return (
     <>
       <label className={ui.fieldLabel}>
-        สายหลัง (นาที)
+        {t("สายหลัง (นาที)")}
         <NumberInput min={0} max={240} required value={form.lateAfterMin} onChange={(event) => onChange({ ...form, lateAfterMin: event.target.value })} />
       </label>
       <div className="grid gap-3">
         <label className="flex items-center gap-2.5">
           <input type="checkbox" checked={form.absentAtEnd} onChange={(event) => onChange({ ...form, absentAtEnd: event.target.checked })} />
-          ขาดเมื่อหมดคาบ
+          {t("ขาดเมื่อหมดคาบ")}
         </label>
         {!form.absentAtEnd && (
           <label className={ui.fieldLabel}>
-            ขาดหลัง (นาที)
+            {t("ขาดหลัง (นาที)")}
             <NumberInput min={1} max={240} required value={form.absentAfterMin} onChange={(event) => onChange({ ...form, absentAfterMin: event.target.value })} />
           </label>
         )}
       </div>
       <label className={ui.fieldLabel}>
-        นอกห้องเกิน (นาที)
+        {t("นอกห้องเกิน (นาที)")}
         <NumberInput min={1} max={240} required value={form.outOfRoomLimitMin} onChange={(event) => onChange({ ...form, outOfRoomLimitMin: event.target.value })} />
-        <span className="text-sm font-normal text-cp-muted">เกินนี้ขึ้นว่า “หาย”</span>
+        <span className="text-sm font-normal text-cp-muted">{t("เกินนี้ขึ้นว่า “หาย”")}</span>
       </label>
     </>
   );

@@ -2,12 +2,14 @@
 
 import Image from 'next/image';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useT } from "@/lib/i18n";
 
 type Phase = 'idle' | 'fold' | 'cover' | 'reveal';
 const TransitionContext = createContext({ begin: async () => {}, arrive: () => {} });
 export const useLoginTransition = () => useContext(TransitionContext);
 
 export function LoginTransition({ children }: { children: ReactNode }) {
+  const t = useT();
   const [phase, setPhase] = useState<Phase>('idle');
   const active = useRef(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -53,7 +55,7 @@ export function LoginTransition({ children }: { children: ReactNode }) {
             aria-hidden="true"
             className="size-[88px] object-contain"
           />
-          <span className="sr-only">กำลังเปิดหน้าแรก...</span>
+          <span className="sr-only">{t("กำลังเปิดหน้าแรก...")}</span>
         </div>
       )}
     </TransitionContext.Provider>

@@ -8,8 +8,10 @@ import { newRoomNames, readRoomNames } from "@/lib/room-import";
 import type { Room } from "@/lib/types";
 import { ui } from "@/lib/ui";
 import { FileInput } from "./controls";
+import { useT } from "@/lib/i18n";
 
 export function RoomImport({ rooms, onAdded }: { rooms: Room[]; onAdded: (added: Room[]) => void }) {
+  const t = useT();
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [names, setNames] = useState<string[]>([]);
@@ -74,24 +76,24 @@ export function RoomImport({ rooms, onAdded }: { rooms: Room[]; onAdded: (added:
 
   return (
     <div className="grid min-w-0 gap-4">
-      <p className="text-cp-muted">ใช้คอลัมน์ “เลขห้อง” ห้องที่มีอยู่แล้วจะข้ามให้</p>
-      <FileInput ref={input} aria-label="ไฟล์เลขห้อง" fileName={fileName} hint=".xlsx ไม่เกิน 5 MB" accept=".xlsx" disabled={!!busy}
+      <p className="text-cp-muted">{t("ใช้คอลัมน์ “เลขห้อง” ห้องที่มีอยู่แล้วจะข้ามให้")}</p>
+      <FileInput ref={input} aria-label={t("ไฟล์เลขห้อง")} fileName={fileName} hint={t(".xlsx ไม่เกิน 5 MB")} accept=".xlsx" disabled={!!busy}
         onChange={event => { const file = event.target.files?.[0]; if (file) void preview(file); else clear(); }} />
-      {busy === "read" && <p role="status">กำลังอ่านไฟล์...</p>}
-      {error && <p role="alert">{error}</p>}
-      {status && <p role="status">{status}</p>}
+      {busy === "read" && <p role="status">{t("กำลังอ่านไฟล์...")}</p>}
+      {error && <p role="alert">{t(error)}</p>}
+      {status && <p role="status">{t(status)}</p>}
       {names.length > 0 && (
         <>
-          <p role="status">เพิ่มได้ {pending.length} ห้อง ข้าม {skipped} รายการ</p>
+          <p role="status">{t(`เพิ่มได้ ${pending.length} ห้อง ข้าม ${skipped} รายการ`)}</p>
           {pending.length > 0 && (
-            <ul tabIndex={0} aria-label="เลขห้องที่จะเพิ่ม" className="grid max-h-56 grid-cols-[repeat(auto-fill,minmax(80px,1fr))] gap-2 overflow-auto rounded-xl bg-cp-bg p-3">
+            <ul tabIndex={0} aria-label={t("เลขห้องที่จะเพิ่ม")} className="grid max-h-56 grid-cols-[repeat(auto-fill,minmax(80px,1fr))] gap-2 overflow-auto rounded-xl bg-cp-bg p-3">
               {pending.map(name => <li key={name} className="text-center font-medium break-all">{name}</li>)}
             </ul>
           )}
           <div className="flex flex-wrap justify-end gap-2.5">
-            <button type="button" className={ui.btnSecondary} disabled={!!busy} onClick={clear}>ยกเลิก</button>
+            <button type="button" className={ui.btnSecondary} disabled={!!busy} onClick={clear}>{t("ยกเลิก")}</button>
             <button type="button" className={ui.btnPrimary} disabled={!!busy || !pending.length} onClick={save}>
-              {busy === "save" ? "กำลังนำเข้า..." : `ยืนยันเพิ่ม ${pending.length} ห้อง`}
+              {t(busy === "save" ? "กำลังนำเข้า..." : `ยืนยันเพิ่ม ${pending.length} ห้อง`)}
             </button>
           </div>
         </>

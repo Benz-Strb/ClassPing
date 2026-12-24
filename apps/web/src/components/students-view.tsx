@@ -14,6 +14,7 @@ import { Dialog } from "./dialog";
 import { Icon } from "./icon";
 import { Photo } from "./photo";
 import { Bone, TableSkeleton, TextBone, titleWidth } from "./skeleton";
+import { useT } from "@/lib/i18n";
 
 const REFRESH_MS = 30_000;
 // ลิงก์รูปเปลี่ยนทุกครั้งที่โหลด เทียบเฉพาะข้อมูลที่แสดง
@@ -22,6 +23,7 @@ const rosterKey = (rows: RosterEntry[]) =>
 const stateOf = (student: RosterEntry) => (!student.hasLoggedIn ? "ยังไม่เคยเข้าแอป" : !student.faceEnrolled ? "ยังไม่ลงทะเบียนใบหน้า" : null);
 
 export function StudentsView() {
+  const t = useT();
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [roster, setRoster] = useRemembered<RosterEntry[]>(`students:${id}`, { maxAge: PHOTO_LINK_MS });
@@ -72,21 +74,21 @@ export function StudentsView() {
   if (roster === null) {
     return error ? (
       <div role="alert">
-        <p>{error}</p>
-        <button type="button" className={`${ui.btnSecondarySm} mt-2`} onClick={() => { setError(null); setVersion((v) => v + 1); }}>ลองใหม่</button>
+        <p>{t(error)}</p>
+        <button type="button" className={`${ui.btnSecondarySm} mt-2`} onClick={() => { setError(null); setVersion((v) => v + 1); }}>{t("ลองใหม่")}</button>
       </div>
     ) : (
-      <section className={ui.surface} aria-label="นักศึกษา">
+      <section className={ui.surface} aria-label={t("นักศึกษา")}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
-          <h2>นักศึกษา</h2>
+          <h2>{t("นักศึกษา")}</h2>
           <div className="flex flex-1 flex-wrap justify-end gap-2.5">
-            <input type="search" disabled readOnly value="" className="w-60 max-sm:flex-1" placeholder="ค้นชื่อหรือรหัส" aria-label="ค้นชื่อหรือรหัส" />
-            <button type="button" disabled className={ui.btnPrimary}>เพิ่มนักศึกษา</button>
+            <input type="search" disabled readOnly value="" className="w-60 max-sm:flex-1" placeholder={t("ค้นชื่อหรือรหัส")} aria-label={t("ค้นชื่อหรือรหัส")} />
+            <button type="button" disabled className={ui.btnPrimary}>{t("เพิ่มนักศึกษา")}</button>
           </div>
         </div>
         <TableSkeleton
           rows={9}
-          head={[{ label: "นักศึกษา" }, { label: "สถานะ" }, { label: "" }]}
+          head={[{ label: t("นักศึกษา") }, { label: t("สถานะ") }, { label: "" }]}
           cells={(index) => (
             <>
               <td className="!py-2"><div className="flex items-center gap-3"><Bone className="size-10 shrink-0 !rounded-xl" /><p className="flex flex-wrap gap-x-2.5"><TextBone className={titleWidth(index)} /><TextBone className="w-18" /></p></div></td>
@@ -109,28 +111,28 @@ export function StudentsView() {
     <section className={ui.surface} aria-labelledby="students-title" onErrorCapture={reloadOnImageError}>
       <div className={ui.sectionHeader}>
         <div className="flex flex-wrap items-center gap-x-4">
-          <h2 id="students-title">นักศึกษา {roster.length} คน</h2>
+          <h2 id="students-title">{t(`นักศึกษา ${roster.length} คน`)}</h2>
           {notReady > 0 && (
             <button type="button" aria-pressed={onlyNotReady} className={`${ui.link} -ml-2.5 !text-cp-warning aria-pressed:bg-cp-warning-bg`} onClick={() => setOnlyNotReady((value) => !value)}>
-              ยังเช็กชื่อด้วยใบหน้าไม่ได้ {notReady} คน
+              {t(`ยังเช็กชื่อด้วยใบหน้าไม่ได้ ${notReady} คน`)}
             </button>
           )}
         </div>
         <div className="flex flex-1 flex-wrap justify-end gap-2.5">
-          {roster.length > 0 && <input type="search" className="w-60 max-sm:flex-1" placeholder="ค้นชื่อหรือรหัส" aria-label="ค้นชื่อหรือรหัส" value={query} onChange={(event) => setQuery(event.target.value)} />}
-          <button type="button" className={ui.btnPrimary} onClick={() => setAdding(true)}>เพิ่มนักศึกษา</button>
+          {roster.length > 0 && <input type="search" className="w-60 max-sm:flex-1" placeholder={t("ค้นชื่อหรือรหัส")} aria-label={t("ค้นชื่อหรือรหัส")} value={query} onChange={(event) => setQuery(event.target.value)} />}
+          <button type="button" className={ui.btnPrimary} onClick={() => setAdding(true)}>{t("เพิ่มนักศึกษา")}</button>
         </div>
       </div>
-      {error && <p role="alert" className="mb-3">{error}</p>}
+      {error && <p role="alert" className="mb-3">{t(error)}</p>}
       {roster.length === 0 ? (
-        <p className="text-cp-muted">ยังไม่มีนักศึกษาในวิชานี้</p>
+        <p className="text-cp-muted">{t("ยังไม่มีนักศึกษาในวิชานี้")}</p>
       ) : rows.length === 0 ? (
-        <p className="text-cp-muted">ไม่พบ</p>
+        <p className="text-cp-muted">{t("ไม่พบ")}</p>
       ) : (
         <div className={ui.tableWrap}>
           <table>
             <thead>
-              <tr><th scope="col">นักศึกษา</th><th scope="col">สถานะ</th><th><span className="sr-only">จัดการ</span></th></tr>
+              <tr><th scope="col">{t("นักศึกษา")}</th><th scope="col">{t("สถานะ")}</th><th><span className="sr-only">{t("จัดการ")}</span></th></tr>
             </thead>
             <tbody>
               {rows.map((student) => (
@@ -141,14 +143,14 @@ export function StudentsView() {
                         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-cp-bg-elevated text-cp-hint"><Icon name="user" /></span>
                       )}
                       <p className="flex min-w-0 flex-wrap gap-x-2.5">
-                        <strong className="font-semibold">{student.fullName ?? "ยังไม่มีชื่อ"}</strong>
+                        <strong className="font-semibold">{student.fullName ?? t("ยังไม่มีชื่อ")}</strong>
                         <span className="text-cp-muted">{student.studentCode}</span>
                       </p>
                     </div>
                   </td>
-                  <td className={stateOf(student) ? "text-cp-warning" : ""}>{stateOf(student) ?? "พร้อมเช็กชื่อ"}</td>
+                  <td className={stateOf(student) ? "text-cp-warning" : ""}>{t(stateOf(student) ?? "พร้อมเช็กชื่อ")}</td>
                   <td className="!py-1 text-right">
-                    <button type="button" className={`${ui.link} -mr-2.5`} data-tone="quiet" onClick={() => void remove(student)}>เอาออก</button>
+                    <button type="button" className={`${ui.link} -mr-2.5`} data-tone="quiet" onClick={() => void remove(student)}>{t("เอาออก")}</button>
                   </td>
                 </tr>
               ))}
@@ -162,6 +164,7 @@ export function StudentsView() {
 }
 
 function AddStudents({ courseId, open, onClose, onAdded }: { courseId: string; open: boolean; onClose: () => void; onAdded: () => void }) {
+  const t = useT();
   const router = useRouter();
   const [codes, setCodes] = useState("");
   const [invalid, setInvalid] = useState<string[]>([]);
@@ -197,18 +200,18 @@ function AddStudents({ courseId, open, onClose, onAdded }: { courseId: string; o
   }
 
   return (
-    <Dialog open={open} title="เพิ่มนักศึกษา" onClose={close}>
+    <Dialog open={open} title={t("เพิ่มนักศึกษา")} onClose={close}>
       <form onSubmit={add} className="grid gap-4">
         <label className={ui.fieldLabel}>
-          รหัสนักศึกษา
+          {t("รหัสนักศึกษา")}
           <textarea required rows={6} value={codes} onChange={(event) => setCodes(event.target.value)} placeholder={"66000001\n66000002"} />
-          <span className="text-sm font-normal text-cp-muted">ใส่ได้หลายรหัส เว้นวรรคหรือขึ้นบรรทัดใหม่</span>
+          <span className="text-sm font-normal text-cp-muted">{t("ใส่ได้หลายรหัส เว้นวรรคหรือขึ้นบรรทัดใหม่")}</span>
         </label>
-        {invalid.length > 0 && <p role="alert">ไม่ใช่รหัสนักศึกษา {invalid.length} รายการ แก้แล้วกดเพิ่มอีกครั้ง</p>}
-        {error && <p role="alert">{error}</p>}
+        {invalid.length > 0 && <p role="alert">{t(`ไม่ใช่รหัสนักศึกษา ${invalid.length} รายการ แก้แล้วกดเพิ่มอีกครั้ง`)}</p>}
+        {error && <p role="alert">{t(error)}</p>}
         <div className="flex flex-wrap justify-end gap-2.5">
-          <button type="button" className={ui.btnSecondary} disabled={saving} onClick={close}>ยกเลิก</button>
-          <button className={ui.btnPrimary} disabled={saving}>{saving ? "กำลังเพิ่ม..." : "เพิ่ม"}</button>
+          <button type="button" className={ui.btnSecondary} disabled={saving} onClick={close}>{t("ยกเลิก")}</button>
+          <button className={ui.btnPrimary} disabled={saving}>{t(saving ? "กำลังเพิ่ม..." : "เพิ่ม")}</button>
         </div>
       </form>
     </Dialog>

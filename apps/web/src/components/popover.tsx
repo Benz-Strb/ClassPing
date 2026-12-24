@@ -87,6 +87,9 @@ export function Popover({
 
   useEffect(() => {
     const outside = (event: PointerEvent) => {
+      // ระหว่างเปลี่ยนโหมดหรือภาษา ทั้งหน้าเป็นภาพ การกดจะไปโดน html ไม่นับว่ากดข้างนอก
+      const { themeMoving, langMoving } = document.documentElement.dataset;
+      if (event.target === document.documentElement && (themeMoving ?? langMoving) !== undefined) return;
       const target = event.target as Node;
       if (!boxRef.current?.contains(target) && !anchor.current?.contains(target)) dismiss();
     };

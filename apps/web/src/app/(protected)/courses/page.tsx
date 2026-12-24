@@ -18,6 +18,7 @@ import type { Course, Me, SessionView } from "@/lib/types";
 import { ui } from "@/lib/ui";
 import { useCourseReports } from "@/lib/use-course-reports";
 import { CoursesSkeleton } from "@/components/skeleton";
+import { useT } from "@/lib/i18n";
 
 const EMPTY: CourseFormValue = { code: "", name: "", section: "" };
 
@@ -42,6 +43,7 @@ function useNextSessions(courses: Course[] | null) {
 }
 
 export default function CoursesPage() {
+  const t = useT();
   const router = useRouter();
   const [courses, setCourses] = useRemembered<Course[]>("courses");
   const [error, setError] = useState<string | null>(null);
@@ -78,7 +80,7 @@ export default function CoursesPage() {
     setFormError(null);
     try {
       await apiFetch<Course>(creating ? "/courses" : `/courses/${editing}`, { method: creating ? "POST" : "PATCH", body: JSON.stringify(form) });
-      notify(`${creating ? "สร้าง" : "แก้ไข"}วิชา ${form.code} แล้ว`);
+      notify(creating ? `สร้างวิชา ${form.code} แล้ว` : `แก้ไขวิชา ${form.code} แล้ว`);
       setEditing(null);
       setVersion((v) => v + 1);
     } catch (e) {
@@ -116,23 +118,23 @@ export default function CoursesPage() {
   return (
     <main>
       <header className={ui.pageHeader}>
-        <h1>รายวิชา</h1>
+        <h1>{t("รายวิชา")}</h1>
         <div className="flex flex-wrap gap-2.5">
-          {courses ? <TimetableImport courses={courses} onImported={() => setVersion((v) => v + 1)} /> : <button type="button" disabled className={ui.btnSecondary}>อัปโหลดตารางเรียน</button>}
-          <button type="button" className={ui.btnPrimary} disabled={!courses} onClick={() => open(null)}>สร้างวิชา</button>
+          {courses ? <TimetableImport courses={courses} onImported={() => setVersion((v) => v + 1)} /> : <button type="button" disabled className={ui.btnSecondary}>{t("อัปโหลดตารางเรียน")}</button>}
+          <button type="button" className={ui.btnPrimary} disabled={!courses} onClick={() => open(null)}>{t("สร้างวิชา")}</button>
         </div>
       </header>
 
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{t(error)}</p>}
       {courses === null ? (
         error ? <div><RetryButton /></div> : <CoursesSkeleton />
       ) : courses.length === 0 ? (
         <section className={ui.surface}>
-          <h2>ยังไม่มีวิชา</h2>
-          <p className="mt-1 text-cp-muted">สร้างวิชาเอง หรืออัปโหลดตารางเรียนให้ระบบอ่านก็ได้</p>
+          <h2>{t("ยังไม่มีวิชา")}</h2>
+          <p className="mt-1 text-cp-muted">{t("สร้างวิชาเอง หรืออัปโหลดตารางเรียนให้ระบบอ่านก็ได้")}</p>
         </section>
       ) : (
-        <section className={ui.surface} aria-label="รายวิชาที่สอน">
+        <section className={ui.surface} aria-label={t("รายวิชาที่สอน")}>
           <ul className="cp-rows">
             {courses.map((course, index) => (
               <CourseRow
@@ -140,13 +142,13 @@ export default function CoursesPage() {
                 course={course}
                 index={index}
                 href={`/courses/${course.id}/checkin`}
-                detail={detailOf(course)}
+                detail={t(detailOf(course))}
                 report={reports[course.id]}
                 actions={
                   <>
-                    <Link href={`/courses/${course.id}/students`} className={ui.link}>นักศึกษา</Link>
-                    <Link href={`/courses/${course.id}/reports`} className={ui.link}>รายงาน</Link>
-                    <button type="button" className={ui.link} aria-label={`แก้ไขวิชา ${course.code}`} onClick={() => open(course)}>แก้ไข</button>
+                    <Link href={`/courses/${course.id}/students`} className={ui.link}>{t("นักศึกษา")}</Link>
+                    <Link href={`/courses/${course.id}/reports`} className={ui.link}>{t("รายงาน")}</Link>
+                    <button type="button" className={ui.link} aria-label={t(`แก้ไขวิชา ${course.code}`)} onClick={() => open(course)}>{t("แก้ไข")}</button>
                     <DeleteCourseButton
                       course={course}
                       onDeleted={() => setCourses((value) => value?.filter((item) => item.id !== course.id) ?? null)}
@@ -158,18 +160,18 @@ export default function CoursesPage() {
             ))}
           </ul>
           <div className="mt-4 flex justify-end border-t border-cp-border pt-3">
-            <button type="button" className={`${ui.link} -mr-2.5`} data-tone="quiet" disabled={clearing} onClick={() => void clearTimetable()}>{clearing ? "กำลังล้าง..." : "ล้างตารางสอน"}</button>
+            <button type="button" className={`${ui.link} -mr-2.5`} data-tone="quiet" disabled={clearing} onClick={() => void clearTimetable()}>{t(clearing ? "กำลังล้าง..." : "ล้างตารางสอน")}</button>
           </div>
         </section>
       )}
 
-      <Dialog open={editing !== null} title={editing === "new" ? "สร้างวิชา" : "แก้ไขวิชา"} onClose={() => { if (!saving) setEditing(null); }}>
+      <Dialog open={editing !== null} title={t(editing === "new" ? "สร้างวิชา" : "แก้ไขวิชา")} onClose={() => { if (!saving) setEditing(null); }}>
         <form onSubmit={save} className="grid gap-4">
           <CourseFields form={form} onChange={setForm} />
-          {formError && <p role="alert">{formError}</p>}
+          {formError && <p role="alert">{t(formError)}</p>}
           <div className="mt-1 flex flex-wrap justify-end gap-2.5">
-            <button type="button" className={ui.btnSecondary} disabled={saving} onClick={() => setEditing(null)}>ยกเลิก</button>
-            <button className={ui.btnPrimary} disabled={saving}>{saving ? "กำลังบันทึก..." : editing === "new" ? "สร้างวิชา" : "บันทึกการแก้ไข"}</button>
+            <button type="button" className={ui.btnSecondary} disabled={saving} onClick={() => setEditing(null)}>{t("ยกเลิก")}</button>
+            <button className={ui.btnPrimary} disabled={saving}>{t(saving ? "กำลังบันทึก..." : editing === "new" ? "สร้างวิชา" : "บันทึกการแก้ไข")}</button>
           </div>
         </form>
       </Dialog>

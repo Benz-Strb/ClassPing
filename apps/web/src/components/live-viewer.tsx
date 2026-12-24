@@ -15,6 +15,7 @@ import { CctvPlayer } from "./cctv-player";
 import { ExamBadge } from "./exam-badge";
 import { Icon } from "./icon";
 import { Bone, Skeleton, TextBone, times, titleWidth } from "./skeleton";
+import { useT } from "@/lib/i18n";
 
 // กล้องตรวจหน้าวินาทีละครั้ง
 const FACES_MS = 1000;
@@ -27,6 +28,7 @@ const KIND = {
 
 // หน้ากล้องวงจรปิดของคาบ: ดูสดระหว่างคาบ ดูย้อนหลังได้ทั้งระหว่างและหลังจบคาบในตัวเล่นเดียวกัน
 export function LiveViewer() {
+  const t = useT();
   const { sessionId } = useParams<{ sessionId: string }>();
   const router = useRouter();
   const [ready, setReady] = useState(false);
@@ -122,25 +124,25 @@ export function LiveViewer() {
       <header className="cp-band">
         <Link href="/live" className={ui.backLink}>
           <Icon name="left" className="size-4" />
-          กล้อง
+          {t("กล้อง")}
         </Link>
         <div className="flex flex-wrap items-baseline gap-x-4">
-          <h1>{info ? info.session.courseName : "กล้องวงจรปิด"}</h1>
+          <h1>{info ? info.session.courseName : t("กล้องวงจรปิด")}</h1>
           {!info && !error && <p className="cp-bone-band"><TextBone className="w-72" /></p>}
           {info && (
             <p className="flex flex-wrap items-center gap-2.5 text-cp-on-band">
-              {info.session.courseCode}, {roomLabel(info.session.roomName)}, {formatDay(bangkokDate(new Date(info.session.startsAt)))} {formatTime(info.session.startsAt)}–{formatTime(info.session.endsAt)}
+              {info.session.courseCode}, {t(roomLabel(info.session.roomName))}, {t(formatDay(bangkokDate(new Date(info.session.startsAt))))} {formatTime(info.session.startsAt)}–{formatTime(info.session.endsAt)}
               {info.session.kind === "exam" && <ExamBadge title={info.session.title} />}
             </p>
           )}
         </div>
       </header>
 
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{t(error)}</p>}
       {info === null ? (
         !error && <ViewerSkeleton />
       ) : info.cameras.length === 0 ? (
-        <p className={ui.feedback}>ห้องนี้ไม่มีกล้อง</p>
+        <p className={ui.feedback}>{t("ห้องนี้ไม่มีกล้อง")}</p>
       ) : (
         // จอกว้างวางรายชื่อไว้ข้างตัวเล่นแบบหน้าจอ NVR ทั้งหมดอยู่ในจอเดียว จอแคบเรียงลงมา
         <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
@@ -159,33 +161,33 @@ export function LiveViewer() {
             <div className="rounded-[18px] bg-cp-surface px-5 py-4.5 shadow-cp-card xl:absolute xl:inset-0 xl:overflow-y-auto">
               {info.cameras.includes("front") && mode === "list" && (
                 <>
-                  <h2>เห็นใน 60 วินาทีล่าสุด</h2>
-                  {!frontLive ? <p className={empty}>แสดงเฉพาะตอนดูสด</p> : recent.length === 0 ? <p className={empty}>ยังไม่เห็นใคร</p> : (
+                  <h2>{t("เห็นใน 60 วินาทีล่าสุด")}</h2>
+                  {!frontLive ? <p className={empty}>{t("แสดงเฉพาะตอนดูสด")}</p> : recent.length === 0 ? <p className={empty}>{t("ยังไม่เห็นใคร")}</p> : (
                     <ol className="cp-rows mb-3">
                       {recent.map((person, i) => (
                         <li key={`${person.studentCode ?? "?"}-${i}`} className="!py-2">
-                          <PersonText name={person.name} code={person.studentCode} note={person.kind === "match" ? "" : KIND.review.label} />
+                          <PersonText name={person.name} code={person.studentCode} note={person.kind === "match" ? "" : t(KIND.review.label)} />
                           <span className="text-sm text-cp-muted tabular-nums">{clock(Date.parse(person.at))}</span>
                         </li>
                       ))}
                     </ol>
                   )}
-                  <p className="text-sm text-cp-muted">กล้องเช็กชื่อหมุนดูทีละโซน จึงไม่มีกรอบบนภาพหน้าห้อง</p>
+                  <p className="text-sm text-cp-muted">{t("กล้องเช็กชื่อหมุนดูทีละโซน จึงไม่มีกรอบบนภาพหน้าห้อง")}</p>
                 </>
               )}
               {info.cameras.includes("front") && mode === "boxes" && (
                 <>
-                  <h2>คนในภาพหน้าห้อง</h2>
+                  <h2>{t("คนในภาพหน้าห้อง")}</h2>
                   <label className="flex min-h-11 items-center gap-2.5">
                     <input type="checkbox" checked={showBoxes} onChange={(e) => setShowBoxes(e.target.checked)} />
-                    แสดงกรอบบนภาพ
+                    {t("แสดงกรอบบนภาพ")}
                   </label>
-                  {!frontLive ? <p className={empty}>แสดงเฉพาะตอนดูสด</p> : faces.length === 0 ? <p className={empty}>ยังไม่เห็นใครในภาพ</p> : (
+                  {!frontLive ? <p className={empty}>{t("แสดงเฉพาะตอนดูสด")}</p> : faces.length === 0 ? <p className={empty}>{t("ยังไม่เห็นใครในภาพ")}</p> : (
                     <ol className="cp-rows mb-3">
                       {faces.map((face) => (
                         <li key={face.n} className="!items-start !py-2">
                           <span className={`min-w-7 rounded-md px-1.5 text-center font-semibold ${KIND[face.kind].tag}`}>{face.n}</span>
-                          {face.kind === "unknown" ? <span className="text-cp-muted">ไม่รู้จัก</span> : <PersonText name={face.name} code={face.studentCode} note={KIND[face.kind].label} />}
+                          {face.kind === "unknown" ? <span className="text-cp-muted">{t("ไม่รู้จัก")}</span> : <PersonText name={face.name} code={face.studentCode} note={t(KIND[face.kind].label)} />}
                         </li>
                       ))}
                     </ol>
@@ -193,8 +195,8 @@ export function LiveViewer() {
                 </>
               )}
               <p className={`text-sm text-cp-muted ${info.cameras.includes("front") ? "mt-3 border-t border-cp-border pt-3" : ""}`}>
-                ไม่มีเสียง ระบบบันทึกทุกครั้งที่เปิดดูและดาวน์โหลด
-                {info.expiresOn && ` ไฟล์คาบนี้จะถูกลบตั้งแต่ ${formatDay(bangkokDate(new Date(info.expiresOn)))}`}
+                {t("ไม่มีเสียง ระบบบันทึกทุกครั้งที่เปิดดูและดาวน์โหลด")}
+                {info.expiresOn && t(` ไฟล์คาบนี้จะถูกลบตั้งแต่ ${formatDay(bangkokDate(new Date(info.expiresOn)))}`)}
               </p>
             </div>
           </aside>
@@ -206,8 +208,9 @@ export function LiveViewer() {
 
 // จอดำกับแถบควบคุม ข้าง ๆ เป็นรายชื่อ
 function ViewerSkeleton() {
+  const t = useT();
   return (
-    <Skeleton label="กำลังโหลดกล้อง..." className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
+    <Skeleton label={t("กำลังโหลดกล้อง...")} className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
       <div className="cp-bone-dark overflow-hidden rounded-[18px] bg-[#101b27]">
         <div className="mx-auto aspect-video w-full max-w-[min(100%,max(320px,calc((100dvh_-_380px)*16/9)))] bg-black" />
         <div className="flex flex-wrap items-center gap-2 px-3 pt-2.5 pb-1">
@@ -231,9 +234,10 @@ function ViewerSkeleton() {
 }
 
 function PersonText({ name, code, note }: { name: string | null; code: string | null; note: string }) {
+  const t = useT();
   return (
     <span className="min-w-0 flex-1">
-      <span className="block font-medium [overflow-wrap:anywhere]">{name ?? "ยังไม่มีชื่อ"}</span>
+      <span className="block font-medium [overflow-wrap:anywhere]">{name ?? t("ยังไม่มีชื่อ")}</span>
       <span className="block text-sm text-cp-muted">{[code, note].filter(Boolean).join(", ")}</span>
     </span>
   );

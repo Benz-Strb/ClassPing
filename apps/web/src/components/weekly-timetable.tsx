@@ -5,16 +5,18 @@ import { useState } from "react";
 import { ui } from "@/lib/ui";
 import { buildTimetableGrid, type TimetableEntry } from "../../../mobile/src/lib/timetable-grid";
 import { Dialog } from "./dialog";
+import { useT } from "@/lib/i18n";
 
 export type { TimetableEntry };
 
 export function WeeklyTimetable({ rows, title }: { rows: TimetableEntry[]; title: string }) {
+  const t = useT();
   const [zoomed, setZoomed] = useState(false);
   const [downloadError, setDownloadError] = useState(false);
   const grid = buildTimetableGrid(rows);
-  const src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(grid.xml);
+  const src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(grid.xml.replace(/>([^<]+)</g, (_, text: string) => `>${t(text).replace(/^(\w{3})\w*day$/, "$1")}<`));
   if (!rows.length) return null;
-  if (!grid.placements.length) return <p role="status">ระบุวันและเวลาเรียนให้ครบเพื่อแสดงภาพตาราง</p>;
+  if (!grid.placements.length) return <p role="status">{t("ระบุวันและเวลาเรียนให้ครบเพื่อแสดงภาพตาราง")}</p>;
 
   async function download() {
     setDownloadError(false);
@@ -47,13 +49,13 @@ export function WeeklyTimetable({ rows, title }: { rows: TimetableEntry[]; title
       <div className={ui.sectionHeader}>
         <h2>{title}</h2>
         <div className="-mx-2.5 flex flex-wrap">
-          <button type="button" className={ui.link} onClick={() => setZoomed(true)}>ขยายตาราง</button>
-          <button type="button" className={ui.link} onClick={download}>ดาวน์โหลด PNG</button>
+          <button type="button" className={ui.link} onClick={() => setZoomed(true)}>{t("ขยายตาราง")}</button>
+          <button type="button" className={ui.link} onClick={download}>{t("ดาวน์โหลด PNG")}</button>
         </div>
       </div>
-      {downloadError && <p role="alert" className="mb-3">สร้าง PNG ไม่สำเร็จ <a href={src} download="ClassPing-timetable.svg">ดาวน์โหลด SVG</a></p>}
+      {downloadError && <p role="alert" className="mb-3">{t("สร้าง PNG ไม่สำเร็จ ")}<a href={src} download="ClassPing-timetable.svg">{t("ดาวน์โหลด SVG")}</a></p>}
       {picture}
-      {!!grid.omitted && <p className="mt-2 text-sm text-cp-warning">ยังแสดงไม่ได้ {grid.omitted} คาบ ตรวจวันและเวลาอีกครั้ง</p>}
+      {!!grid.omitted && <p className="mt-2 text-sm text-cp-warning">{t(`ยังแสดงไม่ได้ ${grid.omitted} คาบ ตรวจวันและเวลาอีกครั้ง`)}</p>}
       <Dialog wide open={zoomed} title={title} onClose={() => setZoomed(false)}>
         <div className="overflow-auto" tabIndex={0}>
           <div style={{ minWidth: grid.width * 0.85 }}>{picture}</div>

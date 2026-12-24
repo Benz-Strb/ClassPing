@@ -2,6 +2,7 @@
 
 import type { countAttendance, CountKey } from "@/lib/attendance";
 import { TextBone } from "./skeleton";
+import { useT } from "@/lib/i18n";
 
 const ITEMS: { key: CountKey; label: string; dot: string }[] = [
   { key: "review", label: "รอตรวจ", dot: "bg-cp-pending" },
@@ -15,6 +16,7 @@ const ITEMS: { key: CountKey; label: string; dot: string }[] = [
 
 // ตัวเลขของคาบ ใส่ onSelect แล้วกดกรองรายชื่อได้ count เป็น null คือยังโหลดอยู่
 export function AttendanceStrip({ count, selected, onSelect }: { count: ReturnType<typeof countAttendance> | null; selected?: CountKey; onSelect?: (key: CountKey) => void }) {
+  const t = useT();
   const cell = "min-h-0 rounded-xl px-2.5 py-1.5 text-left font-normal";
   const items = ITEMS.filter((item) => !((item.key === "out" || item.key === "unseen") && !count?.[item.key]));
   const render = (key: CountKey, content: React.ReactNode, className = "") => onSelect ? (
@@ -29,9 +31,9 @@ export function AttendanceStrip({ count, selected, onSelect }: { count: ReturnTy
       {render(onSelect ? "total" : "joined", (
         <>
           <span className="block font-display text-[40px] leading-none font-semibold whitespace-nowrap">
-            {count ? <>{count.joined} <span className="text-base font-medium text-cp-muted">/ {count.total} คน</span></> : <TextBone className="w-29" />}
+            {count ? <>{count.joined} <span className="text-base font-medium text-cp-muted">{t(`/ ${count.total} คน`)}</span></> : <TextBone className="w-29" />}
           </span>
-          <span className="mt-1.5 block text-sm text-cp-muted">เข้าเรียน</span>
+          <span className="mt-1.5 block text-sm text-cp-muted">{t("เข้าเรียน")}</span>
         </>
       ), "mr-2 max-sm:basis-full")}
       {items.map((item) => render(item.key, (
@@ -39,7 +41,7 @@ export function AttendanceStrip({ count, selected, onSelect }: { count: ReturnTy
           <span className="block font-display text-[23px] leading-tight font-semibold">{count ? count[item.key] : <TextBone className="w-5" />}</span>
           <span className="flex items-center gap-1.5 text-sm whitespace-nowrap text-cp-muted">
             <span className={`size-2.5 rounded-full ${item.dot}`} aria-hidden="true" />
-            {item.label}
+            {t(item.label)}
           </span>
         </>
       ), "min-w-[68px]"))}

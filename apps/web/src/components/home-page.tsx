@@ -6,8 +6,10 @@ import { useWebUser } from "@/components/web-access";
 import { TodayAgenda } from "@/components/today-agenda";
 import { TeacherHome } from "@/components/teacher-home";
 import { ui } from "@/lib/ui";
+import { useT } from "@/lib/i18n";
 
 export default function Home() {
+  const t = useT();
   const me = useWebUser();
 
   if (me?.role === "teacher") return <TeacherHome key={me.id} />;
@@ -20,9 +22,9 @@ export default function Home() {
           <Image src="/login/classping-logo.png" alt="" width={44} height={44} unoptimized aria-hidden="true" className="size-11 shrink-0 object-contain" />
           <h1>ClassPing</h1>
         </div>
-        <p className="mt-4 text-cp-muted">เช็กชื่อ ตารางสอน และใบลา สำหรับอาจารย์และผู้ดูแลระบบ มหาวิทยาลัยธุรกิจบัณฑิตย์</p>
+        <p className="mt-4 text-cp-muted">{t("เช็กชื่อ ตารางสอน และใบลา สำหรับอาจารย์และผู้ดูแลระบบ มหาวิทยาลัยธุรกิจบัณฑิตย์")}</p>
         <Link href="/login" className={`${ui.btnPrimary} mt-6 w-full`}>
-          เข้าสู่ระบบด้วยบัญชีมหาวิทยาลัย
+          {t("เข้าสู่ระบบด้วยบัญชีมหาวิทยาลัย")}
         </Link>
       </section>
     </main>

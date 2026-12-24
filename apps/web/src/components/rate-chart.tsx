@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { rateOf, type WeekSummary } from "@/lib/reports";
 import { formatDay } from "@/lib/time";
 import { ChartReveal } from "./chart-reveal";
+import { useT } from "@/lib/i18n";
 
 const HEIGHT = 250;
 const PAD = { left: 48, right: 30, top: 28, bottom: 30 };
@@ -12,6 +13,7 @@ export const weekLabel = (monday: string) => formatDay(monday).split(" ").slice(
 
 // อัตราเข้าเรียนรายสัปดาห์ จุดหนึ่งจุดคือหนึ่งสัปดาห์
 export function RateChart({ weeks }: { weeks: WeekSummary[] }) {
+  const t = useT();
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -57,10 +59,10 @@ export function RateChart({ weeks }: { weeks: WeekSummary[] }) {
                 </g>
               ))}
               {points.map((point, index) => (last - index) % every === 0 && (
-                <text key={point.week} x={x(index)} y={HEIGHT - 6} textAnchor="middle" fill="var(--color-cp-muted)">{weekLabel(point.week)}</text>
+                <text key={point.week} x={x(index)} y={HEIGHT - 6} textAnchor="middle" fill="var(--color-cp-muted)">{t(weekLabel(point.week))}</text>
               ))}
             </svg>
-            <svg key={drawn} width={width} height={HEIGHT} role="group" aria-label="กราฟอัตราเข้าเรียนรายสัปดาห์" className="cp-draw absolute inset-0 overflow-visible text-[13px]">
+            <svg key={drawn} width={width} height={HEIGHT} role="group" aria-label={t("กราฟอัตราเข้าเรียนรายสัปดาห์")} className="cp-draw absolute inset-0 overflow-visible text-[13px]">
               {points.length > 1 && <path d={`${line}L${x(last)} ${HEIGHT - PAD.bottom}L${x(0)} ${HEIGHT - PAD.bottom}Z`} fill="var(--color-cp-chart)" opacity=".1" />}
               <path d={line} fill="none" stroke="var(--color-cp-chart)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
               {points.map((point, index) => (
@@ -68,8 +70,8 @@ export function RateChart({ weeks }: { weeks: WeekSummary[] }) {
                   key={point.week}
                   tabIndex={0}
                   role="img"
-                  aria-label={`สัปดาห์ ${weekLabel(point.week)} เข้าเรียน ${point.rate.toFixed(1)}%`}
-                  data-tip={`สัปดาห์ ${weekLabel(point.week)}\nเข้าเรียน ${point.rate.toFixed(1)}%\nมา ${point.counts.present} สาย ${point.counts.late} ขาด ${point.counts.absent} ลา ${point.counts.leave}`}
+                  aria-label={t(`สัปดาห์ ${weekLabel(point.week)} เข้าเรียน ${point.rate.toFixed(1)}%`)}
+                  data-tip={t(`สัปดาห์ ${weekLabel(point.week)}\nเข้าเรียน ${point.rate.toFixed(1)}%\nมา ${point.counts.present} สาย ${point.counts.late} ขาด ${point.counts.absent} ลา ${point.counts.leave}`)}
                   className="group outline-none"
                 >
                   <rect x={x(index) - band / 2} y={PAD.top} width={band} height={plot.height} fill="transparent" />

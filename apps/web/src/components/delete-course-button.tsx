@@ -8,6 +8,7 @@ import { apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
 import type { Course } from "@/lib/types";
 import { ui } from "@/lib/ui";
+import { useT } from "@/lib/i18n";
 
 export function DeleteCourseButton({ course, disabled = false, onDeleted, onError }: {
   course: Course;
@@ -15,6 +16,7 @@ export function DeleteCourseButton({ course, disabled = false, onDeleted, onErro
   onDeleted: () => void;
   onError: (message: string | null) => void;
 }) {
+  const t = useT();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   async function remove() {
@@ -33,8 +35,8 @@ export function DeleteCourseButton({ course, disabled = false, onDeleted, onErro
     }
   }
   return (
-    <button type="button" className={ui.link} data-tone="quiet" disabled={disabled || busy} onClick={() => void remove()} aria-label={`ลบวิชา ${course.code}${course.section ? ` กลุ่ม ${course.section}` : ''}`}>
-      {busy ? 'กำลังลบ...' : 'ลบ'}
+    <button type="button" className={ui.link} data-tone="quiet" disabled={disabled || busy} onClick={() => void remove()} aria-label={t(`ลบวิชา ${course.code}${course.section ? t(` กลุ่ม ${course.section}`) : ''}`)}>
+      {t(busy ? 'กำลังลบ...' : 'ลบ')}
     </button>
   );
 }

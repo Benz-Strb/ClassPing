@@ -3,8 +3,10 @@
 import Image from 'next/image';
 import type { ReactNode } from 'react';
 import { LoginBackdrop } from './login-backdrop';
+import { useT } from "@/lib/i18n";
 
 export function LoginScene({ children }: { children: ReactNode }) {
+  const t = useT();
   return (
     <main
       id="main-content"
@@ -15,7 +17,7 @@ export function LoginScene({ children }: { children: ReactNode }) {
         <div className="signin-card-motion w-full">
           <section
             className="signin-form relative w-full overflow-hidden rounded-[26px] border border-[#cde1f5]/24 bg-[#0d1d2f]/80 px-7 pt-10 pb-8 text-center text-white shadow-[0_30px_70px_rgba(6,16,28,0.62),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-xl focus-within:outline-2 focus-within:outline-offset-[5px] focus-within:outline-[#d6e7f7] sm:px-9"
-            aria-label="เข้าสู่ระบบบัญชีมหาวิทยาลัย"
+            aria-label={t("เข้าสู่ระบบบัญชีมหาวิทยาลัย")}
           >
             {children}
           </section>

@@ -1,7 +1,10 @@
+"use client";
+
 import { ui } from "@/lib/ui";
 import { AttendanceStrip } from "./attendance-strip";
 import { Icon } from "./icon";
 import { Bone, Skeleton, TableSkeleton, TextBone, titleWidth } from "./skeleton";
+import { useT } from "@/lib/i18n";
 
 export function PickerSkeleton() {
   return (
@@ -24,18 +27,19 @@ export function SessionLineSkeleton() {
 }
 
 export function CheckinSkeleton({ band = false }: { band?: boolean }) {
+  const t = useT();
   return (
     <>
       {band && <div className="cp-band flex flex-wrap items-center gap-x-3 gap-y-2.5"><PickerSkeleton /><SessionLineSkeleton /></div>}
       <div className={`${ui.surface} !py-4`}><Skeleton><AttendanceStrip count={null} /></Skeleton></div>
-      <section className={ui.surface} aria-label="รายชื่อ">
+      <section className={ui.surface} aria-label={t("รายชื่อ")}>
         <div className={ui.sectionHeader}>
-          <h2>รายชื่อ</h2>
-          <input type="search" disabled readOnly value="" aria-label="ค้นชื่อหรือรหัส" placeholder="ค้นชื่อหรือรหัส" className="w-full sm:w-52" />
+          <h2>{t("รายชื่อ")}</h2>
+          <input type="search" disabled readOnly value="" aria-label={t("ค้นชื่อหรือรหัส")} placeholder={t("ค้นชื่อหรือรหัส")} className="w-full sm:w-52" />
         </div>
         <TableSkeleton
           className="table-fixed"
-          head={[{ label: "นักศึกษา", className: "w-[38%]" }, { label: "เข้า", className: "w-16" }, { label: "อยู่ในห้อง" }, { label: "สถานะ", className: "w-[148px]" }]}
+          head={[{ label: t("นักศึกษา"), className: "w-[38%]" }, { label: t("เข้า"), className: "w-16" }, { label: t("อยู่ในห้อง") }, { label: t("สถานะ"), className: "w-[148px]" }]}
           cells={(index) => (
             <>
               <td>

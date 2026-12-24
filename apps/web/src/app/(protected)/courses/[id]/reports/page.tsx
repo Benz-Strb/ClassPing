@@ -14,6 +14,7 @@ import { supabase } from "@/lib/supabase";
 import { bangkokDate, formatDay, formatTime } from "@/lib/time";
 import { ui } from "@/lib/ui";
 import { TableSkeleton, TextBone, titleWidth } from "@/components/skeleton";
+import { useT } from "@/lib/i18n";
 
 const EMPTY: ReportFilters = { kind: "all", sessionId: "", startDate: "", endDate: "", studentCode: "" };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -37,6 +38,7 @@ const CELLS: Record<StudentSessionStatus["status"], { label: string; className: 
 };
 
 export default function CourseReportsPage() {
+  const t = useT();
   const { id } = useParams<{ id: string }>();
   const params = useSearchParams();
   const router = useRouter();
@@ -123,67 +125,67 @@ export default function CourseReportsPage() {
     <>
       <section className={ui.surface} aria-labelledby="report-title" aria-busy={loading}>
         <div className={ui.sectionHeader}>
-          <h2 id="report-title">รายงานการเข้าเรียน</h2>
+          <h2 id="report-title">{t("รายงานการเข้าเรียน")}</h2>
           <div className="flex flex-wrap gap-2.5">
             {(["csv", "pdf"] as const).map((type) => (
               <button key={type} type="button" className={ui.btnSecondary} disabled={!canExport} onClick={() => void download(type)}>
-                {downloading === type ? "กำลังส่งออก..." : `ส่งออก ${type.toUpperCase()}`}
+                {t(downloading === type ? "กำลังส่งออก..." : `ส่งออก ${type.toUpperCase()}`)}
               </button>
             ))}
           </div>
         </div>
-        {error && <p role="alert">{error}</p>}
+        {error && <p role="alert">{t(error)}</p>}
         {(data || !error) && (
           <dl className={`flex flex-wrap gap-y-4 transition-opacity ${loading && data ? "opacity-50" : ""}`}>
-            <Total label="อัตราเข้าเรียน" value={data && formatRate(data.summary.counts, data.summary.attendanceRate)} large />
-            {COUNTS.map((item) => <Total key={item.key} label={item.label} value={data && data.summary.counts[item.key]} />)}
-            <Total label="คาบ" value={data && data.summary.totalSessions} />
+            <Total label={t("อัตราเข้าเรียน")} value={data && formatRate(data.summary.counts, data.summary.attendanceRate)} large />
+            {COUNTS.map((item) => <Total key={item.key} label={t(item.label)} value={data && data.summary.counts[item.key]} />)}
+            <Total label={t("คาบ")} value={data && data.summary.totalSessions} />
           </dl>
         )}
       </section>
 
-      <section className={ui.surface} aria-label="รายละเอียดการเข้าเรียน">
+      <section className={ui.surface} aria-label={t("รายละเอียดการเข้าเรียน")}>
         <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
           <label className={ui.fieldLabel}>
-            ประเภท
+            {t("ประเภท")}
             <Select value={filters.kind} onChange={(e) => apply({ ...filters, kind: e.target.value as ReportFilters["kind"], sessionId: "" })}>
-              <option value="all">ทั้งหมด</option>
-              <option value="class">คาบเรียน</option>
-              <option value="exam">คาบสอบ</option>
+              <option value="all">{t("ทั้งหมด")}</option>
+              <option value="class">{t("คาบเรียน")}</option>
+              <option value="exam">{t("คาบสอบ")}</option>
             </Select>
           </label>
           <label className={ui.fieldLabel}>
-            คาบ
+            {t("คาบ")}
             <Select value={filters.sessionId} onChange={(e) => apply({ ...filters, sessionId: e.target.value })}>
-              <option value="">ทุกคาบ</option>
+              <option value="">{t("ทุกคาบ")}</option>
               {sessionOptions.filter((session) => filters.kind === "all" || session.kind === filters.kind).map((session) => (
-                <option key={session.sessionId} value={session.sessionId}>{sessionName(session)}</option>
+                <option key={session.sessionId} value={session.sessionId}>{t(sessionName(session))}</option>
               ))}
             </Select>
           </label>
-          <label className={ui.fieldLabel}>ตั้งแต่<DateInput value={filters.startDate} max={filters.endDate || undefined} onChange={(e) => apply({ ...filters, startDate: e.target.value })} /></label>
-          <label className={ui.fieldLabel}>ถึง<DateInput value={filters.endDate} min={filters.startDate || undefined} onChange={(e) => apply({ ...filters, endDate: e.target.value })} /></label>
+          <label className={ui.fieldLabel}>{t("ตั้งแต่")}<DateInput value={filters.startDate} max={filters.endDate || undefined} onChange={(e) => apply({ ...filters, startDate: e.target.value })} /></label>
+          <label className={ui.fieldLabel}>{t("ถึง")}<DateInput value={filters.endDate} min={filters.startDate || undefined} onChange={(e) => apply({ ...filters, endDate: e.target.value })} /></label>
         </div>
 
         <div className="mt-4 mb-2.5 flex flex-wrap items-center gap-x-4 gap-y-2.5">
-          <Tabs plain label="มุมมองรายงาน" value={view} onChange={setView} options={[{ value: "students", label: "รายคน" }, { value: "sessions", label: "รายคาบ" }, { value: "grid", label: "ตารางสี" }]} />
+          <Tabs plain label={t("มุมมองรายงาน")} value={view} onChange={setView} options={[{ value: "students", label: t("รายคน") }, { value: "sessions", label: t("รายคาบ") }, { value: "grid", label: t("ตารางสี") }]} />
           {view !== "sessions" && (
-            <button type="button" className={ui.link} onClick={() => setByName((value) => !value)}>{byName ? "เรียงตามอัตราต่ำสุด" : "เรียงตามชื่อ"}</button>
+            <button type="button" className={ui.link} onClick={() => setByName((value) => !value)}>{t(byName ? "เรียงตามอัตราต่ำสุด" : "เรียงตามชื่อ")}</button>
           )}
           <form className="ml-auto flex min-w-0 gap-2 max-sm:w-full" onSubmit={(event) => { event.preventDefault(); apply({ ...filters, studentCode: code.trim() }); }}>
-            <input className="w-44 min-w-0 max-sm:flex-1" aria-label="รหัสนักศึกษา" placeholder="เช่น 66000001" value={code} onChange={(e) => setCode(e.target.value)} />
-            <button className={ui.btnSecondary}>ค้นหา</button>
-            {(filtered || code) && <button type="button" className={ui.link} onClick={() => { setCode(""); apply(EMPTY); }}>ล้าง</button>}
+            <input className="w-44 min-w-0 max-sm:flex-1" aria-label={t("รหัสนักศึกษา")} placeholder={t("เช่น 66000001")} value={code} onChange={(e) => setCode(e.target.value)} />
+            <button className={ui.btnSecondary}>{t("ค้นหา")}</button>
+            {(filtered || code) && <button type="button" className={ui.link} onClick={() => { setCode(""); apply(EMPTY); }}>{t("ล้าง")}</button>}
           </form>
         </div>
 
         {!data && !error && (
           <TableSkeleton
-            head={[{ label: "นักศึกษา" }, ...[...COUNTS.map((item) => item.label), "นอกห้อง (นาที)", "อัตรา"].map((label) => ({ label, className: "!text-right" }))]}
+            head={[{ label: t("นักศึกษา") }, ...[...COUNTS.map((item) => t(item.label)), t("นอกห้อง (นาที)"), t("อัตรา")].map((label) => ({ label, className: "!text-right" }))]}
             cells={(index) => (
               <>
                 <td><TextBone className={`mr-2.5 ${titleWidth(index)}`} /><TextBone className="w-18" /></td>
-                {["มา", "สาย", "ขาด", "ลา", "รอตรวจ", "นอกห้อง"].map((key) => <td key={key} className={number}><TextBone className="w-4" /></td>)}
+                {[...COUNTS.map((item) => item.key), "out"].map((key) => <td key={key} className={number}><TextBone className="w-4" /></td>)}
                 <td className={number}><TextBone className="w-9" /></td>
               </>
             )}
@@ -192,7 +194,7 @@ export default function CourseReportsPage() {
         {data && (
           <div className={`transition-opacity ${loading ? "opacity-50" : ""}`}>
             {(view === "sessions" ? sessions : students).length === 0 ? (
-              <p className="py-3 text-cp-muted">{filtered ? "ไม่พบข้อมูลตามตัวกรองนี้" : "ยังไม่มีข้อมูล"}</p>
+              <p className="py-3 text-cp-muted">{t(filtered ? "ไม่พบข้อมูลตามตัวกรองนี้" : "ยังไม่มีข้อมูล")}</p>
             ) : view === "students" ? <StudentTable students={students} /> : view === "sessions" ? <SessionTable sessions={sessions} /> : <StatusGrid students={students} sessions={sessions} />}
           </div>
         )}
@@ -220,21 +222,22 @@ function CountCells({ counts }: { counts: AttendanceCounts }) {
 }
 
 function StudentTable({ students }: { students: StudentReport[] }) {
+  const t = useT();
   return (
     <div className={ui.tableWrap}>
       <table>
         <thead>
           <tr>
-            <th scope="col">นักศึกษา</th>
-            {COUNTS.map((item) => <th key={item.key} scope="col" className="!text-right">{item.label}</th>)}
-            <th scope="col" className="!text-right">นอกห้อง (นาที)</th>
-            <th scope="col" className="!text-right">อัตรา</th>
+            <th scope="col">{t("นักศึกษา")}</th>
+            {COUNTS.map((item) => <th key={item.key} scope="col" className="!text-right">{t(item.label)}</th>)}
+            <th scope="col" className="!text-right">{t("นอกห้อง (นาที)")}</th>
+            <th scope="col" className="!text-right">{t("อัตรา")}</th>
           </tr>
         </thead>
         <tbody>
           {students.map((student) => (
             <tr key={student.studentCode}>
-              <td><strong className="mr-2.5 font-semibold">{student.fullName ?? "ยังไม่มีชื่อ"}</strong><span className="text-cp-muted">{student.studentCode}</span></td>
+              <td><strong className="mr-2.5 font-semibold">{student.fullName ?? t("ยังไม่มีชื่อ")}</strong><span className="text-cp-muted">{student.studentCode}</span></td>
               <CountCells counts={student.counts} />
               <td className={number}>{Math.round(student.outOfRoomSeconds / 60)}</td>
               <td className={`${number} font-semibold`}>{formatRate(student.counts, student.attendanceRate)}</td>
@@ -247,15 +250,16 @@ function StudentTable({ students }: { students: StudentReport[] }) {
 }
 
 function SessionTable({ sessions }: { sessions: SessionSummary[] }) {
+  const t = useT();
   return (
     <div className={ui.tableWrap}>
       <table>
         <thead>
           <tr>
-            <th scope="col">คาบ</th>
-            <th scope="col">ห้อง</th>
-            {COUNTS.map((item) => <th key={item.key} scope="col" className="!text-right">{item.label}</th>)}
-            <th scope="col" className="!text-right">อัตรา</th>
+            <th scope="col">{t("คาบ")}</th>
+            <th scope="col">{t("ห้อง")}</th>
+            {COUNTS.map((item) => <th key={item.key} scope="col" className="!text-right">{t(item.label)}</th>)}
+            <th scope="col" className="!text-right">{t("อัตรา")}</th>
           </tr>
         </thead>
         <tbody>
@@ -263,7 +267,7 @@ function SessionTable({ sessions }: { sessions: SessionSummary[] }) {
             const rate = rateOf(session.counts);
             return (
               <tr key={session.sessionId}>
-                <td><strong className="font-semibold">{sessionName(session)}</strong></td>
+                <td><strong className="font-semibold">{t(sessionName(session))}</strong></td>
                 <td>{session.roomName}</td>
                 <CountCells counts={session.counts} />
                 <td className={`${number} font-semibold`}>{rate === null ? "-" : `${Math.round(rate)}%`}</td>
@@ -278,17 +282,18 @@ function SessionTable({ sessions }: { sessions: SessionSummary[] }) {
 
 // หนึ่งแถวคือหนึ่งคน หนึ่งช่องคือหนึ่งคาบ เก่าอยู่ซ้าย
 function StatusGrid({ students, sessions }: { students: StudentReport[]; sessions: SessionSummary[] }) {
+  const t = useT();
   const ordered = [...sessions].reverse();
   return (
     <>
       <ul className="mb-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-cp-muted">
-        {Object.entries(CELLS).map(([key, cell]) => <li key={key} className="flex items-center gap-2"><span className={`size-3 rounded ${cell.className}`} />{cell.label}</li>)}
+        {Object.entries(CELLS).map(([key, cell]) => <li key={key} className="flex items-center gap-2"><span className={`size-3 rounded ${cell.className}`} />{t(cell.label)}</li>)}
       </ul>
       <div className={ui.tableWrap}>
         <table className="!w-auto">
           <thead>
             <tr>
-              <th scope="col" className="sticky left-0 z-1 bg-cp-surface">นักศึกษา</th>
+              <th scope="col" className="sticky left-0 z-1 bg-cp-surface">{t("นักศึกษา")}</th>
               {ordered.map((session) => <th key={session.sessionId} scope="col" className="!px-0.5 !text-center tabular-nums">{Number(session.onDate.slice(8))}/{Number(session.onDate.slice(5, 7))}</th>)}
             </tr>
           </thead>
@@ -303,7 +308,7 @@ function StatusGrid({ students, sessions }: { students: StudentReport[]; session
                     const cell = CELLS[statuses.get(session.sessionId) ?? "unrecorded"];
                     return (
                       <td key={session.sessionId} className="!px-0.5 !py-1">
-                        <span role="img" aria-label={cell.label} data-tip={`${name}\n${sessionName(session)}\n${cell.label}`} className={`mx-auto block h-6 w-8 rounded-md ${cell.className}`} />
+                        <span role="img" aria-label={t(cell.label)} data-tip={`${name}\n${t(sessionName(session))}\n${t(cell.label)}`} className={`mx-auto block h-6 w-8 rounded-md ${cell.className}`} />
                       </td>
                     );
                   })}

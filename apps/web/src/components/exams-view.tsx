@@ -15,6 +15,7 @@ import { DateInput, Select, TimeInput } from "./controls";
 import { Dialog } from "./dialog";
 import { fromRulesForm, RuleFields, toRulesForm, type RulesForm } from "./rule-fields";
 import { Skeleton, TextBone, times } from "./skeleton";
+import { useT } from "@/lib/i18n";
 
 interface Data {
   exams: Exam[];
@@ -38,6 +39,7 @@ const statusOf = (exam: Exam, now: Date) =>
 const personName = (p: Person) => p.name ?? p.email;
 
 export function ExamsView() {
+  const t = useT();
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [data, setData] = useRemembered<Data>(`exams:${id}`);
@@ -60,11 +62,11 @@ export function ExamsView() {
       .catch(async (e: unknown) => setError(await handleApiError(e, router)));
   }, [id, router, version, setData]);
 
-  if (!data) return error ? <p role="alert">{error}</p> :  (
-    <section className={ui.surface} aria-label="คาบสอบ">
+  if (!data) return error ? <p role="alert">{t(error)}</p> :  (
+    <section className={ui.surface} aria-label={t("คาบสอบ")}>
       <div className={ui.sectionHeader}>
-        <h2>คาบสอบ</h2>
-        <button type="button" disabled className={ui.btnPrimary}>เพิ่มคาบสอบ</button>
+        <h2>{t("คาบสอบ")}</h2>
+        <button type="button" disabled className={ui.btnPrimary}>{t("เพิ่มคาบสอบ")}</button>
       </div>
       <Skeleton>
         <ul className="cp-rows">
@@ -168,23 +170,23 @@ export function ExamsView() {
         <div className="min-w-0 flex-[1_1_260px]">
           <p className="flex flex-wrap items-center gap-2.5">
             <strong className="font-semibold [overflow-wrap:anywhere]">{exam.title}</strong>
-            {status === "live" && <span className={badgeClass("live")}>กำลังสอบ</span>}
+            {status === "live" && <span className={badgeClass("live")}>{t("กำลังสอบ")}</span>}
           </p>
           <p className="text-sm text-cp-muted">
-            {formatDay(exam.onDate)} {exam.start}–{exam.end}, {roomLabel(exam.room.name)}
+            {t(formatDay(exam.onDate))} {exam.start}–{exam.end}, {t(roomLabel(exam.room.name))}
             <br />
-            คุมสอบ: {exam.proctors.length ? exam.proctors.map(personName).join(", ") : "ยังไม่ได้เลือก"}
+            {t("คุมสอบ:")} {exam.proctors.length ? exam.proctors.map(personName).join(", ") : t("ยังไม่ได้เลือก")}
             <br />
-            สายหลัง {exam.lateAfterMin} นาที, {exam.absentAfterMin === null ? "ขาดเมื่อหมดคาบ" : `ขาดหลัง ${exam.absentAfterMin} นาที`}, นอกห้องเกิน {exam.outOfRoomLimitMin} นาที
+            {t(`สายหลัง ${exam.lateAfterMin} นาที`)}, {t(exam.absentAfterMin === null ? "ขาดเมื่อหมดคาบ" : `ขาดหลัง ${exam.absentAfterMin} นาที`)}, {t(`นอกห้องเกิน ${exam.outOfRoomLimitMin} นาที`)}
           </p>
         </div>
         <div className="-mx-2.5 flex flex-wrap">
           {status === "ended" ? (
-            <Link className={ui.link} href={`/courses/${id}/reports?kind=exam&startDate=${exam.onDate}&endDate=${exam.onDate}`}>ดูผล</Link>
+            <Link className={ui.link} href={`/courses/${id}/reports?kind=exam&startDate=${exam.onDate}&endDate=${exam.onDate}`}>{t("ดูผล")}</Link>
           ) : (
             <>
-              <button type="button" disabled={busy} className={ui.link} onClick={() => startEdit(exam)}>{exam.locked ? "เปลี่ยนคนคุมสอบ" : "แก้"}</button>
-              {!exam.locked && <button type="button" disabled={busy} className={ui.link} data-tone="quiet" onClick={() => void remove(exam)}>ลบ</button>}
+              <button type="button" disabled={busy} className={ui.link} onClick={() => startEdit(exam)}>{t(exam.locked ? "เปลี่ยนคนคุมสอบ" : "แก้")}</button>
+              {!exam.locked && <button type="button" disabled={busy} className={ui.link} data-tone="quiet" onClick={() => void remove(exam)}>{t("ลบ")}</button>}
             </>
           )}
         </div>
@@ -194,52 +196,52 @@ export function ExamsView() {
 
   return (
     <>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{t(error)}</p>}
       <section className={ui.surface} aria-labelledby="exams-title">
         <div className={ui.sectionHeader}>
-          <h2 id="exams-title">คาบสอบ</h2>
-          <button type="button" className={ui.btnPrimary} onClick={startNew}>เพิ่มคาบสอบ</button>
+          <h2 id="exams-title">{t("คาบสอบ")}</h2>
+          <button type="button" className={ui.btnPrimary} onClick={startNew}>{t("เพิ่มคาบสอบ")}</button>
         </div>
-        {upcoming.length === 0 ? <p className="text-cp-muted">ยังไม่มีคาบสอบ</p> : <ul className="cp-rows">{upcoming.map(examRow)}</ul>}
+        {upcoming.length === 0 ? <p className="text-cp-muted">{t("ยังไม่มีคาบสอบ")}</p> : <ul className="cp-rows">{upcoming.map(examRow)}</ul>}
       </section>
       {past.length > 0 && (
         <section className={ui.surface} aria-labelledby="past-exams-title">
-          <h2 id="past-exams-title">สอบไปแล้ว</h2>
+          <h2 id="past-exams-title">{t("สอบไปแล้ว")}</h2>
           <ul className="cp-rows">{past.map(examRow)}</ul>
         </section>
       )}
 
-      <Dialog open={editing !== null} title={editing === "new" ? "เพิ่มคาบสอบ" : locked ? "เปลี่ยนคนคุมสอบ" : "แก้คาบสอบ"} onClose={() => { if (!busy) setEditing(null); }}>
+      <Dialog open={editing !== null} title={t(editing === "new" ? "เพิ่มคาบสอบ" : locked ? "เปลี่ยนคนคุมสอบ" : "แก้คาบสอบ")} onClose={() => { if (!busy) setEditing(null); }}>
         {form && (
           <form onSubmit={save} className="grid gap-4">
-            {locked ? <p className="text-cp-muted">กล้องเริ่มเช็กชื่อแล้ว แก้ได้แค่คนคุมสอบ</p> : (
+            {locked ? <p className="text-cp-muted">{t("กล้องเริ่มเช็กชื่อแล้ว แก้ได้แค่คนคุมสอบ")}</p> : (
               <>
                 <label className={ui.fieldLabel}>
-                  ชื่อการสอบ
-                  <input required maxLength={100} placeholder="เช่น สอบกลางภาค" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+                  {t("ชื่อการสอบ")}
+                  <input required maxLength={100} placeholder={t("เช่น สอบกลางภาค")} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
                 </label>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <label className={ui.fieldLabel}>วันที่<DateInput required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></label>
+                  <label className={ui.fieldLabel}>{t("วันที่")}<DateInput required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></label>
                   <label className={ui.fieldLabel}>
-                    ห้อง
+                    {t("ห้อง")}
                     <Select required value={form.roomId} onChange={(e) => setForm({ ...form, roomId: e.target.value })}>
                       {data.rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
                     </Select>
                   </label>
-                  <label className={ui.fieldLabel}>เริ่ม<TimeInput required value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })} /></label>
-                  <label className={ui.fieldLabel}>จบ<TimeInput required value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} /></label>
+                  <label className={ui.fieldLabel}>{t("เริ่ม")}<TimeInput required value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })} /></label>
+                  <label className={ui.fieldLabel}>{t("จบ")}<TimeInput required value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} /></label>
                 </div>
                 <fieldset className="grid gap-4 border-t border-cp-border pt-4 sm:grid-cols-2">
-                  <legend className="sr-only">เกณฑ์ของคาบสอบ</legend>
+                  <legend className="sr-only">{t("เกณฑ์ของคาบสอบ")}</legend>
                   <RuleFields form={form} onChange={setForm} />
                 </fieldset>
               </>
             )}
             <Proctors teachers={data.teachers} selected={form.proctorIds} onChange={(proctorIds) => setForm({ ...form, proctorIds })} />
-            {formError && <p role="alert">{formError}</p>}
+            {formError && <p role="alert">{t(formError)}</p>}
             <div className="flex flex-wrap justify-end gap-2.5">
-              <button type="button" className={ui.btnSecondary} disabled={busy} onClick={() => setEditing(null)}>ยกเลิก</button>
-              <button className={ui.btnPrimary} disabled={busy}>{busy ? "กำลังบันทึก..." : "บันทึก"}</button>
+              <button type="button" className={ui.btnSecondary} disabled={busy} onClick={() => setEditing(null)}>{t("ยกเลิก")}</button>
+              <button className={ui.btnPrimary} disabled={busy}>{t(busy ? "กำลังบันทึก..." : "บันทึก")}</button>
             </div>
           </form>
         )}
@@ -249,18 +251,19 @@ export function ExamsView() {
 }
 
 function Proctors({ teachers, selected, onChange }: { teachers: Person[]; selected: string[]; onChange: (ids: string[]) => void }) {
+  const t = useT();
   const [query, setQuery] = useState("");
   const search = query.trim().toLowerCase();
   const shown = teachers.filter((teacher) => `${teacher.name ?? ""} ${teacher.email}`.toLowerCase().includes(search));
   return (
     <fieldset className="min-w-0 border-t border-cp-border pt-4">
-      <legend className="sr-only">อาจารย์คุมสอบ</legend>
+      <legend className="sr-only">{t("อาจารย์คุมสอบ")}</legend>
       <div className="mb-2 flex min-h-11 flex-wrap items-center justify-between gap-2">
-        <span className="font-medium" aria-hidden="true">อาจารย์คุมสอบ {selected.length > 0 && <span className="font-normal text-cp-muted">เลือก {selected.length} คน</span>}</span>
-        {teachers.length > 8 && <input type="search" className="w-52" placeholder="ค้นชื่ออาจารย์" aria-label="ค้นชื่ออาจารย์" value={query} onChange={(event) => setQuery(event.target.value)} />}
+        <span className="font-medium" aria-hidden="true">{t("อาจารย์คุมสอบ ")}{selected.length > 0 && <span className="font-normal text-cp-muted">{t(`เลือก ${selected.length} คน`)}</span>}</span>
+        {teachers.length > 8 && <input type="search" className="w-52" placeholder={t("ค้นชื่ออาจารย์")} aria-label={t("ค้นชื่ออาจารย์")} value={query} onChange={(event) => setQuery(event.target.value)} />}
       </div>
       {teachers.length === 0 ? (
-        <p className="text-cp-muted">ยังไม่มีอาจารย์ในระบบ อาจารย์ต้องเข้าสู่ระบบก่อนถึงจะเลือกได้</p>
+        <p className="text-cp-muted">{t("ยังไม่มีอาจารย์ในระบบ อาจารย์ต้องเข้าสู่ระบบก่อนถึงจะเลือกได้")}</p>
       ) : (
         <div className="grid max-h-52 gap-x-4 overflow-y-auto sm:grid-cols-2">
           {shown.map((teacher) => (
@@ -273,7 +276,7 @@ function Proctors({ teachers, selected, onChange }: { teachers: Person[]; select
               <span className="min-w-0 [overflow-wrap:anywhere]">{personName(teacher)}</span>
             </label>
           ))}
-          {!shown.length && <p className="text-cp-muted">ไม่พบ</p>}
+          {!shown.length && <p className="text-cp-muted">{t("ไม่พบ")}</p>}
         </div>
       )}
     </fieldset>

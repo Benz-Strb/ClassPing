@@ -5,6 +5,7 @@ import { roomLabel } from "@/lib/text";
 import { addDays, formatTime, WEEKDAYS } from "@/lib/time";
 import { hourRange, lanesOf, type WeekItem } from "@/lib/week";
 import { TextBone } from "./skeleton";
+import { useT } from "@/lib/i18n";
 
 const HOUR = 3600_000;
 // ตำแหน่งคาบตอนที่ยังโหลดไม่เสร็จ (ซ้าย, กว้าง) เป็น % ของวันจันทร์ถึงศุกร์
@@ -20,6 +21,7 @@ export function WeekGrid({ items, monday, today, now, selected, loading = false,
   loading?: boolean;
   onSelect: (sessionId: string) => void;
 }) {
+  const t = useT();
   const days = Array.from({ length: 7 }, (_, index) => addDays(monday, index))
     .filter((date, index) => index < 5 || date === today || items.some((item) => item.onDate === date));
   const { from, to } = hourRange(items);
@@ -40,7 +42,7 @@ export function WeekGrid({ items, monday, today, now, selected, loading = false,
         const isToday = date === today;
         return (
           <div key={date} className="cp-day" data-today={isToday} style={{ "--rows": rows } as React.CSSProperties}>
-            <h3>{WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]} <span>{Number(date.slice(8))}</span></h3>
+            <h3>{t(WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]).replace(/^(\w{3})\w*day$/, "$1")} <span>{Number(date.slice(8))}</span></h3>
             <div className="cp-track" data-empty={lanes.length === 0}>
               {ticks.map((hour) => <i key={hour} style={{ left: `${((hour - from) / (to - from)) * 100}%` }} />)}
               {isToday && !loading && nowAt > 0 && nowAt < 100 && <b style={{ left: `${nowAt}%` }} aria-hidden="true" />}
@@ -56,18 +58,18 @@ export function WeekGrid({ items, monday, today, now, selected, loading = false,
                 const state = item.cancelled ? "cancelled" : now >= endsAt ? "past" : now >= startsAt ? "live" : "next";
                 const time = `${formatTime(item.startsAt)}–${formatTime(item.endsAt)}`;
                 const start = left(item.startsAt, date);
-                const status = { cancelled: "งดสอน", past: "จบแล้ว", live: "กำลังเรียน", next: "" }[state];
+                const status = { cancelled: t("งดสอน"), past: t("จบแล้ว"), live: t("กำลังเรียน"), next: "" }[state];
                 const props = {
                   className: "cp-block",
                   "data-state": state,
-                  "data-tip": `${item.courseName}\n${item.kind === "exam" ? `${item.title || "สอบ"} ` : ""}${time} ${roomLabel(item.roomName)}${status ? `\n${status}` : ""}`,
+                  "data-tip": `${item.courseName}\n${item.kind === "exam" ? `${item.title || t("สอบ")} ` : ""}${time} ${t(roomLabel(item.roomName))}${status ? `\n${status}` : ""}`,
                   style: { left: `${start}%`, width: `calc(${Math.min(100, left(item.endsAt, date)) - start}% - 3px)`, top: `calc(${(lane / rows) * 100}% + ${lane ? 1 : 0}px)`, height: `calc(${100 / rows}% - ${rows > 1 ? 1 : 0}px)` },
                 };
                 const content = (
                   <>
-                    <strong>{item.courseCode}{item.kind === "exam" && " สอบ"}</strong>
+                    <strong>{item.courseCode}{item.kind === "exam" && t(" สอบ")}</strong>
                     <span className="when">{time}&ensp;{item.roomName}</span>
-                    {isToday && status && <span className="state">{status}</span>}
+                    {isToday && status && <span className="state">{t(status)}</span>}
                   </>
                 );
                 if (isToday && item.sessionId && !item.cancelled) {

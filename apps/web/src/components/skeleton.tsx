@@ -1,6 +1,9 @@
+"use client";
+
 import type { CSSProperties, ReactNode } from "react";
 import { ui } from "@/lib/ui";
 import { Icon } from "./icon";
+import { useT } from "@/lib/i18n";
 
 export const times = (count: number, render: (index: number) => ReactNode) => Array.from({ length: count }, (_, index) => render(index));
 
@@ -13,9 +16,10 @@ export const detailWidth = (index: number) => DETAIL[index % DETAIL.length];
 // โครงหน้าระหว่างรอข้อมูล ส่วนที่รู้อยู่แล้ว (หัวข้อ หัวตาราง ปุ่ม) แสดงของจริง มีแท่งเทาเฉพาะข้อมูล
 // โปรแกรมอ่านจอได้ยินแค่ label
 export function Skeleton({ label = "กำลังโหลด...", className = "", children }: { label?: string; className?: string; children: ReactNode }) {
+  const t = useT();
   return (
     <div role="status" className="min-w-0">
-      <span className="sr-only">{label}</span>
+      <span className="sr-only">{t(label)}</span>
       <div aria-hidden="true" className={`min-w-0 ${className}`}>{children}</div>
     </div>
   );

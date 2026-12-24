@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { firstNameOf, initialOf } from "@/lib/attendance";
 import { formatTime } from "@/lib/time";
 import type { SessionAttendance } from "@/lib/types";
+import { useT } from "@/lib/i18n";
 
 const MINUTE = 60_000;
 const PLOT = 290;
@@ -11,6 +12,7 @@ const TRIP_ROWS = 5;
 
 // เวลาที่แต่ละคนเข้าห้อง จุดหนึ่งจุดคือหนึ่งคน ด้านล่างเป็นช่วงที่ออกนอกห้อง
 export function ArrivalChart({ data, now, lateAfterMin }: { data: SessionAttendance; now: number; lateAfterMin: number | null }) {
+  const t = useT();
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -58,18 +60,18 @@ export function ArrivalChart({ data, now, lateAfterMin }: { data: SessionAttenda
     <div ref={box} className="min-w-0">
       {width > 0 && (
         <>
-          <div className="relative overflow-hidden rounded-2xl bg-cp-bg-elevated" style={{ height: PLOT }} role="img" aria-label={`เข้าห้องแล้ว ${people.length} คน`}>
+          <div className="relative overflow-hidden rounded-2xl bg-cp-bg-elevated" style={{ height: PLOT }} role="img" aria-label={t(`เข้าห้องแล้ว ${people.length} คน`)}>
             <div className="absolute inset-y-0 left-0 bg-cp-selected" style={{ width: nowX }} />
             {live && <div className="absolute inset-y-0 right-0 bg-[repeating-linear-gradient(135deg,transparent_0_9px,rgb(29_54_80/.05)_9px_10px)]" style={{ left: nowX }} />}
             {lateAt !== null && lateAt < end && (
               <div className="absolute top-7 bottom-0 border-l border-dashed border-cp-muted" style={{ left: x(lateAt) }}>
-                <span className="block pl-2 text-[13px] whitespace-nowrap text-cp-on-band">{width < 560 ? "สาย" : `หลัง ${formatTime(new Date(lateAt).toISOString())} นับสาย`}</span>
+                <span className="block pl-2 text-[13px] whitespace-nowrap text-cp-on-band">{t(width < 560 ? "สาย" : `หลัง ${formatTime(new Date(lateAt).toISOString())} นับสาย`)}</span>
               </div>
             )}
             {[...bins].flatMap(([bin, list]) => list.map(({ row, at }, index) => (
               <span
                 key={row.studentCode}
-                data-tip={`${row.fullName ?? row.studentCode}\nเข้า ${formatTime(new Date(at).toISOString())}`}
+                data-tip={t(`${row.fullName ?? row.studentCode}\nเข้า ${formatTime(new Date(at).toISOString())}`)}
                 className={`absolute grid place-items-center rounded-full leading-none font-semibold ${row.status === "pending" ? "bg-cp-pending text-cp-surface" : row.status === "late" ? "bg-cp-late text-cp-on-bright" : "bg-cp-raise text-cp-ink"}`}
                 style={{ left: bin * size, bottom: 7 + index * (size + 1), width: size - 1, height: size - 1, fontSize: size * 0.6 }}
               >
@@ -90,13 +92,13 @@ export function ArrivalChart({ data, now, lateAfterMin }: { data: SessionAttenda
             ))}
           </div>
           {trips.length > 0 && (
-            <ul className="mt-1" aria-label="คนที่ออกนอกห้อง">
+            <ul className="mt-1" aria-label={t("คนที่ออกนอกห้อง")}>
               {trips.map(({ row, trip }) => {
                 const left = x(Date.parse(trip.outAt));
                 const right = trip.backAt ? x(Date.parse(trip.backAt)) : nowX;
                 const minutes = Math.floor(trip.seconds / 60);
                 const open = trip.backAt === null;
-                const label = `${firstNameOf(row.fullName, row.studentCode)} ${open ? (live ? (minutes ? `ออกไป ${minutes} นาที` : "เพิ่งออก") : "ไม่กลับ") : `${minutes} นาที`}`;
+                const label = `${firstNameOf(row.fullName, row.studentCode)} ${t(open ? (live ? (minutes ? `ออกไป ${minutes} นาที` : "เพิ่งออก") : "ไม่กลับ") : `${minutes} นาที`)}`;
                 const flip = right > width - 170;
                 return (
                   <li key={trip.id} className="relative h-7 text-sm">

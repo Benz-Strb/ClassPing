@@ -882,6 +882,39 @@ test('the account menu shows who is signed in and remembers dark mode', async ({
   await expect(page).toHaveURL(/\/login$/);
 });
 
+test('language switch translates the page, dates and API errors, and is kept after reload', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [course] } }));
+  await page.route(`${backend}/teacher/timetable`, (route) =>
+    route.fulfill({ status: 503, json: { error: { code: 'DB_DOWN', message: 'เชื่อมต่อฐานข้อมูลไม่ได้ ลองใหม่อีกครั้ง' } } }));
+  await page.goto('/courses');
+  const html = page.locator('html');
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading).toHaveText('รายวิชา');
+
+  await page.getByRole('button', { name: /อาจารย์/ }).click();
+  await page.getByRole('button', { name: 'English' }).click();
+  await expect(html).toHaveAttribute('lang', 'en');
+  await expect(heading).toHaveText('Courses');
+  await expect(page.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
+
+  await page.reload();
+  await expect(html).toHaveAttribute('lang', 'en');
+  await expect(heading).toHaveText('Courses');
+  // ชื่อวิชาเป็นข้อมูลของผู้ใช้ ไม่แปล
+  await expect(page.getByText(course.name).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Clear teaching schedule' }).click();
+  await page.getByRole('button', { name: 'Clear schedule', exact: true }).click();
+  await expect(page.getByText('Could not reach the database. Please try again.')).toBeVisible();
+
+  await page.getByRole('button', { name: /Teacher/ }).click();
+  await page.getByRole('button', { name: '中文' }).click();
+  await expect(html).toHaveAttribute('lang', 'zh');
+  await expect(heading).toHaveText('课程');
+  await page.getByRole('button', { name: 'ไทย' }).click();
+  await expect(heading).toHaveText('รายวิชา');
+});
+
 test('teacher clears the timetable from the courses page after confirming', async ({ context, page }) => {
   await setSession(context, 'teacher');
   let cleared = 0;

@@ -15,6 +15,8 @@ import { handleApiError } from "@/lib/auth-error";
 import { ui } from "@/lib/ui";
 import type { AdminUser, Role } from "@/lib/types";
 import { Bone, Skeleton, TableSkeleton, TextBone, titleWidth } from "@/components/skeleton";
+import { ROLE_NAME } from "@/components/account-menu";
+import { useLang, useT } from "@/lib/i18n";
 
 const ROLE_LABEL: Record<Role, string> = {
   student: "นักศึกษา",
@@ -25,6 +27,8 @@ const ROLE_LABEL: Record<Role, string> = {
 const nameOf = (user: AdminUser) => user.fullName ?? user.email;
 
 export default function AdminUsersPage() {
+  const t = useT();
+  const lang = useLang();
   const router = useRouter();
   const [roleFilter, setRoleFilter] = useState<Role | "all">("all");
   const [query, setQuery] = useState("");
@@ -97,27 +101,27 @@ export default function AdminUsersPage() {
   return (
     <>
       <header className="cp-band grid gap-2.5">
-        <div className="flex min-h-11 items-center"><h1>ผู้ใช้</h1></div>
+        <div className="flex min-h-11 items-center"><h1>{t("ผู้ใช้")}</h1></div>
         {users?.length !== 0 && (
-          <Tabs label="กรองตามบทบาท" value={roleFilter} onChange={setRoleFilter} options={(["all", "student", "teacher", "admin"] as const).map((role) => ({
+          <Tabs label={t("กรองตามบทบาท")} value={roleFilter} onChange={setRoleFilter} options={(["all", "student", "teacher", "admin"] as const).map((role) => ({
             value: role,
-            label: <>{role === "all" ? "ทั้งหมด" : ROLE_LABEL[role]} <span className="tabular-nums">{!users ? "" : role === "all" ? searched.length : searched.filter((user) => user.role === role).length}</span></>,
+            label: <>{role === "all" ? t("ทั้งหมด") : t(ROLE_LABEL[role])} <span className="tabular-nums">{!users ? "" : role === "all" ? searched.length : searched.filter((user) => user.role === role).length}</span></>,
           }))} />
         )}
       </header>
-      {error && <p role="alert">{error}</p>}
-      {status && <p role="status" className="rounded-xl bg-cp-selected px-4 py-2.5 !text-cp-ink">{status}</p>}
+      {error && <p role="alert">{t(error)}</p>}
+      {status && <p role="status" className="rounded-xl bg-cp-selected px-4 py-2.5 !text-cp-ink">{t(status)}</p>}
       {users === null ? (
         error ? <div><RetryButton /></div> : (
-          <section className={ui.surface} aria-label="รายชื่อผู้ใช้">
+          <section className={ui.surface} aria-label={t("รายชื่อผู้ใช้")}>
             <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-              <input type="search" disabled readOnly value="" className="w-80 max-sm:w-full" aria-label="ค้นชื่อ อีเมล หรือรหัส" placeholder="ค้นชื่อ อีเมล หรือรหัส" />
-              <div className="flex items-center gap-3">ปีการศึกษา <Select disabled aria-label="ปีการศึกษา" className="w-28" value={academicYear} onChange={() => {}}><option value={academicYear}>{academicYear}</option></Select></div>
+              <input type="search" disabled readOnly value="" className="w-80 max-sm:w-full" aria-label={t("ค้นชื่อ อีเมล หรือรหัส")} placeholder={t("ค้นชื่อ อีเมล หรือรหัส")} />
+              <div className="flex items-center gap-3">{t("ปีการศึกษา ")}<Select disabled aria-label={t("ปีการศึกษา")} className="w-28" value={academicYear} onChange={() => {}}><option value={academicYear}>{academicYear}</option></Select></div>
             </div>
             <Skeleton className="flex min-h-13 items-center gap-3 border-t border-cp-border text-lg"><TextBone className="w-24" /><TextBone className="w-12" /></Skeleton>
             <TableSkeleton
               className="table-fixed !min-w-[720px]"
-              head={[{ label: "ชื่อ" }, { label: "บทบาท", className: "w-40" }, { label: "ใบหน้า", className: "w-44" }, { label: "", className: "w-64" }]}
+              head={[{ label: t("ชื่อ") }, { label: t("บทบาท"), className: "w-40" }, { label: t("ใบหน้า"), className: "w-44" }, { label: "", className: "w-64" }]}
               cells={(index) => (
                 <>
                   <td><p><TextBone className={titleWidth(index)} /></p><p className="text-sm"><TextBone className="w-40" /></p></td>
@@ -130,46 +134,46 @@ export default function AdminUsersPage() {
           </section>
         )
       ) : users.length === 0 ? (
-        <p className={ui.feedback}>ยังไม่มีผู้ใช้</p>
+        <p className={ui.feedback}>{t("ยังไม่มีผู้ใช้")}</p>
       ) : (
-        <section className={ui.surface} aria-label="รายชื่อผู้ใช้">
+        <section className={ui.surface} aria-label={t("รายชื่อผู้ใช้")}>
           <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-            <input type="search" className="w-80 max-sm:w-full" aria-label="ค้นชื่อ อีเมล หรือรหัส" placeholder="ค้นชื่อ อีเมล หรือรหัส" value={query} onChange={(event) => setQuery(event.target.value)} />
+            <input type="search" className="w-80 max-sm:w-full" aria-label={t("ค้นชื่อ อีเมล หรือรหัส")} placeholder={t("ค้นชื่อ อีเมล หรือรหัส")} value={query} onChange={(event) => setQuery(event.target.value)} />
             <label className="flex items-center gap-3">
-              ปีการศึกษา
+              {t("ปีการศึกษา")}
               <Select className="w-28" value={academicYear} onChange={(event) => setSelectedYear(Number(event.target.value))}>
                 {[currentYear + 1, currentYear, currentYear - 1, currentYear - 2].map((year) => <option key={year} value={year}>{year}</option>)}
               </Select>
             </label>
           </div>
-          {!filtered.length && <p className="text-cp-muted">ไม่พบ</p>}
+          {!filtered.length && <p className="text-cp-muted">{t("ไม่พบ")}</p>}
           {groups.map((group) => group.members.length > 0 && (
             <details key={group.key + search} open className="min-w-0 border-t border-cp-border">
               <summary className="flex min-h-13 items-center gap-3 text-lg font-medium">
-                {group.title} <span className="text-sm font-normal text-cp-muted">{group.members.length} คน</span>
+                {t(group.title)} <span className="text-sm font-normal text-cp-muted">{t(`${group.members.length} คน`)}</span>
               </summary>
-              <div className={`${ui.tableWrap} pb-3`} role="region" aria-label={group.title} tabIndex={0}>
+              <div className={`${ui.tableWrap} pb-3`} role="region" aria-label={t(group.title)} tabIndex={0}>
                 <table className="table-fixed !min-w-[720px]">
                   <thead>
-                    <tr><th scope="col">ชื่อ</th><th scope="col" className="w-40">บทบาท</th><th scope="col" className="w-44">ใบหน้า</th><th className="w-64"><span className="sr-only">จัดการ</span></th></tr>
+                    <tr><th scope="col">{t("ชื่อ")}</th><th scope="col" className="w-40">{t("บทบาท")}</th><th scope="col" className="w-44">{t("ใบหน้า")}</th><th className="w-64"><span className="sr-only">{t("จัดการ")}</span></th></tr>
                   </thead>
                   <tbody>
                     {group.members.map((user) => (
                       <tr key={user.id} aria-busy={busyIds.has(user.id)}>
                         <td>
-                          <p className="[overflow-wrap:anywhere]"><strong className="font-semibold">{user.fullName ?? "ไม่ระบุชื่อ"}</strong> {user.role === "student" && user.studentId && <span className="text-cp-muted">{user.studentId}</span>}</p>
+                          <p className="[overflow-wrap:anywhere]"><strong className="font-semibold">{user.fullName ?? t("ไม่ระบุชื่อ")}</strong> {user.role === "student" && user.studentId && <span className="text-cp-muted">{user.studentId}</span>}</p>
                           <p className="text-sm text-cp-muted [overflow-wrap:anywhere]">{user.email}</p>
                         </td>
                         <td>
-                          <Select className="w-32" aria-label={`บทบาทของ ${user.email}`} value={user.role} disabled={busyIds.has(user.id)} onChange={(event) => void changeRole(user, event.target.value as Role)}>
-                            {(Object.keys(ROLE_LABEL) as Role[]).map((role) => <option key={role} value={role}>{ROLE_LABEL[role]}</option>)}
+                          <Select className="w-32" aria-label={t(`บทบาทของ ${user.email}`)} value={user.role} disabled={busyIds.has(user.id)} onChange={(event) => void changeRole(user, event.target.value as Role)}>
+                            {(Object.keys(ROLE_LABEL) as Role[]).map((role) => <option key={role} value={role}>{ROLE_NAME[lang][role]}</option>)}
                           </Select>
                         </td>
-                        <td className={user.hasFace ? "" : "text-cp-muted"}>{user.hasFace ? "ลงทะเบียนแล้ว" : "ยังไม่ลงทะเบียน"}</td>
+                        <td className={user.hasFace ? "" : "text-cp-muted"}>{t(user.hasFace ? "ลงทะเบียนแล้ว" : "ยังไม่ลงทะเบียน")}</td>
                         <td>
                           <div className="-mr-2.5 flex justify-end">
-                            {user.hasFace && <button type="button" disabled={busyIds.has(user.id)} onClick={() => void resetFace(user)} className={ui.link}>รีเซ็ตใบหน้า</button>}
-                            <button type="button" disabled={busyIds.has(user.id)} onClick={() => void withdrawConsent(user)} className={ui.link} data-tone="quiet">ถอนความยินยอม</button>
+                            {user.hasFace && <button type="button" disabled={busyIds.has(user.id)} onClick={() => void resetFace(user)} className={ui.link}>{t("รีเซ็ตใบหน้า")}</button>}
+                            <button type="button" disabled={busyIds.has(user.id)} onClick={() => void withdrawConsent(user)} className={ui.link} data-tone="quiet">{t("ถอนความยินยอม")}</button>
                           </div>
                         </td>
                       </tr>

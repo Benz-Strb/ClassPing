@@ -2,6 +2,7 @@
 
 import { useRef, useState, type PointerEvent } from "react";
 import { clock, ticks, type Span } from "@/lib/cctv";
+import { useT } from "@/lib/i18n";
 
 export interface TimelineTrack {
   key: string;
@@ -33,6 +34,7 @@ export function CctvTimeline({
   onScrub: (t: number | null) => void;
   onSeek: (t: number) => void;
 }) {
+  const tr = useT();
   const lanes = useRef<HTMLDivElement>(null);
   const firstBar = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<{ x: number; t: number } | null>(null);
@@ -99,7 +101,7 @@ export function CctvTimeline({
         {tracks.map((track, i) => (
           <div key={track.key} className="flex h-[22px] items-center gap-2">
             <span className="w-[68px] shrink-0 whitespace-nowrap text-right text-xs text-gray-400 max-sm:w-[52px]">
-              {track.label}
+              {tr(track.label)}
             </span>
             <div
               ref={i === 0 ? firstBar : undefined}
@@ -145,7 +147,7 @@ export function CctvTimeline({
         )}
       </div>
       <p className="mb-0 ml-[76px] mt-2 text-xs text-gray-400 max-sm:ml-[60px]">
-        ลากแถบเพื่อย้อนดู ช่องว่างคือช่วงที่กล้องหลุด กด Space เพื่อเล่นหรือหยุด ลูกศรซ้ายขวาเลื่อน 10 วินาที
+        {tr("ลากแถบเพื่อย้อนดู ช่องว่างคือช่วงที่กล้องหลุด กด Space เพื่อเล่นหรือหยุด ลูกศรซ้ายขวาเลื่อน 10 วินาที")}
       </p>
     </div>
   );

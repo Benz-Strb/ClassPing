@@ -17,9 +17,9 @@
 }
 
 @theme {
-  --font-sans: "IBM Plex Sans Thai", Kanit, system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans Thai", Kanit, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
   /* "IBM Plex Sans" โหลดมาเฉพาะตัวเลข ตัวหนังสือที่เหลือเป็น Mitr */
-  --font-display: "IBM Plex Sans", Mitr, Kanit, system-ui, sans-serif;
+  --font-display: "IBM Plex Sans", Mitr, Kanit, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
   --ease-out-soft: cubic-bezier(.22, 1, .36, 1);
   --ease-slide: cubic-bezier(.32, .72, 0, 1);
 
@@ -306,6 +306,11 @@
 .cp-menu button > svg { color: var(--color-cp-muted); }
 .cp-menu .leave, .cp-menu .leave > svg { color: var(--color-cp-danger); }
 .cp-menu .leave:hover:enabled { background: var(--color-cp-danger-bg); }
+.cp-langs { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); margin: 6px 8px 4px; padding: 3px; border-radius: 11px; background: var(--color-cp-bg); }
+.cp-langs-pill { position: absolute; inset: 3px auto 3px 3px; width: calc((100% - 6px) / 3); border-radius: 8px; background: var(--color-cp-selected-strong); }
+.cp-menu .cp-langs button { position: relative; justify-content: center; min-height: 38px; padding: 0 4px; border-radius: 8px; font-size: 14px; }
+.cp-menu .cp-langs button:hover:enabled { background: none; }
+.cp-menu .cp-langs [aria-pressed=true] { font-weight: 600; }
 .cp-switch { position: relative; margin-left: auto; width: 40px; height: 24px; border-radius: 12px; background: var(--color-cp-hint); }
 .cp-switch::after { content: ''; position: absolute; inset: 3px auto auto 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; }
 [aria-checked=true] > .cp-switch { background: var(--color-cp-action); }
@@ -489,6 +494,7 @@
     .cp-side[data-open=true] { transition: transform 380ms var(--ease-slide), visibility 0s; }
     .cp-scrim { transition: opacity 260ms ease; }
   }
+  .cp-langs-pill { transition: translate 420ms var(--ease-out-soft); }
   .cp-switch, .cp-switch::after { transition: background-color 320ms ease, transform 420ms var(--ease-out-soft); }
   .cp-live-dot { animation: cp-pulse 1.8s ease-in-out infinite; }
   .cp-dialog, .confirmation-dialog { transition: opacity 180ms var(--ease-out-soft), transform 180ms var(--ease-out-soft), display 180ms allow-discrete, overlay 180ms allow-discrete; opacity: 0; transform: translateY(6px) scale(.985); }
@@ -537,3 +543,17 @@
 /* สีของแต่ละชิ้นเปลี่ยนพร้อมวง ไม่ไล่สีซ้อนอีกชั้น เว้นแต่สวิตช์ */
 :root[data-theme-moving] :not(.cp-switch), :root[data-theme-moving] :not(.cp-switch)::before, :root[data-theme-moving] :not(.cp-switch)::after { transition: none !important; }
 @keyframes theme-spread { to { --theme-r: calc(var(--theme-reach) + 160px); } }
+
+/* เปลี่ยนภาษา พื้นหลังเหมือนเดิมจึงเห็นแค่ตัวหนังสือค่อยๆ เปลี่ยน ปุ่มเลือกภาษาแยกชั้นไว้ให้แถบเลื่อนได้ */
+@property --lang-x { syntax: '<percentage>'; inherits: false; initial-value: -25%; }
+:root[data-lang-moving]::view-transition-old(root) { z-index: auto; mask-image: none; animation: none; }
+:root[data-lang-moving]::view-transition-new(root) {
+  z-index: 1;
+  mask-image: linear-gradient(100deg, #000 var(--lang-x), transparent calc(var(--lang-x) + 25%));
+  animation: lang-sweep 800ms cubic-bezier(.45, 0, .2, 1) both;
+}
+:root[data-lang-moving] .cp-langs { view-transition-name: langs; }
+::view-transition-group(langs) { z-index: 2; animation: none; }
+::view-transition-old(langs) { display: none; }
+::view-transition-new(langs) { animation: none; }
+@keyframes lang-sweep { to { --lang-x: 100%; } }

@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { LoginTransition } from "@/components/login-transition";
 import { Notifications } from "@/components/notifications";
+import { Text } from "@/lib/i18n";
+import { LANG_COOKIE } from "@/lib/translate";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -13,8 +15,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="th" suppressHydrationWarning>
       <head>
-        {/* ใส่โหมดสีก่อนวาดหน้า จะได้ไม่เห็นสีขาวแวบ */}
-        <script dangerouslySetInnerHTML={{ __html: `try{if(localStorage.getItem("classping:theme")==="dark")document.documentElement.dataset.theme="dark"}catch{}` }} />
+        {/* ใส่โหมดสีกับภาษาก่อนวาดหน้า จะได้ไม่เห็นสีขาวแวบ */}
+        <script dangerouslySetInnerHTML={{ __html: `try{if(localStorage.getItem("classping:theme")==="dark")document.documentElement.dataset.theme="dark"}catch{}{const m=/(?:^|; )${LANG_COOKIE}=(en|zh)/.exec(document.cookie);if(m)document.documentElement.lang=m[1]}` }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Mitr:wght@400;500;600&display=swap" />
@@ -26,10 +28,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           href="#main-content"
           className="fixed left-4 -top-20 z-[100] rounded-lg bg-cp-action px-4 py-3 font-medium text-cp-on-action no-underline focus:top-4"
         >
-          ข้ามไปเนื้อหา
+          <Text>ข้ามไปเนื้อหา</Text>
         </a>
         <LoginTransition>
-          <Suspense fallback={<p role="status" className="p-6">กำลังโหลด...</p>}>
+          <Suspense fallback={<p role="status" className="p-6"><Text>กำลังโหลด...</Text></p>}>
             {children}
           </Suspense>
         </LoginTransition>

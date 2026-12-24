@@ -7,6 +7,7 @@ import { bangkokDate, formatDay } from "@/lib/time";
 import type { Course } from "@/lib/types";
 import { ui } from "@/lib/ui";
 import { RateSkeleton } from "./skeleton";
+import { useT } from "@/lib/i18n";
 
 const COLORS = ["var(--color-cp-tint-sky)", "var(--color-cp-tint-mint)", "var(--color-cp-tint-peach)"];
 const BARS = 10;
@@ -32,25 +33,26 @@ export function CourseRow({ course, index, href, detail, report, actions }: { co
 
 // อัตราเข้าเรียน 10 คาบล่าสุด
 function Rate({ report }: { report: ReportData | null | undefined }) {
+  const t = useT();
   const sessions = (report?.sessions ?? [])
     .map((session) => ({ ...session, rate: rateOf(session.counts) }))
     .filter((session) => session.rate !== null)
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
     .slice(-BARS);
   if (report === undefined) return <RateSkeleton />;
-  if (!report || !sessions.length) return <span className="hidden w-47 text-sm text-cp-muted xl:block">{report && "ยังไม่มีผลเช็กชื่อ"}</span>;
+  if (!report || !sessions.length) return <span className="hidden w-47 text-sm text-cp-muted xl:block">{report && t("ยังไม่มีผลเช็กชื่อ")}</span>;
   return (
     <div className="flex w-47 shrink-0 items-center gap-4">
       <div className="flex h-8 items-end gap-[3px]" aria-hidden="true">
         {sessions.map((session) => (
-          <span key={session.sessionId} data-tip={`${formatDay(bangkokDate(new Date(session.startsAt)))}\nเข้าเรียน ${Math.round(session.rate!)}%`} className="flex h-full w-2 items-end">
+          <span key={session.sessionId} data-tip={t(`${formatDay(bangkokDate(new Date(session.startsAt)))}\nเข้าเรียน ${Math.round(session.rate!)}%`)} className="flex h-full w-2 items-end">
             <span className="w-full rounded-[3px] bg-cp-present/65" style={{ height: `${Math.max(6, session.rate!)}%` }} />
           </span>
         ))}
       </div>
       <p className="leading-tight">
         <strong className="block font-display text-lg font-semibold">{Math.round(report.summary.attendanceRate)}%</strong>
-        <span className="text-[13px] text-cp-muted">เข้าเรียน</span>
+        <span className="text-[13px] text-cp-muted">{t("เข้าเรียน")}</span>
       </p>
     </div>
   );
@@ -59,20 +61,21 @@ function Rate({ report }: { report: ReportData | null | undefined }) {
 export interface CourseFormValue { code: string; name: string; section: string }
 
 export function CourseFields({ form, onChange }: { form: CourseFormValue; onChange: (form: CourseFormValue) => void }) {
+  const t = useT();
   return (
     <>
       <label className={ui.fieldLabel}>
-        ชื่อวิชา
+        {t("ชื่อวิชา")}
         <input required maxLength={200} value={form.name} onChange={(event) => onChange({ ...form, name: event.target.value })} />
       </label>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className={ui.fieldLabel}>
-          รหัสวิชา
-          <input required maxLength={30} placeholder="เช่น CS101" value={form.code} onChange={(event) => onChange({ ...form, code: event.target.value })} />
+          {t("รหัสวิชา")}
+          <input required maxLength={30} placeholder={t("เช่น CS101")} value={form.code} onChange={(event) => onChange({ ...form, code: event.target.value })} />
         </label>
         <label className={ui.fieldLabel}>
-          กลุ่มเรียน
-          <input maxLength={30} placeholder="เช่น 01" value={form.section} onChange={(event) => onChange({ ...form, section: event.target.value })} />
+          {t("กลุ่มเรียน")}
+          <input maxLength={30} placeholder={t("เช่น 01")} value={form.section} onChange={(event) => onChange({ ...form, section: event.target.value })} />
         </label>
       </div>
     </>

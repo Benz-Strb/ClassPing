@@ -8,16 +8,25 @@ import type { Me } from "@/lib/types";
 import { Icon } from "./icon";
 import { Popover, usePopover } from "./popover";
 import { ProfileAvatar } from "./profile-avatar";
+import { setLang, useLang, useT } from "@/lib/i18n";
+import { LANGUAGES, type Lang } from "@/lib/translate";
 
-export const ROLE_LABEL = { admin: "ผู้ดูแล", teacher: "อาจารย์", student: "นักศึกษา" } as const;
+// บทบาทของคนเดียว แยกไว้เพราะภาษาอังกฤษใช้คำต่างจากหัวข้อที่หมายถึงหลายคน
+export const ROLE_NAME: Record<Lang, Record<Me["role"], string>> = {
+  th: { admin: "ผู้ดูแล", teacher: "อาจารย์", student: "นักศึกษา" },
+  en: { admin: "Admin", teacher: "Teacher", student: "Student" },
+  zh: { admin: "管理员", teacher: "教师", student: "学生" },
+};
 
 const CLOSE_DELAY_MS = 220;
 
 export function AccountMenu({ user, className, label, children }: { user: Me; className: string; label?: string; children: ReactNode }) {
+  const t = useT();
   const router = useRouter();
   const anchor = useRef<HTMLButtonElement>(null);
   const { open, show, hide, boxRef, keyboard } = usePopover();
   const dark = useDarkMode();
+  const lang = useLang();
   const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
@@ -82,7 +91,7 @@ export function AccountMenu({ user, className, label, children }: { user: Me; cl
         {children}
       </button>
       {open && (
-        <Popover anchor={anchor} boxRef={boxRef} keyboard={keyboard} onDismiss={hide} label="บัญชีและการตั้งค่า">
+        <Popover anchor={anchor} boxRef={boxRef} keyboard={keyboard} onDismiss={hide} label={t("บัญชีและการตั้งค่า")}>
           <div
             className="cp-menu"
             onBlur={(event) => {
@@ -95,20 +104,26 @@ export function AccountMenu({ user, className, label, children }: { user: Me; cl
               <div className="min-w-0">
                 {user.fullName && <p className="font-semibold [overflow-wrap:anywhere]">{user.fullName}</p>}
                 <p className="text-sm break-all text-cp-muted">{user.email}</p>
-                <p className="text-sm text-cp-muted">{ROLE_LABEL[user.role]}</p>
+                <p className="text-sm text-cp-muted">{ROLE_NAME[lang][user.role]}</p>
               </div>
             </div>
             <div className="border-t border-cp-border py-1.5">
               <button type="button" role="switch" aria-checked={dark} onClick={(event) => setDarkMode(!dark, event.currentTarget.querySelector(".cp-switch") ?? event.currentTarget)}>
                 <Icon name="moon" />
-                โหมดมืด
+                {t("โหมดมืด")}
                 <span className="cp-switch" aria-hidden="true" />
               </button>
+              <div role="group" aria-label={t("ภาษา")} className="cp-langs">
+                <span className="cp-langs-pill" style={{ translate: `${LANGUAGES.findIndex(({ code }) => code === lang) * 100}%` }} aria-hidden="true" />
+                {LANGUAGES.map(({ code, name }) => (
+                  <button key={code} type="button" lang={code} aria-pressed={lang === code} onClick={() => setLang(code)}>{name}</button>
+                ))}
+              </div>
             </div>
             <div className="border-t border-cp-border pt-1.5">
               <button type="button" className="leave" disabled={leaving} onClick={() => void signOut()}>
                 <Icon name="logout" />
-                {leaving ? "กำลังออก..." : "ออกจากระบบ"}
+                {t(leaving ? "กำลังออก..." : "ออกจากระบบ")}
               </button>
             </div>
           </div>

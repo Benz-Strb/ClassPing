@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "./icon";
+import { useT } from "@/lib/i18n";
 
 type Confirmation = { id: number; message: string; title: string; confirmLabel: string; danger: boolean; resolve: (value: boolean) => void };
 type Notice = { id: number; message: string; kind: 'success' | 'error' };
@@ -33,6 +34,7 @@ export function notify(message: string, kind: Notice['kind'] = 'success') {
 function dismiss(id: number) { notices = notices.filter(notice => notice.id !== id); emit(); }
 
 function NoticeItem({ notice }: { notice: Notice }) {
+  const t = useT();
   useEffect(() => {
     if (notice.kind === 'error') return;
     const timer = setTimeout(() => dismiss(notice.id), 6000);
@@ -46,10 +48,10 @@ function NoticeItem({ notice }: { notice: Notice }) {
       role={isError ? 'alert' : 'status'}
     >
       <Icon name={isError ? "close" : "check"} className={`mt-1 size-5 shrink-0 ${isError ? "text-cp-danger" : "text-cp-link"}`} />
-      <p className="min-w-0 flex-1 py-0.5 [overflow-wrap:anywhere]">{notice.message}</p>
+      <p className="min-w-0 flex-1 py-0.5 [overflow-wrap:anywhere]">{t(notice.message)}</p>
       <button
         type="button"
-        aria-label="ปิดการแจ้งเตือน"
+        aria-label={t("ปิดการแจ้งเตือน")}
         onClick={() => dismiss(notice.id)}
         className="-my-1 grid size-9 min-h-0 shrink-0 place-items-center text-cp-muted hover:bg-cp-selected hover:text-cp-ink"
       >
@@ -60,6 +62,7 @@ function NoticeItem({ notice }: { notice: Notice }) {
 }
 
 export function Notifications() {
+  const t = useT();
   const request = useSyncExternalStore(subscribe, getConfirmation, () => null);
   const items = useSyncExternalStore(subscribe, getNotices, () => emptyNotices);
   // เก็บข้อความเดิมไว้ระหว่างกล่องกำลังปิด
@@ -78,7 +81,7 @@ export function Notifications() {
     <>
       <div
         className="pointer-events-none fixed right-4 bottom-[max(16px,env(safe-area-inset-bottom))] z-90 grid max-h-[calc(100dvh-48px)] w-[min(400px,calc(100vw-32px))] gap-3 overflow-y-auto sm:right-6 sm:bottom-6"
-        aria-label="การแจ้งเตือน"
+        aria-label={t("การแจ้งเตือน")}
       >
         {items.map(item => <NoticeItem key={item.id} notice={item} />)}
       </div>
@@ -91,9 +94,9 @@ export function Notifications() {
       >
         {shown && (
           <>
-            <h2 id="confirmation-title" className="mb-2">{shown.title}</h2>
+            <h2 id="confirmation-title" className="mb-2">{t(shown.title)}</h2>
             <p id="confirmation-message" className="whitespace-pre-line text-cp-muted [overflow-wrap:anywhere]">
-              {shown.message}
+              {t(shown.message)}
             </p>
             <div className="mt-6 flex flex-wrap justify-end gap-2.5 max-sm:[&>button]:flex-1">
               <button
@@ -102,7 +105,7 @@ export function Notifications() {
                 className="min-h-11 rounded-[11px] border border-cp-border-strong bg-cp-surface px-4.5 py-2 font-medium text-cp-ink hover:bg-cp-bg"
                 onClick={() => settle(shown.id, false)}
               >
-                ยกเลิก
+                {t("ยกเลิก")}
               </button>
               <button
                 type="button"
@@ -112,7 +115,7 @@ export function Notifications() {
                 }`}
                 onClick={() => settle(shown.id, true)}
               >
-                {shown.confirmLabel}
+                {t(shown.confirmLabel)}
               </button>
             </div>
           </>

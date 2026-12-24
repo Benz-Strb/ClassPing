@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { AccountMenu, ROLE_LABEL } from "@/components/account-menu";
+import { AccountMenu, ROLE_NAME } from "@/components/account-menu";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { useWebUser } from "@/components/web-access";
 import { apiFetch, apiGet } from "@/lib/api";
@@ -12,6 +12,7 @@ import { isActiveLink, navigationFor } from "@/lib/navigation";
 import type { LeaveRequest } from "@/lib/leave";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { Icon } from "./icon";
+import { useLang, useT } from "@/lib/i18n";
 
 export const LEAVE_REVIEWED = "classping:leave-reviewed";
 // ใบที่รอตรวจล่าสุด ส่งให้หน้าที่เปิดอยู่ใช้ต่อ ไม่ต้องถามเซิร์ฟเวอร์ซ้ำ
@@ -54,6 +55,8 @@ function Logo({ href, compact = false }: { href: string; compact?: boolean }) {
 }
 
 export function MainNavigation() {
+  const t = useT();
+  const lang = useLang();
   const pathname = usePathname();
   const me = useWebUser();
   const role = me?.role ?? null;
@@ -102,31 +105,31 @@ export function MainNavigation() {
   return (
     <>
       <div className="cp-topbar">
-        <button ref={opener} type="button" aria-label="เปิดเมนู" aria-expanded={open} aria-controls="main-menu" className="grid size-11 place-items-center hover:bg-cp-raise/50" onClick={() => setOpen(true)}>
+        <button ref={opener} type="button" aria-label={t("เปิดเมนู")} aria-expanded={open} aria-controls="main-menu" className="grid size-11 place-items-center hover:bg-cp-raise/50" onClick={() => setOpen(true)}>
           <Icon name="menu" className="size-6" />
         </button>
         <Logo href={home} compact />
         {me && (
-          <AccountMenu user={me} label="บัญชี" className="ml-auto grid size-11 place-items-center">
+          <AccountMenu user={me} label={t("บัญชี")} className="ml-auto grid size-11 place-items-center">
             <ProfileAvatar user={me} className="grid size-9 place-items-center rounded-full bg-cp-raise font-semibold text-cp-ink" />
           </AccountMenu>
         )}
       </div>
-      <button type="button" aria-label="ปิดเมนู" tabIndex={open ? 0 : -1} className="cp-scrim" data-open={open} onClick={close} />
+      <button type="button" aria-label={t("ปิดเมนู")} tabIndex={open ? 0 : -1} className="cp-scrim" data-open={open} onClick={close} />
       <header ref={side} id="main-menu" className="cp-side" data-open={open}>
         <div className="mb-4 pl-1">
           <Logo href={home} />
         </div>
-        <nav aria-label="เมนูหลัก" className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+        <nav aria-label={t("เมนูหลัก")} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
           <div ref={items} className="cp-nav" data-ready={ready}>
             <span ref={pill} className="cp-nav-pill" hidden={!ready} aria-hidden="true" />
             {links.map(({ href, label, icon, group }, index) => (
               <Fragment key={href}>
-                {group && group !== links[index - 1]?.group && <p className="cp-group"><span>{group}</span></p>}
+                {group && group !== links[index - 1]?.group && <p className="cp-group"><span>{t(group)}</span></p>}
                 <Link href={href} onClick={close} aria-current={isActiveLink(href, pathname, role) ? "page" : undefined}>
                   <Icon name={icon} />
-                  <span className="label">{label}</span>
-                  {href === "/leave/review" && pending > 0 && <span className="badge" aria-label={`รอตรวจ ${pending} ใบ`}>{pending}</span>}
+                  <span className="label">{t(label)}</span>
+                  {href === "/leave/review" && pending > 0 && <span className="badge" aria-label={t(`รอตรวจ ${pending} ใบ`)}>{pending}</span>}
                 </Link>
               </Fragment>
             ))}
@@ -137,8 +140,8 @@ export function MainNavigation() {
             <AccountMenu user={me} className="cp-account flex-1 !gap-3 !px-1.5 py-1.5 text-left">
               <ProfileAvatar user={me} className="grid size-[34px] shrink-0 place-items-center rounded-full bg-cp-selected-strong/60 font-semibold text-cp-ink" />
               <span className="label min-w-0 text-[13.5px] leading-snug font-normal">
-                <span className="block truncate text-cp-ink">{me.fullName ?? "บัญชีของฉัน"}</span>
-                <span className="text-cp-muted">{ROLE_LABEL[me.role]}</span>
+                <span className="block truncate text-cp-ink">{me.fullName ?? t("บัญชีของฉัน")}</span>
+                <span className="text-cp-muted">{ROLE_NAME[lang][me.role]}</span>
               </span>
             </AccountMenu>
           )}

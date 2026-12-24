@@ -4,6 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProp
 import { addDays, bangkokDate, formatBuddhistDate } from "@/lib/time";
 import { Icon } from "./icon";
 import { Popover, usePopover } from "./popover";
+import { useLang, useT } from "@/lib/i18n";
 
 const pad = (value: number) => String(value).padStart(2, "0");
 const MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
@@ -31,6 +32,7 @@ function labelOf(element: HTMLInputElement | HTMLSelectElement | null) {
 
 // รายการเลือก: select จริงยังอยู่ เปลี่ยนแค่กล่องที่เด้งออกมา
 export function Select({ className = "", style, children, ...props }: ComponentProps<"select">) {
+  const t = useT();
   const wrap = useRef<HTMLSpanElement>(null);
   const select = useRef<HTMLSelectElement>(null);
   const pop = usePopover();
@@ -68,7 +70,7 @@ export function Select({ className = "", style, children, ...props }: ComponentP
       />
       <Icon name="down" />
       {pop.open && (
-        <Popover anchor={wrap} boxRef={pop.boxRef} keyboard={pop.keyboard} onDismiss={() => pop.hide()} matchWidth label={label || "ตัวเลือก"}>
+        <Popover anchor={wrap} boxRef={pop.boxRef} keyboard={pop.keyboard} onDismiss={() => pop.hide()} matchWidth label={label || t("ตัวเลือก")}>
           <Options select={select} onClose={pop.hide} />
         </Popover>
       )}
@@ -77,6 +79,7 @@ export function Select({ className = "", style, children, ...props }: ComponentP
 }
 
 function Options({ select, onClose }: { select: RefObject<HTMLSelectElement | null>; onClose: (byKeyboard?: boolean) => void }) {
+  const t = useT();
   const [options] = useState(() =>
     [...(select.current?.options ?? [])]
       .map((option, index) => ({ index, text: option.text, value: option.value, disabled: option.disabled, hidden: option.hidden }))
@@ -138,7 +141,7 @@ function Options({ select, onClose }: { select: RefObject<HTMLSelectElement | nu
   return (
     <>
       {searchable && (
-        <input ref={search} type="search" className="mb-1.5 w-full" placeholder="ค้นหา" aria-label="ค้นหาในรายการ" aria-controls={id} aria-activedescendant={`${id}-${current}`} value={query} onChange={(event) => setQuery(event.target.value)} />
+        <input ref={search} type="search" className="mb-1.5 w-full" placeholder={t("ค้นหา")} aria-label={t("ค้นหาในรายการ")} aria-controls={id} aria-activedescendant={`${id}-${current}`} value={query} onChange={(event) => setQuery(event.target.value)} />
       )}
       <div ref={list} id={id} className="cp-options" role="listbox">
         {visible.map((option) => (
@@ -158,7 +161,7 @@ function Options({ select, onClose }: { select: RefObject<HTMLSelectElement | nu
             {option.index === selected && <Icon name="check" />}
           </button>
         ))}
-        {!visible.length && <p className="px-2.5 py-2 text-cp-muted">ไม่พบ</p>}
+        {!visible.length && <p className="px-2.5 py-2 text-cp-muted">{t("ไม่พบ")}</p>}
       </div>
     </>
   );
@@ -188,6 +191,7 @@ function useField(props: FieldProps) {
 }
 
 function Field({ field, text, icon, className = "", style, type, children, ...props }: FieldProps & { field: ReturnType<typeof useField>; text: string; icon: "calendar" | "clock"; type: "date" | "time" }) {
+  const t = useT();
   const { wrap, input, button, pop, label } = field;
   return (
     <span ref={wrap} className={`cp-control ${className}`} style={style}>
@@ -209,7 +213,7 @@ function Field({ field, text, icon, className = "", style, type, children, ...pr
       </button>
       <Icon name={icon} />
       {pop.open && (
-        <Popover anchor={wrap} boxRef={pop.boxRef} keyboard={pop.keyboard} onDismiss={() => pop.hide()} label={label || "เลือก"}>
+        <Popover anchor={wrap} boxRef={pop.boxRef} keyboard={pop.keyboard} onDismiss={() => pop.hide()} label={label || t("เลือก")}>
           {children}
         </Popover>
       )}
@@ -218,15 +222,17 @@ function Field({ field, text, icon, className = "", style, type, children, ...pr
 }
 
 export function DateInput({ text, ...props }: FieldProps & { text?: string }) {
+  const t = useT();
   const field = useField(props);
   return (
-    <Field {...props} field={field} type="date" icon="calendar" text={props.value ? text ?? formatBuddhistDate(props.value) : "เลือกวันที่"}>
+    <Field {...props} field={field} type="date" icon="calendar" text={props.value ? text ?? t(formatBuddhistDate(props.value)) : t("เลือกวันที่")}>
       <Calendar value={props.value} min={props.min as string | undefined} max={props.max as string | undefined} clearable={!props.required} onPick={(value, byKeyboard) => { field.set(value); field.close(byKeyboard); }} onClose={field.close} />
     </Field>
   );
 }
 
 function Calendar({ value, min, max, clearable, onPick, onClose }: { value: string; min?: string; max?: string; clearable: boolean; onPick: (value: string, byKeyboard?: boolean) => void; onClose: (byKeyboard?: boolean) => void }) {
+  const t = useT();
   const today = bangkokDate(new Date());
   const [cursor, setCursor] = useState(value || today);
   const [month, setMonth] = useState((value || today).slice(0, 7));
@@ -248,6 +254,8 @@ function Calendar({ value, min, max, clearable, onPick, onClose }: { value: stri
   };
   const pageMonths = { days: 1, months: 12, years: 144 }[view];
   const pageName = { days: "เดือน", months: "ปี", years: "ช่วงปี" }[view];
+  // ไทยใช้ พ.ศ. ภาษาอื่นใช้ ค.ศ.
+  const era = useLang() === "th" ? 543 : 0;
   const pageBlocked = (by: number) => {
     const to = shift(month, by * pageMonths);
     if (view === "days") return blocked(to);
@@ -301,46 +309,48 @@ function Calendar({ value, min, max, clearable, onPick, onClose }: { value: stri
   return (
     <div className="cp-calendar">
       <div className="mb-1 flex items-center justify-between">
-        <button type="button" tabIndex={-1} aria-label={`${pageName}ก่อน`} className={arrow} disabled={pageBlocked(-1)} onClick={() => turn(-1)}><Icon name="left" /></button>
+        <button type="button" tabIndex={-1} aria-label={t(`${pageName}ก่อน`)} className={arrow} disabled={pageBlocked(-1)} onClick={() => turn(-1)}><Icon name="left" /></button>
         <button type="button" tabIndex={-1} className="cp-calendar-title" aria-live="polite" disabled={view === "years"} onClick={() => setView(view === "days" ? "months" : "years")}>
-          {view === "days" ? `${MONTHS[monthNumber - 1]} ${year + 543}` : view === "months" ? year + 543 : `${firstYear + 543} - ${firstYear + 554}`}
+          {view === "days" ? t(`${MONTHS[monthNumber - 1]} ${year + 543}`) : view === "months" ? year + era : `${firstYear + era} - ${firstYear + era + 11}`}
           {view !== "years" && <Icon name="down" />}
         </button>
-        <button type="button" tabIndex={-1} aria-label={`${pageName}ถัดไป`} className={arrow} disabled={pageBlocked(1)} onClick={() => turn(1)}><Icon name="right" /></button>
+        <button type="button" tabIndex={-1} aria-label={t(`${pageName}ถัดไป`)} className={arrow} disabled={pageBlocked(1)} onClick={() => turn(1)}><Icon name="right" /></button>
       </div>
       <div key={view} ref={body} className={view === "days" ? "days" : "months"}>
-        {view === "days" && ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"].map((day) => <span key={day}>{day}</span>)}
+        {view === "days" && [t("อา"), t("จ"), t("อ"), t("พ"), t("พฤ"), t("ศ"), t("ส")].map((day) => <span key={day}>{day}</span>)}
         {view === "days" && days.map((date) => (
-          <button key={date} type="button" tabIndex={-1} aria-label={formatBuddhistDate(date)} aria-pressed={date === value} disabled={blocked(date)} data-out={!date.startsWith(month)} data-today={date === today} data-cursor={date === cursor && date !== value} onClick={() => onPick(date)}>
+          <button key={date} type="button" tabIndex={-1} aria-label={t(formatBuddhistDate(date))} aria-pressed={date === value} disabled={blocked(date)} data-out={!date.startsWith(month)} data-today={date === today} data-cursor={date === cursor && date !== value} onClick={() => onPick(date)}>
             {Number(date.slice(8))}
           </button>
         ))}
         {view === "months" && MONTHS.map((name, index) => {
           const key = `${year}-${pad(index + 1)}`;
-          return <button key={key} type="button" tabIndex={-1} aria-pressed={key === month} disabled={blocked(key)} data-today={today.startsWith(key)} onClick={() => pick(key)}>{name}</button>;
+          return <button key={key} type="button" tabIndex={-1} aria-pressed={key === month} disabled={blocked(key)} data-today={today.startsWith(key)} onClick={() => pick(key)}>{t(name)}</button>;
         })}
         {view === "years" && years.map((key) => (
-          <button key={key} type="button" tabIndex={-1} aria-pressed={Number(key) === year} disabled={blocked(key)} data-today={today.startsWith(key)} onClick={() => pick(key + month.slice(4))}>{Number(key) + 543}</button>
+          <button key={key} type="button" tabIndex={-1} aria-pressed={Number(key) === year} disabled={blocked(key)} data-today={today.startsWith(key)} onClick={() => pick(key + month.slice(4))}>{Number(key) + era}</button>
         ))}
       </div>
       <div className="mt-1 flex justify-between">
-        <button type="button" tabIndex={-1} className="cp-link" disabled={blocked(today)} onClick={() => onPick(today)}>วันนี้</button>
-        {clearable && value && <button type="button" tabIndex={-1} className="cp-link" onClick={() => onPick("")}>ล้าง</button>}
+        <button type="button" tabIndex={-1} className="cp-link" disabled={blocked(today)} onClick={() => onPick(today)}>{t("วันนี้")}</button>
+        {clearable && value && <button type="button" tabIndex={-1} className="cp-link" onClick={() => onPick("")}>{t("ล้าง")}</button>}
       </div>
     </div>
   );
 }
 
 export function TimeInput(props: FieldProps) {
+  const t = useT();
   const field = useField(props);
   return (
-    <Field {...props} field={field} type="time" icon="clock" text={props.value ? props.value.slice(0, 5) : "เลือกเวลา"}>
+    <Field {...props} field={field} type="time" icon="clock" text={props.value ? props.value.slice(0, 5) : t("เลือกเวลา")}>
       <Times value={props.value} onSet={field.set} onClose={field.close} />
     </Field>
   );
 }
 
 function Times({ value, onSet, onClose }: { value: string; onSet: (value: string) => void; onClose: (byKeyboard?: boolean) => void }) {
+  const t = useT();
   const [hour, minute] = (value || "09:00").split(":").map(Number);
   const box = useRef<HTMLDivElement>(null);
   const digits = useRef("");
@@ -379,11 +389,11 @@ function Times({ value, onSet, onClose }: { value: string; onSet: (value: string
 
   return (
     <div ref={box} className="cp-times">
-      <div role="listbox" aria-label="ชั่วโมง">
+      <div role="listbox" aria-label={t("ชั่วโมง")}>
         {Array.from({ length: 24 }, (_, h) => <button key={h} type="button" role="option" tabIndex={-1} aria-selected={h === hour} onClick={() => onSet(`${pad(h)}:${pad(minute)}`)}>{pad(h)}</button>)}
       </div>
       <span>:</span>
-      <div role="listbox" aria-label="นาที">
+      <div role="listbox" aria-label={t("นาที")}>
         {Array.from({ length: 60 }, (_, m) => <button key={m} type="button" role="option" tabIndex={-1} aria-selected={m === minute} onClick={() => { onSet(`${pad(hour)}:${pad(m)}`); onClose(); }}>{pad(m)}</button>)}
       </div>
     </div>
@@ -391,6 +401,7 @@ function Times({ value, onSet, onClose }: { value: string; onSet: (value: string
 }
 
 export function NumberInput({ className = "", ...props }: ComponentProps<"input">) {
+  const t = useT();
   const input = useRef<HTMLInputElement>(null);
   function step(by: number) {
     const element = input.current;
@@ -404,18 +415,19 @@ export function NumberInput({ className = "", ...props }: ComponentProps<"input"
   return (
     <span className={`cp-number ${className}`}>
       <input {...props} ref={input} type="number" />
-      <button type="button" aria-label="ลด" disabled={props.disabled} onClick={() => step(-1)}><Icon name="minus" /></button>
-      <button type="button" aria-label="เพิ่ม" disabled={props.disabled} onClick={() => step(1)}><Icon name="plus" /></button>
+      <button type="button" aria-label={t("ลด")} disabled={props.disabled} onClick={() => step(-1)}><Icon name="minus" /></button>
+      <button type="button" aria-label={t("เพิ่ม")} disabled={props.disabled} onClick={() => step(1)}><Icon name="plus" /></button>
     </span>
   );
 }
 
 // ช่องเลือกไฟล์ ใช้ปุ่มของเราแทนปุ่มภาษาอังกฤษของเบราว์เซอร์
 export function FileInput({ fileName, hint, className = "", ...props }: Omit<ComponentProps<"input">, "type"> & { fileName?: string | null; hint: string }) {
+  const t = useT();
   return (
     <label className={`cp-file ${className}`}>
       <input {...props} type="file" className="sr-only" />
-      <span className="cp-file-button">เลือกไฟล์</span>
+      <span className="cp-file-button">{t("เลือกไฟล์")}</span>
       <span className="min-w-0 font-normal text-cp-muted [overflow-wrap:anywhere]">{fileName || hint}</span>
     </label>
   );

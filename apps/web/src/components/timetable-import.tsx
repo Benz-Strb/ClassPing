@@ -12,6 +12,7 @@ import type { Course, Room } from "@/lib/types";
 import { FileInput, Select, TimeInput } from "./controls";
 import { Dialog } from "./dialog";
 import { WeeklyTimetable } from "./weekly-timetable";
+import { useT } from "@/lib/i18n";
 
 interface Row {
   courseCode: string; courseName: string; section: string; teacherName: string;
@@ -22,6 +23,7 @@ const blank = (): Row => ({ courseCode: '', courseName: '', section: '', teacher
 
 // into = นำเข้าเฉพาะวิชานี้ ไม่ใส่ = เลือกวิชาหรือสร้างวิชาจากไฟล์
 export function TimetableImport({ courses = [], into, label = "อัปโหลดตารางเรียน", onImported, onBusyChange }: { onBusyChange?: (busy: boolean) => void; courses?: Course[]; into?: Course; label?: string; onImported?: () => void }) {
+  const t = useT();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState('');
@@ -77,62 +79,62 @@ export function TimetableImport({ courses = [], into, label = "อัปโห�
   }
   return (
     <>
-      <button type="button" className={ui.btnSecondary} onClick={() => setOpen(true)}>{label}</button>
-      <Dialog wide open={open} title={label} onClose={close}>
+      <button type="button" className={ui.btnSecondary} onClick={() => setOpen(true)}>{t(label)}</button>
+      <Dialog wide open={open} title={t(label)} onClose={close}>
         <div className="grid min-w-0 gap-5">
           {courses.length > 0 && !into && (
             <label className={ui.fieldLabel}>
-              นำเข้าไปที่
+              {t("นำเข้าไปที่")}
               <Select value={picked} disabled={!!busy} onChange={event => { setPicked(event.target.value); clear(); }}>
-                <option value="">ใช้รหัสวิชาและกลุ่มในไฟล์</option>
-                {courses.map(course => <option key={course.id} value={course.id}>{courseLabel(course)} {course.name}</option>)}
+                <option value="">{t("ใช้รหัสวิชาและกลุ่มในไฟล์")}</option>
+                {courses.map(course => <option key={course.id} value={course.id}>{t(courseLabel(course))} {course.name}</option>)}
               </Select>
-              {!picked && <span className="text-sm font-normal text-cp-muted">วิชาที่ยังไม่มีจะสร้างให้ วิชาที่มีแล้วจะเพิ่มเฉพาะคาบใหม่</span>}
+              {!picked && <span className="text-sm font-normal text-cp-muted">{t("วิชาที่ยังไม่มีจะสร้างให้ วิชาที่มีแล้วจะเพิ่มเฉพาะคาบใหม่")}</span>}
             </label>
           )}
-          <FileInput key={courseId} aria-label="ไฟล์ตารางเรียน" fileName={file?.name} hint="PDF, JPG หรือ PNG ไม่เกิน 10 MB" accept="application/pdf,image/jpeg,image/png" disabled={!!busy} onChange={event => {
+          <FileInput key={courseId} aria-label={t("ไฟล์ตารางเรียน")} fileName={file?.name} hint={t("PDF, JPG หรือ PNG ไม่เกิน 10 MB")} accept="application/pdf,image/jpeg,image/png" disabled={!!busy} onChange={event => {
             const selected = event.target.files?.[0];
             if (!selected) return;
             clear(); setFile(selected);
             void read(selected);
           }} />
-          {error && <p role="alert">{error}</p>}
-          {file && !busy && error && !rows.length && <button type="button" className={`${ui.btnSecondary} justify-self-start`} onClick={() => void read(file)}>อ่านไฟล์อีกครั้ง</button>}
-          {busy && <p role="status">{busy === 'read' ? 'กำลังอ่านไฟล์ รอสักครู่...' : 'กำลังบันทึก...'}</p>}
-          {warnings.map(warning => <p className="text-sm text-cp-warning" key={warning}>{warning}</p>)}
-          <WeeklyTimetable title="ภาพตัวอย่างก่อนบันทึก" rows={rows} />
-          {results.some(item => item.status === 'failed') && <p role="alert">บางคาบยังไม่บันทึก แก้รายการด้านล่างแล้วบันทึกอีกครั้ง</p>}
-          {rows.length > 0 && <h3 className="text-lg">ตรวจก่อนบันทึก {rows.length} คาบ</h3>}
+          {error && <p role="alert">{t(error)}</p>}
+          {file && !busy && error && !rows.length && <button type="button" className={`${ui.btnSecondary} justify-self-start`} onClick={() => void read(file)}>{t("อ่านไฟล์อีกครั้ง")}</button>}
+          {busy && <p role="status">{t(busy === 'read' ? 'กำลังอ่านไฟล์ รอสักครู่...' : 'กำลังบันทึก...')}</p>}
+          {warnings.map(warning => <p className="text-sm text-cp-warning" key={warning}>{t(warning)}</p>)}
+          <WeeklyTimetable title={t("ภาพตัวอย่างก่อนบันทึก")} rows={rows} />
+          {results.some(item => item.status === 'failed') && <p role="alert">{t("บางคาบยังไม่บันทึก แก้รายการด้านล่างแล้วบันทึกอีกครั้ง")}</p>}
+          {rows.length > 0 && <h3 className="text-lg">{t(`ตรวจก่อนบันทึก ${rows.length} คาบ`)}</h3>}
           {rows.map((row, index) => {
             const result = results.find(item => item.index === index);
             return (
               <fieldset key={index} disabled={!!busy} className="min-w-0 border-t border-cp-border pt-4">
-                <legend className="sr-only">คาบที่ {index + 1}</legend>
+                <legend className="sr-only">{t(`คาบที่ ${index + 1}`)}</legend>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  <label className={ui.fieldLabel}>รหัสวิชา<input value={row.courseCode} onChange={e => update(index, { courseCode: e.target.value })} /></label>
-                  <label className={ui.fieldLabel}>กลุ่ม<input value={row.section} onChange={e => update(index, { section: e.target.value })} /></label>
-                  {!courseId && <label className={`${ui.fieldLabel} col-span-2`}>ชื่อวิชา<input value={row.courseName} onChange={e => update(index, { courseName: e.target.value })} /></label>}
-                  <label className={ui.fieldLabel}>วัน<Select value={row.weekday ?? ''} onChange={e => update(index, { weekday: e.target.value === '' ? null : Number(e.target.value) })}><option value="">เลือกวัน</option>{WEEKDAYS.map((day, n) => <option key={day} value={n}>{day}</option>)}</Select></label>
-                  <label className={ui.fieldLabel}>ห้อง<Select value={row.roomName} onChange={e => update(index, { roomName: e.target.value })}>
-                    <option value="">เลือกห้อง</option>
-                    {row.roomName && !rooms.some(room => room.name === row.roomName) && <option value={row.roomName}>{row.roomName} (ยังไม่มีห้องนี้)</option>}
+                  <label className={ui.fieldLabel}>{t("รหัสวิชา")}<input value={row.courseCode} onChange={e => update(index, { courseCode: e.target.value })} /></label>
+                  <label className={ui.fieldLabel}>{t("กลุ่ม")}<input value={row.section} onChange={e => update(index, { section: e.target.value })} /></label>
+                  {!courseId && <label className={`${ui.fieldLabel} col-span-2`}>{t("ชื่อวิชา")}<input value={row.courseName} onChange={e => update(index, { courseName: e.target.value })} /></label>}
+                  <label className={ui.fieldLabel}>{t("วัน")}<Select value={row.weekday ?? ''} onChange={e => update(index, { weekday: e.target.value === '' ? null : Number(e.target.value) })}><option value="">{t("เลือกวัน")}</option>{WEEKDAYS.map((day, n) => <option key={day} value={n}>{t(day)}</option>)}</Select></label>
+                  <label className={ui.fieldLabel}>{t("ห้อง")}<Select value={row.roomName} onChange={e => update(index, { roomName: e.target.value })}>
+                    <option value="">{t("เลือกห้อง")}</option>
+                    {row.roomName && !rooms.some(room => room.name === row.roomName) && <option value={row.roomName}>{t(`${row.roomName} (ยังไม่มีห้องนี้)`)}</option>}
                     {rooms.map(room => <option key={room.id} value={room.name}>{room.name}</option>)}
                   </Select></label>
-                  <label className={ui.fieldLabel}>เวลาเริ่ม<TimeInput value={row.startTime} onChange={e => update(index, { startTime: e.target.value })} /></label>
-                  <label className={ui.fieldLabel}>เวลาจบ<TimeInput value={row.endTime} onChange={e => update(index, { endTime: e.target.value })} /></label>
+                  <label className={ui.fieldLabel}>{t("เวลาเริ่ม")}<TimeInput value={row.startTime} onChange={e => update(index, { startTime: e.target.value })} /></label>
+                  <label className={ui.fieldLabel}>{t("เวลาจบ")}<TimeInput value={row.endTime} onChange={e => update(index, { endTime: e.target.value })} /></label>
                 </div>
                 <div className="mt-2 flex min-h-10 flex-wrap items-center justify-between gap-2">
-                  <p role="status" className={result?.status === 'failed' ? '!text-cp-danger' : '!text-cp-success'}>{result?.message}</p>
-                  <button type="button" aria-label={`ลบแถว ${index + 1}`} onClick={() => { setRows(value => value.filter((_, i) => i !== index)); setResults([]); }} className={`${ui.link} -mr-2.5`} data-tone="quiet">ลบแถว</button>
+                  <p role="status" className={result?.status === 'failed' ? '!text-cp-danger' : '!text-cp-success'}>{t(result?.message ?? "")}</p>
+                  <button type="button" aria-label={t(`ลบแถว ${index + 1}`)} onClick={() => { setRows(value => value.filter((_, i) => i !== index)); setResults([]); }} className={`${ui.link} -mr-2.5`} data-tone="quiet">{t("ลบแถว")}</button>
                 </div>
               </fieldset>
             );
           })}
           <div className="flex flex-wrap justify-between gap-2.5">
-            <button type="button" disabled={!!busy || rows.length >= 100} className={ui.btnSecondary} onClick={() => { setRows(value => [...value, blank()]); setResults([]); }}>เพิ่มแถว</button>
+            <button type="button" disabled={!!busy || rows.length >= 100} className={ui.btnSecondary} onClick={() => { setRows(value => [...value, blank()]); setResults([]); }}>{t("เพิ่มแถว")}</button>
             <div className="flex flex-wrap gap-2.5">
-              {results.length > 0 && !into && <Link className={ui.btnSecondary} href="/courses" onClick={close}>ดูรายวิชาของฉัน</Link>}
-              <button type="button" disabled={!!busy || !rows.length || saved} className={ui.btnPrimary} onClick={() => void save()}>{courseId ? "ยืนยันและบันทึกตาราง" : "ยืนยันสร้างวิชาและบันทึกคาบ"}</button>
+              {results.length > 0 && !into && <Link className={ui.btnSecondary} href="/courses" onClick={close}>{t("ดูรายวิชาของฉัน")}</Link>}
+              <button type="button" disabled={!!busy || !rows.length || saved} className={ui.btnPrimary} onClick={() => void save()}>{t(courseId ? "ยืนยันและบันทึกตาราง" : "ยืนยันสร้างวิชาและบันทึกคาบ")}</button>
             </div>
           </div>
         </div>

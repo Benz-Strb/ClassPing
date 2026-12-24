@@ -11,7 +11,7 @@ export function ApplicationShell({ children, user }: { children: ReactNode; user
       <LoginArrival />
       <Tooltip />
       <div className="cp-shell">
-        <Suspense fallback={<nav aria-label="เมนูหลัก" className="cp-side" aria-busy="true" />}>
+        <Suspense fallback={<div className="cp-side" aria-busy="true" />}>
           <MainNavigation />
         </Suspense>
         <div

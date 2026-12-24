@@ -21,6 +21,7 @@ import { FaceReview, reviewItems } from "./review-card";
 import { useAttendance, useRegisteredFaces } from "./use-attendance";
 import { WeekGrid } from "./week-grid";
 import { ArrivalSkeleton, ListSkeleton, Skeleton, TextBone } from "./skeleton";
+import { useT } from "@/lib/i18n";
 
 const LIST_MAX = 5;
 
@@ -40,10 +41,11 @@ function useHomeResource<T>(path: string) {
 }
 
 function LoadState({ error, retry }: { error: boolean; retry: () => void }) {
+  const t = useT();
   return error ? (
     <div role="alert">
-      <p>โหลดข้อมูลไม่สำเร็จ</p>
-      <button type="button" className={`mt-2 ${ui.btnSecondarySm}`} onClick={retry}>ลองใหม่</button>
+      <p>{t("โหลดข้อมูลไม่สำเร็จ")}</p>
+      <button type="button" className={`mt-2 ${ui.btnSecondarySm}`} onClick={retry}>{t("ลองใหม่")}</button>
     </div>
   ) : (
     <ListSkeleton rows={2} link />
@@ -85,6 +87,7 @@ function useWeek(courses: Course[] | null, monday: string, today: string) {
 }
 
 export function TeacherHome() {
+  const t = useT();
   const [now, setNow] = useState(() => Date.now());
   const today = bangkokDate(new Date(now));
   const [monday, setMonday] = useState(() => mondayOf(bangkokDate(new Date())));
@@ -133,31 +136,31 @@ export function TeacherHome() {
   const ready = courses.data && (courses.data.length === 0 || current.items);
 
   return (
-    <main aria-label="วันนี้">
+    <main aria-label={t("วันนี้")}>
       <header className="cp-band grid gap-3">
         <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <h1><time dateTime={today}>{formatLongDay(today)}</time></h1>
+          <h1><time dateTime={today}>{t(formatLongDay(today))}</time></h1>
           <div className="flex items-center gap-2">
-            <button type="button" aria-label="สัปดาห์ก่อน" className={ui.arrow} onClick={() => setMonday((value) => addDays(value, -7))}><Icon name="left" /></button>
-            <button type="button" className="min-w-30 rounded-[11px] px-2 text-center font-normal whitespace-nowrap hover:bg-cp-raise/45 disabled:opacity-100 disabled:hover:bg-transparent" disabled={monday === thisMonday} data-tip={monday === thisMonday ? undefined : "กลับสัปดาห์นี้"} onClick={() => setMonday(thisMonday)}>{range}</button>
-            <button type="button" aria-label="สัปดาห์ถัดไป" className={ui.arrow} onClick={() => setMonday((value) => addDays(value, 7))}><Icon name="right" /></button>
+            <button type="button" aria-label={t("สัปดาห์ก่อน")} className={ui.arrow} onClick={() => setMonday((value) => addDays(value, -7))}><Icon name="left" /></button>
+            <button type="button" className="min-w-30 rounded-[11px] px-2 text-center font-normal whitespace-nowrap hover:bg-cp-raise/45 disabled:opacity-100 disabled:hover:bg-transparent" disabled={monday === thisMonday} data-tip={monday === thisMonday ? undefined : t("กลับสัปดาห์นี้")} onClick={() => setMonday(thisMonday)}>{t(range)}</button>
+            <button type="button" aria-label={t("สัปดาห์ถัดไป")} className={ui.arrow} onClick={() => setMonday((value) => addDays(value, 7))}><Icon name="right" /></button>
           </div>
         </div>
         {courses.error && <LoadState {...courses} />}
         {!courses.data && courses.error ? null : !ready || (monday !== thisMonday && !week.items) ? (
-          <Skeleton label="กำลังโหลดตาราง..."><WeekGrid loading items={[]} monday={monday} today={today} now={now} selected={null} onSelect={setPicked} /></Skeleton>
+          <Skeleton label={t("กำลังโหลดตาราง...")}><WeekGrid loading items={[]} monday={monday} today={today} now={now} selected={null} onSelect={setPicked} /></Skeleton>
         ) : courses.data?.length === 0 && thisWeek.length === 0 ? (
           <div className="pb-1">
-            <p className="text-cp-on-band">ยังไม่มีวิชาที่สอน</p>
-            <Link href="/courses" className={`${ui.btnPrimary} mt-3`}>เพิ่มวิชา</Link>
+            <p className="text-cp-on-band">{t("ยังไม่มีวิชาที่สอน")}</p>
+            <Link href="/courses" className={`${ui.btnPrimary} mt-3`}>{t("เพิ่มวิชา")}</Link>
           </div>
         ) : (
           <WeekGrid items={shown} monday={monday} today={today} now={now} selected={focus?.sessionId ?? null} onSelect={setPicked} />
         )}
         {(week.failed || current.failed) && (
           <p className="flex flex-wrap items-center gap-2 text-cp-danger">
-            โหลดตารางไม่ครบทุกวิชา
-            <button type="button" className={ui.btnSecondarySm} onClick={() => { week.retry(); current.retry(); }}>ลองใหม่</button>
+            {t("โหลดตารางไม่ครบทุกวิชา")}
+            <button type="button" className={ui.btnSecondarySm} onClick={() => { week.retry(); current.retry(); }}>{t("ลองใหม่")}</button>
           </p>
         )}
       </header>
@@ -176,10 +179,11 @@ export function TeacherHome() {
 }
 
 function TodayBody({ focus, side, ...rest }: { focus: WeekItem | null; next: WeekItem | null; now: number; ready: boolean; camera: LiveSession | null; side: React.ReactNode }) {
+  const t = useT();
   if (focus?.sessionId) return <SessionBody item={focus} sessionId={focus.sessionId} side={side} {...rest} />;
   return (
     <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_352px]">
-      <section className={ui.surface} aria-label="คาบวันนี้">
+      <section className={ui.surface} aria-label={t("คาบวันนี้")}>
         {!rest.ready ? (
           <Skeleton>
             <div className="flex flex-wrap items-start justify-between gap-x-5 gap-y-3">
@@ -187,14 +191,14 @@ function TodayBody({ focus, side, ...rest }: { focus: WeekItem | null; next: Wee
                 <p className="font-display text-xl leading-[1.45]"><TextBone className="w-56" /></p>
                 <p><TextBone className="w-72" /></p>
               </div>
-              <span className={`${ui.btnPrimary} opacity-50`}>เปิดรายชื่อ</span>
+              <span className={`${ui.btnPrimary} opacity-50`}>{t("เปิดรายชื่อ")}</span>
             </div>
             <SessionWaiting />
           </Skeleton>
         ) : (
           <>
-            <h2>วันนี้ไม่มีคาบ</h2>
-            {rest.next && <p className="mt-1 text-cp-muted">คาบถัดไป {formatDay(rest.next.onDate)} {formatTime(rest.next.startsAt)}, {rest.next.courseCode} {rest.next.courseName}</p>}
+            <h2>{t("วันนี้ไม่มีคาบ")}</h2>
+            {rest.next && <p className="mt-1 text-cp-muted">{t(`คาบถัดไป ${formatDay(rest.next.onDate)} ${formatTime(rest.next.startsAt)}, ${rest.next.courseCode} ${rest.next.courseName}`)}</p>}
           </>
         )}
       </section>
@@ -204,6 +208,7 @@ function TodayBody({ focus, side, ...rest }: { focus: WeekItem | null; next: Wee
 }
 
 function SessionBody({ item, sessionId, now, camera, side }: { item: WeekItem; sessionId: string; now: number; camera: LiveSession | null; side: React.ReactNode }) {
+  const t = useT();
   const attendance = useAttendance(sessionId);
   const { data, error } = attendance;
   const [lateAfterMin, setLateAfterMin] = useState<number | null>(null);
@@ -233,23 +238,23 @@ function SessionBody({ item, sessionId, now, camera, side }: { item: WeekItem; s
           <div className="min-w-0 flex-[1_1_260px]">
             <h2 id="today-session" className="[overflow-wrap:anywhere]">{item.courseName}</h2>
             <p className="text-cp-muted">
-              {courseLabel({ code: item.courseCode, section: item.section })}, {item.kind === "exam" && `${item.title || "สอบ"}, `}{roomLabel(item.roomName)}, {formatTime(item.startsAt)}–{formatTime(item.endsAt)}
+              {t(courseLabel({ code: item.courseCode, section: item.section }))}, {item.kind === "exam" && `${item.title || t("สอบ")}, `}{t(roomLabel(item.roomName))}, {formatTime(item.startsAt)}–{formatTime(item.endsAt)}
             </p>
           </div>
           <div className="flex flex-wrap gap-2.5">
-            {started && (camera ? camera.hasCamera || camera.hasDoorCamera : true) && <Link href={`/live/${sessionId}`} className={ui.btnSecondary}>ดูกล้อง</Link>}
-            <Link href={list} className={ui.btnPrimary}>เปิดรายชื่อ</Link>
+            {started && (camera ? camera.hasCamera || camera.hasDoorCamera : true) && <Link href={`/live/${sessionId}`} className={ui.btnSecondary}>{t("ดูกล้อง")}</Link>}
+            <Link href={list} className={ui.btnPrimary}>{t("เปิดรายชื่อ")}</Link>
           </div>
         </div>
-        {error && <p role="alert" className="mt-4">{error}</p>}
+        {error && <p role="alert" className="mt-4">{t(error)}</p>}
         {!data ? (!error && (started ? <SessionWaiting /> : <Skeleton className="mt-5"><p><TextBone className="w-52" /></p></Skeleton>)) : !started && !arrived ? (
-          <p className="mt-5 text-cp-muted">เริ่ม {formatTime(item.startsAt)}, นักศึกษา {data.rows.length} คน</p>
+          <p className="mt-5 text-cp-muted">{t(`เริ่ม ${formatTime(item.startsAt)}, นักศึกษา ${data.rows.length} คน`)}</p>
         ) : (
           <>
             <div className="mt-5 mb-6"><AttendanceStrip count={count!} /></div>
-            {data.session.status === "ended" && !data.session.recorded && <p className={`${badgeClass("warning")} mb-5 !whitespace-normal`}>คาบนี้ไม่มีข้อมูลจากกล้อง รายงานจึงยังไม่นับ</p>}
+            {data.session.status === "ended" && !data.session.recorded && <p className={`${badgeClass("warning")} mb-5 !whitespace-normal`}>{t("คาบนี้ไม่มีข้อมูลจากกล้อง รายงานจึงยังไม่นับ")}</p>}
             {arrived && <ArrivalChart data={data} now={now} lateAfterMin={lateAfterMin} />}
-            {outside > 0 && courseId && <Link href={`${list}?show=out`} className={`${ui.link} mt-1 -ml-2.5`}>{live ? "ดูคนที่อยู่นอกห้องตอนนี้" : "ดูคนออกนอกห้องทั้งหมด"} {outside} คน</Link>}
+            {outside > 0 && courseId && <Link href={`${list}?show=out`} className={`${ui.link} mt-1 -ml-2.5`}>{t(live ? `ดูคนที่อยู่นอกห้องตอนนี้ ${outside} คน` : `ดูคนออกนอกห้องทั้งหมด ${outside} คน`)}</Link>}
           </>
         )}
       </section>
@@ -274,13 +279,14 @@ function SessionWaiting() {
 }
 
 function LeaveCard({ leave }: { leave: ReturnType<typeof useHomeResource<LeaveRequest[]>> }) {
+  const t = useT();
   const pending = leave.data?.filter((request) => request.status === "pending");
   if (pending?.length === 0) return null;
   return (
     <section className={ui.surface} aria-labelledby="home-leave">
       <div className={ui.sectionHeader}>
-        <h2 id="home-leave" className="flex items-center gap-3">ใบลารอตรวจ {pending && <span className={ui.count}>{pending.length}</span>}</h2>
-        <Link href="/leave/review" className={`${ui.link} -mr-2.5`}>ดูทั้งหมด</Link>
+        <h2 id="home-leave" className="flex items-center gap-3">{t("ใบลารอตรวจ ")}{pending && <span className={ui.count}>{pending.length}</span>}</h2>
+        <Link href="/leave/review" className={`${ui.link} -mr-2.5`}>{t("ดูทั้งหมด")}</Link>
       </div>
       {!pending ? <LoadState {...leave} /> : (
         <ul className="cp-rows">
@@ -288,9 +294,9 @@ function LeaveCard({ leave }: { leave: ReturnType<typeof useHomeResource<LeaveRe
             <RowLink
               key={request.id}
               href={`/leave/review#request-${request.id}`}
-              title={request.student.fullName || request.student.studentId || "ไม่ระบุชื่อ"}
-              detail={`${request.session.courseCode} ${formatDay(bangkokDate(new Date(request.session.startsAt))).split(" ").slice(1).join(" ")}, ${request.reason}`}
-              badge={request.warnings?.length ? "ตรวจเอกสาร" : null}
+              title={request.student.fullName || request.student.studentId || t("ไม่ระบุชื่อ")}
+              detail={`${request.session.courseCode} ${t(formatDay(bangkokDate(new Date(request.session.startsAt))).split(" ").slice(1).join(" "))}, ${request.reason}`}
+              badge={request.warnings?.length ? t("ตรวจเอกสาร") : null}
             />
           ))}
         </ul>
@@ -300,6 +306,7 @@ function LeaveCard({ leave }: { leave: ReturnType<typeof useHomeResource<LeaveRe
 }
 
 function AbsenceCard({ courses }: { courses: Course[] | null }) {
+  const t = useT();
   const { reports, done } = useCourseReports(courses);
   if (!courses || !done) return null;
   const list = courses.flatMap((course) => frequentAbsences(reports[course.id]?.students ?? []).map((student) => ({ course, ...student })))
@@ -308,7 +315,7 @@ function AbsenceCard({ courses }: { courses: Course[] | null }) {
   return (
     <section className={ui.surface} aria-labelledby="home-absence">
       <div className={ui.sectionHeader}>
-        <h2 id="home-absence" className="flex items-center gap-3">ขาดเรียนบ่อย <span className={ui.count}>{list.length}</span></h2>
+        <h2 id="home-absence" className="flex items-center gap-3">{t("ขาดเรียนบ่อย ")}<span className={ui.count}>{list.length}</span></h2>
       </div>
       <ul className="cp-rows">
         {list.slice(0, LIST_MAX).map((student) => (
@@ -316,7 +323,7 @@ function AbsenceCard({ courses }: { courses: Course[] | null }) {
             key={`${student.course.id}-${student.studentCode}`}
             href={`/courses/${student.course.id}/reports?studentCode=${student.studentCode}`}
             title={student.fullName ?? student.studentCode}
-            detail={`${student.course.code} ${student.streak >= 2 ? `ขาด ${student.streak} คาบติดกัน` : `ขาด ${student.absent} ครั้ง`}`}
+            detail={`${student.course.code} ${t(student.streak >= 2 ? `ขาด ${student.streak} คาบติดกัน` : `ขาด ${student.absent} ครั้ง`)}`}
           />
         ))}
       </ul>

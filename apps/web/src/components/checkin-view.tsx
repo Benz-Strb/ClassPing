@@ -18,6 +18,7 @@ import { TripChip } from "./trip-chip";
 import { TripDialog, type TripResult } from "./trip-dialog";
 import { useAttendance, useRegisteredFaces } from "./use-attendance";
 import { CheckinSkeleton, SessionLineSkeleton } from "./checkin-skeleton";
+import { useT } from "@/lib/i18n";
 
 const STATUS: Record<AttendanceStatus, { label: string; dot: string }> = {
   present: { label: "มา", dot: "bg-cp-present" },
@@ -43,6 +44,7 @@ export function CheckinView() {
 }
 
 function Session({ courseId, sessionId }: { courseId: string; sessionId: string }) {
+  const t = useT();
   const attendance = useAttendance(sessionId);
   const { data, error } = attendance;
   return (
@@ -51,21 +53,22 @@ function Session({ courseId, sessionId }: { courseId: string; sessionId: string 
         <SessionPicker courseId={courseId} sessionId={sessionId} />
         {!data && !error && <SessionLineSkeleton />}
         {data && !data.session.cancelled && data.session.status !== "upcoming" && (
-          <Link href={`/live/${sessionId}`} className={`${ui.btnSecondary} border-transparent`}>ดูกล้อง</Link>
+          <Link href={`/live/${sessionId}`} className={`${ui.btnSecondary} border-transparent`}>{t("ดูกล้อง")}</Link>
         )}
         {data && (
           <p className="text-cp-on-band">
-            {formatDay(data.session.onDate)} {formatTime(data.session.startsAt)}–{formatTime(data.session.endsAt)}, {roomLabel(data.session.roomName)}
+            {t(formatDay(data.session.onDate))} {formatTime(data.session.startsAt)}–{formatTime(data.session.endsAt)}, {t(roomLabel(data.session.roomName))}
           </p>
         )}
       </div>
       {data ? <Loaded courseId={courseId} attendance={attendance} data={data} error={error} />
-        : error ? <p role="alert">{error}</p> : <CheckinSkeleton />}
+        : error ? <p role="alert">{t(error)}</p> : <CheckinSkeleton />}
     </>
   );
 }
 
 function Loaded({ courseId, attendance, data, error }: { courseId: string; attendance: ReturnType<typeof useAttendance>; data: SessionAttendance; error: string | null }) {
+  const t = useT();
   const show = useSearchParams().get("show");
   const [filter, setFilter] = useState<CountKey>(show === "out" ? "out" : "total");
   const [query, setQuery] = useState("");
@@ -101,10 +104,10 @@ function Loaded({ courseId, attendance, data, error }: { courseId: string; atten
       <table aria-label={label} className="table-fixed">
         <thead>
           <tr>
-            <th className="w-[38%]">นักศึกษา</th>
-            <th className="w-16">เข้า</th>
-            <th>อยู่ในห้อง {formatTime(session.startsAt)}–{formatTime(session.endsAt)}</th>
-            <th className="w-[148px]">สถานะ</th>
+            <th className="w-[38%]">{t("นักศึกษา")}</th>
+            <th className="w-16">{t("เข้า")}</th>
+            <th>{t(`อยู่ในห้อง ${formatTime(session.startsAt)}–${formatTime(session.endsAt)}`)}</th>
+            <th className="w-[148px]">{t("สถานะ")}</th>
           </tr>
         </thead>
         <tbody>
@@ -126,40 +129,40 @@ function Loaded({ courseId, attendance, data, error }: { courseId: string; atten
 
   return (
     <div className="contents" onErrorCapture={attendance.reloadImages}>
-      <section className={`${ui.surface} !py-4`} aria-label="สรุปคาบ">
+      <section className={`${ui.surface} !py-4`} aria-label={t("สรุปคาบ")}>
         <p role="status" className="sr-only">
-          มา {count.present} · สาย {count.late} · ขาด {count.absent} · ลา {count.leave} · รอตรวจ {count.review} · ยังไม่เห็น {count.unseen}
+          {t(`มา ${count.present} · สาย ${count.late} · ขาด ${count.absent} · ลา ${count.leave} · รอตรวจ ${count.review} · ยังไม่เห็น ${count.unseen}`)}
         </p>
         <AttendanceStrip count={count} selected={filter} onSelect={(key) => setFilter((current) => (current === key ? "total" : key))} />
         {session.cancelled ? (
-          <p className={`${badgeClass("danger")} mt-3`}>งดสอน รายงานไม่นับคาบนี้</p>
+          <p className={`${badgeClass("danger")} mt-3`}>{t("งดสอน รายงานไม่นับคาบนี้")}</p>
         ) : session.status === "ended" && !session.recorded && (
-          <p className={`${badgeClass("warning")} mt-3 !whitespace-normal`}>คาบนี้ไม่มีข้อมูลจากกล้อง รายงานจึงยังไม่นับ</p>
+          <p className={`${badgeClass("warning")} mt-3 !whitespace-normal`}>{t("คาบนี้ไม่มีข้อมูลจากกล้อง รายงานจึงยังไม่นับ")}</p>
         )}
       </section>
 
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{t(error)}</p>}
 
       <div className={`grid min-w-0 items-start gap-5 ${hasSide ? "lg:grid-cols-[minmax(0,1fr)_minmax(300px,352px)]" : ""}`}>
         <section className={ui.surface} aria-labelledby="roster-title">
           <div className={ui.sectionHeader}>
-            <h2 id="roster-title">รายชื่อ</h2>
-            <input type="search" aria-label="ค้นชื่อหรือรหัส" placeholder="ค้นชื่อหรือรหัส" value={query} onChange={(event) => setQuery(event.target.value)} className="w-full sm:w-52" />
+            <h2 id="roster-title">{t("รายชื่อ")}</h2>
+            <input type="search" aria-label={t("ค้นชื่อหรือรหัส")} placeholder={t("ค้นชื่อหรือรหัส")} value={query} onChange={(event) => setQuery(event.target.value)} className="w-full sm:w-52" />
           </div>
           {rows.length === 0 ? (
-            <p className="text-cp-muted">วิชานี้ยังไม่มีนักศึกษา <Link href={`/courses/${courseId}/students`} className="text-cp-link">เพิ่มนักศึกษา</Link></p>
+            <p className="text-cp-muted">{t("วิชานี้ยังไม่มีนักศึกษา ")}<Link href={`/courses/${courseId}/students`} className="text-cp-link">{t("เพิ่มนักศึกษา")}</Link></p>
           ) : visible.length === 0 ? (
-            <p className="text-cp-muted">ไม่พบนักศึกษา</p>
+            <p className="text-cp-muted">{t("ไม่พบนักศึกษา")}</p>
           ) : (
             <>
               {attention.length > 0 && (
                 <div className="mb-7">
-                  <h3 className="mb-1 font-sans font-semibold">ต้องตรวจสอบ <span className="font-normal text-cp-muted">{attention.length} คน</span></h3>
-                  {table(attention, "ต้องตรวจสอบ")}
+                  <h3 className="mb-1 font-sans font-semibold">{t("ต้องตรวจสอบ ")}<span className="font-normal text-cp-muted">{t(`${attention.length} คน`)}</span></h3>
+                  {table(attention, t("ต้องตรวจสอบ"))}
                 </div>
               )}
-              {attention.length > 0 && rest.length > 0 && <h3 className="mb-1 font-sans font-semibold">คนอื่น <span className="font-normal text-cp-muted">{rest.length} คน</span></h3>}
-              {rest.length > 0 && table(rest, attention.length ? "คนอื่น" : "รายชื่อ")}
+              {attention.length > 0 && rest.length > 0 && <h3 className="mb-1 font-sans font-semibold">{t("คนอื่น ")}<span className="font-normal text-cp-muted">{t(`${rest.length} คน`)}</span></h3>}
+              {rest.length > 0 && table(rest, t(attention.length ? "คนอื่น" : "รายชื่อ"))}
             </>
           )}
         </section>
@@ -169,8 +172,8 @@ function Loaded({ courseId, attendance, data, error }: { courseId: string; atten
             <FaceReview data={data} faces={faces} control={attendance} backAtFor={backAtFor} />
             {(unknown.length > 0 || unknownTrips.length > 0) && (
               <section className={ui.surface} aria-labelledby="unknown-title">
-                <h2 id="unknown-title">คนที่ไม่รู้จัก</h2>
-                <p className="mb-3 text-sm text-cp-muted">หน้าที่ไม่ตรงกับใครในวิชา เก็บไว้ 7 วัน</p>
+                <h2 id="unknown-title">{t("คนที่ไม่รู้จัก")}</h2>
+                <p className="mb-3 text-sm text-cp-muted">{t("หน้าที่ไม่ตรงกับใครในวิชา เก็บไว้ 7 วัน")}</p>
                 {unknown.length > 0 && (
                   <div className="grid grid-cols-[repeat(auto-fill,minmax(68px,1fr))] gap-2.5">
                     {unknown.map((face, index) => (
@@ -226,6 +229,7 @@ function StudentRow({
   onChange: (status: string) => void;
   onOpenTrip: (tripId: string) => void;
 }) {
+  const t = useT();
   const ended = session.status === "ended";
   const editable = EDITABLE.find((s) => s === row.status);
   const shown = row.status ? STATUS[row.status] : row.absentByTime ? STATUS.absent : UNSEEN;
@@ -239,9 +243,9 @@ function StudentRow({
             <span className="grid size-9 shrink-0 place-items-center rounded-full bg-cp-selected font-medium text-cp-on-band" aria-hidden="true">{initialOf(row.fullName)}</span>
           )}
           <div className="min-w-0 leading-snug">
-            <div className="font-semibold [overflow-wrap:anywhere]">{row.fullName ?? "ยังไม่มีชื่อ"}</div>
+            <div className="font-semibold [overflow-wrap:anywhere]">{row.fullName ?? t("ยังไม่มีชื่อ")}</div>
             <div className="text-sm text-cp-muted">{row.studentCode}</div>
-            {!row.faceEnrolled && <div className="text-sm text-cp-warning">ยังไม่ลงทะเบียนใบหน้า</div>}
+            {!row.faceEnrolled && <div className="text-sm text-cp-warning">{t("ยังไม่ลงทะเบียนใบหน้า")}</div>}
           </div>
         </div>
       </td>
@@ -258,20 +262,20 @@ function StudentRow({
       </td>
       <td>
         {row.status === "pending" ? (
-          <span className="flex min-h-10 items-center gap-2"><span className={`size-2.5 rounded-full ${shown.dot}`} aria-hidden="true" />{shown.label}</span>
+          <span className="flex min-h-10 items-center gap-2"><span className={`size-2.5 rounded-full ${shown.dot}`} aria-hidden="true" />{t(shown.label)}</span>
         ) : (
           <span className="relative block">
             <Select
-              aria-label={`สถานะของ ${row.studentCode}`}
+              aria-label={t(`สถานะของ ${row.studentCode}`)}
               disabled={busy}
               value={editable ?? ""}
               onChange={(e) => onChange(e.target.value)}
               className="w-full [&>select]:!min-h-10 [&>select]:!pl-7.5"
             >
-              {!editable && <option value="" disabled>{shown.label}</option>}
+              {!editable && <option value="" disabled>{t(shown.label)}</option>}
               {EDITABLE.map((status) => (
                 <option key={status} value={status}>
-                  {STATUS[status].label}
+                  {t(STATUS[status].label)}
                 </option>
               ))}
             </Select>
@@ -279,9 +283,9 @@ function StudentRow({
           </span>
         )}
         {row.outOfRoom.label && (
-          <div className={`mt-0.5 text-sm ${OUT_LABEL[row.outOfRoom.label].className}`}>{OUT_LABEL[row.outOfRoom.label].text(row.outOfRoom.minutes)}</div>
+          <div className={`mt-0.5 text-sm ${OUT_LABEL[row.outOfRoom.label].className}`}>{t(OUT_LABEL[row.outOfRoom.label].text(row.outOfRoom.minutes))}</div>
         )}
-        {row.updatedBy && <div className="mt-0.5 text-sm text-cp-muted">แก้โดย {row.updatedBy}</div>}
+        {row.updatedBy && <div className="mt-0.5 text-sm text-cp-muted">{t(`แก้โดย ${row.updatedBy}`)}</div>}
       </td>
     </tr>
   );
@@ -323,6 +327,7 @@ function UnknownTrip({
   backAtFor: (hhmm: string) => string;
   onReview: (action: ReviewAction) => Promise<TripResult>;
 }) {
+  const t = useT();
   const [choosing, setChoosing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -341,16 +346,16 @@ function UnknownTrip({
     <li className="!items-start">
       {trip.imageUrl ? <Photo src={trip.imageUrl} size="size-16 shrink-0" /> : <div className="size-16 shrink-0 rounded-xl bg-cp-bg-elevated" />}
       <div className="min-w-0 flex-1">
-        <p className="tabular-nums">ออกตอน {formatTime(trip.outAt)}</p>
-        {error && <p role="alert" className="my-2">{error}</p>}
+        <p className="tabular-nums">{t(`ออกตอน ${formatTime(trip.outAt)}`)}</p>
+        {error && <p role="alert" className="my-2">{t(error)}</p>}
         {choosing ? (
           <div className="mt-2">
             <ReassignForm candidates={candidates} busy={busy} backAtFor={backAtFor} onSubmit={(action) => void submit(action)} onCancel={() => setChoosing(false)} />
           </div>
         ) : (
           <div className="-ml-2.5 flex flex-wrap">
-            <button type="button" disabled={busy || candidates.length === 0} onClick={() => setChoosing(true)} className={ui.link}>ระบุตัว</button>
-            <button type="button" disabled={busy} onClick={reject} className={ui.link} data-tone="quiet">ลบรอบนี้</button>
+            <button type="button" disabled={busy || candidates.length === 0} onClick={() => setChoosing(true)} className={ui.link}>{t("ระบุตัว")}</button>
+            <button type="button" disabled={busy} onClick={reject} className={ui.link} data-tone="quiet">{t("ลบรอบนี้")}</button>
           </div>
         )}
       </div>

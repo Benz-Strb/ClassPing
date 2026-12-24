@@ -16,10 +16,12 @@ import type { AdminUser, Course } from "@/lib/types";
 import { badgeClass, ui } from "@/lib/ui";
 import { useCourseReports } from "@/lib/use-course-reports";
 import { CoursesSkeleton } from "@/components/skeleton";
+import { useT } from "@/lib/i18n";
 
 const EMPTY = { code: "", name: "", section: "", teacherId: "" };
 
 export default function AdminCoursesPage() {
+  const t = useT();
   const router = useRouter();
   const [data, setData] = useRemembered<{ courses: Course[]; users: AdminUser[] }>("admin-courses");
   const [error, setError] = useState<string | null>(null);
@@ -58,7 +60,7 @@ export default function AdminCoursesPage() {
     try {
       const course = await apiFetch<Course>(creating ? "/courses" : `/courses/${editing}`, { method: creating ? "POST" : "PATCH", body: JSON.stringify(form) });
       setData((current) => current && ({ ...current, courses: [...current.courses.filter((item) => item.id !== course.id), course].sort((a, b) => a.code.localeCompare(b.code)) }));
-      notify(`${creating ? "เพิ่ม" : "แก้ไข"}วิชา ${course.code} แล้ว`);
+      notify(creating ? `เพิ่มวิชา ${course.code} แล้ว` : `แก้ไขวิชา ${course.code} แล้ว`);
       setEditing(null);
     } catch (value) {
       setFormError(await handleApiError(value, router));
@@ -70,18 +72,18 @@ export default function AdminCoursesPage() {
   return (
     <>
       <header className={ui.pageHeader}>
-        <h1>รายวิชาและตารางเรียน</h1>
+        <h1>{t("รายวิชาและตารางเรียน")}</h1>
         <div className="flex flex-wrap gap-2.5">
-          {(!data || rows.length > 0) && <input type="search" className="w-60 max-sm:flex-1" placeholder="ค้นวิชาหรืออาจารย์" aria-label="ค้นวิชาหรืออาจารย์" value={query} onChange={(event) => setQuery(event.target.value)} />}
-          <button type="button" className={ui.btnPrimary} disabled={!data} onClick={() => open(null)}>เพิ่มรายวิชา</button>
+          {(!data || rows.length > 0) && <input type="search" className="w-60 max-sm:flex-1" placeholder={t("ค้นวิชาหรืออาจารย์")} aria-label={t("ค้นวิชาหรืออาจารย์")} value={query} onChange={(event) => setQuery(event.target.value)} />}
+          <button type="button" className={ui.btnPrimary} disabled={!data} onClick={() => open(null)}>{t("เพิ่มรายวิชา")}</button>
         </div>
       </header>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{t(error)}</p>}
       {!data ? (error ? <div><RetryButton /></div> : <CoursesSkeleton />)
-        : rows.length === 0 ? <p className={ui.feedback}>ยังไม่มีรายวิชา</p>
-        : shown.length === 0 ? <p className={ui.feedback}>ไม่พบ</p>
+        : rows.length === 0 ? <p className={ui.feedback}>{t("ยังไม่มีรายวิชา")}</p>
+        : shown.length === 0 ? <p className={ui.feedback}>{t("ไม่พบ")}</p>
         : (
-          <section className={ui.surface} aria-label="รายวิชาทั้งหมด">
+          <section className={ui.surface} aria-label={t("รายวิชาทั้งหมด")}>
             <ul className="cp-rows">
               {shown.map(({ course, teacher }) => (
                 <CourseRow
@@ -92,15 +94,15 @@ export default function AdminCoursesPage() {
                   report={reports[course.id]}
                   detail={
                     <>
-                      {course.section && `กลุ่ม ${course.section}, `}{teacher ? teacher.fullName || teacher.email : "ไม่พบบัญชีผู้สอน"}
-                      {teacher && teacher.role !== "teacher" && <span className={`${badgeClass("warning")} mt-1 ml-2 !whitespace-normal`}>บัญชีนี้ไม่ใช่อาจารย์ เลือกผู้สอนใหม่</span>}
+                      {course.section && t(`กลุ่ม ${course.section}, `)}{teacher ? teacher.fullName || teacher.email : t("ไม่พบบัญชีผู้สอน")}
+                      {teacher && teacher.role !== "teacher" && <span className={`${badgeClass("warning")} mt-1 ml-2 !whitespace-normal`}>{t("บัญชีนี้ไม่ใช่อาจารย์ เลือกผู้สอนใหม่")}</span>}
                     </>
                   }
                   actions={
                     <>
-                      <Link href={`/courses/${course.id}/schedule`} className={ui.link}>ตารางเรียน</Link>
-                      <Link href={`/courses/${course.id}/students`} className={ui.link}>นักศึกษา</Link>
-                      <button type="button" className={ui.link} aria-label={`แก้ไขวิชา ${course.code}`} onClick={() => open(course, teacher)}>แก้ไข</button>
+                      <Link href={`/courses/${course.id}/schedule`} className={ui.link}>{t("ตารางเรียน")}</Link>
+                      <Link href={`/courses/${course.id}/students`} className={ui.link}>{t("นักศึกษา")}</Link>
+                      <button type="button" className={ui.link} aria-label={t(`แก้ไขวิชา ${course.code}`)} onClick={() => open(course, teacher)}>{t("แก้ไข")}</button>
                       <DeleteCourseButton course={course} onError={setError} onDeleted={() => setData((value) => value && ({ ...value, courses: value.courses.filter((item) => item.id !== course.id) }))} />
                     </>
                   }
@@ -110,21 +112,21 @@ export default function AdminCoursesPage() {
           </section>
         )}
 
-      <Dialog open={editing !== null} title={editing === "new" ? "เพิ่มรายวิชา" : "แก้ไขรายวิชา"} onClose={() => { if (!saving) setEditing(null); }}>
+      <Dialog open={editing !== null} title={t(editing === "new" ? "เพิ่มรายวิชา" : "แก้ไขรายวิชา")} onClose={() => { if (!saving) setEditing(null); }}>
         <form onSubmit={save} className="grid gap-4">
           <CourseFields form={form} onChange={(value) => setForm({ ...form, ...value })} />
           <label className={ui.fieldLabel}>
-            อาจารย์ผู้สอน
+            {t("อาจารย์ผู้สอน")}
             <Select required value={form.teacherId} onChange={(event) => setForm({ ...form, teacherId: event.target.value })}>
-              <option value="">เลือกอาจารย์</option>
+              <option value="">{t("เลือกอาจารย์")}</option>
               {teachers.map((user) => <option key={user.id} value={user.id}>{user.fullName || user.email}</option>)}
             </Select>
-            {data && teachers.length === 0 && <span className="text-sm font-normal text-cp-warning">ยังไม่มีบัญชีอาจารย์ เปลี่ยนบทบาทได้ที่หน้าผู้ใช้</span>}
+            {data && teachers.length === 0 && <span className="text-sm font-normal text-cp-warning">{t("ยังไม่มีบัญชีอาจารย์ เปลี่ยนบทบาทได้ที่หน้าผู้ใช้")}</span>}
           </label>
-          {formError && <p role="alert">{formError}</p>}
+          {formError && <p role="alert">{t(formError)}</p>}
           <div className="mt-1 flex flex-wrap justify-end gap-2.5">
-            <button type="button" className={ui.btnSecondary} disabled={saving} onClick={() => setEditing(null)}>ยกเลิก</button>
-            <button className={ui.btnPrimary} disabled={saving}>{saving ? "กำลังบันทึก..." : "บันทึก"}</button>
+            <button type="button" className={ui.btnSecondary} disabled={saving} onClick={() => setEditing(null)}>{t("ยกเลิก")}</button>
+            <button className={ui.btnPrimary} disabled={saving}>{t(saving ? "กำลังบันทึก..." : "บันทึก")}</button>
           </div>
         </form>
       </Dialog>

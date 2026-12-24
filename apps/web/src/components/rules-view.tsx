@@ -10,8 +10,10 @@ import { ui } from "@/lib/ui";
 import type { Rules } from "@/lib/types";
 import { fromRulesForm, RuleFields, toRulesForm, type RulesForm } from "./rule-fields";
 import { Skeleton, TextBone } from "./skeleton";
+import { useT } from "@/lib/i18n";
 
 export function RulesView() {
+  const t = useT();
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [rules, setRules] = useRemembered<Rules>(`rules:${id}`);
@@ -44,37 +46,38 @@ export function RulesView() {
     }
   }
 
-  if (!form) return error ? <p role="alert">{error}</p> : <RulesSkeleton />;
+  if (!form) return error ? <p role="alert">{t(error)}</p> : <RulesSkeleton />;
 
   return (
     <form onSubmit={save} className={`${ui.surface} grid w-full max-w-[520px] gap-5`}>
       <div>
-        <h2>เกณฑ์เช็กชื่อ</h2>
-        <p className="text-cp-muted">นับจากเวลาเริ่มคาบ</p>
+        <h2>{t("เกณฑ์เช็กชื่อ")}</h2>
+        <p className="text-cp-muted">{t("นับจากเวลาเริ่มคาบ")}</p>
       </div>
       <RuleFields form={form} onChange={setForm} />
-      {error && <p role="alert">{error}</p>}
-      <button disabled={saving} className={`${ui.btnPrimary} justify-self-start`}>{saving ? "กำลังบันทึก..." : "บันทึก"}</button>
+      {error && <p role="alert">{t(error)}</p>}
+      <button disabled={saving} className={`${ui.btnPrimary} justify-self-start`}>{t(saving ? "กำลังบันทึก..." : "บันทึก")}</button>
     </form>
   );
 }
 
 function RulesSkeleton() {
+  const t = useT();
   const box = <span className="flex h-11 w-46 max-w-full items-center rounded-xl border border-cp-border-strong px-3.5"><TextBone className="w-6" /></span>;
   return (
     <div className={`${ui.surface} w-full max-w-[520px]`}>
       <Skeleton className="grid gap-5">
         <div>
-          <h2>เกณฑ์เช็กชื่อ</h2>
-          <p className="text-cp-muted">นับจากเวลาเริ่มคาบ</p>
+          <h2>{t("เกณฑ์เช็กชื่อ")}</h2>
+          <p className="text-cp-muted">{t("นับจากเวลาเริ่มคาบ")}</p>
         </div>
-        <div className={ui.fieldLabel}>สายหลัง (นาที){box}</div>
+        <div className={ui.fieldLabel}>{t("สายหลัง (นาที)")}{box}</div>
         <div className="grid gap-3">
-          <div className="flex items-center gap-2.5"><input type="checkbox" disabled />ขาดเมื่อหมดคาบ</div>
-          <div className={ui.fieldLabel}>ขาดหลัง (นาที){box}</div>
+          <div className="flex items-center gap-2.5"><input type="checkbox" disabled />{t("ขาดเมื่อหมดคาบ")}</div>
+          <div className={ui.fieldLabel}>{t("ขาดหลัง (นาที)")}{box}</div>
         </div>
-        <div className={ui.fieldLabel}>นอกห้องเกิน (นาที){box}<span className="text-sm font-normal text-cp-muted">เกินนี้ขึ้นว่า “หาย”</span></div>
-        <button type="button" disabled className={`${ui.btnPrimary} justify-self-start`}>บันทึก</button>
+        <div className={ui.fieldLabel}>{t("นอกห้องเกิน (นาที)")}{box}<span className="text-sm font-normal text-cp-muted">{t("เกินนี้ขึ้นว่า “หาย”")}</span></div>
+        <button type="button" disabled className={`${ui.btnPrimary} justify-self-start`}>{t("บันทึก")}</button>
       </Skeleton>
     </div>
   );

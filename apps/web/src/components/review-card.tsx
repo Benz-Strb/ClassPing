@@ -10,6 +10,7 @@ import { Select, TimeInput } from "./controls";
 import { Icon } from "./icon";
 import { Photo } from "./photo";
 import type { AttendanceControl } from "./use-attendance";
+import { useT } from "@/lib/i18n";
 
 export type ReviewAction =
   | { action: "confirm" }
@@ -30,6 +31,7 @@ export function ReassignForm({
   onSubmit: (action: ReviewAction) => void;
   onCancel: () => void;
 }) {
+  const t = useT();
   const [toCode, setToCode] = useState("");
   const [backTime, setBackTime] = useState("");
 
@@ -46,9 +48,9 @@ export function ReassignForm({
       }}
       className="grid gap-3"
     >
-      <Select required aria-label="นักศึกษา" value={toCode} onChange={(e) => setToCode(e.target.value)} className="w-full">
+      <Select required aria-label={t("นักศึกษา")} value={toCode} onChange={(e) => setToCode(e.target.value)} className="w-full">
         <option value="" disabled>
-          เลือกนักศึกษา
+          {t("เลือกนักศึกษา")}
         </option>
         {candidates.map((c) => (
           <option key={c.studentCode} value={c.studentCode}>
@@ -58,16 +60,16 @@ export function ReassignForm({
       </Select>
       {backAtFor && (
         <label className={ui.fieldLabel}>
-          เวลากลับ
+          {t("เวลากลับ")}
           <TimeInput value={backTime} onChange={(e) => setBackTime(e.target.value)} />
         </label>
       )}
       <div className="grid grid-cols-2 gap-2.5">
         <button disabled={busy || !toCode} className={ui.btnPrimary}>
-          บันทึก
+          {t("บันทึก")}
         </button>
         <button type="button" onClick={onCancel} className={ui.btnSecondary}>
-          ยกเลิก
+          {t("ยกเลิก")}
         </button>
       </div>
     </form>
@@ -121,6 +123,7 @@ export function FaceReview({ data, faces, control, backAtFor, className = "" }: 
   backAtFor: (hhmm: string) => string;
   className?: string;
 }) {
+  const t = useT();
   const [place, setPlace] = useState({ key: "", index: 0 });
   const [choosing, setChoosing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -154,33 +157,33 @@ export function FaceReview({ data, faces, control, backAtFor, className = "" }: 
     <section className={`${ui.surface} ${className}`} aria-labelledby="face-review-title">
       <div className={ui.sectionHeader}>
         <h2 id="face-review-title" className="flex items-center gap-3">
-          ตรวจใบหน้า <span className={ui.count}>{items.length}</span>
+          {t("ตรวจใบหน้า ")}<span className={ui.count}>{items.length}</span>
         </h2>
         {items.length > 1 && (
           <button type="button" className={`${ui.link} -mr-2.5`} onClick={() => { const next = (index + 1) % items.length; setPlace({ key: items[next].key, index: next }); setChoosing(null); setError(null); }}>
-            ข้าม
+            {t("ข้าม")}
           </button>
         )}
       </div>
       <div className="grid grid-cols-2 gap-2.5">
-        <Face src={item.imageUrl} label={item.seen} alt="รูปจากกล้อง" dark />
-        <Face src={faces[item.code] ?? null} label="ลงทะเบียน" alt="รูปที่ลงทะเบียน" />
+        <Face src={item.imageUrl} label={t(item.seen)} alt={t("รูปจากกล้อง")} dark />
+        <Face src={faces[item.code] ?? null} label={t("ลงทะเบียน")} alt={t("รูปที่ลงทะเบียน")} />
       </div>
       <div className="mt-3.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <p className="min-w-0">
-          <strong className="block font-semibold [overflow-wrap:anywhere]">{item.name ?? "ยังไม่มีชื่อ"}</strong>
+          <strong className="block font-semibold [overflow-wrap:anywhere]">{item.name ?? t("ยังไม่มีชื่อ")}</strong>
           <span className="text-cp-muted">{item.code}</span>
         </p>
         {item.score !== null && (
           <p className="whitespace-nowrap">
             <strong className="font-display text-[26px] font-semibold">{Math.round(item.score * 100)}%</strong>{" "}
-            <span className="text-sm text-cp-muted">เหมือน</span>
+            <span className="text-sm text-cp-muted">{t("เหมือน")}</span>
           </p>
         )}
       </div>
-      {item.spoof && <p className={`${badgeClass("warning")} mt-2`}>อาจเป็นรูปหรือจอ</p>}
-      {item.note && <p className="mt-1 text-sm text-cp-muted">{item.note}</p>}
-      {error && <p role="alert" className="mt-3">{error}</p>}
+      {item.spoof && <p className={`${badgeClass("warning")} mt-2`}>{t("อาจเป็นรูปหรือจอ")}</p>}
+      {item.note && <p className="mt-1 text-sm text-cp-muted">{t(item.note)}</p>}
+      {error && <p role="alert" className="mt-3">{t(error)}</p>}
       <div className="mt-3.5">
         {choosing === item.key ? (
           <ReassignForm key={item.key} candidates={candidates} busy={busy} backAtFor={item.kind === "trip" ? backAtFor : undefined} onSubmit={(action) => void submit(action)} onCancel={() => setChoosing(null)} />
@@ -188,14 +191,14 @@ export function FaceReview({ data, faces, control, backAtFor, className = "" }: 
           <>
             <div className="grid grid-cols-2 gap-2.5">
               <button type="button" disabled={busy} onClick={() => void submit({ action: "confirm" })} className={ui.btnPrimary}>
-                ใช่
+                {t("ใช่")}
               </button>
               <button type="button" disabled={busy || candidates.length === 0} onClick={() => setChoosing(item.key)} className={ui.btnSecondary}>
-                เปลี่ยนคน
+                {t("เปลี่ยนคน")}
               </button>
             </div>
             <button type="button" disabled={busy} onClick={() => void reject()} className={`${ui.link} -ml-2.5 mt-2`}>
-              {item.kind === "trip" ? "ไม่ใช่ ลบรอบนี้" : item.spoof ? "ไม่นับรูปนี้" : "ไม่ใช่นักศึกษาวิชานี้"}
+              {t(item.kind === "trip" ? "ไม่ใช่ ลบรอบนี้" : item.spoof ? "ไม่นับรูปนี้" : "ไม่ใช่นักศึกษาวิชานี้")}
             </button>
           </>
         )}

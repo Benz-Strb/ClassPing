@@ -11,6 +11,7 @@ import { Icon } from "./icon";
 import { useWebUser } from "./web-access";
 import type { Course } from "@/lib/types";
 import { Skeleton, TextBone } from "./skeleton";
+import { useT } from "@/lib/i18n";
 
 const TABS = [
   { path: "checkin", label: "เช็กชื่อ" },
@@ -22,6 +23,7 @@ const TABS = [
 ];
 
 export function CourseHeader() {
+  const t = useT();
   const { id } = useParams<{ id: string }>();
   const pathname = usePathname();
   const router = useRouter();
@@ -47,10 +49,10 @@ export function CourseHeader() {
       <div>
         <Link href={me?.role === "admin" ? "/admin/courses" : "/courses"} className={ui.backLink}>
           <Icon name="left" className="size-4" />
-          รายวิชา
+          {t("รายวิชา")}
         </Link>
         {error && !course ? (
-          <p role="alert">{error}</p>
+          <p role="alert">{t(error)}</p>
         ) : (
           <div className="flex flex-wrap items-baseline gap-x-4">
             {course ? <h1>{course.name}</h1> : (
@@ -59,15 +61,15 @@ export function CourseHeader() {
                 <p className="text-base max-sm:hidden"><TextBone className="w-28" /></p>
               </Skeleton>
             )}
-            {course && <p className="text-base text-cp-on-band">{course.code}{course.section && ` กลุ่ม ${course.section}`}</p>}
+            {course && <p className="text-base text-cp-on-band">{course.code}{course.section && t(` กลุ่ม ${course.section}`)}</p>}
           </div>
         )}
       </div>
-      <nav ref={tabs} aria-label="เมนูรายวิชา" className="cp-tabs relative -mx-4 px-4 sm:mx-0 sm:px-0" data-navy="true">
+      <nav ref={tabs} aria-label={t("เมนูรายวิชา")} className="cp-tabs relative -mx-4 px-4 sm:mx-0 sm:px-0" data-navy="true">
         {TABS.map((tab) => {
           const href = `/courses/${id}/${tab.path}`;
           const active = pathname === href || pathname.startsWith(`${href}/`);
-          return <Link key={tab.path} href={href} aria-current={active ? "page" : undefined}>{tab.label}</Link>;
+          return <Link key={tab.path} href={href} aria-current={active ? "page" : undefined}>{t(tab.label)}</Link>;
         })}
       </nav>
     </header>

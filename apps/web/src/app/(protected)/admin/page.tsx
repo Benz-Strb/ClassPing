@@ -22,6 +22,7 @@ import { addDays, bangkokDate, formatTime } from "@/lib/time";
 import type { AdminUser, Course, LiveSession, Room, Schedule } from "@/lib/types";
 import { ui } from "@/lib/ui";
 import { useCourseReports } from "@/lib/use-course-reports";
+import { useT } from "@/lib/i18n";
 
 const LIST_MAX = 8;
 type Range = "all" | "recent";
@@ -90,6 +91,7 @@ function useSchedules(courses: Course[] | null) {
 }
 
 export default function AdminOverviewPage() {
+  const t = useT();
   const [today] = useState(() => bangkokDate(new Date()));
   const { base, extra, error } = useOverviewData(today);
   const { reports, done } = useCourseReports(base?.courses ?? null);
@@ -106,7 +108,7 @@ export default function AdminOverviewPage() {
     if (!overview) return;
     const row = ({ course, sessions, counts }: Overview["courses"][number]) =>
       [course.code, course.section ?? "", course.name, sessions, counts.present, counts.late, counts.absent, counts.leave, counts.pending, percent(rateOf(counts))];
-    const url = URL.createObjectURL(new Blob([toCsv([["รหัสวิชา", "กลุ่ม", "ชื่อวิชา", "คาบ", "มา", "สาย", "ขาด", "ลา", "รอตรวจ", "อัตราเข้าเรียน"], ...overview.courses.map(row)])], { type: "text/csv;charset=utf-8" }));
+    const url = URL.createObjectURL(new Blob([toCsv([["รหัสวิชา", "กลุ่ม", "ชื่อวิชา", "คาบ", "มา", "สาย", "ขาด", "ลา", "รอตรวจ", "อัตราเข้าเรียน"].map(t), ...overview.courses.map(row)])], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
     link.download = `classping-overview-${today}.csv`;
@@ -117,29 +119,29 @@ export default function AdminOverviewPage() {
   return (
     <>
       <header className={ui.pageHeader}>
-        <h1>ภาพรวม</h1>
+        <h1>{t("ภาพรวม")}</h1>
         <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-          <Tabs label="ช่วงเวลา" value={range} onChange={setRange} options={[{ value: "all", label: "ทั้งหมด" }, { value: "recent", label: "4 สัปดาห์ล่าสุด" }]} />
-          <Select aria-label="วิชา" className="max-w-56" value={courseId} onChange={(event) => setCourseId(event.target.value)}>
-            <option value="">ทุกวิชา</option>
-            {base?.courses.map((course) => <option key={course.id} value={course.id}>{courseLabel(course)}</option>)}
+          <Tabs label={t("ช่วงเวลา")} value={range} onChange={setRange} options={[{ value: "all", label: t("ทั้งหมด") }, { value: "recent", label: t("4 สัปดาห์ล่าสุด") }]} />
+          <Select aria-label={t("วิชา")} className="max-w-56" value={courseId} onChange={(event) => setCourseId(event.target.value)}>
+            <option value="">{t("ทุกวิชา")}</option>
+            {base?.courses.map((course) => <option key={course.id} value={course.id}>{t(courseLabel(course))}</option>)}
           </Select>
-          <button type="button" className={ui.btnSecondary} disabled={!overview?.courses.length} onClick={exportCsv}>ส่งออก CSV</button>
+          <button type="button" className={ui.btnSecondary} disabled={!overview?.courses.length} onClick={exportCsv}>{t("ส่งออก CSV")}</button>
         </div>
       </header>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{t(error)}</p>}
       {(base || !error) && (
         <>
-          {failed > 0 && <p role="alert">โหลดรายงานไม่ได้ {failed} วิชา ตัวเลขนี้ยังไม่ครบ</p>}
+          {failed > 0 && <p role="alert">{t(`โหลดรายงานไม่ได้ ${failed} วิชา ตัวเลขนี้ยังไม่ครบ`)}</p>}
           <Numbers base={base} extra={extra} overview={overview} />
           <div className="cp-fade grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_352px]">
             <section className={ui.surface} aria-labelledby="rate-title">
               <div className={ui.sectionHeader}>
-                <h2 id="rate-title">อัตราเข้าเรียนรายสัปดาห์</h2>
-                {overview && overview.counts.total > overview.counts.pending && <button type="button" className={`${ui.link} -mr-2.5`} onClick={() => setTable((value) => !value)}>{table ? "ดูกราฟ" : "ดูตาราง"}</button>}
+                <h2 id="rate-title">{t("อัตราเข้าเรียนรายสัปดาห์")}</h2>
+                {overview && overview.counts.total > overview.counts.pending && <button type="button" className={`${ui.link} -mr-2.5`} onClick={() => setTable((value) => !value)}>{t(table ? "ดูกราฟ" : "ดูตาราง")}</button>}
               </div>
-              {!overview ? <TrendSkeleton label="กำลังรวมข้อมูลทุกวิชา..." />
-                : overview.counts.total === overview.counts.pending ? <p className="text-cp-muted">ยังไม่มีผลเช็กชื่อในช่วงนี้</p>
+              {!overview ? <TrendSkeleton label={t("กำลังรวมข้อมูลทุกวิชา...")} />
+                : overview.counts.total === overview.counts.pending ? <p className="text-cp-muted">{t("ยังไม่มีผลเช็กชื่อในช่วงนี้")}</p>
                 : table ? <WeekTable overview={overview} /> : <RateChart weeks={overview.weeks} />}
             </section>
             <Todo base={base} extra={extra} />
@@ -153,12 +155,12 @@ export default function AdminOverviewPage() {
             <div className="grid min-w-0 gap-5">
               <section className={ui.surface} aria-labelledby="today-title">
                 <div className={ui.sectionHeader}>
-                  <h2 id="today-title">คาบวันนี้</h2>
-                  <Link href="/live" className={`${ui.link} -mr-2.5`}>ดูกล้อง</Link>
+                  <h2 id="today-title">{t("คาบวันนี้")}</h2>
+                  <Link href="/live" className={`${ui.link} -mr-2.5`}>{t("ดูกล้อง")}</Link>
                 </div>
                 {!extra ? <ListSkeleton rows={2} lead={<span className="w-13 shrink-0"><TextBone className="w-11" /></span>} />
-                  : !extra.today ? <p className="text-cp-muted">โหลดคาบวันนี้ไม่ได้</p>
-                  : extra.today.length === 0 ? <p className="text-cp-muted">วันนี้ไม่มีคาบ</p>
+                  : !extra.today ? <p className="text-cp-muted">{t("โหลดคาบวันนี้ไม่ได้")}</p>
+                  : extra.today.length === 0 ? <p className="text-cp-muted">{t("วันนี้ไม่มีคาบ")}</p>
                   : <div className="max-h-[460px] overflow-y-auto"><SessionRows sessions={extra.today} /></div>}
               </section>
               <RoomChart rooms={base?.rooms ?? null} schedules={schedules} failed={failedSchedules} />
@@ -175,6 +177,7 @@ export default function AdminOverviewPage() {
 }
 
 function Numbers({ base, extra, overview }: { base: Base | null; extra: Extra | null; overview: Overview | null }) {
+  const t = useT();
   const number = (value: number) => value.toLocaleString("th-TH");
   const role = (name: AdminUser["role"]) => (base?.users ?? []).filter((user) => user.role === name);
   const students = role("student");
@@ -184,23 +187,23 @@ function Numbers({ base, extra, overview }: { base: Base | null; extra: Extra | 
   const newest = latest ?? before;
   const change = latest ? latest.rate - before.rate : 0;
   const items = [
-    { label: "อัตราเข้าเรียน", value: overview && percent(rateOf(overview.counts)), note: newest ? `สัปดาห์ ${weekLabel(newest.week)} ${percent(newest.rate)}${latest && Math.abs(change) >= 0.05 ? ` (${change > 0 ? "+" : ""}${change.toFixed(1)})` : ""}` : "" },
-    { label: "คาบที่มีผล", value: overview && number(overview.sessions), note: overview?.counts.pending ? `รอตรวจ ${number(overview.counts.pending)} รายการ` : "" },
-    { label: "ลงทะเบียนใบหน้า", value: base && number(faces), total: base ? students.length : undefined, note: faces < students.length ? `เหลือ ${number(students.length - faces)} คน` : "" },
-    { label: "คาบวันนี้", value: extra && (extra.today ? number(extra.today.length) : "-"), note: extra?.today?.length ? `จบแล้ว ${number(extra.today.filter((session) => session.status === "ended").length)} คาบ` : "" },
+    { label: t("อัตราเข้าเรียน"), value: overview && percent(rateOf(overview.counts)), note: t(newest ? `สัปดาห์ ${weekLabel(newest.week)} ${percent(newest.rate)}${latest && Math.abs(change) >= 0.05 ? ` (${change > 0 ? "+" : ""}${change.toFixed(1)})` : ""}` : "") },
+    { label: t("คาบที่มีผล"), value: overview && number(overview.sessions), note: t(overview?.counts.pending ? `รอตรวจ ${number(overview.counts.pending)} รายการ` : "") },
+    { label: t("ลงทะเบียนใบหน้า"), value: base && number(faces), total: base ? students.length : undefined, note: t(faces < students.length ? `เหลือ ${number(students.length - faces)} คน` : "") },
+    { label: t("คาบวันนี้"), value: extra && (extra.today ? number(extra.today.length) : "-"), note: t(extra?.today?.length ? `จบแล้ว ${number(extra.today.filter((session) => session.status === "ended").length)} คาบ` : "") },
   ];
   const totals = [
-    { label: "นักศึกษา", value: base && students.length, href: "/admin/users" },
-    { label: "อาจารย์", value: base && role("teacher").length, href: "/admin/users" },
-    { label: "รายวิชา", value: base && base.courses.length, href: "/admin/courses" },
-    { label: "ห้องเรียน", value: base && base.rooms.length, href: "/admin/rooms" },
+    { label: t("นักศึกษา"), value: base && students.length, href: "/admin/users" },
+    { label: t("อาจารย์"), value: base && role("teacher").length, href: "/admin/users" },
+    { label: t("รายวิชา"), value: base && base.courses.length, href: "/admin/courses" },
+    { label: t("ห้องเรียน"), value: base && base.rooms.length, href: "/admin/rooms" },
   ];
   return (
-    <section className={`${ui.surface} cp-fade`} aria-label="ตัวเลขรวม">
+    <section className={`${ui.surface} cp-fade`} aria-label={t("ตัวเลขรวม")}>
       <dl className="grid grid-cols-2 gap-y-5 lg:grid-cols-4">
         {items.map((item) => (
           <div key={item.label} className="border-cp-border px-5 first:pl-0 max-lg:odd:pl-0 even:border-l lg:border-l lg:first:border-0">
-            <dt className="text-[15px]">{item.label}</dt>
+            <dt className="text-[15px]">{t(item.label)}</dt>
             <dd key={item.value === null ? "wait" : "ready"} className="cp-fade">
               <span className="block font-display text-[30px] leading-tight font-semibold tabular-nums">{item.value ?? <TextBone className="w-24" />}{item.total !== undefined && <span className="text-lg font-medium text-cp-muted"> / {number(item.total)}</span>}</span>
               <span className="block min-h-5.5 text-sm text-cp-muted">{item.value === null ? <TextBone className="w-28" /> : item.note}</span>
@@ -212,7 +215,7 @@ function Numbers({ base, extra, overview }: { base: Base | null; extra: Extra | 
         {totals.map((item) => (
           <li key={item.label}>
             <Link href={item.href} className="flex min-h-10 items-center gap-2 rounded-lg px-2.5 text-cp-muted no-underline hover:bg-cp-bg hover:text-cp-ink">
-              {item.label} <strong className="font-semibold text-cp-ink tabular-nums">{item.value === null ? <TextBone className="w-6" /> : number(item.value)}</strong>
+              {t(item.label)} <strong className="font-semibold text-cp-ink tabular-nums">{item.value === null ? <TextBone className="w-6" /> : number(item.value)}</strong>
             </Link>
           </li>
         ))}
@@ -222,7 +225,8 @@ function Numbers({ base, extra, overview }: { base: Base | null; extra: Extra | 
 }
 
 function Todo({ base, extra }: { base: Base | null; extra: Extra | null }) {
-  if (!base) return <section className={ui.surface} aria-label="ต้องดูแล"><h2 className="mb-1.5">ต้องดูแล</h2><ListSkeleton rows={4} link /></section>;
+  const t = useT();
+  if (!base) return <section className={ui.surface} aria-label={t("ต้องดูแล")}><h2 className="mb-1.5">{t("ต้องดูแล")}</h2><ListSkeleton rows={4} link /></section>;
   const missing = base.users.filter((user) => user.role === "student" && !user.hasFace).length;
   const noTeacher = base.courses.filter((course) => base.users.find((user) => user.id === course.teacherId)?.role !== "teacher").length;
   const outsiders = extra?.views?.filter((view) => !view.isTeacherOfCourse) ?? [];
@@ -230,30 +234,31 @@ function Todo({ base, extra }: { base: Base | null; extra: Extra | null }) {
   const items = [
     ...[...offline.values()].map((cameras) => {
       const next = extra?.today?.find((session) => session.roomName === cameras[0].roomName && session.status !== "ended");
-      return { href: "/admin/cameras", title: `กล้อง${roomLabel(cameras[0].roomName)} ไม่ติดต่อ ${cameras.length} ตัว`, detail: next ? `มีเรียน ${next.courseCode} วันนี้ ${formatTime(next.startsAt)}` : extra?.today ? "วันนี้ไม่มีคาบแล้ว" : "โหลดคาบวันนี้ไม่ได้" };
+      return { href: "/admin/cameras", title: t(`กล้อง${roomLabel(cameras[0].roomName)} ไม่ติดต่อ ${cameras.length} ตัว`), detail: t(next ? `มีเรียน ${next.courseCode} วันนี้ ${formatTime(next.startsAt)}` : extra?.today ? "วันนี้ไม่มีคาบแล้ว" : "โหลดคาบวันนี้ไม่ได้") };
     }).slice(0, 5),
-    ...(noTeacher ? [{ href: "/admin/courses", title: `ยังไม่มีอาจารย์ผู้สอน ${noTeacher} วิชา`, detail: "เลือกผู้สอนที่หน้ารายวิชา" }] : []),
-    ...(missing ? [{ href: "/admin/users", title: `ยังไม่ลงทะเบียนใบหน้า ${missing.toLocaleString("th-TH")} คน`, detail: "กล้องยังเช็กชื่อให้ไม่ได้" }] : []),
-    ...(outsiders.length ? [{ href: "/admin/video-views", title: `ดูกล้องวิชาที่ไม่ได้สอน ${outsiders.length} ครั้ง`, detail: `ล่าสุด ${outsiders[0].viewerName || outsiders[0].viewerEmail}, ${outsiders[0].courseCode}` }] : []),
+    ...(noTeacher ? [{ href: "/admin/courses", title: t(`ยังไม่มีอาจารย์ผู้สอน ${noTeacher} วิชา`), detail: t("เลือกผู้สอนที่หน้ารายวิชา") }] : []),
+    ...(missing ? [{ href: "/admin/users", title: t(`ยังไม่ลงทะเบียนใบหน้า ${missing.toLocaleString("th-TH")} คน`), detail: t("กล้องยังเช็กชื่อให้ไม่ได้") }] : []),
+    ...(outsiders.length ? [{ href: "/admin/video-views", title: t(`ดูกล้องวิชาที่ไม่ได้สอน ${outsiders.length} ครั้ง`), detail: t(`ล่าสุด ${outsiders[0].viewerName || outsiders[0].viewerEmail}, ${outsiders[0].courseCode}`) }] : []),
   ];
   return (
     <section className={ui.surface} aria-labelledby="todo-title">
-      <h2 id="todo-title" className="mb-1.5">ต้องดูแล</h2>
-      {items.length === 0 ? extra ? <p role="status">ไม่มีเรื่องค้าง</p> : <ListSkeleton rows={3} link /> : <ul className="cp-rows">{items.map((item) => <RowLink key={item.title} {...item} />)}</ul>}
+      <h2 id="todo-title" className="mb-1.5">{t("ต้องดูแล")}</h2>
+      {items.length === 0 ? extra ? <p role="status">{t("ไม่มีเรื่องค้าง")}</p> : <ListSkeleton rows={3} link /> : <ul className="cp-rows">{items.map((item) => <RowLink key={item.title} {...item} />)}</ul>}
     </section>
   );
 }
 
 function WeekTable({ overview }: { overview: Overview }) {
+  const t = useT();
   const number = "text-right tabular-nums";
   return (
     <div className={`${ui.tableWrap} max-h-96 overflow-y-auto`}>
       <table>
-        <thead><tr><th scope="col">สัปดาห์</th>{["คาบ", "มา", "สาย", "ขาด", "ลา", "เข้าเรียน"].map((label) => <th key={label} scope="col" className="!text-right">{label}</th>)}</tr></thead>
+        <thead><tr><th scope="col">{t("สัปดาห์")}</th>{[t("คาบ"), t("มา"), t("สาย"), t("ขาด"), t("ลา"), t("เข้าเรียน")].map((label) => <th key={label} scope="col" className="!text-right">{label}</th>)}</tr></thead>
         <tbody>
           {overview.weeks.map(({ week, sessions, counts }) => (
             <tr key={week}>
-              <td>{weekLabel(week)}</td>
+              <td>{t(weekLabel(week))}</td>
               {[sessions, counts.present, counts.late, counts.absent, counts.leave].map((value, index) => <td key={index} className={number}>{value.toLocaleString("th-TH")}</td>)}
               <td className={`${number} font-semibold`}>{percent(rateOf(counts))}</td>
             </tr>
@@ -265,13 +270,14 @@ function WeekTable({ overview }: { overview: Overview }) {
 }
 
 function RoomChart({ rooms, schedules, failed }: { rooms: Room[] | null; schedules: Schedule[] | null; failed: number }) {
+  const t = useT();
   const used = rooms && schedules && roomHours(schedules);
   const idle = used ? rooms.filter((room) => !used.some((item) => item.roomId === room.id)).length : 0;
   const longest = Math.max(1, ...(used ?? []).map((room) => room.hours));
   return (
     <section className={ui.surface} aria-labelledby="room-hours-title">
-      <h2 id="room-hours-title" className="mb-2.5">ชั่วโมงใช้ห้องต่อสัปดาห์</h2>
-      {failed > 0 && <p role="alert" className="mb-3">โหลดตารางไม่ได้ {failed} วิชา ตัวเลขนี้ยังไม่ครบ</p>}
+      <h2 id="room-hours-title" className="mb-2.5">{t("ชั่วโมงใช้ห้องต่อสัปดาห์")}</h2>
+      {failed > 0 && <p role="alert" className="mb-3">{t(`โหลดตารางไม่ได้ ${failed} วิชา ตัวเลขนี้ยังไม่ครบ`)}</p>}
       {!used ? (
         <Skeleton>
           <ul className="grid gap-3.5">
@@ -283,7 +289,7 @@ function RoomChart({ rooms, schedules, failed }: { rooms: Room[] | null; schedul
             ))}
           </ul>
         </Skeleton>
-      ) : used.length === 0 ? <p className="text-cp-muted">{failed > 0 ? "ไม่มีข้อมูลให้แสดง" : "ยังไม่มีตารางประจำ"}</p> : (
+      ) : used.length === 0 ? <p className="text-cp-muted">{t(failed > 0 ? "ไม่มีข้อมูลให้แสดง" : "ยังไม่มีตารางประจำ")}</p> : (
         <ChartReveal>
           <ul className="grid gap-3.5">
             {used.slice(0, LIST_MAX).map((room, index) => (
@@ -298,7 +304,7 @@ function RoomChart({ rooms, schedules, failed }: { rooms: Room[] | null; schedul
           </ul>
         </ChartReveal>
       )}
-      {used && failed === 0 && (idle > 0 || used.length > LIST_MAX) && <p className="mt-4 text-sm text-cp-muted">{used.length > LIST_MAX && `อีก ${used.length - LIST_MAX} ห้องมีคาบน้อยกว่านี้ `}{idle > 0 && `อีก ${idle} ห้องยังไม่มีคาบ`}</p>}
+      {used && failed === 0 && (idle > 0 || used.length > LIST_MAX) && <p className="mt-4 text-sm text-cp-muted">{used.length > LIST_MAX && t(`อีก ${used.length - LIST_MAX} ห้องมีคาบน้อยกว่านี้ `)}{idle > 0 && t(`อีก ${idle} ห้องยังไม่มีคาบ`)}</p>}
     </section>
   );
 }
