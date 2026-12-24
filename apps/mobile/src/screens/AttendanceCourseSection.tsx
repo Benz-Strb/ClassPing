@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, Image, StyleSheet, View } from 'react-native';
 import { clock, monthTitle, shortDate } from '../lib/agenda';
 import { apiGet } from '../lib/api';
-import { byMonth, filterHistory, formatBuddhistDate, formatOutOfRoom, HISTORY_STATUS, NO_HISTORY_FILTER, type AttendedSession, type HistoryFilter } from '../lib/attendance';
+import { byMonth, filterHistory, formatBuddhistDate, formatOutOfRoom, HISTORY_STATUS, NO_HISTORY_FILTER, startedSessions, type AttendedSession, type HistoryFilter } from '../lib/attendance';
 import { expireResponses, recall } from '../lib/memory';
 import { useT } from '../lib/preferences';
 import type { AttendanceCounts } from '../lib/types';
@@ -62,13 +62,14 @@ export function AttendanceCourseSection({ courseId, refreshTick = 0, children }:
   </View>;
 }
 
-function History({ sessions, onRefresh }: { sessions: AttendedSession[]; onRefresh: () => void }) {
+function History({ sessions: term, onRefresh }: { sessions: AttendedSession[]; onRefresh: () => void }) {
   const t = useT();
   const styles = useStyles();
   const { colors } = useTheme();
   const [filter, setFilter] = useState<HistoryFilter>(NO_HISTORY_FILTER);
   const [choosing, setChoosing] = useState(false);
   const [all, setAll] = useState(false);
+  const sessions = useMemo(() => startedSessions(term, Date.now()), [term]);
   const change = (next: Partial<HistoryFilter>) => setFilter(current => ({ ...current, ...next }));
 
   const found = useMemo(() => filterHistory(sessions, filter), [filter, sessions]);

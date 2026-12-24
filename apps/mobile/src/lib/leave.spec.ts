@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { discardCached } from './face';
-import { coversSessions, EMPTY_DOCUMENT_DETAILS, filterLeaves, NO_LEAVE_FILTER, normalizeDocumentDates, readableDetails, setDocumentDate, previewLeave, sentOn, submitLeave } from './leave';
+import { coversSessions, EMPTY_DOCUMENT_DETAILS, filterLeaves, NO_LEAVE_FILTER, normalizeDocumentDates, fillDetails, readableDetails, setDocumentDate, previewLeave, sentOn, submitLeave } from './leave';
 import type { LeaveRequest } from './types';
 
 const remove = vi.hoisted(() => vi.fn());
@@ -154,4 +154,13 @@ it('เปลี่ยนวันเริ่มไปหลังวันส�
 it('วันที่ที่อ่านจากหลักฐานเป็น ค.ศ. เสมอ และค่าที่ใช้ไม่ได้กลายเป็นว่าง', () => {
   expect(readableDetails({ facility: 'รพ.', documentDate: '2569-12-01', leaveStartDate: '1/12/69', leaveEndDate: '' }))
     .toEqual({ facility: 'รพ.', documentDate: '2026-12-01', leaveStartDate: '', leaveEndDate: '' });
+});
+
+it('เติมจากหลักฐานเฉพาะช่องที่ว่าง และไม่ให้ช่วงวันลากลับหัว', () => {
+  const read = { facility: 'รพ. ตัวอย่าง', documentDate: '2026-12-20', leaveStartDate: '2026-12-20', leaveEndDate: '2026-12-21' };
+  expect(fillDetails(EMPTY_DOCUMENT_DETAILS, read)).toEqual(read);
+  expect(fillDetails({ ...EMPTY_DOCUMENT_DETAILS, facility: 'พิมพ์เอง', leaveStartDate: '2026-12-19' }, read)).toEqual({ ...read, facility: 'พิมพ์เอง', leaveStartDate: '2026-12-19' });
+  // API ไม่รับวันสิ้นสุดที่อยู่ก่อนวันเริ่ม หรือไม่มีวันเริ่ม
+  expect(fillDetails({ ...EMPTY_DOCUMENT_DETAILS, leaveStartDate: '2026-12-24' }, read)).toMatchObject({ leaveStartDate: '2026-12-24', leaveEndDate: '' });
+  expect(fillDetails(EMPTY_DOCUMENT_DETAILS, { ...read, leaveStartDate: 'อ่านไม่ออก' })).toMatchObject({ leaveStartDate: '', leaveEndDate: '' });
 });

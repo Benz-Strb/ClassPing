@@ -35,3 +35,35 @@ it('หมดสิทธิ์จากหน้าไหนก็กลับ�
   }
   expect(endSession).not.toHaveBeenCalled();
 });
+
+it('เนื้อหาคำตอบค้างกลางทาง ต้องหมดเวลาเหมือนกัน ไม่รอไปตลอด', async () => {
+  vi.useFakeTimers();
+  try {
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, { signal }: RequestInit) => ({
+      ok: true, status: 200,
+      json: () => new Promise((_resolve, reject) => signal!.addEventListener('abort', () => reject(new Error('aborted')))),
+    })));
+    const waiting = expect(apiFetch('/me', {}, 5_000)).rejects.toMatchObject({ status: 0, code: 'NETWORK' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    await waiting;
+  } finally { vi.useRealTimers(); }
+});
+it('เน็ตหลุดระหว่างรับคำตอบคือเน็ตหลุด ส่วนคำตอบที่ไม่ใช่ JSON คือเซิร์ฟเวอร์ผิด', async () => {
+  const reply = (cause: Error, ok = true) => vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok, status: ok ? 200 : 502, json: async () => { throw cause; } }));
+  reply(new TypeError('connection lost'));
+  await expect(apiFetch('/leave-requests', { method: 'POST' })).rejects.toMatchObject({ code: 'NETWORK' });
+  reply(new SyntaxError('Unexpected token <'));
+  await expect(apiFetch('/me')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  reply(new SyntaxError('Unexpected token <'), false);
+  await expect(apiFetch('/me')).rejects.toMatchObject({ status: 502, code: 'HTTP_ERROR', message: 'เรียกระบบไม่สำเร็จ' });
+});
+it('แนบ token และชนิดข้อมูลให้ JSON แต่ไม่ยุ่งกับ FormData', async () => {
+  getSession.mockResolvedValue({ data: { session: { access_token: 'token-1' } }, error: null });
+  const fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ data: null }) });
+  vi.stubGlobal('fetch', fetch);
+  await expect(apiFetch('/me/timetable', { method: 'PUT', body: '{}' })).resolves.toBeNull();
+  await apiFetch('/leave-requests', { method: 'POST', body: new FormData() });
+  const headers = fetch.mock.calls.map(([, init]) => init.headers as Headers);
+  expect(headers.map(value => value.get('Authorization'))).toEqual(['Bearer token-1', 'Bearer token-1']);
+  expect(headers.map(value => value.get('Content-Type'))).toEqual(['application/json', null]);
+});

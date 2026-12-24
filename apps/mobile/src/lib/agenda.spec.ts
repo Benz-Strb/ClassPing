@@ -95,3 +95,26 @@ it('ปฏิทินเดือนเริ่มวันอาทิตย�
   expect(monthTitle('2026-12')).toBe('ธันวาคม 2569');
   expect(createTranslate(MESSAGES)(monthTitle('2026-12'), 'en')).toBe('December 2026');
 });
+
+it('รหัสวิชาเขียนต่างกันแค่ช่องว่างหรือตัวเล็กใหญ่ก็เป็นวิชาเดียวกัน ไม่ขึ้นซ้ำ', () => {
+  const other = [row({ courseCode: 'ce 360', section: '009', weekday: 4 })];
+  expect(buildAgenda(studies, other).map((item) => item.key)).toEqual(['s1', 's2']);
+});
+
+it('คาบเย็นและวันเสาร์อาทิตย์ขึ้นถูกวัน', () => {
+  const items = buildAgenda({ ...studies, from: '2026-12-20', to: '2026-12-26', sessions: [] },
+    [row({ weekday: 0, startTime: '18:00', endTime: '21:00' }), row({ courseCode: 'GE102', weekday: 6, startTime: '08:00', endTime: '17:00' })]);
+  expect(items.map((item) => [item.onDate, clock(item.start), clock(item.end)])).toEqual([['2026-12-20', '18:00', '21:00'], ['2026-12-26', '08:00', '17:00']]);
+});
+
+it('แถวที่วันหรือเวลาใช้ไม่ได้ไม่ขึ้นในตาราง', () => {
+  const broken = [row({ weekday: null }), row({ startTime: '' }), row({ startTime: '9:00' }), row({ startTime: '12:00', endTime: '09:00' })];
+  expect(buildAgenda({ ...studies, sessions: [] }, broken)).toEqual([]);
+});
+
+it('คาบต่อกันพอดี เลิกคาบแรกแล้วเป็นคาบถัดไปทันที', () => {
+  const items = buildAgenda({ ...studies, sessions: [session('a', 'c1', '09:00', '12:00'), session('b', 'c2', '12:00', '15:00')] }, []);
+  expect(featuredItem(items, now('11:59'))?.key).toBe('a');
+  expect(featuredItem(items, now('12:00'))?.key).toBe('b');
+  expect(featuredItem(items, now('15:00'))).toBeNull();
+});

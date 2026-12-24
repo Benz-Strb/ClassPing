@@ -1,7 +1,7 @@
 import { MONTHS_SHORT } from './attendance';
 import { timeMinutes, type TimetableEntry } from './timetable-grid';
 import type { StudentStudies } from './types';
-import { uploadedCourses } from './uploaded-courses';
+import { codeKey, uploadedCourses } from './uploaded-courses';
 
 const DAY_MS = 86_400_000;
 export const WEEKDAYS = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
@@ -66,7 +66,7 @@ export function buildAgenda(studies: StudentStudies, rows: TimetableEntry[]): Ag
         const start = Date.parse(`${onDate}T${row.startTime}:00+07:00`);
         const end = Date.parse(`${onDate}T${row.endTime}:00+07:00`);
         // วิชาเดียวกันที่ระบบมีคาบอยู่แล้ว ไม่แสดงซ้ำ
-        if (items.slice(0, known).some((item) => item.code === course.code && item.start < end && start < item.end)) continue;
+        if (items.slice(0, known).some((item) => codeKey(item.code) === codeKey(course.code) && item.start < end && start < item.end)) continue;
         items.push({ key: `${course.key}${index}-${onDate}`, onDate, start, end, kind: 'class', code: course.code, name: course.name, section: course.section || null, title: null, room: row.roomName || null, course: { uploaded: course.key } });
       }
     }

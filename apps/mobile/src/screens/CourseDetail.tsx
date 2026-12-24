@@ -7,7 +7,7 @@ import type { CourseRef } from '../lib/places';
 import { useT } from '../lib/preferences';
 import { roomLabel, type TimetableEntry } from '../lib/timetable-grid';
 import type { StudentStudies } from '../lib/types';
-import { uploadedCourses } from '../lib/uploaded-courses';
+import { joinedCourse, uploadedCourses } from '../lib/uploaded-courses';
 import { Band } from '../ui/Band';
 import { Arrived, Reveal, useWaited } from '../ui/motion';
 import { Pressable, ScrollView, Text } from '../ui/primitives';
@@ -33,6 +33,8 @@ export function CourseDetail({ course: ref, active, refreshTick, onReplace, onEn
   const [data, setData] = useState(() => recall<StudentStudies>('/me/studies') ?? null);
   const [saved, setSaved] = useState(() => recall<SavedRows | null>('/me/timetable'));
   const [error, setError] = useState<string | null>(null);
+  // ของที่จำไว้อาจเก่า ต้องโหลดเสร็จก่อนจึงบอกได้ว่าไม่พบวิชา
+  const [checked, setChecked] = useState(false);
   const [reload, setReload] = useState(0);
   const [pulling, setPulling] = useState(false);
   const [connecting, setConnecting] = useState(false);
@@ -45,7 +47,7 @@ export function CourseDetail({ course: ref, active, refreshTick, onReplace, onEn
     Promise.all([
       apiGet<StudentStudies>('/me/studies').then(value => { if (current) setData(value); }),
       apiGet<SavedRows | null>('/me/timetable').then(value => { if (current) setSaved(value); }),
-    ]).catch((cause: unknown) => {
+    ]).then(() => { if (current) setChecked(true); }).catch((cause: unknown) => {
       if (current) setError(cause instanceof Error ? cause.message : 'โหลดรายวิชาไม่สำเร็จ');
     }).finally(() => { if (current) setPulling(false); });
     return () => { current = false; };
@@ -54,13 +56,20 @@ export function CourseDetail({ course: ref, active, refreshTick, onReplace, onEn
   const timetable = saved && Date.parse(saved.expiresAt) > Date.now() ? saved : null;
   const course = data && 'id' in ref ? data.courses.find(({ id }) => id === ref.id) : undefined;
   const uploaded = data && 'uploaded' in ref ? uploadedCourses(timetable?.rows ?? [], data.courses).find(({ key }) => key === ref.uploaded) : undefined;
+  const joined = data && 'uploaded' in ref ? joinedCourse(ref.uploaded, data.courses)?.id : undefined;
   const ownershipProof = timetable?.ownershipProof;
-  const missing = !!data && !connecting && ('id' in ref ? !course : saved !== undefined && !uploaded);
+  const heading = course ?? uploaded;
+  const missing = checked && !connecting && !heading && !joined;
   const today = dayOf(Date.now());
   const sessions = data?.sessions.filter(({ courseId, onDate }) => courseId === course?.id && onDate >= today) ?? [];
-  const heading = course ?? uploaded;
   const loading = !heading && !missing && !error;
   const waited = useWaited(loading);
+
+  // เข้าร่วมวิชานี้แล้ว ไม่ว่าจากหน้าไหน เปลี่ยนเป็นหน้าวิชาจริง
+  useEffect(() => {
+    if (joined && !connecting) onReplace({ id: joined });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [joined, connecting]);
 
   async function connect() {
     if (!uploaded || !ownershipProof || connecting) return;
@@ -71,7 +80,8 @@ export function CourseDetail({ course: ref, active, refreshTick, onReplace, onEn
       const connected = result.results.find(item => (item.status === 'enrolled' || item.status === 'existing') && item.courseId);
       if (!connected) throw new Error(result.results[0]?.message ?? 'ยังเข้าร่วมรายวิชานี้ไม่ได้');
       onEnrollmentChanged();
-      setData(await apiGet<StudentStudies>('/me/studies'));
+      // เข้าร่วมสำเร็จแล้ว โหลดรายวิชาใหม่ไม่ได้ไม่ใช่การเข้าร่วมล้มเหลว
+      await apiGet<StudentStudies>('/me/studies').then(setData, () => undefined);
       onReplace({ id: connected.courseId! });
     } catch (cause) {
       setConnectError(cause instanceof Error ? cause.message : 'เข้าร่วมรายวิชาไม่สำเร็จ กรุณาลองใหม่');

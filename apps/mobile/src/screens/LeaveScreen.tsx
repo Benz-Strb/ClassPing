@@ -20,8 +20,7 @@ import {
   submitLeave,
   previewLeave,
   EMPTY_DOCUMENT_DETAILS,
-  DOCUMENT_FIELDS,
-  readableDetails,
+  fillDetails,
   sessionDay,
   sessionHours,
   type DocumentDetails,
@@ -141,10 +140,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Pr
       setWrongName(draft.nameCheck === "mismatch");
       setReason(current => current.trim() ? current : draft.reason);
       autoReason.current = draft.reason;
-      const read = readableDetails(draft.documentDetails);
-      setDocumentDetails(current => Object.fromEntries(
-        DOCUMENT_FIELDS.map(([key]) => [key, current[key] || read[key]]),
-      ) as unknown as DocumentDetails);
+      setDocumentDetails(current => fillDetails(current, draft.documentDetails));
     } catch (e) {
       setOcrError(previewErrorMessage(e));
     } finally {

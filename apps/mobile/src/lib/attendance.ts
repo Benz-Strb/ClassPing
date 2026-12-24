@@ -84,6 +84,10 @@ export interface HistoryFilter {
 }
 export const NO_HISTORY_FILTER: HistoryFilter = { status: null, kind: null, onDate: null };
 
+// API ส่งคาบทั้งเทอมมา คาบที่ยังไม่เริ่มไม่ใช่ประวัติ
+export const startedSessions = (sessions: AttendedSession[], now: number) =>
+  sessions.filter(({ startsAt }) => Date.parse(startsAt) <= now);
+
 // API ส่งมาจากเก่าไปใหม่ แต่หน้าจอให้คาบล่าสุดขึ้นก่อน
 export const filterHistory = (sessions: AttendedSession[], filter: HistoryFilter) =>
   sessions

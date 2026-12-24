@@ -89,6 +89,15 @@ export function readableDetails(details: DocumentDetails): DocumentDetails {
   return { facility: details.facility, documentDate: day(details.documentDate), leaveStartDate: day(details.leaveStartDate), leaveEndDate: day(details.leaveEndDate) };
 }
 
+// เติมเฉพาะช่องที่ยังว่าง API ไม่รับวันสิ้นสุดที่ไม่มีวันเริ่มหรืออยู่ก่อนวันเริ่ม
+export function fillDetails(current: DocumentDetails, read: DocumentDetails): DocumentDetails {
+  const readable = readableDetails(read);
+  const next = { ...readable };
+  for (const [key] of DOCUMENT_FIELDS) next[key] = current[key] || readable[key];
+  if (!next.leaveStartDate || next.leaveEndDate < next.leaveStartDate) next.leaveEndDate = "";
+  return next;
+}
+
 // วันที่ที่นักศึกษากรอกรับทั้ง พ.ศ. และ ค.ศ. ส่งให้ API เป็น ค.ศ.
 export function normalizeDocumentDates(
   details: DocumentDetails,

@@ -9,6 +9,7 @@ import Constants from 'expo-constants';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { supabase } from '../lib/supabase';
+import { loginErrorMessage } from '../lib/errors';
 import { getMobileAuthRedirectUri } from '../lib/auth-redirect';
 import { LanguageMenu } from '../ui/LanguageMenu';
 import { TextSwap } from '../ui/TextSwap';
@@ -137,7 +138,7 @@ export function LoginScreen({ error: initialError, transitionZoom, preparing = f
       const exchanged = await supabase.auth.exchangeCodeForSession(code);
       if (exchanged.error) throw exchanged.error;
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'เข้าสู่ระบบไม่สำเร็จ');
+      setError(loginErrorMessage(e));
     } finally {
       setLoading(false);
     }

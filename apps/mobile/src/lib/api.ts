@@ -74,18 +74,23 @@ async function request<T>(path: string, init: RequestInit, timeoutMs: number): P
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   let res: Response;
+  let body;
   try {
     res = await fetch(`${API_URL}${path}`, {
       ...init,
       headers,
       signal: controller.signal,
     });
+    // เนื้อหาคำตอบก็ค้างหรือขาดกลางทางได้ มีแต่คำตอบที่ไม่ใช่ JSON เท่านั้นที่ถือว่าเซิร์ฟเวอร์ตอบผิด
+    body = await res.json().catch((cause: unknown) => {
+      if (cause instanceof SyntaxError) return null;
+      throw cause;
+    });
   } catch {
     throw new ApiError(0, "NETWORK", "ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง");
   } finally {
     clearTimeout(timer);
   }
-  const body = await res.json().catch(() => null);
 
   if (!res.ok) {
     const failure = new ApiError(

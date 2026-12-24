@@ -6,7 +6,7 @@ import { useReducedMotion } from './src/ui/motion';
 import { StatusBar } from 'expo-status-bar';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './src/lib/supabase';
-import { onSessionEnded } from './src/lib/session';
+import { onSessionEnded, savedSession } from './src/lib/session';
 import { forgetAll } from './src/lib/memory';
 import { loadPreferences, useLang, useScheme } from './src/lib/preferences';
 import { LoginScreen } from './src/screens/LoginScreen';
@@ -48,8 +48,13 @@ export default function App() {
   useEffect(() => { void loadPreferences().finally(() => setReady(true)); }, []);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    void savedSession().then((saved) => {
+      userId.current ??= saved?.user.id ?? null;
+      setSession(current => current === undefined ? saved : current);
+    });
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
+      // ค่าตั้งต้นใช้จาก savedSession อันนี้เป็นว่างเมื่อไม่มีเน็ต
+      if (event === 'INITIAL_SESSION') return;
       // เปลี่ยนคนใช้แล้วต้องไม่เห็นข้อมูลของคนก่อน
       const nextId = next?.user.id ?? null;
       if (nextId !== userId.current) forgetAll();

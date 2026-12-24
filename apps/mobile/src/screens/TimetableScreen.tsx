@@ -58,6 +58,7 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
   const [reload, setReload] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
   const now = useNow(active);
+  const today = dayOf(now);
 
   useEffect(() => {
     if (!active) return;
@@ -73,12 +74,12 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
       apiGet<StudentAttendanceSummary>('/me/reports/attendance').then(value => { if (current) setSummary(value); }).catch(() => { if (current) setSummaryFailed(true); }),
     ]).then(() => { if (current) setPulling(false); });
     return () => { current = false; };
-  }, [active, refreshTick, reload]);
+    // เปิดค้างข้ามเที่ยงคืน ช่วงวันที่โหลดไว้ต้องเลื่อนตาม
+  }, [active, refreshTick, reload, today]);
 
   const timetable = saved && Date.parse(saved.expiresAt) > Date.now() ? saved : null;
   const agenda = useMemo(() => studies ? buildAgenda(studies, timetable?.rows ?? []) : [], [studies, timetable]);
   const counts = useMemo(() => agenda.reduce((map, item) => map.set(item.onDate, (map.get(item.onDate) ?? 0) + 1), new Map<string, number>()), [agenda]);
-  const today = dayOf(now);
   const week = weekOf(today);
   const day = picked && week.includes(picked) ? picked : today;
   // รอครบทั้งสองอย่างก่อน คาบจากตารางที่อัปโหลดจะได้ไม่โผล่แทรกทีหลัง
@@ -92,10 +93,11 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
   const past = isToday ? items.filter(item => item.end <= now) : [];
   const noCourses = !!studies && savedReady && !studies.courses.length && !agenda.length && !timetable;
   const large = fontScale > 1.4;
+  const times = useTimesWidth();
 
   const row = (item: AgendaItem, index: number, dimmed = false) => <Pressable key={item.key} still onPress={() => onOpenCourse(item.course)} style={[styles.row, index > 0 && styles.divided, large && styles.stacked]}
     accessibilityLabel={[`${clock(item.start)}–${clock(item.end)}`, item.code, item.name, item.room || t('ยังไม่ระบุห้อง'), item.kind === 'exam' && t('สอบ')].filter(Boolean).join(', ')}>
-    <View style={[styles.times, large && styles.timesStacked]}><Text style={[styles.start, dimmed && styles.dimmed]}>{clock(item.start)}</Text><Text style={styles.muted}>{clock(item.end)}</Text></View>
+    <View style={[styles.times, times, large && styles.timesStacked]}><Text style={[styles.start, dimmed && styles.dimmed]}>{clock(item.start)}</Text><Text style={styles.muted}>{clock(item.end)}</Text></View>
     <View style={styles.details}>
       <Text style={[styles.name, dimmed && styles.dimmed]}>{item.name || item.code}</Text>
       <Text style={styles.muted}>{[item.code, item.room || t('ยังไม่ระบุห้อง')].filter(Boolean).join(' · ')}</Text>
@@ -156,6 +158,7 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
 function ScheduleSkeleton() {
   const t = useT();
   const styles = useStyles();
+  const times = useTimesWidth();
   return <Skeleton label={t('กำลังโหลดคาบเรียน')} style={styles.group}>
     <BoneTone value="hero"><View style={styles.hero}>
       <View style={styles.heroTop}><TextBone like={styles.heroLabel} width={58} /><Bone style={styles.heroWhenBone} /></View>
@@ -170,7 +173,7 @@ function ScheduleSkeleton() {
       </View>
     </View></BoneTone>
     <View style={styles.list}><View style={styles.row}>
-      <View style={styles.times}><TextBone like={styles.start} width={46} /><TextBone like={styles.muted} width={38} /></View>
+      <View style={[styles.times, times]}><TextBone like={styles.start} width={46} /><TextBone like={styles.muted} width={38} /></View>
       <View style={styles.details}><TextBone like={styles.name} width="72%" /><TextBone like={styles.muted} width="46%" /></View>
     </View></View>
   </Skeleton>;
@@ -183,6 +186,11 @@ function AttendanceSkeleton() {
     <View style={styles.attendanceTop}><Text style={styles.attendanceLabel}>{t('อัตราการเข้าเรียนรวม')}</Text><TextBone like={styles.rate} width={54} /></View>
     <Bone style={styles.meterBone} />
   </Skeleton>;
+}
+
+// ช่องเวลากว้างตามขนาดตัวหนังสือของเครื่อง เวลาจะได้ไม่ตกบรรทัด
+function useTimesWidth() {
+  return { width: 52 * Math.max(1, useWindowDimensions().fontScale) };
 }
 
 // คาบที่กำลังเรียนหรือคาบถัดไป เป็นจุดเด่นจุดเดียวของหน้า
@@ -252,7 +260,7 @@ const useStyles = themed(({ colors, typography, cardSurface, hero, workspace }) 
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14 },
   divided: { borderTopWidth: 1, borderColor: colors.border },
   stacked: { flexWrap: 'wrap' },
-  times: { width: 52 },
+  times: { flexShrink: 0 },
   timesStacked: { width: '100%', flexDirection: 'row', gap: 12 },
   start: { fontSize: 17, lineHeight: 26, fontWeight: '600', color: colors.ink, fontVariant: ['tabular-nums'] },
   details: { flex: 1, minWidth: 0 },

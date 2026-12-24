@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { byMonth, filterHistory, formatBuddhistDate, formatOutOfRoom, formatRate, NO_HISTORY_FILTER, parseFilterDate, type AttendedSession } from './attendance';
+import { byMonth, filterHistory, formatBuddhistDate, formatOutOfRoom, formatRate, NO_HISTORY_FILTER, parseFilterDate, startedSessions, type AttendedSession } from './attendance';
 
 it('แสดงวันที่เป็น พ.ศ.', () => {
   expect(formatBuddhistDate('2026-11-07')).toBe('7 พ.ย. 2569');
@@ -55,4 +55,10 @@ it('กรองประวัติตามผล ประเภท แล�
 it('แบ่งประวัติเป็นเดือนตามลำดับเดิม', () => {
   expect(byMonth(filterHistory(history, NO_HISTORY_FILTER)).map(({ month, sessions }) => [month, ids(sessions)])).toEqual([['2026-12', ['d', 'c', 'b']], ['2026-11', ['a']]]);
   expect(byMonth([])).toEqual([]);
+});
+
+it('คาบที่ยังไม่เริ่มไม่นับเป็นประวัติ คาบที่กำลังเรียนนับ', () => {
+  const [, , , last] = history;
+  expect(ids(startedSessions(history, Date.parse(last.startsAt)))).toEqual(['a', 'b', 'c', 'd']);
+  expect(ids(startedSessions(history, Date.parse(last.startsAt) - 1))).toEqual(['a', 'b', 'c']);
 });

@@ -1,5 +1,18 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import type { Session } from "@supabase/supabase-js";
 import { AUTH_STORAGE_KEY, supabase } from "./supabase";
+
+// เปิดแอปตอนไม่มีเน็ตและ token หมดอายุ ยังเป็นคนเดิมอยู่ หน้าแรกจะบอกให้ลองใหม่เอง
+export async function savedSession(): Promise<Session | null> {
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    if (error?.name !== "AuthRetryableFetchError") return data.session;
+    const stored = JSON.parse(await AsyncStorage.getItem(AUTH_STORAGE_KEY) ?? "null") as Session | null;
+    return stored?.user ? stored : null;
+  } catch {
+    return null;
+  }
+}
 
 type Listener = (message: string | null) => void;
 let listener: Listener = () => undefined;
