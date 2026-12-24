@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { discardLeaveEvidence, previewLeave, submitLeave } from './leave';
+import { discardCached } from './face';
+import { coversSessions, EMPTY_DOCUMENT_DETAILS, normalizeDocumentDates, previewLeave, submitLeave } from './leave';
 
 const remove = vi.hoisted(() => vi.fn());
 vi.mock('expo-file-system', () => ({
@@ -19,6 +20,8 @@ vi.mock('expo-file-system', () => ({
 vi.mock('expo-constants', () => ({
   default: { expoConfig: { hostUri: 'localhost:8081' } },
 }));
+vi.mock('expo-image-manipulator', () => ({ ImageManipulator: {}, SaveFormat: {} }));
+vi.mock('./session', () => ({ endSession: vi.fn() }));
 vi.mock('./supabase', () => ({
   supabase: { auth: { getSession: async () => ({ data: { session: { access_token: 'student-test-token' } } }) } },
 }));
@@ -99,10 +102,25 @@ it.each([
 });
 
 it('deletes cached copies while leaving the source file alone', () => {
-  discardLeaveEvidence(null);
-  discardLeaveEvidence('file:///documents/หลักฐาน.pdf');
+  discardCached(null);
+  discardCached('file:///documents/หลักฐาน.pdf');
   expect(remove).not.toHaveBeenCalled();
 
-  discardLeaveEvidence(evidenceUri);
+  discardCached(evidenceUri);
   expect(remove).toHaveBeenCalledExactlyOnceWith('หลักฐาน.pdf');
+});
+
+it('วันที่ในใบลากรอกปี พ.ศ. ได้ ส่งไปเป็น ค.ศ. และบอกช่องที่ผิด', () => {
+  expect(normalizeDocumentDates({ facility: ' รพ. ', documentDate: '2569-12-01', leaveStartDate: '2026-12-01', leaveEndDate: '' }))
+    .toEqual({ ok: true, value: { facility: 'รพ.', documentDate: '2026-12-01', leaveStartDate: '2026-12-01', leaveEndDate: '' } });
+  expect(normalizeDocumentDates({ ...EMPTY_DOCUMENT_DETAILS, leaveEndDate: '1/12/2569' }))
+    .toMatchObject({ ok: false, message: expect.stringContaining('วันสิ้นสุดลา') });
+});
+
+it('เน็ตหลุดตอนส่ง ถือว่าส่งถึงเมื่อทุกคาบมีคำขอที่ยังไม่ถูกปฏิเสธ', () => {
+  const request = (sessionId: string, status: 'pending' | 'approved' | 'rejected') => ({ sessionId, status });
+  expect(coversSessions([request('a', 'pending'), request('b', 'approved')], ['a', 'b'])).toBe(true);
+  expect(coversSessions([request('a', 'pending'), request('b', 'rejected')], ['a', 'b'])).toBe(false);
+  expect(coversSessions([], ['a'])).toBe(false);
+  expect(coversSessions([], [])).toBe(false);
 });

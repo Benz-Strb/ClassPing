@@ -6,13 +6,14 @@ import { Pressable, ScrollView, Text, TextInput } from '../ui/primitives';
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
-import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
-import { apiGet } from "../lib/api";
+import { ApiError, apiGet } from "../lib/api";
+import { discardCached, prepareDocument } from "../lib/face";
 import { expireResponses, recall } from "../lib/memory";
 import { previewErrorMessage } from "../lib/errors";
 import {
-  discardLeaveEvidence,
+  coversSessions,
   formatLeaveSession,
+  normalizeDocumentDates,
   LEAVE_STATUS_LABEL,
   OCR_STATUS_LABEL,
   submitLeave,
@@ -49,19 +50,25 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
   const autoReason = useRef("");
   const [busy, setBusy] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [sent, setSent] = useState(false);
   const [reading, setReading] = useState(false);
   const [ocrError, setOcrError] = useState<string | null>(null);
   const [ocrText, setOcrText] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
+  const [wrongName, setWrongName] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // ข้อความโหลดไม่สำเร็จแยกจากข้อความตรวจฟอร์ม ล้างเมื่อโหลดสำเร็จ
   const [loadError, setLoadError] = useState<string | null>(null);
 
+  const loadId = useRef(0);
   async function load() {
+    const id = ++loadId.current;
     const [nextSessions, nextRequests] = await Promise.all([
       apiGet<LeaveSession[]>("/leave-requests/sessions"),
       apiGet<LeaveRequest[]>("/leave-requests/mine"),
     ]);
+    // มีการโหลดรอบใหม่กว่าแล้ว รอบนี้เก่าไป
+    if (id !== loadId.current) return nextRequests;
     setSessions(nextSessions);
     setRequests(nextRequests);
     const eligibleIds = new Set(nextSessions.map(session => session.id));
@@ -69,6 +76,7 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
       .map(request => request.sessionId));
     setSessionIds(current => current.filter(id => eligibleIds.has(id) && !activeRequests.has(id)));
     setLoadError(null);
+    return nextRequests;
   }
 
   useEffect(() => {
@@ -78,7 +86,7 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
     );
   }, [active, focusTick]);
 
-  useEffect(() => () => discardLeaveEvidence(evidenceUri.current), []);
+  useEffect(() => () => discardCached(evidenceUri.current), []);
 
   const availableSessions = useMemo(() => {
     // คำขอที่ถูกปฏิเสธยื่นคาบเดิมใหม่ได้
@@ -106,6 +114,7 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
       const draft = await previewLeave(targetSessionId, uri);
       setOcrText(draft.text);
       setWarnings(draft.warnings ?? []);
+      setWrongName(draft.nameCheck === "mismatch");
       setReason(current => current.trim() ? current : draft.reason);
       autoReason.current = draft.reason;
       setDocumentDetails(current => Object.fromEntries(
@@ -121,7 +130,7 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
   async function pickEvidence(source: "camera" | "photos" | "files") {
     if (busy || reading) return;
     setBusy(true);
-    setError(null);
+    setOcrError(null);
     let candidateUri: string | null = null;
     try {
       let fileName: string;
@@ -136,14 +145,14 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
         candidateUri = asset.uri;
         fileName = asset.name;
         if (!/\.(pdf|jpe?g|png)$/i.test(fileName)) {
-          setError("กรุณาเลือกไฟล์ PDF, JPG หรือ PNG");
+          setOcrError("กรุณาเลือกไฟล์ PDF, JPG หรือ PNG");
           return;
         }
       } else {
         if (source === "camera") {
           const permission = await ImagePicker.requestCameraPermissionsAsync();
           if (!permission.granted) {
-            setError("กรุณาอนุญาตกล้องในการตั้งค่า หรือเลือกหลักฐานจากคลังภาพหรือไฟล์");
+            setOcrError("กรุณาอนุญาตกล้องในการตั้งค่า หรือเลือกหลักฐานจากคลังภาพหรือไฟล์");
             return;
           }
         }
@@ -154,20 +163,23 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
           : await ImagePicker.launchImageLibraryAsync(options);
         if (result.canceled) return;
         const asset = result.assets[0];
-        const image = await ImageManipulator.manipulate(asset.uri).renderAsync();
-        candidateUri = (await image.saveAsync({ format: SaveFormat.JPEG, compress: 1 })).uri;
-        discardLeaveEvidence(asset.uri);
+        try {
+          candidateUri = await prepareDocument(asset);
+        } finally {
+          discardCached(asset.uri);
+        }
         fileName = `${(asset.fileName || "หลักฐานการลา").replace(/\.[^.]+$/, "")}.jpg`;
       }
       if (new File(candidateUri).size > MAX_EVIDENCE_BYTES) {
-        setError("ไฟล์หลักฐานต้องมีขนาดไม่เกิน 25 MB");
+        setOcrError("ไฟล์หลักฐานต้องมีขนาดไม่เกิน 25 MB");
         return;
       }
-      discardLeaveEvidence(evidence?.uri ?? null);
+      discardCached(evidence?.uri ?? null);
       const uri = candidateUri;
       evidenceUri.current = uri;
       setEvidence({ uri, fileName });
       setWarnings([]);
+      setWrongName(false);
       const previousReason = autoReason.current;
       autoReason.current = "";
       setReason(current => current === previousReason ? "" : current);
@@ -177,9 +189,9 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
       setOcrError(null);
       if (sessionId) await autoReadEvidence(sessionId, uri);
     } catch {
-      setError("เปิดหลักฐานไม่ได้ กรุณาลองใหม่หรือเลือกวิธีแนบไฟล์อื่น");
+      setOcrError("เปิดหลักฐานไม่ได้ กรุณาลองใหม่หรือเลือกวิธีแนบไฟล์อื่น");
     } finally {
-      discardLeaveEvidence(candidateUri);
+      discardCached(candidateUri);
       setBusy(false);
     }
   }
@@ -187,11 +199,11 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
   async function readEvidence() {
     if (busy || reading) return;
     if (!sessionId || !evidence) {
-      setError("กรุณาเลือกคาบและหลักฐานก่อนอ่านร่าง");
+      setOcrError("กรุณาเลือกคาบและหลักฐานก่อนอ่านร่าง");
       return;
     }
     setBusy(true);
-    setError(null);
+    setOcrError(null);
     try {
       await autoReadEvidence(sessionId, evidence.uri);
     } finally {
@@ -199,8 +211,24 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
     }
   }
 
+  function clearForm(uri: string) {
+    discardCached(uri);
+    evidenceUri.current = null;
+    autoReason.current = "";
+    setEvidence(null);
+    setWarnings([]);
+    setWrongName(false);
+    setOcrText(null);
+    setReason("");
+    setDocumentDetails({ ...EMPTY_DOCUMENT_DETAILS });
+    setSessionIds([]);
+    setCourseId(null);
+    setOcrError(null);
+    setSent(true);
+  }
+
   async function submit() {
-    if (busy || reading) return;
+    if (busy || reading || wrongName) return;
     if (!sessionId) {
       setError("กรุณาเลือกคาบที่ต้องการลา");
       return;
@@ -213,24 +241,26 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
       setError("กรุณาเลือกหลักฐานการลา");
       return;
     }
+    const details = normalizeDocumentDates(documentDetails);
+    if (!details.ok) {
+      setError(details.message);
+      return;
+    }
     setBusy(true);
     setSubmitting(true);
     setError(null);
+    setSent(false);
     try {
-      await submitLeave(sessionIds, reason.trim(), evidence.uri, documentDetails);
-      discardLeaveEvidence(evidence.uri);
-      evidenceUri.current = null;
-      setEvidence(null);
-      setWarnings([]);
-      setOcrText(null);
-      setReason("");
-      setDocumentDetails({ ...EMPTY_DOCUMENT_DETAILS });
-      setSessionIds([]);
-      setCourseId(null);
-      setOcrError(null);
-      await load();
+      await submitLeave(sessionIds, reason.trim(), evidence.uri, details.value);
+      clearForm(evidence.uri);
+      // ส่งสำเร็จแล้ว โหลดรายการใหม่ไม่ได้ไม่ใช่การส่งล้มเหลว
+      await load().catch((e: unknown) => setLoadError(e instanceof Error ? e.message : "โหลดระบบลาไม่สำเร็จ"));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "ส่งคำขอลาไม่สำเร็จ");
+      // เน็ตหลุดระหว่างรอคำตอบ หรือมีคำขอเดิมอยู่แล้ว ดูจากรายการจริงว่าส่งถึงหรือยัง
+      const lost = e instanceof ApiError && e.code === "NETWORK";
+      const latest = lost || (e instanceof ApiError && e.status === 409) ? await load().catch(() => null) : null;
+      if (lost && latest && coversSessions(latest, sessionIds)) clearForm(evidence.uri);
+      else setError(e instanceof Error ? e.message : "ส่งคำขอลาไม่สำเร็จ");
     } finally {
       setSubmitting(false);
       setBusy(false);
@@ -285,7 +315,6 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
         </Pressable>}
       </View>
       {loadError && <Text style={styles.error}>{loadError}</Text>}
-      {error && <Text style={styles.error}>{error}</Text>}
 
       <View style={styles.card}>
         {availableSessions.length === 0 ? <Text style={styles.help}>ไม่มีคาบที่ยื่นลาได้</Text> : <>
@@ -297,8 +326,9 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
               label: `${session.kind === 'exam' ? 'สอบ · ' : ''}${formatLeaveSession(session).split('\n').slice(1).join('\n')}${session.title ? ` · ${session.title}` : ''}`,
             }))} onChange={(value) => {
               if (!value || sessionIds.length >= 30 || sessionIds.includes(value)) return;
+              setSent(false);
               setSessionIds(current => [...current, value]);
-              if (!sessionId && evidence && !reason.trim() && !reading) {
+              if (!sessionId && evidence && (ocrText === null || !reason.trim()) && !reading) {
                 setBusy(true);
                 void autoReadEvidence(value, evidence.uri).finally(() => setBusy(false));
               }
@@ -384,16 +414,19 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
             <Text>{label}</Text>
             <TextInput accessibilityLabel={label} value={documentDetails[key]}
               maxLength={key === 'facility' ? 200 : 10} editable={!busy && !reading}
-              placeholder={key === 'facility' ? 'ชื่อสถานพยาบาล (ถ้ามี)' : 'YYYY-MM-DD เช่น 2026-11-08'}
+              placeholder={key === 'facility' ? 'ชื่อสถานพยาบาล (ถ้ามี)' : 'ปปปป-ดด-วว เช่น 2569-11-08'}
               onChangeText={value => setDocumentDetails(current => ({ ...current, [key]: value }))}
               style={styles.input} />
           </View>
         ))}
 
+        {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+        {wrongName && !reading && <Text style={styles.help}>ส่งไม่ได้ เพราะชื่อในหลักฐานไม่ตรงกับบัญชี กรุณาแนบไฟล์ใหม่</Text>}
+        {sent && !error && <Text accessibilityLiveRegion="polite" style={styles.sent}>ส่งคำขอลาแล้ว</Text>}
         <Pressable
-          style={[styles.primary, (busy || reading) && styles.disabled]}
+          style={[styles.primary, (busy || reading || wrongName) && styles.disabled]}
           onPress={submit}
-          disabled={busy || reading || availableSessions.length === 0}
+          disabled={busy || reading || wrongName || availableSessions.length === 0}
         >
           {submitting ? (
             <ActivityIndicator color={colors.ink} />
@@ -460,6 +493,7 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 12,
   },
+  sent: { color: colors.success, backgroundColor: colors.successBg, padding: 12, borderRadius: 12 },
   card: {
     ...cardSurface,
     padding: 16,

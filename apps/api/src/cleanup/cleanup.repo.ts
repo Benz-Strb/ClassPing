@@ -4,8 +4,8 @@ import { chunk } from '../common/chunk.js';
 import { dbError } from '../common/db-error.js';
 import { SUPABASE_ADMIN } from '../supabase/supabase.module.js';
 
-// captures/<sessionId>/... กับ faces/<userId>/... ชื่อโฟลเดอร์คือ id ของเจ้าของ
-export type Bucket = 'captures' | 'faces';
+// captures/<sessionId>/... ส่วน faces/<userId>/... กับ leave-evidence/<userId>/... ชื่อโฟลเดอร์คือ id ของเจ้าของ
+export type Bucket = 'captures' | 'faces' | 'leave-evidence';
 
 export interface StoredFile {
   path: string;
@@ -29,6 +29,17 @@ const PAGE = 1000;
 const OWNER_TABLE: Record<Bucket, string> = {
   captures: 'sessions',
   faces: 'users',
+  'leave-evidence': 'users',
+};
+
+// ตารางและคอลัมน์ที่ชี้ถึงไฟล์ในแต่ละ bucket
+const REFERENCES: Record<Bucket, { table: string; column: string }[]> = {
+  captures: ['attendance', 'unknown_faces', 'door_trips'].map((table) => ({
+    table,
+    column: 'image_path',
+  })),
+  faces: [{ table: 'face_profiles', column: 'image_path' }],
+  'leave-evidence': [{ table: 'leave_attachments', column: 'storage_path' }],
 };
 
 @Injectable()
@@ -68,19 +79,18 @@ export class SupabaseCleanupRepo implements CleanupRepo {
   }
 
   async referenced(bucket: Bucket, paths: string[]): Promise<Set<string>> {
-    const tables =
-      bucket === 'captures' ? ['attendance', 'unknown_faces', 'door_trips'] : ['face_profiles'];
     const found = new Set<string>();
-    for (const table of tables) {
+    for (const { table, column } of REFERENCES[bucket]) {
       for (const batch of chunk(paths, 100)) {
         const { data, error } = await this.db
           .from(table)
-          .select('image_path')
-          .in('image_path', batch);
+          .select(column)
+          .in(column, batch);
         if (error) throw dbError();
         // door_trips.image_path เป็น null ได้ (รอบที่ไม่มีรูป)
-        for (const row of data as { image_path: string | null }[]) {
-          if (row.image_path) found.add(row.image_path);
+        for (const row of data as unknown as Record<string, string | null>[]) {
+          const path = row[column];
+          if (path) found.add(path);
         }
       }
     }

@@ -137,6 +137,7 @@ class MemoryLeaveRepo implements LeaveRepo {
     this.requests = this.requests.filter((item) => item.id !== id);
   }
 
+  async failStaleOcr() {}
   async uploadEvidence() {}
   async deleteEvidence() {}
 
@@ -170,16 +171,14 @@ class MemoryLeaveRepo implements LeaveRepo {
     if (!item) throw new Error('LEAVE_REQUEST_NOT_FOUND');
     if (teacherId !== 'teacher-user')
       throw new Error('LEAVE_REQUEST_FORBIDDEN');
-    if (item.status === decision) throw new Error('LEAVE_REQUEST_NOT_PENDING');
-    const wasApproved = item.status === 'approved';
+    if (item.status === 'approved' || item.status === decision)
+      throw new Error('LEAVE_REQUEST_NOT_PENDING');
     item.status = decision;
     item.reviewedBy = teacherId;
     item.reviewedAt = '2026-10-28T03:00:00.000Z';
     item.reviewNote = reviewNote;
     if (decision === 'approved')
       this.attendance.set(`${item.sessionId}:${item.student.id}`, 'leave');
-    else if (wasApproved && this.attendance.get(`${item.sessionId}:${item.student.id}`) === 'leave')
-      this.attendance.delete(`${item.sessionId}:${item.student.id}`);
   }
 
   async listByStudent(studentId: string) {
@@ -208,12 +207,16 @@ class MemoryLeaveRepo implements LeaveRepo {
   }
 }
 
+const OWN_LEAVE = 'ใบลาป่วย\nนักศึกษา ทดสอบ';
+
 describe('ระบบลา (e2e)', () => {
   let app: INestApplication<App>;
   let repo: MemoryLeaveRepo;
+  let ocrText: string;
 
   beforeEach(async () => {
     repo = new MemoryLeaveRepo();
+    ocrText = OWN_LEAVE;
     const moduleRef = await Test.createTestingModule({
       controllers: [LeaveController],
       providers: [
@@ -226,7 +229,7 @@ describe('ระบบลา (e2e)', () => {
           provide: LeaveOcrClient,
           useValue: {
             readLeaveDocument: async () => ({
-              lines: [{ text: 'ใบลาป่วย', score: null }],
+              lines: [{ text: ocrText, score: null }],
             }),
           },
         },
@@ -242,6 +245,21 @@ describe('ระบบลา (e2e)', () => {
 
   afterEach(async () => {
     await app.close();
+  });
+
+  it('ใบลาของคนอื่นส่งไม่ได้ เปลี่ยนเป็นใบของตัวเองแล้วส่งได้', async () => {
+    const submit = (evidence: Buffer) => request(app.getHttpServer()).post('/leave-requests').set('x-role', 'student')
+      .field('sessionId', SESSION.id).field('reason', 'ลาป่วย')
+      .attach('evidence', evidence, { filename: 'leave.png', contentType: 'image/png' });
+    ocrText = 'ใบรับรองแพทย์\nนายมานะ รักเรียน\nควรหยุดพัก 1 วัน';
+    await submit(PNG).expect(403).expect((res) => {
+      expect(res.body.error.code).toBe('LEAVE_NAME_MISMATCH');
+      expect(res.body.error.message).toContain('มานะ รักเรียน');
+    });
+    expect(repo.requests).toHaveLength(0);
+    ocrText = OWN_LEAVE;
+    await submit(Buffer.concat([PNG, Buffer.from([1])])).expect(201);
+    expect(repo.requests).toHaveLength(1);
   });
 
   it('แอดมินเปิดดูหรือตรวจใบลาไม่ได้', async () => {
@@ -371,7 +389,15 @@ describe('ระบบลา (e2e)', () => {
         contentType: 'image/png',
       })
       .expect(200)
-      .expect({ data: { text: 'ใบลาป่วย', ...extractLeaveDraft('ใบลาป่วย') } });
+      .expect({
+        data: {
+          text: OWN_LEAVE,
+          ...extractLeaveDraft(OWN_LEAVE),
+          nameCheck: 'match',
+          documentName: null,
+          warnings: [],
+        },
+      });
     expect(repo.requests).toEqual([]);
 
     await request(server)
@@ -404,10 +430,8 @@ describe('ระบบลา (e2e)', () => {
     expect(submitted.body.data).toMatchObject({
       id: '22222222-2222-4222-8222-222222222222',
       status: 'pending',
-      ocrStatus: 'pending',
+      ocrStatus: 'completed',
     });
-    // OCR อ่านต่อเบื้องหลังหลังตอบกลับ
-    await vi.waitFor(() => expect(repo.requests[0].ocrStatus).toBe('completed'));
 
     const mine = await request(server)
       .get('/leave-requests/mine')
@@ -416,7 +440,7 @@ describe('ระบบลา (e2e)', () => {
     expect(mine.body.data[0]).toMatchObject({
       reason: 'ไข้สูง',
       documentDetails: { facility: 'คลินิกทดสอบ', documentDate: '2026-11-08', leaveStartDate: '2026-11-08', leaveEndDate: '2026-11-09' },
-      ocrText: 'ใบลาป่วย',
+      ocrText: OWN_LEAVE,
       session: { courseCode: 'CS101', roomName: 'LAB 1' },
       attachments: [{ fileName: 'leave.png', mime: 'image/png' }],
     });
@@ -460,7 +484,7 @@ describe('ระบบลา (e2e)', () => {
       .expect({ data: [] });
   });
 
-  it('reverses a leave decision and synchronizes attendance', async () => {
+  it('อนุมัติแล้วเปลี่ยนกลับไม่ได้ แต่ที่ปฏิเสธไว้เปลี่ยนเป็นอนุมัติได้', async () => {
     const server = app.getHttpServer();
     await request(server).post('/leave-requests').set('x-role', 'student')
       .field('sessionId', SESSION.id).field('reason', 'sick')
@@ -471,10 +495,11 @@ describe('ระบบลา (e2e)', () => {
       .post(`/leave-requests/${repo.requests[0].id}/review`).set('x-role', 'teacher')
       .send({ decision });
     const key = `${SESSION.id}:student-user`;
-    await review('approved').expect(200);
     await review('rejected').expect(200);
     expect(repo.attendance.has(key)).toBe(false);
     await review('approved').expect(200);
+    expect(repo.attendance.get(key)).toBe('leave');
+    await review('rejected').expect(409);
     expect(repo.attendance.get(key)).toBe('leave');
   });
 

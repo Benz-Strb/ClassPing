@@ -5,7 +5,7 @@ import { CLEANUP_REPO, type Bucket, type CleanupRepo } from './cleanup.repo.js';
 const HOUR_MS = 60 * 60 * 1000;
 // ไฟล์ที่เพิ่งอัปโหลดอาจยังไม่มีแถวชี้ถึง (อัปโหลดก่อนแล้วค่อยบันทึก) อย่าเพิ่งลบ
 const GRACE_MS = HOUR_MS;
-const BUCKETS: Bucket[] = ['captures', 'faces'];
+const BUCKETS: Bucket[] = ['captures', 'faces', 'leave-evidence'];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

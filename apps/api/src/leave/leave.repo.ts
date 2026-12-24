@@ -73,6 +73,8 @@ export interface LeaveRepo {
   createBatch(input: LeaveBatchInput): Promise<LeaveRequestRecord[]>;
   deleteRequest(id: string): Promise<void>;
   saveOcrResult(id: string, ocrText: string, ocrStatus: 'completed' | 'failed'): Promise<void>;
+  // คำขอที่ค้างสถานะกำลังอ่านจากก่อน before ปรับเป็นอ่านไม่สำเร็จ
+  failStaleOcr(before: Date): Promise<void>;
   uploadEvidence(path: string, bytes: Buffer, mime: string): Promise<void>;
   deleteEvidence(path: string): Promise<void>;
   createAttachment(input: {
@@ -168,6 +170,8 @@ const toRequestView = (row: LeaveRelationRow): LeaveRequestView => ({
     size: file.file_size as number,
   })),
 });
+
+const PAGE = 1000;
 
 @Injectable()
 export class SupabaseLeaveRepo implements LeaveRepo {
@@ -378,34 +382,31 @@ export class SupabaseLeaveRepo implements LeaveRepo {
   }
 
   async listForTeacher(teacherId: string): Promise<LeaveRequestView[]> {
-    const { data: courses, error: coursesError } = await this.db
-      .from('courses')
-      .select('id')
-      .eq('teacher_id', teacherId);
-    if (coursesError) throw dbError();
-    const courseIds = (courses as { id: string }[]).map((course) => course.id);
-    if (!courseIds.length) return [];
+    const rows: LeaveRelationRow[] = [];
+    // กรองผ่านวิชาในคำสั่งเดียว ไม่ส่งรหัสคาบทั้งเทอมไปใน URL และดึงทีละหน้าเพราะ Supabase ให้ครั้งละ 1000 แถว
+    for (;;) {
+      const { data, error } = await this.db
+        .from('leave_requests')
+        .select(
+          'id, student_id, session_id, reason, document_details, status, ocr_text, ocr_status, reviewed_by, reviewed_at, review_note, created_at, leave_attachments(file_name, mime_type, file_size), sessions!inner(id, course_id, kind, title, on_date, starts_at, ends_at, cancelled_at, courses!inner(id, code, name, section), rooms(name)), users!leave_requests_student_id_fkey(id, student_id, full_name)',
+        )
+        .eq('sessions.courses.teacher_id', teacherId)
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(rows.length, rows.length + PAGE - 1);
+      if (error) throw dbError();
+      rows.push(...(data as unknown as LeaveRelationRow[]));
+      if (data.length < PAGE) return rows.map(toRequestView);
+    }
+  }
 
-    const { data: sessions, error: sessionsError } = await this.db
-      .from('sessions')
-      .select('id')
-      .in('course_id', courseIds);
-    if (sessionsError) throw dbError();
-    const sessionIds = (sessions as { id: string }[]).map(
-      (session) => session.id,
-    );
-    if (!sessionIds.length) return [];
-
-    const { data, error } = await this.db
+  async failStaleOcr(before: Date): Promise<void> {
+    const { error } = await this.db
       .from('leave_requests')
-      .select(
-        'id, student_id, session_id, reason, document_details, status, ocr_text, ocr_status, reviewed_by, reviewed_at, review_note, created_at, leave_attachments(file_name, mime_type, file_size), sessions!inner(id, course_id, kind, title, on_date, starts_at, ends_at, cancelled_at, courses(id, code, name, section), rooms(name)), users!leave_requests_student_id_fkey(id, student_id, full_name)',
-      )
-      .in('session_id', sessionIds)
-      .order('created_at', { ascending: false });
+      .update({ ocr_status: 'failed' })
+      .eq('ocr_status', 'pending')
+      .lt('created_at', before.toISOString());
     if (error) throw dbError();
-
-    return (data as unknown as LeaveRelationRow[]).map(toRequestView);
   }
 
   async signedEvidenceUrl(
