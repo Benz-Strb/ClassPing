@@ -11,6 +11,7 @@ import { SelectField } from '../ui/SelectField';
 import { rowFade, Skeleton, TextBone, times, titleWidth } from '../ui/Skeleton';
 import { themed, useTheme } from '../ui/theme';
 import { formatBuddhistDate } from '../lib/attendance';
+import { roomLabel } from '../lib/timetable-grid';
 import { courseKey } from '../lib/uploaded-courses';
 import { ApiError, apiFetch } from '../lib/api';
 import { prepareDocument } from '../lib/face';
@@ -293,7 +294,7 @@ function CourseText({ row }: { row: Row }) {
   return <View style={styles.course}>
     {row.courseName ? <Text style={styles.name}>{row.courseName}</Text> : <Text style={[styles.name, styles.missing]}>{t('ไม่พบชื่อวิชา')}</Text>}
     <Text style={styles.note}>{part(row.courseCode, 'ไม่พบรหัสวิชา')} · {part(row.section && t(`กลุ่ม ${row.section}`), 'ยังไม่ระบุกลุ่ม')}</Text>
-    <Text style={styles.note}>{part(row.weekday === null ? '' : t(`วัน${days[row.weekday]}`), 'ยังไม่ระบุวัน')} · {part(row.startTime && row.endTime && `${row.startTime}–${row.endTime}`, 'ยังไม่ระบุเวลา')} · {part(row.roomName && t(/^\d/.test(row.roomName) ? `ห้อง ${row.roomName}` : row.roomName), 'ยังไม่ระบุห้อง')}</Text>
+    <Text style={styles.note}>{part(row.weekday === null ? '' : t(`วัน${days[row.weekday]}`), 'ยังไม่ระบุวัน')} · {part(row.startTime && row.endTime && `${row.startTime}–${row.endTime}`, 'ยังไม่ระบุเวลา')} · {part(row.roomName && t(roomLabel(row.roomName)), 'ยังไม่ระบุห้อง')}</Text>
     {part(row.teacherName, 'ยังไม่ระบุอาจารย์ผู้สอน')}
   </View>;
 }

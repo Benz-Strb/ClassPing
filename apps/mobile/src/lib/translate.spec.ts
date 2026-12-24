@@ -15,7 +15,7 @@ it.each([
   ['พฤ. 24 ธ.ค.', 'Thu 24 Dec', '12月24日 周四'],
   ['24 ธ.ค. 2569', '24 Dec 2026', '2026年12月24日'],
   ['วันจันทร์', 'Monday', '周一'],
-  ['อีก 1 วิชายังวางในตารางไม่ได้ กรุณาตรวจวันและเวลาในการ์ดด้านล่าง', "1 more course couldn't be placed. Check the day and time in the cards below", '还有 1 门课程无法放入课程表，请在下方卡片中检查星期和时间'],
+  ['อีก 1 วิชายังไม่มีวันหรือเวลาครบ แก้ได้ที่จัดการตารางเรียนในหน้าบัญชี', '1 more course without a full day or time. Fix it in Manage timetable on the Account page', '还有 1 门课程缺少星期或时间，可在“账户”页的课程表管理中修改'],
   ['3 วิชา · 1 ช่วงเรียน', '3 courses · 1 time slot', '3 门课程 · 1 个时段'],
   ['วันเริ่มลา: วันที่ต้องเป็นรูปแบบ ปปปป-ดด-วว เช่น 2569-11-07', 'Leave starts: The date must be YYYY-MM-DD, for example 2026-11-07', '请假开始日：日期格式须为 YYYY-MM-DD，例如 2026-11-07'],
 ])('%s', (thai, en, zh) => {

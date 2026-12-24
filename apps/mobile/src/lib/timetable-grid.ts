@@ -9,7 +9,7 @@ export interface TimetableEntry {
   endTime: string;
 }
 
-const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+const DAY_ORDER = [0, 1, 2, 3, 4, 5, 6];
 const DAY_NAMES = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
 const PALETTE = ['#D5E6F7', '#CFEFE3', '#FBF0C9', '#FADDD6', '#DEDDF7', '#D3EDF5', '#F4E4C8'];
 const HOUR_WIDTH = 180;
@@ -21,6 +21,23 @@ export function timeMinutes(value: string): number | null {
   const [hour, minute] = value.split(':').map(Number);
   return hour * 60 + minute;
 }
+
+const placeable = (row: TimetableEntry) => {
+  const start = timeMinutes(row.startTime);
+  const end = timeMinutes(row.endTime);
+  return row.weekday !== null && DAY_ORDER.includes(row.weekday) && start !== null && end !== null && start < end;
+};
+
+// ทั้ง 7 วันเริ่มวันอาทิตย์ วันที่ไม่มีเรียนก็อยู่ด้วย ส่วนที่วันหรือเวลาไม่ครบแยกไว้ใน unplaced
+export function weekDays(rows: TimetableEntry[]) {
+  return {
+    days: DAY_ORDER.map(weekday => ({ weekday, rows: rows.filter(row => row.weekday === weekday && placeable(row)).sort((a, b) => a.startTime.localeCompare(b.startTime) || a.endTime.localeCompare(b.endTime)) })),
+    unplaced: rows.filter(row => !placeable(row)),
+  };
+}
+
+// ชื่อห้องที่ไม่ใช่เลข เช่น ออนไลน์ ไม่ต้องมีคำว่าห้องนำหน้า
+export const roomLabel = (room: string) => /^\d/.test(room) ? `ห้อง ${room}` : room;
 
 function wrap(value: string, width: number): string[] {
   const lines: string[] = [];
@@ -37,12 +54,8 @@ function wrap(value: string, width: number): string[] {
 }
 
 export function buildTimetableGrid(rows: TimetableEntry[], identity?: { fullName: string; studentId: string }, t: (text: string) => string = value => value) {
-  const valid = rows.flatMap((row, index) => {
-    const start = timeMinutes(row.startTime);
-    const end = timeMinutes(row.endTime);
-    return row.weekday !== null && DAY_ORDER.includes(row.weekday) && start !== null && end !== null && start < end
-      ? [{ row, index, start, end }] : [];
-  });
+  const valid = rows.flatMap((row, index) => placeable(row)
+    ? [{ row, index, start: timeMinutes(row.startTime)!, end: timeMinutes(row.endTime)! }] : []);
   const startHour = Math.min(8, ...valid.map(item => Math.floor(item.start / 60)));
   const endHour = Math.max(18, ...valid.map(item => Math.ceil(item.end / 60)));
   const width = LABEL_WIDTH + (endHour - startHour) * HOUR_WIDTH;
@@ -76,7 +89,7 @@ export function buildTimetableGrid(rows: TimetableEntry[], identity?: { fullName
         ...wrap(`${row.courseCode || t('ไม่ระบุรหัส')} · ${t(`กลุ่ม ${row.section || '—'}`)}`, cardWidth - 20),
         ...wrap(row.courseName || t('ยังไม่ระบุชื่อวิชา'), cardWidth - 20),
         `${row.startTime} – ${row.endTime}`,
-        ...wrap(t(`ห้อง ${row.roomName || '—'}`), cardWidth - 20),
+        ...wrap(t(row.roomName ? roomLabel(row.roomName) : 'ห้อง —'), cardWidth - 20),
         ...wrap(row.teacherName || t('ยังไม่ระบุผู้สอน'), cardWidth - 20),
       ];
       return { ...item, lane, cardWidth, lines };

@@ -28,6 +28,7 @@ import {
 } from "../lib/leave";
 import type { LeaveRequest, LeaveSession } from "../lib/types";
 import { useT } from '../lib/preferences';
+import { roomLabel } from '../lib/timetable-grid';
 import { LeaveDocumentFields } from './LeaveDocumentFields';
 import { LeaveRequests, LeaveRequestsSkeleton } from './LeaveRequests';
 
@@ -316,7 +317,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Pr
     session.kind === "exam" && t("สอบ"),
     t(sessionDay(session)),
     sessionHours(session),
-    session.roomName && t(/^\d/.test(session.roomName) ? `ห้อง ${session.roomName}` : session.roomName),
+    session.roomName && t(roomLabel(session.roomName)),
     session.title,
   ].filter(Boolean).join(" · ");
 
