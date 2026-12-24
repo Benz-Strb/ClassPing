@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Platform, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { File } from 'expo-file-system';
+import { AppIcon } from '../ui/AppIcon';
+import { Reveal, useSlide } from '../ui/motion';
 import { Pressable, Text, TextInput } from '../ui/primitives';
 import { SelectField } from '../ui/SelectField';
-import { Bone, BoneTone, rowFade, Skeleton, TextBone, times, titleWidth } from '../ui/Skeleton';
+import { rowFade, Skeleton, TextBone, times, titleWidth } from '../ui/Skeleton';
 import { themed, useTheme } from '../ui/theme';
+import { formatBuddhistDate } from '../lib/attendance';
 import { courseKey } from '../lib/uploaded-courses';
 import { ApiError, apiFetch } from '../lib/api';
 import { prepareDocument } from '../lib/face';
@@ -26,7 +29,14 @@ interface Result { index: number; status: string; message: string }
 interface TimetableIdentity { studentId: string; fullName: string }
 interface SavedTimetable { identity: TimetableIdentity; ownershipProof: string; rows: Row[]; savedAt: string; expiresAt: string | null }
 const days = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
-const fields = [['courseCode', 'รหัสวิชา', 'CE360'], ['courseName', 'ชื่อวิชา', 'ชื่อรายวิชา'], ['section', 'กลุ่มเรียน', '001'], ['teacherName', 'อาจารย์ผู้สอน', 'ชื่อและนามสกุล'], ['startTime', 'เวลาเริ่มเรียน', '09:00'], ['endTime', 'เวลาสิ้นสุดเรียน', '12:00'], ['roomName', 'ห้องเรียน / ออนไลน์', '51106 หรือ ออนไลน์']] as const;
+// ช่องสั้นอยู่คู่กัน
+const FIELD_ROWS = [
+  [['courseCode', 'รหัสวิชา', 'CE360'], ['section', 'กลุ่มเรียน', '001']],
+  [['courseName', 'ชื่อวิชา', 'ชื่อรายวิชา']],
+  [['startTime', 'เวลาเริ่มเรียน', '09:00'], ['endTime', 'เวลาสิ้นสุดเรียน', '12:00']],
+  [['roomName', 'ห้องเรียน / ออนไลน์', '51106 หรือ ออนไลน์']],
+  [['teacherName', 'อาจารย์ผู้สอน', 'ชื่อและนามสกุล']],
+] as const;
 
 const LOADING = 'กำลังโหลดตารางที่บันทึก…';
 
@@ -50,9 +60,11 @@ export function TimetableUpload({ onImported }: { onImported: () => void }) {
   const [loadFailed, setLoadFailed] = useState(false);
   const mounted = useRef(true);
   const savedAt = useRef<string | null>(null);
+  // ของที่บันทึกไว้ล่าสุด กดยกเลิกการแก้ไขแล้วกลับมาที่ชุดนี้
+  const [saved, setSaved] = useState<SavedTimetable | null>(null);
 
   const showSaved = useCallback((value: SavedTimetable) => {
-    savedAt.current = value.savedAt;
+    savedAt.current = value.savedAt; setSaved(value);
     setIdentity(value.identity); setOwnershipProof(value.ownershipProof); setRows(value.rows); setExpiresAt(value.expiresAt); setPersisted(true); setHasRead(true); setEditing(null);
   }, []);
   const load = useCallback(async () => {
@@ -74,6 +86,7 @@ export function TimetableUpload({ onImported }: { onImported: () => void }) {
   }
   function clearTimetable() {
     savedAt.current = null;
+    setSaved(null);
     setIdentity(null);
     setOwnershipProof(null);
     setHasRead(false);
@@ -87,9 +100,13 @@ export function TimetableUpload({ onImported }: { onImported: () => void }) {
     onImported();
   }
   function edit(value: Row[]) { if (persisted || busy) return; setRows(value); setMatches(null); setResults([]); setError(null); }
+  function cancelEdit() {
+    if (!saved || busy) return;
+    showSaved(saved); setMatches(null); setResults([]); setWarnings([]); setError(null);
+  }
   async function saveTimetable() {
     if (busy || persisted) return;
-    if (!ownershipProof || !identity) { setError("กรุณาอัปโหลดตารางเพื่อตรวจสอบเลขนักศึกษาก่อน Save"); return; }
+    if (!ownershipProof || !identity) { setError("กรุณาอัปโหลดตารางเพื่อตรวจสอบเลขนักศึกษาก่อนบันทึก"); return; }
     const incomplete = rows.findIndex(row => !row.courseCode.trim() || !row.courseName.trim() ||
       !row.section.trim() || !row.teacherName.trim() || !row.roomName.trim() || row.weekday === null ||
       !/^([01]\d|2[0-3]):[0-5]\d$/.test(row.startTime) ||
@@ -110,14 +127,14 @@ export function TimetableUpload({ onImported }: { onImported: () => void }) {
   }
   async function resetUpload() {
     if (busy) return;
-    setBusy('กำลังรีเซ็ตตารางเรียน…');
+    setBusy('กำลังลบตารางเรียน…');
     setError(null);
     try {
       await apiFetch('/me/timetable', { method: 'DELETE' });
       clearTimetable();
     } catch (cause) {
       if (await afterNetworkError(cause) === null) { clearTimetable(); return; }
-      setError(cause instanceof Error ? cause.message : 'รีเซ็ตไม่สำเร็จ กรุณาลองใหม่');
+      setError(cause instanceof Error ? cause.message : 'ลบตารางเรียนไม่สำเร็จ กรุณาลองใหม่');
     } finally {
       setBusy(null);
     }
@@ -129,14 +146,14 @@ export function TimetableUpload({ onImported }: { onImported: () => void }) {
       if (window.confirm(message)) void resetUpload();
       return;
     }
-    Alert.alert(t('รีเซ็ตตารางเรียน?'), message, [
+    Alert.alert(t('ลบตารางเรียน?'), message, [
       { text: t('ยกเลิก'), style: 'cancel' },
-      { text: t('รีเซ็ต'), style: 'destructive', onPress: () => void resetUpload() },
+      { text: t('ลบ'), style: 'destructive', onPress: () => void resetUpload() },
     ]);
   }
 
   function upload() {
-    if (busy || persisted) return;
+    if (busy) return;
     if (Platform.OS === 'web') { void choose('file'); return; }
     Alert.alert(t('อัปโหลดตารางเรียน'), t('เลือกรูปภาพหรือ PDF ไม่เกิน 10 MB'), [
       { text: t('คลังรูปภาพ'), onPress: () => void choose('photos') },
@@ -165,7 +182,7 @@ export function TimetableUpload({ onImported }: { onImported: () => void }) {
       const body = new FormData(); body.append('document', file);
       const draft = await apiFetch<{ identity: TimetableIdentity | null; ownershipProof: string | null; rows: Row[]; matches: Match[]; warnings: string[]; savedTimetable?: SavedTimetable | null; saveError?: string | null }>('/me/timetable/preview', { method: 'POST', body }, 120_000);
       setIdentity(draft.identity); setOwnershipProof(draft.ownershipProof); setRows(draft.rows); setMatches(draft.matches); setWarnings(draft.warnings); setResults([]); setHasRead(true); setPersisted(!!draft.savedTimetable); setExpiresAt(draft.savedTimetable?.expiresAt ?? null); setError(draft.saveError ?? null);
-      if (draft.savedTimetable) { savedAt.current = draft.savedTimetable.savedAt; onImported(); }
+      if (draft.savedTimetable) { savedAt.current = draft.savedTimetable.savedAt; setSaved(draft.savedTimetable); onImported(); }
     } catch (cause) {
       const value = await afterNetworkError(cause);
       if (value && value.savedAt !== savedAt.current) { showSaved(value); onImported(); return; }
@@ -179,9 +196,9 @@ export function TimetableUpload({ onImported }: { onImported: () => void }) {
     }
   }
   async function match() {
-    setBusy('กำลังจับคู่รายวิชา…'); setError(null); setResults([]);
+    setBusy('กำลังค้นหารายวิชา…'); setError(null); setResults([]);
     try { setMatches(await apiFetch<Match[]>('/me/timetable/matches', { method: 'POST', body: JSON.stringify({ rows }) })); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : 'จับคู่ไม่สำเร็จ'); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'ค้นหารายวิชาไม่สำเร็จ'); }
     finally { setBusy(null); }
   }
   async function confirm() {
@@ -194,128 +211,146 @@ export function TimetableUpload({ onImported }: { onImported: () => void }) {
     finally { setBusy(null); }
   }
   const matchedCount = new Set(matches?.flatMap(item => item.status === 'matched' && item.course ? [item.course.id] : [])).size;
-  const saved = results.length > 0 && !results.some(result => result.status === 'failed');
+  const joined = results.length > 0 && !results.some(result => result.status === 'failed');
   // รู้อยู่แล้วว่ายังไม่เคยอัปโหลดก็ไม่ต้องขึ้นโครงของรายวิชา
   if (busy === LOADING && !hasRead && recall('/me/timetable') !== null) return <SavedSkeleton />;
-  return <View style={[styles.panel, !hasRead && styles.emptyPanel]}>
-    {identity && <View style={styles.identityHeader}><Text style={styles.heading}>{identity.fullName}</Text><Text selectable style={styles.label}>{t(`เลขนักศึกษา ${identity.studentId}`)}</Text><Text style={styles.note}>{t(ownershipProof ? 'เลขนักศึกษาตรงกับบัญชีแล้ว' : 'ข้อมูลที่อ่านจากเอกสาร · ยังไม่ได้ตรวจสอบกับบัญชี')}</Text></View>}
-    {!hasRead && !busy && !loadFailed && <Text style={styles.note}>{t("ใช้ใบรายงานการลงทะเบียนหรือตารางรายสัปดาห์ที่เห็นชื่อและเลขทะเบียนครบ หากข้อความถูกตัด ให้ใช้ใบรายงานการลงทะเบียน")}</Text>}
-    {!persisted && !loadFailed && <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!busy }}
-      style={({ pressed }) => [styles.primary, styles.upload, pressed && styles.pressed, !!busy && styles.disabled]}
-      disabled={!!busy} onPress={upload}>
-      <Svg width={22} height={22} viewBox="0 0 24 24" accessibilityElementsHidden>
-        <Path d="M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4" stroke={busy ? colors.muted : colors.onAction} strokeWidth={1.8} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-      </Svg>
-      <Text style={styles.primaryText}>{t(hasRead ? 'อัปโหลดตารางเรียนใหม่' : 'อัปโหลดตารางเรียน')}</Text>
-    </Pressable>}
-    {busy && <View style={styles.busy}><ActivityIndicator color={colors.action} /><View style={styles.busyCopy}><Text accessibilityRole="alert" style={styles.label}>{t(busy)}</Text><Text style={styles.note}>{t("ระบบจะจัดข้อมูลเป็นการ์ดรายวิชาให้อัตโนมัติ")}</Text></View></View>}
-    {error && <View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>{loadFailed && <Pressable accessibilityRole="button" style={styles.textButton} onPress={() => void load()}><Text style={styles.link}>{t("ลองใหม่")}</Text></Pressable>}</View>}
-    {hasRead && <>
+  // อยู่ใกล้ปุ่มที่กด หน้าที่มีรายวิชาแล้วปุ่มอยู่ด้านล่าง
+  const status = <>
+    {busy && <View style={styles.busy}><ActivityIndicator color={colors.action} /><Text accessibilityRole="alert" style={styles.busyText}>{t(busy)}</Text></View>}
+    {error && <View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>{loadFailed && <Pressable bare style={styles.link} onPress={() => void load()}><Text style={styles.linkText}>{t('ลองใหม่')}</Text></Pressable>}</View>}
+  </>;
+  const primary = (label: string, onPress: () => void) => <Pressable disabled={!!busy} style={styles.primary} onPress={onPress}><Text style={styles.primaryText}>{t(label)}</Text></Pressable>;
 
-      {persisted && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.label}>{t("บันทึกตารางเรียนไว้กับบัญชีแล้ว")}</Text><Text style={styles.note}>{t(expiresAt ? `เก็บถึง ${new Date(expiresAt).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'long', year: 'numeric' })} · ไม่ต้องอัปโหลดซ้ำระหว่างเทอม` : 'เก็บไว้ 5 เดือน · ไม่ต้องอัปโหลดซ้ำระหว่างเทอม')}</Text></View>}
-      <View style={styles.summary}>
-        <Text accessibilityRole="header" style={styles.heading}>{t("รายวิชาที่อ่านได้")}</Text>
-        <Text style={styles.count}>{t(`${new Set(rows.map(row => courseKey(row.courseCode, row.section))).size} วิชา · ${rows.length} ช่วงเรียน`)}</Text>
-      </View>
-      <Text style={styles.note}>{t("ตรวจรหัสวิชาและเลขกลุ่มเรียนก่อนยืนยัน")}</Text>
-      {warnings.map(warning => <Text key={warning} style={styles.note}>{t(warning)}</Text>)}
-      {!rows.length && <View style={styles.feedback}><Text style={styles.label}>{t("ยังไม่พบรายวิชาในไฟล์นี้")}</Text><Text style={styles.note}>{t("ลองอัปโหลดรูปที่ชัดขึ้น ให้เห็นรหัสวิชาและรายละเอียดครบทั้งตาราง")}</Text></View>}
-      {rows.map((row, index) => {
-        const result = results.find(item => item.index === index);
-        const matched = matches?.[index]?.status === 'matched';
-        return <View key={index} style={styles.row}>
-          <View style={styles.cardTop}>
-            <Text style={styles.code}>{t(`${row.courseCode || t('ไม่พบรหัสวิชา')} · กลุ่ม ${row.section || t('ยังไม่ระบุ')}`)}</Text>
-            <Text style={[styles.badge, !matched && !persisted && styles.warningBadge]}>{t(persisted ? 'บันทึกแล้ว' : matched ? 'จับคู่ได้' : 'ตรวจสอบข้อมูล')}</Text>
-          </View>
-          <Text accessibilityRole="header" style={styles.courseTitle}>{row.courseName || t('ไม่พบชื่อวิชา')}</Text>
-          <View style={styles.schedule}>
-            <Text style={styles.scheduleText}>{t(row.weekday === null ? 'ยังไม่ระบุวัน' : `วัน${days[row.weekday]}`)}</Text>
-            <Text style={styles.scheduleText}>{t(row.startTime && row.endTime ? `${row.startTime} – ${row.endTime}` : 'ยังไม่ระบุเวลา')}</Text>
-          </View>
-          <View style={styles.details}>
-            <View style={styles.detail}><Text style={styles.note}>{t("ห้องเรียน")}</Text><Text style={styles.detailValue}>{row.roomName || t('ยังไม่ระบุ')}</Text></View>
-          </View>
-          <View style={styles.field}><Text style={styles.note}>{t("อาจารย์ผู้สอน")}</Text><Text style={styles.detailValue}>{row.teacherName || t('ยังไม่ระบุ')}</Text></View>
-          {!persisted && editing === index && <View style={styles.editor}>
-            {fields.map(([key, label, placeholder]) => <View key={key} style={styles.field}><Text style={styles.label}>{t(label)}</Text><TextInput accessibilityLabel={t(`${label} วิชาที่ ${index + 1}`)} editable={!busy} style={styles.input} placeholder={placeholder} placeholderTextColor={colors.muted} value={row[key]} onChangeText={value => edit(rows.map((item, i) => i === index ? { ...item, [key]: value } : item))} /></View>)}
-            <SelectField label={t("วันเรียน")} placeholder={t("เลือกวัน")} value={row.weekday === null ? null : String(row.weekday)} disabled={!!busy} options={days.map((label, value) => ({ label: t(label), value: String(value) }))} onChange={value => edit(rows.map((item, i) => i === index ? { ...item, weekday: Number(value) } : item))} />
-          </View>}
-          {result ? <Text accessibilityRole="alert" style={result.status === 'failed' ? styles.error : styles.link}>{t(result.message)}</Text> : matches?.[index] && !matched && <Text style={styles.warningText}>{t(matches[index].message)}</Text>}
-          {!persisted && <View style={styles.cardActions}>
-            <Pressable accessibilityRole="button" accessibilityLabel={t(`แก้ไขวิชา ${row.courseCode || index + 1}`)} accessibilityState={{ expanded: editing === index, disabled: !!busy }} disabled={!!busy} style={styles.textButton} onPress={() => setEditing(editing === index ? null : index)}><Text style={styles.link}>{t(editing === index ? 'เสร็จสิ้นการแก้ไข' : 'แก้ไขข้อมูล')}</Text></Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={t(`ลบวิชา ${row.courseCode || index + 1}`)} disabled={!!busy} style={styles.textButton} onPress={() => { edit(rows.filter((_, i) => i !== index)); setEditing(null); }}><Text style={styles.error}>{t("ลบวิชา")}</Text></Pressable>
-          </View>}
-        </View>;
-      })}
-      {rows.length > 0 && <View style={styles.footer}>
-        <View style={styles.saveActions}>
-        <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!busy || persisted || !ownershipProof }} disabled={!!busy || persisted || !ownershipProof} style={[styles.primary, styles.saveButton, (!!busy || persisted) && styles.disabled]} onPress={() => void saveTimetable()}><Text style={styles.primaryText}>{t(persisted ? 'บันทึกแล้ว' : 'บันทึกการแก้ไข')}</Text></Pressable>
-          {persisted && <Pressable disabled={!!busy} style={styles.editButton} onPress={() => { setPersisted(false); setEditing(null); }}><Text style={styles.link}>{t("แก้ไข")}</Text></Pressable>}
-        </View>
-        <Text style={styles.note}>{t("บันทึกอัตโนมัติ 5 เดือนหลังอัปโหลด หากแก้ไขข้อมูลให้กดบันทึกการแก้ไข")}</Text>
-        {!saved && (matches === null || matches.some(item => item.status !== 'matched')) && <Pressable accessibilityRole="button" disabled={!!busy} style={[styles.primary, !!busy && styles.disabled]} onPress={() => void match()}><Text style={styles.primaryText}>{t(matches === null ? 'ตรวจรหัสวิชาและกลุ่มเรียน' : 'ตรวจรหัสวิชาอีกครั้ง')}</Text></Pressable>}
-        {matchedCount > 0 && !!ownershipProof && <Pressable accessibilityRole="button" disabled={!!busy || saved} style={[styles.primary, (!!busy || saved) && styles.disabled]} onPress={() => void confirm()}><Text style={styles.primaryText}>{t(saved ? 'ยืนยันรายวิชาแล้ว' : `ยืนยันเพิ่ม ${matchedCount} วิชาที่จับคู่ได้`)}</Text></Pressable>}
-        <Text style={styles.note}>{t("ระบบจับคู่ด้วยรหัสวิชาและเลขกลุ่มเรียนเท่านั้น")}</Text>
-      </View>}
-      <Pressable style={styles.reset} disabled={!!busy} onPress={confirmReset}>
-        <Text style={styles.resetText}>{t("รีเซ็ตตารางเรียนที่อัปโหลด")}</Text>
+  if (!hasRead) return <View style={styles.panel}>
+    {status}
+    {!loadFailed && <View style={styles.start}>
+      <View><Text style={styles.startText}>{t('ใช้ใบรายงานการลงทะเบียน หรือตารางรายสัปดาห์ที่เห็นชื่อและเลขทะเบียนครบ')}</Text><Text style={styles.note}>{t('รูปภาพหรือ PDF ไม่เกิน 10 MB')}</Text></View>
+      <Pressable disabled={!!busy} style={[styles.primary, styles.upload]} onPress={upload}>
+        <Svg width={22} height={22} viewBox="0 0 24 24" accessibilityElementsHidden>
+          <Path d="M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4" stroke={busy ? colors.muted : colors.onAction} strokeWidth={1.8} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        </Svg>
+        <Text style={styles.primaryText}>{t('อัปโหลดตารางเรียน')}</Text>
       </Pressable>
-    </>}
+    </View>}
   </View>;
+
+  return <View style={styles.panel}>
+    {identity && <View style={styles.identity}>
+      <Text style={styles.heading}>{identity.fullName}</Text>
+      <Text selectable style={styles.identityText}>{t(`เลขนักศึกษา ${identity.studentId}`)}</Text>
+      {!ownershipProof ? <Text style={styles.missing}>{t('ยังไม่ได้ตรวจกับบัญชีของคุณ')}</Text>
+        : persisted && <Text accessibilityLiveRegion="polite" style={styles.identityText}>{t(expiresAt ? `บันทึกแล้ว เก็บถึง ${formatBuddhistDate(new Date(Date.parse(expiresAt) + 7 * 3_600_000).toISOString().slice(0, 10))}` : 'บันทึกแล้ว')}</Text>}
+    </View>}
+    <View style={styles.summary}>
+      <View style={styles.summaryText}>
+        <Text accessibilityRole="header" style={styles.heading}>{t('รายวิชาที่อ่านได้')}</Text>
+        <Text style={styles.note}>{t(`${new Set(rows.map(row => courseKey(row.courseCode, row.section))).size} วิชา · ${rows.length} ช่วงเรียน`)}</Text>
+      </View>
+      {persisted && rows.length > 0 && <Pressable bare disabled={!!busy} style={styles.link} onPress={() => { setPersisted(false); setEditing(null); setError(null); }}><Text style={styles.linkText}>{t('แก้ไข')}</Text></Pressable>}
+    </View>
+    {!persisted && rows.length > 0 && <Text style={styles.note}>{t('กดที่วิชาเพื่อแก้ไข')}</Text>}
+    {warnings.map(warning => <Text key={warning} style={styles.missing}>{t(warning)}</Text>)}
+    {!rows.length && <View style={styles.start}><Text style={styles.startText}>{t('ยังไม่พบรายวิชาในไฟล์นี้')}</Text><Text style={styles.note}>{t('ลองอัปโหลดรูปที่ชัดขึ้น ให้เห็นรหัสวิชาและรายละเอียดครบทั้งตาราง')}</Text></View>}
+    {rows.length > 0 && <View style={styles.list}>{rows.map((row, index) => {
+      const result = results.find(item => item.index === index);
+      const match = matches?.[index];
+      const open = !persisted && editing === index;
+      const change = (next: Partial<Row>) => edit(rows.map((item, i) => i === index ? { ...item, ...next } : item));
+      const course = <CourseText row={row} />;
+      return <View key={index} style={[styles.row, index > 0 && styles.divided]}>
+        {persisted ? course : <Pressable still bare disabled={!!busy} accessibilityLabel={t(`แก้ไขวิชา ${row.courseCode || index + 1}`)} accessibilityState={{ expanded: open, disabled: !!busy }} style={styles.rowButton} onPress={() => setEditing(open ? null : index)}>{course}<Turn open={open} /></Pressable>}
+        {open && <Reveal rise={-8} style={styles.editor}>
+          {FIELD_ROWS.map((group, at) => <View key={at} style={styles.pair}>{group.map(([key, label, placeholder]) => <View key={key} style={styles.field}><Text style={styles.label}>{t(label)}</Text><TextInput accessibilityLabel={t(`${label} วิชาที่ ${index + 1}`)} editable={!busy} style={styles.input} placeholder={t(placeholder)} value={row[key]} onChangeText={value => change({ [key]: value })} /></View>)}</View>)}
+          <SelectField label={t('วันเรียน')} placeholder={t('เลือกวัน')} value={row.weekday === null ? null : String(row.weekday)} disabled={!!busy} options={days.map((label, value) => ({ label: t(label), value: String(value) }))} onChange={value => change({ weekday: Number(value) })} />
+          <Pressable bare accessibilityLabel={t(`ลบวิชา ${row.courseCode || index + 1}`)} disabled={!!busy} style={styles.link} onPress={() => { edit(rows.filter((_, i) => i !== index)); setEditing(null); }}><Text style={[styles.linkText, styles.danger]}>{t('ลบวิชา')}</Text></Pressable>
+        </Reveal>}
+        {result ? <Text accessibilityRole="alert" style={result.status === 'failed' ? styles.error : result.status === 'enrolled' || result.status === 'existing' ? styles.found : styles.missing}>{t(result.message)}</Text>
+          : match && <Text style={match.status === 'matched' ? styles.found : styles.missing}>{t(match.status === 'matched' ? 'พบรายวิชาแล้ว' : match.message)}</Text>}
+      </View>;
+    })}</View>}
+
+    <View style={styles.footer}>
+      {status}
+      {!persisted ? <>
+        {!saved && (!rows.length || !ownershipProof) ? primary('อัปโหลดใหม่', upload) : rows.length > 0 && !!ownershipProof && primary('บันทึก', () => void saveTimetable())}
+        {saved && <Pressable disabled={!!busy} style={styles.secondary} onPress={cancelEdit}><Text style={styles.linkText}>{t('ยกเลิก')}</Text></Pressable>}
+      </> : joined ? <Text accessibilityRole="alert" style={styles.done}>{t('เข้าร่วมรายวิชาแล้ว')}</Text>
+        : matchedCount > 0 ? primary(`เข้าร่วม ${matchedCount} วิชาที่พบ`, () => void confirm())
+          : rows.length > 0 && primary(matches ? 'ค้นหารายวิชาอีกครั้ง' : 'ค้นหารายวิชาเพื่อเข้าร่วม', () => void match())}
+      {(persisted || (!saved && rows.length > 0 && !!ownershipProof)) && <View style={styles.links}>
+        <Pressable bare disabled={!!busy} style={styles.link} onPress={upload}><Text style={styles.linkText}>{t('อัปโหลดใหม่')}</Text></Pressable>
+        <Pressable bare disabled={!!busy} style={styles.link} onPress={confirmReset}><Text style={[styles.linkText, styles.danger]}>{t('ลบตารางเรียน')}</Text></Pressable>
+      </View>}
+    </View>
+  </View>;
+}
+
+function CourseText({ row }: { row: Row }) {
+  const t = useT();
+  const styles = useStyles();
+  // ส่วนที่อ่านไม่ได้เป็นสีเตือน
+  const part = (value: string, missing: string) => value ? <Text style={styles.note}>{value}</Text> : <Text style={styles.missing}>{t(missing)}</Text>;
+  return <View style={styles.course}>
+    {row.courseName ? <Text style={styles.name}>{row.courseName}</Text> : <Text style={[styles.name, styles.missing]}>{t('ไม่พบชื่อวิชา')}</Text>}
+    <Text style={styles.note}>{part(row.courseCode, 'ไม่พบรหัสวิชา')} · {part(row.section && t(`กลุ่ม ${row.section}`), 'ยังไม่ระบุกลุ่ม')}</Text>
+    <Text style={styles.note}>{part(row.weekday === null ? '' : t(`วัน${days[row.weekday]}`), 'ยังไม่ระบุวัน')} · {part(row.startTime && row.endTime && `${row.startTime}–${row.endTime}`, 'ยังไม่ระบุเวลา')} · {part(row.roomName && t(/^\d/.test(row.roomName) ? `ห้อง ${row.roomName}` : row.roomName), 'ยังไม่ระบุห้อง')}</Text>
+    {part(row.teacherName, 'ยังไม่ระบุอาจารย์ผู้สอน')}
+  </View>;
+}
+
+function Turn({ open }: { open: boolean }) {
+  const { colors } = useTheme();
+  const turn = useSlide(open ? 1 : 0);
+  return <Animated.View style={{ transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ['90deg', '270deg'] }) }] }}><AppIcon name="chevron" size={18} color={colors.muted} /></Animated.View>;
 }
 
 function SavedSkeleton() {
   const t = useT();
   const styles = useStyles();
   return <Skeleton label={t(LOADING)} style={styles.panel}>
-    <BoneTone value="band"><View style={styles.identityHeader}><TextBone like={styles.heading} width="52%" /><TextBone like={styles.label} width="44%" /><TextBone like={styles.note} width="48%" /></View></BoneTone>
-    <View style={styles.feedback}><TextBone like={styles.label} width="66%" /><TextBone like={styles.note} width="86%" /></View>
-    <View style={styles.summary}><Text style={styles.heading}>{t("รายวิชาที่อ่านได้")}</Text><TextBone like={styles.count} width={110} /></View>
-    <Text style={styles.note}>{t("ตรวจรหัสวิชาและเลขกลุ่มเรียนก่อนยืนยัน")}</Text>
-    {times(3, index => <View key={index} style={[styles.row, rowFade(index)]}>
-      <View style={styles.cardTop}><TextBone like={styles.code} width={130} /><Bone style={styles.badgeBone} /></View>
-      <TextBone like={styles.courseTitle} width={titleWidth(index)} />
-      <View style={styles.schedule}><TextBone like={styles.scheduleText} width={64} /><TextBone like={styles.scheduleText} width={104} /></View>
-      <View style={styles.details}><View style={styles.detail}><Text style={styles.note}>{t("ห้องเรียน")}</Text><TextBone like={styles.detailValue} width={60} /></View></View>
-      <View style={styles.field}><Text style={styles.note}>{t("อาจารย์ผู้สอน")}</Text><TextBone like={styles.detailValue} width="46%" /></View>
-    </View>)}
+    <View style={styles.identity}><TextBone like={styles.heading} width="52%" /><TextBone like={styles.identityText} width="44%" /><TextBone like={styles.identityText} width="60%" /></View>
+    <View style={styles.summaryText}><Text style={styles.heading}>{t('รายวิชาที่อ่านได้')}</Text><TextBone like={styles.note} width={110} /></View>
+    <View style={styles.list}>{times(4, index => <View key={index} style={[styles.row, index > 0 && styles.divided, rowFade(index)]}><View style={styles.course}>
+      <TextBone like={styles.name} width={titleWidth(index)} /><TextBone like={styles.note} width="38%" /><TextBone like={styles.note} width="72%" /><TextBone like={styles.note} width="46%" />
+    </View></View>)}</View>
   </Skeleton>;
 }
 
-const useStyles = themed(({ colors }) => StyleSheet.create({
-  identityHeader: { gap: 4, paddingBottom: 16, borderBottomWidth: 1, borderColor: colors.border },
-  panel: { gap: 16, paddingVertical: 16 }, emptyPanel: { flexGrow: 1, justifyContent: 'center' },
-  row: { gap: 14, padding: 20, borderWidth: 1, borderColor: colors.border, borderRadius: 16, backgroundColor: colors.surface },
-  reset: { minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.dangerBg },
-  resetText: { color: colors.danger, fontSize: 15, fontWeight: '500' },
-  upload: { flexDirection: 'row', gap: 10, minHeight: 56 }, pressed: { opacity: 0.85 },
-  summary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginTop: 12 },
-  saveActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  saveButton: { flex: 1 },
-  editButton: { minHeight: 48, paddingHorizontal: 20, justifyContent: 'center', borderWidth: 1, borderColor: colors.action, borderRadius: 12 },
-  count: { color: colors.identity, fontSize: 14, fontWeight: '600' },
-  cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
-  code: { color: colors.action, fontSize: 16, fontWeight: '600' },
-  badge: { color: colors.identity, backgroundColor: colors.selected, fontSize: 12, lineHeight: 20, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
-  warningBadge: { color: colors.warning, backgroundColor: colors.warningBg },
-  warningText: { color: colors.warning, fontSize: 14, lineHeight: 24 },
-  badgeBone: { width: 76, height: 28, borderRadius: 12 },
-  courseTitle: { color: colors.ink, fontSize: 20, lineHeight: 30, fontWeight: '600' },
-  schedule: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingVertical: 12, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.border },
-  scheduleText: { color: colors.identity, fontSize: 16, lineHeight: 26, fontWeight: '500' },
-  details: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 }, detail: { flexGrow: 1, flexBasis: 120, gap: 4 },
-  detailValue: { color: colors.ink, fontSize: 16, lineHeight: 26 },
-  cardActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', borderTopWidth: 1, borderColor: colors.border },
-  textButton: { minHeight: 48, justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 4 },
-  editor: { gap: 14, paddingTop: 16, borderTopWidth: 1, borderColor: colors.border },
-  footer: { gap: 12, paddingVertical: 8 }, busyCopy: { flex: 1, gap: 4 },
-  errorBox: { padding: 16, backgroundColor: colors.dangerBg, borderRadius: 12 },
-  heading: { color: colors.identity, fontSize: 18, lineHeight: 28, fontWeight: '600' },
-  label: { color: colors.ink, fontSize: 16, lineHeight: 26 }, note: { color: colors.muted, fontSize: 14, lineHeight: 24 },
-  field: { gap: 6 }, input: { minHeight: 48, borderWidth: 1, borderColor: colors.outline, borderRadius: 12, padding: 12, fontSize: 16, color: colors.ink },
-  link: { color: colors.action, fontSize: 16, lineHeight: 24 }, primary: { minHeight: 48, padding: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.fill, borderRadius: 12 },
-  primaryText: { color: colors.onAction, fontSize: 16, fontWeight: '600' }, disabled: { opacity: 0.5 },
-  error: { color: colors.danger, fontSize: 16, lineHeight: 24 }, busy: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-  feedback: { padding: 14, gap: 8, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+const useStyles = themed(({ colors, cardSurface }) => StyleSheet.create({
+  panel: { gap: 14 },
+  heading: { fontSize: 18, lineHeight: 28, fontWeight: '600' },
+  note: { fontSize: 14, lineHeight: 22, color: colors.muted },
+  missing: { fontSize: 14, lineHeight: 22, color: colors.warning },
+  found: { fontSize: 14, lineHeight: 22, color: colors.success },
+  danger: { color: colors.danger },
+  start: { ...cardSurface, padding: 16, gap: 16 },
+  startText: { fontSize: 16, lineHeight: 26 },
+  identity: { ...cardSurface, padding: 16 },
+  identityText: { fontSize: 14, lineHeight: 22, color: colors.muted },
+  summary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 8 },
+  summaryText: { flexShrink: 1, minWidth: 0 },
+  list: { ...cardSurface, paddingHorizontal: 16 },
+  row: { paddingVertical: 14, gap: 6 },
+  divided: { borderTopWidth: 1, borderColor: colors.border },
+  rowButton: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  course: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
+  name: { fontSize: 16, lineHeight: 26, fontWeight: '500' },
+  editor: { gap: 14, paddingTop: 10 },
+  pair: { flexDirection: 'row', gap: 12 },
+  field: { flex: 1, minWidth: 0, gap: 8 },
+  label: { fontSize: 14, lineHeight: 22, fontWeight: '500' },
+  input: { minHeight: 52, borderWidth: 1, borderColor: colors.outline },
+  footer: { gap: 12, marginTop: 4 },
+  busy: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+  busyText: { flex: 1, fontSize: 15, lineHeight: 24 },
+  errorBox: { padding: 14, backgroundColor: colors.dangerBg, borderRadius: 12 },
+  error: { fontSize: 15, lineHeight: 24, color: colors.danger },
+  done: { padding: 12, borderRadius: 12, textAlign: 'center', color: colors.success, backgroundColor: colors.successBg },
+  primary: { minHeight: 52, padding: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.fill, borderRadius: 12 },
+  primaryText: { color: colors.onAction, fontSize: 16, fontWeight: '500' },
+  upload: { flexDirection: 'row', gap: 10 },
+  secondary: { minHeight: 48, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: colors.surface },
+  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
+  link: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 4 },
+  linkText: { fontSize: 15, lineHeight: 24, fontWeight: '500', color: colors.action },
 }));
