@@ -91,7 +91,7 @@ export interface LeaveRepo {
     reviewNote: string | null,
   ): Promise<void>;
   listByStudent(studentId: string): Promise<LeaveRequestView[]>;
-  listForTeacher(teacherId: string): Promise<LeaveRequestView[]>;
+  listForTeacher(teacherId: string, status?: 'pending'): Promise<LeaveRequestView[]>;
   signedEvidenceUrl(
     requestId: string,
     userId: string,
@@ -381,16 +381,18 @@ export class SupabaseLeaveRepo implements LeaveRepo {
     return (data as unknown as LeaveRelationRow[]).map(toRequestView);
   }
 
-  async listForTeacher(teacherId: string): Promise<LeaveRequestView[]> {
+  async listForTeacher(teacherId: string, status?: 'pending'): Promise<LeaveRequestView[]> {
     const rows: LeaveRelationRow[] = [];
     // กรองผ่านวิชาในคำสั่งเดียว ไม่ส่งรหัสคาบทั้งเทอมไปใน URL และดึงทีละหน้าเพราะ Supabase ให้ครั้งละ 1000 แถว
     for (;;) {
-      const { data, error } = await this.db
+      let query = this.db
         .from('leave_requests')
         .select(
           'id, student_id, session_id, reason, document_details, status, ocr_text, ocr_status, reviewed_by, reviewed_at, review_note, created_at, leave_attachments(file_name, mime_type, file_size), sessions!inner(id, course_id, kind, title, on_date, starts_at, ends_at, cancelled_at, courses!inner(id, code, name, section), rooms(name)), users!leave_requests_student_id_fkey(id, student_id, full_name)',
         )
-        .eq('sessions.courses.teacher_id', teacherId)
+        .eq('sessions.courses.teacher_id', teacherId);
+      if (status) query = query.eq('status', status);
+      const { data, error } = await query
         .order('created_at', { ascending: false })
         .order('id')
         .range(rows.length, rows.length + PAGE - 1);

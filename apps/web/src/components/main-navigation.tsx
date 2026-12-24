@@ -6,16 +6,25 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { useWebUser } from "@/components/web-access";
-import { apiGet } from "@/lib/api";
+import { apiFetch, apiGet } from "@/lib/api";
 import { isActiveLink, navigationFor } from "@/lib/navigation";
 import type { LeaveRequest } from "@/lib/leave";
+import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { Icon } from "./icon";
 
 const ROLE_LABEL = { admin: "ผู้ดูแล", teacher: "อาจารย์", student: "นักศึกษา" } as const;
 export const LEAVE_REVIEWED = "classping:leave-reviewed";
+// ใบที่รอตรวจล่าสุด ส่งให้หน้าที่เปิดอยู่ใช้ต่อ ไม่ต้องถามเซิร์ฟเวอร์ซ้ำ
+export const LEAVE_PENDING = "classping:leave-pending";
+const LEAVE_REFRESH_MS = 10_000;
 
 function usePendingLeaves(enabled: boolean, pathname: string) {
   const [count, setCount] = useState(0);
+  useAutoRefresh(async () => {
+    const requests = await apiFetch<LeaveRequest[]>("/leave-requests/pending");
+    setCount(requests.length);
+    window.dispatchEvent(new CustomEvent(LEAVE_PENDING, { detail: requests }));
+  }, LEAVE_REFRESH_MS, enabled);
   useEffect(() => {
     if (!enabled) return;
     let stale = false;

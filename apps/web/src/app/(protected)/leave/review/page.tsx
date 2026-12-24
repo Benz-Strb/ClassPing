@@ -3,12 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LeaveAccess } from "@/components/leave-access";
-import { LEAVE_REVIEWED } from "@/components/main-navigation";
+import { LEAVE_PENDING, LEAVE_REVIEWED } from "@/components/main-navigation";
 import { Tabs } from "@/components/tabs";
 import { ApiError, apiFetch, apiGet } from "@/lib/api";
 import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
-import { DOCUMENT_FIELDS, formatSubmittedAt, OCR_STATUS_LABEL, STATUS_LABEL, type LeaveRequest, type LeaveSession, type LeaveStatus } from "@/lib/leave";
+import { DOCUMENT_FIELDS, formatSubmittedAt, OCR_STATUS_LABEL, pendingKey, STATUS_LABEL, type LeaveRequest, type LeaveSession, type LeaveStatus } from "@/lib/leave";
 import { courseLabel, roomLabel } from "@/lib/text";
 import { bangkokDate, formatBuddhistDate, formatDay, formatTime } from "@/lib/time";
 import { badgeClass, ui, type BadgeTone } from "@/lib/ui";
@@ -64,6 +64,31 @@ function TeacherLeaveReviewPage() {
   const selected = requests?.find((request) => request.id === selectedId) ?? shown[0] ?? null;
   const loaded = requests !== null;
 
+  // มีใบใหม่ ใบที่ถูกตรวจ หรืออ่านเอกสารเสร็จ โหลดรายการใหม่ให้เอง
+  // ใบที่เปิดอยู่ต้องไม่ถูกใบใหม่แทนที่ หมายเหตุที่พิมพ์ค้างจะได้ไม่หาย
+  const loading = useRef(false);
+  const written = useRef(0);
+  useEffect(() => {
+    if (!requests) return;
+    const update = async (event: Event) => {
+      if (loading.current || pendingKey((event as CustomEvent<LeaveRequest[]>).detail) === pendingKey(requests)) return;
+      loading.current = true;
+      const before = written.current;
+      try {
+        const rows = await apiFetch<LeaveRequest[]>("/leave-requests/review");
+        // ระหว่างรอมีการตรวจใบลา ข้อมูลชุดนี้เก่าแล้ว
+        if (before !== written.current) return;
+        if (selected?.status === "pending") {
+          setSelectedId((current) => current ?? selected.id);
+          setFilter((current) => current ?? filter);
+        }
+        setRequests(rows);
+      } catch { /* รอรอบถัดไป */ } finally { loading.current = false; }
+    };
+    window.addEventListener(LEAVE_PENDING, update);
+    return () => window.removeEventListener(LEAVE_PENDING, update);
+  }, [requests, selected, filter, setRequests]);
+
   useEffect(() => {
     if (loaded && window.location.hash) list.current?.querySelector(`[id="${CSS.escape(window.location.hash.slice(1))}"]`)?.scrollIntoView({ block: "nearest" });
   }, [loaded]);
@@ -86,6 +111,7 @@ function TeacherLeaveReviewPage() {
     // ใบที่เพิ่งตรวจยังเปิดค้างไว้ให้เห็นผล
     setSelectedId(id);
     setFilter(filter);
+    written.current += 1;
     try {
       await apiFetch(`/leave-requests/${id}/review`, { method: "POST", body: JSON.stringify({ decision, reviewNote: note.trim() || undefined }) });
       await refresh();

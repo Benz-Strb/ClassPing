@@ -54,6 +54,10 @@ export type LeaveRequest = {
   attachments: { fileName: string; mime: string; size: number }[];
 };
 
+// ใบที่รอตรวจชุดเดียวกันและอ่านเอกสารถึงขั้นเดียวกันได้ค่าเดียวกัน
+export const pendingKey = (requests: LeaveRequest[]) =>
+  requests.filter((request) => request.status === "pending").map((request) => `${request.id}:${request.ocrStatus}`).sort().join();
+
 export const STATUS_LABEL: Record<LeaveStatus, string> = {
   pending: "รอตรวจ",
   approved: "อนุมัติแล้ว",

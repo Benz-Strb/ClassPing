@@ -282,4 +282,9 @@ it('ใบลาของอาจารย์กรองผ่านวิช�
   expect(new Set(rows.map((r) => r.id)).size).toBe(1003);
   expect(new Set(tables)).toEqual(new Set(['leave_requests']));
   expect(filters).toContainEqual(['sessions.courses.teacher_id', 'teacher-1']);
+  expect(filters).not.toContainEqual(['status', 'pending']);
+
+  // เว็บถามใบที่รอตรวจบ่อย ต้องกรองตั้งแต่ในฐาน
+  await new SupabaseLeaveRepo(db).listForTeacher('teacher-1', 'pending');
+  expect(filters).toContainEqual(['status', 'pending']);
 });

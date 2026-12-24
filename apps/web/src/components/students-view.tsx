@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { confirmAction, notify } from "@/components/notifications";
 import { apiFetch, apiGet } from "@/lib/api";
+import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
 import { PHOTO_LINK_MS } from "@/lib/memory";
@@ -14,6 +15,10 @@ import { Icon } from "./icon";
 import { Photo } from "./photo";
 import { Bone, TableSkeleton, TextBone, titleWidth } from "./skeleton";
 
+const REFRESH_MS = 30_000;
+// ลิงก์รูปเปลี่ยนทุกครั้งที่โหลด เทียบเฉพาะข้อมูลที่แสดง
+const rosterKey = (rows: RosterEntry[]) =>
+  JSON.stringify(rows.map((row) => [row.studentCode, row.fullName, row.hasLoggedIn, row.faceEnrolled]));
 const stateOf = (student: RosterEntry) => (!student.hasLoggedIn ? "ยังไม่เคยเข้าแอป" : !student.faceEnrolled ? "ยังไม่ลงทะเบียนใบหน้า" : null);
 
 export function StudentsView() {
@@ -43,6 +48,13 @@ export function StudentsView() {
       })
       .catch(async (e: unknown) => setError(await handleApiError(e, router)));
   }, [id, router, version, setRoster]);
+
+  // นักศึกษาส่งตารางเรียนหรือลงทะเบียนใบหน้าแล้วขึ้นเอง ไม่มีอะไรเปลี่ยนก็ไม่โหลดรูปใหม่
+  useAutoRefresh(async () => {
+    const before = roster;
+    const rows = await apiFetch<RosterEntry[]>(`/courses/${id}/students`);
+    if (before) setRoster((current) => (current === before && rosterKey(rows) !== rosterKey(before) ? rows : current));
+  }, REFRESH_MS, roster !== null);
 
   async function remove(student: RosterEntry) {
     const name = student.fullName ? `${student.fullName} (${student.studentCode})` : student.studentCode;

@@ -16,6 +16,7 @@ import { buildWeek, type CourseWeek, type WeekItem } from "@/lib/week";
 import { ArrivalChart } from "./arrival-chart";
 import { AttendanceStrip } from "./attendance-strip";
 import { Icon } from "./icon";
+import { LEAVE_PENDING } from "./main-navigation";
 import { FaceReview, reviewItems } from "./review-card";
 import { useAttendance, useRegisteredFaces } from "./use-attendance";
 import { WeekGrid } from "./week-grid";
@@ -35,7 +36,7 @@ function useHomeResource<T>(path: string) {
     return () => { active = false; };
   }, [path, revision, setData]);
   const retry = () => { setError(false); setRevision(value => value + 1); };
-  return { data, error, retry };
+  return { data, error, retry, setData };
 }
 
 function LoadState({ error, retry }: { error: boolean; retry: () => void }) {
@@ -90,7 +91,8 @@ export function TeacherHome() {
   const [picked, setPicked] = useState<string | null>(null);
   const courses = useHomeResource<Course[]>("/courses");
   const live = useHomeResource<LiveSession[]>(`/live/sessions?date=${today}`);
-  const leave = useHomeResource<LeaveRequest[]>("/leave-requests/review");
+  const leave = useHomeResource<LeaveRequest[]>("/leave-requests/pending");
+  const setLeave = leave.setData;
   const week = useWeek(monday === mondayOf(today) ? null : courses.data, monday, today);
   const thisMonday = mondayOf(today);
   const current = useWeek(courses.data, thisMonday, today);
@@ -99,6 +101,12 @@ export function TeacherHome() {
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    const update = (event: Event) => setLeave((event as CustomEvent<LeaveRequest[]>).detail);
+    window.addEventListener(LEAVE_PENDING, update);
+    return () => window.removeEventListener(LEAVE_PENDING, update);
+  }, [setLeave]);
 
   // คาบสอบของวิชาอื่นที่ไปคุมไม่อยู่ในรายวิชาของตัวเอง เติมจากรายการวันนี้
   const withDuties = (items: WeekItem[]) => [

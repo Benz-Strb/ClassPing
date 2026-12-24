@@ -185,8 +185,8 @@ class MemoryLeaveRepo implements LeaveRepo {
     return this.requests.filter((item) => item.student.id === studentId);
   }
 
-  async listForTeacher() {
-    return this.requests;
+  async listForTeacher(_teacherId: string, status?: 'pending') {
+    return this.requests.filter((request) => !status || request.status === status);
   }
 
   async signedEvidenceUrl(

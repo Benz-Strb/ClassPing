@@ -356,17 +356,17 @@ export class LeaveService {
     return this.repo.listByStudent(user.id);
   }
 
-  async listForTeacher(user: AppUser): Promise<LeaveRequestView[]> {
+  async listForTeacher(user: AppUser, status?: 'pending'): Promise<LeaveRequestView[]> {
     if (user.role !== 'teacher') {
       throw new AppError(403, 'FORBIDDEN', 'ดูคิวตรวจคำขอลาได้เฉพาะอาจารย์');
     }
-    const requests = await this.repo.listForTeacher(user.id);
+    const requests = await this.repo.listForTeacher(user.id, status);
     return requests.map((request) => ({ ...request, warnings: checkLeaveDocument(request.ocrText, request.student) }));
   }
 
-  async listPending(user: AppUser): Promise<LeaveRequestView[]> {
-    const requests = await this.listForTeacher(user);
-    return requests.filter((request) => request.status === 'pending');
+  // เว็บถามซ้ำทุกไม่กี่วินาที จึงให้ฐานส่งมาเฉพาะใบที่รอตรวจ
+  listPending(user: AppUser): Promise<LeaveRequestView[]> {
+    return this.listForTeacher(user, 'pending');
   }
 
   async evidenceUrl(

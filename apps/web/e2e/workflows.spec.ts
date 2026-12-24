@@ -776,3 +776,68 @@ test('the outside link and the list agree once the class has ended', async ({ co
   await expect(roster.getByText('ออกแป๊บเดียว')).toHaveCount(0);
   await expect(roster.getByText('ไม่ได้ออก')).toHaveCount(0);
 });
+
+test('new leave requests appear without a reload and keep the note being typed', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  let requests: object[] = [leaveRequest];
+  let fullLoads = 0;
+  await page.route(`${backend}/leave-requests/pending`, (route) =>
+    route.fulfill({ json: { data: requests.filter((request) => (request as typeof leaveRequest).status === 'pending') } }));
+  await page.route(`${backend}/leave-requests/review`, (route) => { fullLoads += 1; return route.fulfill({ json: { data: requests } }); });
+  await page.clock.install();
+  await page.goto('/leave/review');
+  const list = page.getByRole('region', { name: 'รายการใบลา' });
+  const note = page.getByRole('textbox', { name: /หมายเหตุถึงนักศึกษา/ });
+  await note.fill('ขอใบตัวจริง');
+
+  // ไม่มีอะไรเปลี่ยน ไม่โหลดรายการเต็มซ้ำ
+  const loads = fullLoads;
+  const polled = page.waitForResponse(`${backend}/leave-requests/pending`);
+  await page.clock.runFor(10_000);
+  await polled;
+  expect(fullLoads).toBe(loads);
+
+  requests = [{ ...leaveRequest, id: 'leave-2', student: { id: 'student-2', studentId: '66000002', fullName: 'คนที่สอง' } }, leaveRequest];
+  await page.clock.runFor(10_000);
+  await expect(list.getByText('คนที่สอง')).toBeVisible();
+  await expect(page.getByLabel('รอตรวจ 2 ใบ')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'นักศึกษาทดสอบ' })).toBeVisible();
+  await expect(note).toHaveValue('ขอใบตัวจริง');
+
+  // ตรวจจากอีกแท็บแล้ว ใบนั้นหายจากรายการรอตรวจ
+  requests = [{ ...requests[0], status: 'approved' }, leaveRequest];
+  await page.clock.runFor(10_000);
+  await expect(list.getByText('คนที่สอง')).toBeHidden();
+});
+
+test('the home page shows new leave requests without a reload', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  let requests: object[] = [];
+  await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [course] } }));
+  for (const path of [`/courses/${course.id}/sessions?*`, `/courses/${course.id}/schedules`, `/courses/${course.id}/overrides?*`, '/live/sessions?*']) {
+    await page.route(backend + path, (route) => route.fulfill({ json: { data: [] } }));
+  }
+  await page.route(`${backend}/leave-requests/pending`, (route) => route.fulfill({ json: { data: requests } }));
+  await page.clock.install();
+  await page.goto('/');
+  const card = page.getByRole('region', { name: /ใบลารอตรวจ/ });
+  await expect(page.getByRole('heading', { name: 'วันนี้ไม่มีคาบ' })).toBeVisible();
+  await expect(card).toBeHidden();
+  requests = [leaveRequest];
+  await page.clock.runFor(10_000);
+  await expect(card.getByText('นักศึกษาทดสอบ')).toBeVisible();
+});
+
+test('students who upload a timetable appear in the roster without a reload', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  const entry = { ...student, hasLoggedIn: true, faceEnrolled: true, faceImageUrl: null };
+  let roster = [entry];
+  await page.route(`${backend}/courses/${course.id}/students`, (route) => route.fulfill({ json: { data: roster } }));
+  await page.clock.install();
+  await page.goto(`/courses/${course.id}/students`);
+  await expect(page.getByRole('heading', { name: 'นักศึกษา 1 คน' })).toBeVisible();
+  roster = [entry, { ...entry, studentCode: '66000002', fullName: 'คนที่สอง' }];
+  await page.clock.runFor(30_000);
+  await expect(page.getByRole('heading', { name: 'นักศึกษา 2 คน' })).toBeVisible();
+});
