@@ -1,5 +1,7 @@
 import { AppError } from '../common/app-error.js';
-import { parseBoardFaces, parseFacesBody, parseFrameId, readCapturedAt } from './faces-body.js';
+import { parseBoardFaces, parseFrameId, readCapturedAt } from './faces-body.js';
+
+const parseFacesBody = (b: unknown, model: string) => parseBoardFaces(b, model).result;
 
 const unit = (): number[] => Array.from({ length: 512 }, (_, i) => (i === 0 ? 1 : 0));
 const jpegB64 = (size = 100) => {
@@ -37,7 +39,7 @@ const reject = (b: unknown) => {
   throw new Error('ควรถูกปฏิเสธ');
 };
 
-describe('parseFacesBody', () => {
+describe('หน้าที่บอร์ดส่งมา', () => {
   it('body ถูกต้อง 1 หน้า ได้ DetectResult', () => {
     const result = parseFacesBody(body(), 'buffalo_l');
     expect(result.width).toBe(640);
@@ -134,7 +136,6 @@ describe('parseBoardFaces', () => {
     expect(parsed.frameId).toBeNull();
     expect(parsed.preset).toBeNull();
     expect(parsed.flags).toEqual([{ decideOnly: false, smallFace: false }]);
-    expect(parsed.result).toEqual(parseFacesBody(body(), 'buffalo_l'));
   });
 
   it('อ่าน frameId, preset และป้ายต่อหน้าตามลำดับหน้า', () => {

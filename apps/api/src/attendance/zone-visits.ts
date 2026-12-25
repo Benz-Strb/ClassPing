@@ -20,12 +20,6 @@ export interface ZoneVisitSource {
 
 export const ZONE_VISITS = Symbol('ZONE_VISITS');
 
-// ไม่ขอเยี่ยมโซนเลย (เทสต์ e2e)
-export const noZoneVisits: ZoneVisitSource = {
-  due: async () => [],
-  requestFromEntry: () => undefined,
-};
-
 interface SessionVisits {
   startedAt: number;
   // คนที่ขอให้ไปดูจากขาเข้า -> เวลาขาเข้าล่าสุด
