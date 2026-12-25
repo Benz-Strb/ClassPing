@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { LoginTransition } from "@/components/login-transition";
 import { Notifications } from "@/components/notifications";
+import { RETURN_SCRIPT } from "@/lib/login-drop";
 import { Text } from "@/lib/i18n";
 import { LANG_COOKIE } from "@/lib/translate";
 import "./globals.css";
@@ -17,6 +18,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         {/* ใส่โหมดสีกับภาษาก่อนวาดหน้า จะได้ไม่เห็นสีขาวแวบ */}
         <script dangerouslySetInnerHTML={{ __html: `try{if(localStorage.getItem("classping:theme")==="dark")document.documentElement.dataset.theme="dark"}catch{}{const m=/(?:^|; )${LANG_COOKIE}=(en|zh)/.exec(document.cookie);if(m)document.documentElement.lang=m[1]}` }} />
+        <script dangerouslySetInnerHTML={{ __html: RETURN_SCRIPT }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Mitr:wght@400;500;600&display=swap" />

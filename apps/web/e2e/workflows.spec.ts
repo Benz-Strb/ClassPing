@@ -56,6 +56,94 @@ test('shows an actionable error when the login popup is blocked', async ({ page 
   await expect(page.getByText(/เบราว์เซอร์บล็อกหน้าต่างเลือกบัญชี/)).toBeVisible();
 });
 
+// เลือกบัญชีในป๊อปอัปสำเร็จ โดยไม่ต้องเปิด Google จริง
+async function signInByPopup(context: BrowserContext, page: Page) {
+  await page.addInitScript(() => {
+    window.open = () => ({ resizeTo() {}, moveTo() {}, focus() {}, close() {}, location: { replace() {} } }) as unknown as Window;
+  });
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'เข้าสู่ระบบด้วย Google' }).click();
+  await expect(page.getByRole('button', { name: 'กำลังเลือกบัญชี...' })).toBeVisible();
+  await setSession(context, 'teacher');
+  const attempt = (await context.cookies('http://127.0.0.1:3210/auth')).find(({ name }) => name === 'classping-oauth-popup')!.value;
+  await page.evaluate((id) => new BroadcastChannel(`classping-login-${id}`).postMessage({ type: 'classping:oauth', attempt: id }), attempt);
+}
+
+for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]] as const) {
+  test(`the login drop lands on the profile picture and opens the site: ${device}`, async ({ context, page }) => {
+    await page.setViewportSize(viewport);
+    await signInByPopup(context, page);
+    const drop = page.locator('.login-drop');
+    await expect(drop).toHaveAttribute('data-burst', 'true', { timeout: 14_000 });
+    const landed = await drop.evaluate((cover) => {
+      const style = getComputedStyle(cover);
+      return { x: parseFloat(style.getPropertyValue('--burst-x')), y: parseFloat(style.getPropertyValue('--burst-y')) };
+    });
+    await expect(drop).toHaveCount(0);
+    await expect(page).toHaveURL('/');
+    const avatar = (await page.locator(device === 'desktop' ? '.cp-side [data-login-target]' : '.cp-topbar [data-login-target]').boundingBox())!;
+    expect(Math.abs(landed.x - avatar.x - avatar.width / 2)).toBeLessThan(2);
+    expect(Math.abs(landed.y - avatar.y - avatar.height / 2)).toBeLessThan(2);
+    await page.mouse.click(landed.x, landed.y);
+    await expect(page.getByRole('button', { name: 'ออกจากระบบ' })).toBeVisible();
+  });
+}
+
+for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]] as const) {
+  test(`signing out plays the drop backwards into the login logo, without the clock: ${device}`, async ({ context, page }) => {
+    await page.setViewportSize(viewport);
+    await setSession(context, 'teacher');
+    await page.goto('/');
+    const avatar = page.locator(device === 'desktop' ? '.cp-side [data-login-target]' : '.cp-topbar [data-login-target]');
+    await avatar.click();
+    await page.getByRole('button', { name: 'ออกจากระบบ' }).click();
+    await expect(page.locator('.login-drop[data-scene="leave"]')).toBeVisible();
+    const html = page.locator('html');
+    await expect(html).toHaveAttribute('data-returning', 'done');
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.locator('.login-drop')).toHaveCount(0);
+    await expect(page.locator('.signin-clock-intro')).toBeHidden({ timeout: 1 });
+    await expect(page.getByRole('heading', { name: 'ClassPing' }).getByRole('img')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'เข้าสู่ระบบด้วย Google' })).toBeEnabled();
+    expect((await context.cookies()).some(({ name }) => name.startsWith('sb-'))).toBe(false);
+
+    // เปิดหน้าใหม่ตามปกติ ไม่เล่นฉากค้างจากรอบก่อน
+    await page.reload();
+    await expect(html).not.toHaveAttribute('data-returning');
+    await expect(page.locator('.signin-clock-intro')).toBeVisible();
+  });
+}
+
+test('signing out with reduced motion goes straight to login', async ({ context, page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await setSession(context, 'teacher');
+  await page.goto('/');
+  await page.locator('.cp-side [data-login-target]').click();
+  await page.getByRole('button', { name: 'ออกจากระบบ' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.locator('html')).not.toHaveAttribute('data-returning');
+  await expect(page.getByRole('button', { name: 'เข้าสู่ระบบด้วย Google' })).toBeEnabled();
+});
+
+test('the opening clock does not play again when the login button loses focus', async ({ page }) => {
+  await page.goto('/login');
+  const clock = page.locator('.signin-clock-intro');
+  await expect(clock).toBeHidden();
+  const button = page.getByRole('button', { name: 'เข้าสู่ระบบด้วย Google' });
+  await button.focus();
+  await button.blur();
+  await page.waitForTimeout(100);
+  await expect(clock).toBeHidden({ timeout: 1 });
+});
+
+test('signing in with reduced motion opens the site without the drop', async ({ context, page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await signInByPopup(context, page);
+  await expect(page).toHaveURL('/');
+  await expect(page.locator('.login-drop')).toHaveCount(0);
+  await expect(page.locator('.cp-side')).toBeVisible();
+});
+
 test('student web sessions are redirected to login with the app message', async ({ context, page }) => {
   await setSession(context, 'student');
   await page.goto('/leave');

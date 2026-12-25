@@ -14,8 +14,11 @@ function LoginForm() {
   const router = useRouter();
   const transition = useLoginTransition();
   const attempt = useRef<AbortController | null>(null);
+  const logo = useRef<HTMLImageElement>(null);
   const [opening, setOpening] = useState(false);
   useEffect(() => () => attempt.current?.abort(), []);
+  // เพิ่งออกจากระบบมา หยดน้ำพุ่งกลับมาเป็นโลโก้
+  useEffect(() => transition.land(logo.current), [transition]);
   const urlError = useSearchParams().get("error");
   const [loading, setLoading] = useState(false);
   const [signInError, setSignInError] = useState<string | null>(null);
@@ -31,7 +34,7 @@ function LoginForm() {
       const user = await signInWithGooglePopup(controller.signal);
       if (!user || controller.signal.aborted) return;
       setOpening(true);
-      await transition.begin();
+      await transition.enter(logo.current);
       router.replace('/');
       router.refresh();
     } catch (error) {
@@ -59,13 +62,14 @@ function LoginForm() {
         />
         <h1 className="relative m-0">
           <Image
+            ref={logo}
             src="/login/classping-logo.png"
             alt="ClassPing"
             width={116}
             height={116}
             loading="eager"
             unoptimized
-            className="block size-[108px] bg-transparent object-contain drop-shadow-[0_8px_20px_rgba(6,16,28,0.55)] sm:size-[116px]"
+            className="signin-logo block size-[108px] bg-transparent object-contain drop-shadow-[0_8px_20px_rgba(6,16,28,0.55)] sm:size-[116px]"
           />
         </h1>
       </div>

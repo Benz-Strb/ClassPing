@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { setDarkMode, useDarkMode } from "@/lib/theme";
 import type { Me } from "@/lib/types";
 import { Icon } from "./icon";
+import { useLoginTransition } from "./login-transition";
 import { Popover, usePopover } from "./popover";
 import { ProfileAvatar } from "./profile-avatar";
 import { setLang, useLang, useT } from "@/lib/i18n";
@@ -23,6 +24,7 @@ const CLOSE_DELAY_MS = 220;
 export function AccountMenu({ user, className, label, children }: { user: Me; className: string; label?: string; children: ReactNode }) {
   const t = useT();
   const router = useRouter();
+  const transition = useLoginTransition();
   const anchor = useRef<HTMLButtonElement>(null);
   const { open, show, hide, boxRef, keyboard } = usePopover();
   const dark = useDarkMode();
@@ -73,6 +75,8 @@ export function AccountMenu({ user, className, label, children }: { user: Me; cl
 
   async function signOut() {
     setLeaving(true);
+    hide();
+    await transition.leave();
     await supabase.auth.signOut({ scope: "local" });
     router.replace("/login");
   }
