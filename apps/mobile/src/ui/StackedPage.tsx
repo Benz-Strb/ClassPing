@@ -1,13 +1,13 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '../lib/preferences';
 import { AppIcon } from './AppIcon';
 import { BACK_ROW, BarsProvider, useBars } from './Bars';
 import { Arrived } from './motion';
 import { Pressable, Text } from './primitives';
-import { TopBlur } from './TopBlur';
+import { Behind, TopBlur } from './TopBlur';
 import { pageGutter, themed, useTheme } from './theme';
+import { useInsets } from './screen';
 
 // หน้าที่เปิดซ้อนอยู่ในแท็บ ทับเมนูล่างทั้งจอ หัวมีลูกศรกับชื่อหน้าและอยู่กับที่ตลอด
 export function StackedPage({ title, detail, onBack, children }: { title: ReactNode; detail?: ReactNode; onBack: () => void; children: ReactNode }) {
@@ -15,15 +15,16 @@ export function StackedPage({ title, detail, onBack, children }: { title: ReactN
   const styles = useStyles();
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const bars = useBars()!;
+  const page = useRef<ComponentRef<typeof View>>(null);
   const [height, setHeight] = useState(bars.top + BACK_ROW);
   return <View style={styles.root}>
     {/* หน้าเลื่อนเข้ามาทั้งหน้าอยู่แล้ว ข้างในไม่ต้องลอยขึ้นมาซ้ำ */}
-    <BarsProvider {...bars} fixed top={height} bottom={bars.bottom && insets.bottom}><Arrived waited>{children}</Arrived></BarsProvider>
+    <Behind ref={page} style={styles.root}><BarsProvider {...bars} fixed top={height} bottom={bars.bottom && insets.bottom}><Arrived waited>{children}</Arrived></BarsProvider></Behind>
     {/* หน้าที่ซ่อนอยู่วัดได้ 0 ไม่นับ */}
     <View onLayout={({ nativeEvent: { layout } }) => { if (layout.height) setHeight(layout.height); }} style={[styles.header, { paddingTop: bars.top, paddingHorizontal: pageGutter(width) }]}>
-      <TopBlur solid height={height} />
+      <TopBlur solid height={height} behind={page} />
       <Pressable accessibilityLabel={t('ย้อนกลับ')} style={styles.back} onPress={onBack}><AppIcon name="back" size={26} color={colors.ink} /></Pressable>
       <View style={styles.titles}>
         {typeof title === 'string' ? <Text accessibilityRole="header" numberOfLines={2} maxFontSizeMultiplier={1.4} style={styles.title}>{title}</Text> : title}

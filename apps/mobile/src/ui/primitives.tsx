@@ -1,13 +1,14 @@
 import { Children, cloneElement, isValidElement, forwardRef, createContext, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   Text as NativeText, TextInput as NativeTextInput, ScrollView as NativeScrollView, Pressable as NativePressable,
-  ActivityIndicator, Animated, Platform, StyleSheet, useWindowDimensions, type ActivityIndicatorProps, type TextProps, type TextInputProps, type ScrollViewProps, type PressableProps, type NativeScrollEvent, type NativeSyntheticEvent,
+  ActivityIndicator, Animated, Dimensions, Platform, StyleSheet, useWindowDimensions, type ActivityIndicatorProps, type TextProps, type TextInputProps, type ScrollViewProps, type PressableProps, type NativeScrollEvent, type LayoutChangeEvent, type NativeSyntheticEvent, type RefreshControlProps,
 } from 'react-native';
 import { isLoaded } from 'expo-font';
 import { TOP, trackScroll, type BarScroll } from '../lib/scroll-hide';
 import { BACK_ROW, useBars } from './Bars';
 import { MOTION, prefersStill, SETTLE, useReducedMotion, useShown } from './motion';
-import { PullContext } from './pull';
+import { PullContext, usePullRoom } from './pull';
+import { PullSpinner } from './PullSpinner';
 import { layout, pageGutter, themed, useTheme } from './theme';
 import { TypingContext, useReveal, useTyping } from './typing';
 
@@ -83,7 +84,8 @@ export const TextInput = forwardRef<ComponentRef<typeof NativeTextInput>, TextIn
 });
 
 // เลื่อนหน้าแล้วให้เมนูล่างขยับตาม
-function useBarScroll(bars: ReturnType<typeof useBars>) {
+// room คือที่ว่างเหนือเนื้อหาที่ไม่นับเป็นระยะเลื่อน
+function useBarScroll(bars: ReturnType<typeof useBars>, room: number) {
   const place = useRef<BarScroll>(TOP);
   const size = useRef({ content: 0, view: 0 });
   const dragging = useRef(false);
@@ -105,9 +107,9 @@ function useBarScroll(bars: ReturnType<typeof useBars>) {
     onScroll: ({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }: NativeSyntheticEvent<NativeScrollEvent>) => {
       if (!layoutMeasurement.height) return;
       size.current = { content: contentSize.height, view: layoutMeasurement.height };
-      const max = contentSize.height - layoutMeasurement.height;
+      const max = contentSize.height - layoutMeasurement.height - room;
       const last = place.current;
-      place.current = trackScroll(last, contentOffset.y, Math.max(0, max));
+      place.current = trackScroll(last, contentOffset.y - room, Math.max(0, max));
       // หน้าที่เลื่อนได้นิดเดียวไม่ต้องซ่อน
       if (max <= travel) { bars.motion.show(); return; }
       bars.motion.follow(place.current.y - last.y, travel);
@@ -117,7 +119,7 @@ function useBarScroll(bars: ReturnType<typeof useBars>) {
     onScrollEndDrag: () => { dragging.current = false; settle(); },
     // เนื้อหาสั้นลง เช่นหลังกรองรายการ หน้าอาจเลื่อนไม่ได้แล้ว แท็บที่ซ่อนอยู่สูง 0 ไม่นับ
     onContentSizeChange: (_width: number, height: number) => {
-      if (height > 0 && size.current.view && height - size.current.view <= travel) bars.motion.show();
+      if (height > 0 && size.current.view && height - size.current.view - room <= travel) bars.motion.show();
     },
   };
 }
@@ -125,44 +127,61 @@ function useBarScroll(bars: ReturnType<typeof useBars>) {
 // ลากหน้าลงแล้วแป้นพิมพ์หุบตามนิ้ว Android ไม่มีแบบตามนิ้ว จึงหุบทันทีที่เลื่อน
 const DISMISS = Platform.select({ ios: 'interactive', android: 'on-drag', default: 'none' } as const);
 
-export const ScrollView = forwardRef<ComponentRef<typeof NativeScrollView>, ScrollViewProps>(function ScrollView({ contentContainerStyle, style, horizontal, refreshControl, ...props }, ref) {
+export const ScrollView = forwardRef<ComponentRef<typeof NativeScrollView>, ScrollViewProps>(function ScrollView({ contentContainerStyle, style, horizontal, refreshControl, children, ...props }, ref) {
   const styles = useStyles();
+  const { colors } = useTheme();
   const { width } = useWindowDimensions();
   const context = useBars();
   const bars = horizontal ? null : context;
-  const barScroll = useBarScroll(bars);
   const shown = useShown();
   const own = useRef<ComponentRef<typeof NativeScrollView>>(null);
   useImperativeHandle(ref, () => own.current!);
+  const pullRoom = usePullRoom(own, bars && refreshControl ? refreshControl.props as RefreshControlProps : undefined);
+  const { room, y } = pullRoom;
+  const barScroll = useBarScroll(bars, room);
+  const barHandlers: { onScrollBeginDrag?: () => void; onScrollEndDrag?: () => void; onContentSizeChange?: (width: number, height: number) => void } = barScroll && 'onScroll' in barScroll ? barScroll : {};
   const toTop = bars?.toTop ?? 0;
   const topped = useRef(toTop);
   useEffect(() => {
     if (topped.current === toTop) return;
     topped.current = toTop;
-    if (shown) own.current?.scrollTo({ y: 0, animated: !prefersStill() });
-  }, [shown, toTop]);
+    if (shown) own.current?.scrollTo({ y: room, animated: !prefersStill() });
+  }, [room, shown, toTop]);
   const { typing, covered, offset } = useReveal(own, bars?.top ?? 0);
-  const [y] = useState(() => new Animated.Value(0));
   const [head, setHead] = useState(0);
-  const pull = useMemo(() => ({ y, setHead }), [y]);
+  const [tall, setTall] = useState(() => Dimensions.get('screen').height);
+  const pull = useMemo(() => ({ y: pullRoom.pulled, setHead }), [pullRoom.pulled]);
   const scrolled = useRef<ScrollViewProps['onScroll']>(undefined);
   useEffect(() => {
-    scrolled.current = event => { offset.current = event.nativeEvent.contentOffset.y; (barScroll && 'onScroll' in barScroll ? barScroll : props).onScroll?.(event); };
+    scrolled.current = event => { offset.current = event.nativeEvent.contentOffset.y; pullRoom.moved(offset.current); (barScroll && 'onScroll' in barScroll ? barScroll : props).onScroll?.(event); };
   });
   // หัวหน้าต้องตรงกับนิ้วทุกเฟรม ให้ฝั่งเครื่องขยับเอง
   const [follow] = useState(() => Animated.event([{ nativeEvent: { contentOffset: { y } } }], { useNativeDriver: true, listener: (event: NativeSyntheticEvent<NativeScrollEvent>) => scrolled.current?.(event) }));
   const gutter = pageGutter(width);
-  if (horizontal) return <NativeScrollView ref={own} scrollsToTop={false} keyboardShouldPersistTaps="handled" {...props} horizontal style={[styles.scroll, style]} contentContainerStyle={contentContainerStyle} />;
+  if (horizontal) return <NativeScrollView ref={own} scrollsToTop={false} keyboardShouldPersistTaps="handled" {...props} horizontal style={[styles.scroll, style]} contentContainerStyle={contentContainerStyle}>{children}</NativeScrollView>;
   const flat = StyleSheet.flatten(contentContainerStyle);
   const space = (edge: 'paddingTop' | 'paddingBottom') => Number(flat?.[edge] ?? flat?.paddingVertical ?? flat?.padding ?? 0);
   // หน้าที่ซ่อนอยู่ต้องรับรู้ตอนแป้นพิมพ์หุบด้วย ไม่งั้นที่ว่างที่เผื่อไว้จะค้าง
   return <PullContext.Provider value={pull}><TypingContext.Provider value={typing}><Animated.ScrollView ref={own} scrollsToTop={shown} automaticallyAdjustKeyboardInsets keyboardDismissMode={DISMISS} keyboardShouldPersistTaps="handled" {...props} style={[styles.scroll, style]}
     // สีหัวหน้าทับวงหมุนอยู่ ยกวงหมุนขึ้นมาข้างบน
-    refreshControl={refreshControl && bars ? cloneElement(refreshControl, { progressViewOffset: Math.max(head, bars.top), style: styles.spinner }) : refreshControl}
+    refreshControl={room ? undefined : refreshControl && bars ? cloneElement(refreshControl, { progressViewOffset: Math.max(head, bars.top), style: styles.spinner }) : refreshControl}
     scrollEventThrottle={16}
     {...barScroll}
+    {...pullRoom.props}
+    {...(room > 0 && {
+      onLayout: ({ nativeEvent: { layout: box } }: LayoutChangeEvent) => { if (box.height) setTall(box.height); },
+      onScrollBeginDrag: () => { barHandlers.onScrollBeginDrag?.(); pullRoom.events.onScrollBeginDrag(); },
+      onScrollEndDrag: (event: NativeSyntheticEvent<NativeScrollEvent>) => { barHandlers.onScrollEndDrag?.(); pullRoom.events.onScrollEndDrag(event); },
+      onMomentumScrollEnd: pullRoom.events.onMomentumScrollEnd,
+      onContentSizeChange: (wide: number, high: number) => { barHandlers.onContentSizeChange?.(wide, high); pullRoom.place(); },
+    })}
     onScroll={follow}
-    contentContainerStyle={[styles.content, contentContainerStyle, { paddingHorizontal: gutter }, bars && { paddingTop: space('paddingTop') + bars.top, paddingBottom: space('paddingBottom') + bars.bottom }, covered > 0 && { paddingBottom: space('paddingBottom') + covered }]} /></TypingContext.Provider></PullContext.Provider>;
+    contentContainerStyle={[styles.content, contentContainerStyle, { paddingHorizontal: gutter }, bars && { paddingTop: space('paddingTop') + bars.top + room, paddingBottom: space('paddingBottom') + bars.bottom }, covered > 0 && { paddingBottom: space('paddingBottom') + covered },
+      // หน้าสั้นก็ต้องเลื่อนพ้นที่ว่างได้
+      room > 0 && { minHeight: tall + room }]}>
+    {children}
+    {pullRoom.opened && <Animated.View pointerEvents="none" style={[styles.pulling, { top: Math.max(head, (bars?.top ?? 0) + room) - room / 2 - 14 }, pullRoom.middle]}><PullSpinner y={y} refreshing={!!refreshControl?.props.refreshing} color={String(refreshControl?.props.tintColor ?? colors.action)} /></Animated.View>}
+  </Animated.ScrollView></TypingContext.Provider></PullContext.Provider>;
 });
 
 const useStyles = themed(({ colors }) => StyleSheet.create({
@@ -174,5 +193,6 @@ const useStyles = themed(({ colors }) => StyleSheet.create({
   input: { minHeight: layout.target, color: colors.ink, backgroundColor: colors.surface, borderRadius: 12, fontSize: 16, lineHeight: 24, paddingHorizontal: 12 },
   scroll: { minWidth: 0 },
   spinner: { zIndex: 1 },
+  pulling: { position: 'absolute', left: 0, right: 0, zIndex: 2 },
   content: { flexGrow: 1, width: '100%', maxWidth: layout.content, alignSelf: 'center' },
 }));

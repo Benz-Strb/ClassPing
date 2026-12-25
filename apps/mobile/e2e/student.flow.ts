@@ -526,6 +526,8 @@ test.describe('ท่าทางบนมือถือ', () => {
     await expect.poll(async () => (await title.boundingBox())!.x).toBeLessThan(70);
     await expect(bar).not.toBeInViewport();
     await expect(text(page, 'ประวัติเข้าเรียน')).toBeAttached();
+    // รอหน้าเลื่อนเข้ามาจนนิ่งก่อนค่อยจำตำแหน่ง
+    await page.waitForTimeout(500);
     const at = await title.boundingBox();
     await scroll(400);
     await page.waitForTimeout(500);

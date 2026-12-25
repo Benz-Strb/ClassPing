@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, BackHandler, Easing, Platform, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { setLang, useLang, useT } from '../lib/preferences';
 import { LANGUAGES, type Lang } from '../lib/translate';
 import { AppIcon } from './AppIcon';
 import { Pressable, Text } from './primitives';
 import { TextSwap } from './TextSwap';
+import { useInsets } from './screen';
 
 const SHORT: Record<Lang, string> = { th: 'TH', en: 'EN', zh: '中' };
 
@@ -13,7 +13,7 @@ const SHORT: Record<Lang, string> = { th: 'TH', en: 'EN', zh: '中' };
 export function LanguageMenu({ reduced, disabled }: { reduced: boolean; disabled: boolean }) {
   const t = useT();
   const lang = useLang();
-  const { top, right } = useSafeAreaInsets();
+  const { top, right } = useInsets();
   const [wanted, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const open = wanted && !disabled;

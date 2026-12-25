@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
 import { Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { SvgXml } from 'react-native-svg';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -13,6 +12,7 @@ import { TopBlur } from '../ui/TopBlur';
 import { dayOf, WEEKDAYS, WEEKDAYS_SHORT, weekdayOf } from '../lib/agenda';
 import { buildTimetableGrid, roomLabel, weekDays, type TimetableEntry } from '../lib/timetable-grid';
 import { useT } from '../lib/preferences';
+import { useInsets } from '../ui/screen';
 
 export function TimetableGrid({ rows, identity }: { rows: TimetableEntry[]; identity?: { fullName: string; studentId: string } }) {
   const t = useT();
@@ -26,7 +26,7 @@ export function TimetableGrid({ rows, identity }: { rows: TimetableEntry[]; iden
   const [open, setOpen] = useState(false);
   useCover(open);
   const [previewBounds, setPreviewBounds] = useState({ width: 1, height: 1 });
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const [headingHeight, setHeadingHeight] = useState(insets.top + 60);
   const today = weekdayOf(dayOf(Date.now()));
   // รูปสำหรับบันทึกต้องอยู่บนจอถึงจะสร้างได้ ย่อให้พอดีแล้ววางไว้หลังรายการ

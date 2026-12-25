@@ -12,6 +12,8 @@ export const NAV_EASE = Easing.bezier(0.22, 1, 0.36, 1);
 export const FLOW = { duration: 250, easing: Easing.bezier(0.36, 0.04, 0.19, 1) };
 export const GLIDE = Easing.bezier(0.45, 0, 0.15, 1);
 const DISTANCE = 28;
+// Android เปิดหน้าต่างของ Modal ช้ากว่าเนื้อหาข้างใน ขยับก่อนหน้าต่างขึ้นจะมองไม่เห็น ต้องรอ onShow
+export const ON_SCREEN = Platform.OS !== 'android';
 
 let reduced = true;
 let watching = false;

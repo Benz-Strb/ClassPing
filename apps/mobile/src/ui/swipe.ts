@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Animated, Dimensions, PanResponder, Platform } from 'react-native';
+import { Animated, Dimensions, PanResponder } from 'react-native';
 import { goesBack, isSideways, speedAt, startsBack, startsTurn, turnOf } from '../lib/swipe';
 import { give } from '../lib/tab-drag';
 import { MOTION, SETTLE, useReducedMotion } from './motion';
@@ -21,16 +21,14 @@ function glide(value: Animated.Value, to: number, speed: number, still: boolean,
     .start(({ finished }) => { if (finished) done?.(); });
 }
 
-// ปัดซ้ายขวาเปลี่ยนวันหรือเดือน เนื้อหาขยับตามนิ้วเล็กน้อย สุดทางแล้วจะฝืน
-export function useTurn({ behind = false, can, onTurn }: {
-  // อยู่ในหน้าหลัก ไม่ใช่ในแผ่นที่เปิดทับ
-  behind?: boolean;
+// ปัดซ้ายขวาเปลี่ยนเดือนในแผ่นที่เปิดทับ เนื้อหาขยับตามนิ้วเล็กน้อย สุดทางแล้วจะฝืน
+export function useTurn({ can, onTurn }: {
   can: (by: -1 | 1) => boolean;
   onTurn: (by: -1 | 1) => void;
 }) {
   const still = useReducedMotion();
-  const live = useRef({ behind, can, onTurn, still });
-  useLayoutEffect(() => { live.current = { behind, can, onTurn, still }; });
+  const live = useRef({ can, onTurn, still });
+  useLayoutEffect(() => { live.current = { can, onTurn, still }; });
   const [turn] = useState(() => {
     const x = new Animated.Value(0);
     let moved = 0;
@@ -38,10 +36,19 @@ export function useTurn({ behind = false, can, onTurn }: {
       if (live.current.still) x.setValue(0);
       else Animated.timing(x, { toValue: 0, duration: MOTION.release, easing: SETTLE, useNativeDriver: true }).start();
     };
+    let turning = false;
+    const starts = (startX: number, dx: number, dy: number) => { turning = startsTurn(startX, Dimensions.get('window').width, dx, dy); return turning; };
     const pan = PanResponder.create({
-      onMoveShouldSetPanResponder: (_event, { moveX, dx, dy }) => !(live.current.behind && covers) && startsTurn(moveX - dx, Dimensions.get('window').width, dx, dy),
-      onPanResponderMove: (_event, { dx }) => { moved = Date.now(); x.setValue(live.current.can(dx < 0 ? 1 : -1) ? give(dx, 90) : 0); },
+      // Modal รับการแตะที่ว่างไปก่อน ปัดจากวันที่กดไม่ได้จะไม่มาถึงตรงนี้ จึงรับไว้ตั้งแต่แตะ
+      onStartShouldSetPanResponder: () => { turning = false; return true; },
+      onShouldBlockNativeResponder: () => turning,
+      onMoveShouldSetPanResponder: (_event, { moveX, dx, dy }) => starts(moveX - dx, dx, dy),
+      onPanResponderMove: (_event, { x0, dx, dy }) => {
+        if (!turning && !starts(x0, dx, dy)) return;
+        moved = Date.now(); x.setValue(live.current.can(dx < 0 ? 1 : -1) ? give(dx, 90) : 0);
+      },
       onPanResponderRelease: (_event, { dx, vx }) => {
+        if (!turning) return;
         const by = turnOf(dx, speedAt(vx, Date.now() - moved));
         if (by && live.current.can(by)) {
           live.current.onTurn(by);
@@ -51,14 +58,14 @@ export function useTurn({ behind = false, can, onTurn }: {
         rest();
       },
       onPanResponderTerminate: rest,
-      onPanResponderTerminationRequest: () => false,
+      onPanResponderTerminationRequest: () => !turning,
     });
     return { x, handlers: pan.panHandlers };
   });
   return turn;
 }
 
-// ปัดขวาจากตรงไหนของหน้าก็ได้เพื่อย้อนกลับ ทั้งหน้าเลื่อนตามนิ้ว Android มีท่านี้ในเครื่องอยู่แล้ว
+// ปัดขวาจากตรงไหนของหน้าก็ได้เพื่อย้อนกลับ ทั้งหน้าเลื่อนตามนิ้ว ส่วนปัดจากขอบจอของ Android เครื่องจัดการเอง
 export function useBackSwipe({ enabled, width, page, onStart, onBack }: {
   enabled: boolean;
   width: number;
@@ -101,7 +108,7 @@ export function useBackSwipe({ enabled, width, page, onStart, onBack }: {
     };
     const pan = PanResponder.create({
       onMoveShouldSetPanResponder: (_event, { dx, dy }) => {
-        if (Platform.OS === 'android' || !live.current.enabled || arriving || covers || !startsBack(dx, dy)) return false;
+        if (!live.current.enabled || arriving || covers || !startsBack(dx, dy)) return false;
         // ปัดซ้ำก่อนหน้าไหลจบ ไปให้ถึงก่อนแล้วค่อยรับการปัดนี้กับหน้าใหม่
         if (leaving) { leaving(); return false; }
         return true;

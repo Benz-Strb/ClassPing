@@ -6,6 +6,7 @@ import { changeLook } from './LookChange';
 import { useSlide } from './motion';
 import { Pressable, Text } from './primitives';
 import { themed, useTheme } from './theme';
+import { measureOnScreen } from './screen';
 
 const TRAVEL = 20;
 
@@ -15,7 +16,7 @@ export function DarkModeSwitch() {
   const t = useT();
   const dark = useScheme() === 'dark';
   const track = useRef<ComponentRef<typeof View>>(null);
-  const toggle = () => track.current?.measureInWindow((x, y, width, height) => changeLook({ scheme: dark ? 'light' : 'dark' }, { x: x + width / 2, y: y + height / 2 }));
+  const toggle = () => track.current && measureOnScreen(track.current, (x, y, width, height) => changeLook({ scheme: dark ? 'light' : 'dark' }, { x: x + width / 2, y: y + height / 2 }));
   const slide = useSlide(dark ? 1 : 0);
   return <Pressable still accessibilityRole="switch" accessibilityLabel={t('โหมดมืด')} accessibilityState={{ checked: dark }} onPress={toggle} style={styles.row}>
     <AppIcon name="moon" size={18} color={colors.muted} />

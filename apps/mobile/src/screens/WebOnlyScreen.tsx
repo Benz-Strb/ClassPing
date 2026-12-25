@@ -1,5 +1,4 @@
 import { StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { webOnlyMessage } from '../lib/access';
 import type { FaceStatus, Me } from '../lib/types';
 import { BarsProvider, useHidingBars } from '../ui/Bars';
@@ -8,6 +7,7 @@ import { TopBlur } from '../ui/TopBlur';
 import { themed } from '../ui/theme';
 import { AccountScreen } from './AccountScreen';
 import { useT } from '../lib/preferences';
+import { useInsets } from '../ui/screen';
 
 interface Props {
   me: Me;
@@ -21,7 +21,7 @@ interface Props {
 export function WebOnlyScreen({ me, face, onEnroll, onSignOut }: Props) {
   const t = useT();
   const styles = useStyles();
-  const { top } = useSafeAreaInsets();
+  const { top } = useInsets();
   const bars = useHidingBars();
   const canEnroll = !!onEnroll && !!face && !face.complete;
   const banner = (me.role === 'student' || canEnroll) && <View style={styles.banner}>

@@ -1,7 +1,7 @@
 import { FixedScheme, themes } from '../ui/theme';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, ActivityIndicator, AppState, Animated, Easing, Image, Platform, StyleSheet, View } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { classPingLogo, LoginClockIntro } from '../ui/LoginClockIntro';
 import { Pressable, ScrollView, Text } from '../ui/primitives';
@@ -16,6 +16,7 @@ import { LoginDropScene } from '../ui/LoginDropScene';
 import { LanguageMenu } from '../ui/LanguageMenu';
 import { TextSwap } from '../ui/TextSwap';
 import { useLang, useT } from '../lib/preferences';
+import { useInsets } from '../ui/screen';
 
 // หน้าเข้าสู่ระบบมีสีของตัวเอง ใช้เหมือนกันทั้งสองโหมด
 const { colors } = themes.light;
@@ -32,7 +33,7 @@ interface Props {
 export function LoginScreen({ error: initialError, drop, preparing = false }: Props) {
   const t = useT();
   const lang = useLang();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const [signingIn, setLoading] = useState(false);
   const loading = signingIn || !!drop;
   const [error, setError] = useState(initialError);

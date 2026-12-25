@@ -1,9 +1,8 @@
 import { layout, themed } from '../ui/theme';
-import { startTransition, useEffect, useRef, useState } from 'react';
-import { Animated, AppState, BackHandler, Keyboard, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { startTransition, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Animated, AppState, BackHandler, Keyboard, StyleSheet, View } from 'react-native';
 import { Pressable, Text } from '../ui/primitives';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { FaceStatus, Me } from '../lib/types';
 import { TimetableScreen } from './TimetableScreen';
 import { CoursesScreen } from './CoursesScreen';
@@ -12,7 +11,8 @@ import { UploadScreen } from './UploadScreen';
 import { LeaveScreen } from './LeaveScreen';
 import { AccountScreen } from './AccountScreen';
 import { StudentTabBar, TABS, tabBarSpace } from '../ui/StudentTabBar';
-import { TopBlur } from '../ui/TopBlur';
+import { Behind, TopBlur } from '../ui/TopBlur';
+import { useInsets, useScreenSize } from '../ui/screen';
 import { BarsProvider, useHidingBars } from '../ui/Bars';
 import { Covered, Scene, SceneDragContext, useDirection } from '../ui/motion';
 import { useBackSwipe, useTabSwipe } from '../ui/swipe';
@@ -65,8 +65,9 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
     });
     return () => { left = true; };
   }, []);
-  const { width, height } = useWindowDimensions();
-  const { top, bottom } = useSafeAreaInsets();
+  const pages = useRef<ComponentRef<typeof View>>(null);
+  const { width, height } = useScreenSize();
+  const { top, bottom } = useInsets();
   const wide = width >= layout.tablet || width >= 600 && width > height;
   const bars = useHidingBars();
   const tabHeight = tabBarSpace(bottom);
@@ -160,7 +161,7 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
 
   return <SceneDragContext.Provider value={scene}><View style={[styles.root, wide && styles.wide]}>
     <View style={[styles.main, wide && { paddingBottom: bottom }]}>
-      <BarsProvider top={top} bottom={wide ? 0 : tabHeight} motion={bars} toTop={toTop}><View style={styles.scenes} {...tabSwipe.handlers}><View style={styles.scenes} {...swipe.handlers}>
+      <Behind ref={pages} style={styles.scenes}><BarsProvider top={top} bottom={wide ? 0 : tabHeight} motion={bars} toTop={toTop}><View style={styles.scenes} {...tabSwipe.handlers}><View style={styles.scenes} {...swipe.handlers}>
       {TABS.map(({ key }) => visited.has(key) && <Scene key={key} shown={tab === key && (key === 'courses' || key === 'leave' || !opened[key])} from={from} side={key === 'courses' || key === 'leave' || !opened[key] ? sideOf(key) : 0} layer={tab === key && !!opened[key] && 'under'}>
         {key === 'home' && <TimetableScreen active={tab === 'home'} wide={wide} refreshTick={focusTick} banner={enrollBanner} onOpenCourse={course => show({ course })} onOpenCourses={() => move({ ...close(place, 'courses'), tab: 'courses' })} onOpenAccount={() => move(goTo(place, 'account'))} onUpload={() => show('upload')} />}
         {key === 'courses' && <CoursesScreen active={tab === 'courses'} refreshTick={focusTick} opened={courseAt(place, 'courses')} onOpen={course => show({ course })} onBack={back} onReplace={course => replace('courses', course)} onOpenAccount={() => move(goTo(place, 'account'))} onEnrollmentChanged={refresh} />}
@@ -169,9 +170,9 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
       </Scene>)}
       {homeCourse && <Scene key={JSON.stringify(homeCourse)} shown={tab === 'home'} from={from} side={sideOf('home')} layer="over"><CourseDetail onBack={back} course={homeCourse} active={tab === 'home'} refreshTick={focusTick} onReplace={course => replace('home', course)} onEnrollmentChanged={refresh} /></Scene>}
       {uploaded && <Scene shown={opened[tab] === 'upload'} from={from} side={uploadSide ? sideOf(uploadSide) : 0} layer="over"><UploadScreen onBack={back} onImported={refresh} working={uploading} /></Scene>}
-      </View></View></BarsProvider>
+      </View></View></BarsProvider></Behind>
       {!!opened[tab] && <PageEdge drag={swipe.scene.drag} />}
-      <Covered><TopBlur height={top} /></Covered>
+      <Covered><TopBlur height={top} behind={pages} /></Covered>
     </View>
     <StudentTabBar me={me} tab={landing ?? tab} wide={wide} top={top} bottom={bottom} bars={bars} covered={!!opened[tab]} onNavigate={navigate} />
   </View></SceneDragContext.Provider>;

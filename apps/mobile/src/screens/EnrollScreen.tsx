@@ -4,7 +4,6 @@ import { themed, useTheme, themes } from '../ui/theme';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Linking, ScrollView as NativeScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable, Text } from '../ui/primitives';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -13,6 +12,7 @@ import { discardCached, uploadPose, verifyIdentity, type CardImage } from '../li
 import { nextShotDelay } from '../lib/enroll-pace';
 import type { FaceStatus, Pose } from '../lib/types';
 import { useT } from '../lib/preferences';
+import { useInsets } from '../ui/screen';
 
 const POSES: Pose[] = ['front', 'left', 'right', 'up', 'down'];
 
@@ -76,7 +76,7 @@ export function EnrollScreen({
   const t = useT();
   const styles = useStyles();
   const { colors, workspace } = useTheme();
-  const { top } = useSafeAreaInsets();
+  const { top } = useInsets();
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
   const window = useWindowDimensions();
