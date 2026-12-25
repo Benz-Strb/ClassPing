@@ -138,7 +138,14 @@ export class EnrollmentService {
       rows.find((r) => r.pose === 'front'),
     );
     await this.removeQuietly(await this.repo.deleteByUser(user.id, 'front'));
-    await this.users.setIdentity(user.id, score, readStudyInfo(text.lines, user.studentId!));
+    const { fullNameTh, fullNameEn, faculty, major } = readStudyInfo(text.lines, user.studentId!);
+    // ชื่อไทยที่มีอยู่แล้วใช้เทียบใบรับรองแพทย์ ชื่ออังกฤษจากบัตรไม่เขียนทับ
+    const keepThai = /[\u0E00-\u0E7F]/.test(user.fullName ?? '');
+    await this.users.setIdentity(user.id, score, {
+      fullName: fullNameTh ?? (keepThai ? null : (fullNameEn ?? null)),
+      faculty,
+      major,
+    });
     return { done: ['front'], complete: false, verified: true };
   }
 

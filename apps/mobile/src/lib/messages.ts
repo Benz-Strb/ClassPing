@@ -221,7 +221,7 @@ export const MESSAGES: Messages = {
   "ดูรายละเอียด {0}": ["View {0}", "查看 {0}"],
   "วันนี้ไม่มีคาบเรียนหรือสอบ": ["No classes or exams today", "今天没有课程或考试"],
   "เปิดบัตรนักศึกษาออนไลน์ในแอปของมหาวิทยาลัย": ["Open your online student card in the university app", "在学校应用中打开电子学生证"],
-  "จับภาพหน้าจอทั้งใบ ต้องเห็นรหัส รูป และวันที่ด้านล่างรูป": ["Take a screenshot of the whole card. The ID, photo and the date under the photo must be visible.", "截取整张学生证，须能看到学号、照片和照片下方的日期"],
+  "จับภาพหน้าจอให้เห็นตั้งแต่รหัสจนถึงวันออกบัตรด้านล่าง ใช้บัตรภาษาไทยหรืออังกฤษก็ได้": ["Take a screenshot that shows the card from the ID down to the issue date. The Thai or English card is fine.", "截图须包含从学号到下方发证日期的整张学生证，泰文版或英文版均可"],
   "กดเลือกภาพด้านล่าง แล้วสแกนหน้าต่อ": ["Choose the image below, then continue to the face scan", "在下方选择图片，然后继续扫描人脸"],
   "เปิดภาพไม่สำเร็จ ลองเลือกใหม่อีกครั้ง": ["Couldn't open the image. Please choose again.", "无法打开图片，请重新选择"],
   "ยืนยันบัตรนักศึกษา": ["Verify student card", "验证学生证"],

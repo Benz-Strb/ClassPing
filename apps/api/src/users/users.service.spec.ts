@@ -224,12 +224,12 @@ describe('UsersService.setIdentity', () => {
   it('ชื่อไทยจากบัตรเขียนทับชื่อจาก Google รีเซ็ตแล้วชื่อยังอยู่ อ่านไม่ได้คงชื่อเดิม', async () => {
     const { db, rows } = fakeDb([{ ...row, full_name: 'Natthawut Nadon' }]);
     const users = new UsersService(db, config());
-    await users.setIdentity('u1', 0.52, { fullNameTh: null, faculty: null, major: null });
+    await users.setIdentity('u1', 0.52, { fullName: null, faculty: null, major: null });
     expect(rows.get('u1')!.full_name).toBe('Natthawut Nadon');
-    await users.setIdentity('u1', 0.52, { fullNameTh: 'ณัฐวุฒิ นาดอน', faculty: null, major: null });
-    expect(rows.get('u1')!.full_name).toBe('ณัฐวุฒิ นาดอน');
+    await users.setIdentity('u1', 0.52, { fullName: 'สมชาย ใจดี', faculty: null, major: null });
+    expect(rows.get('u1')!.full_name).toBe('สมชาย ใจดี');
     await users.setIdentity('u1', null);
-    expect(rows.get('u1')!.full_name).toBe('ณัฐวุฒิ นาดอน');
+    expect(rows.get('u1')!.full_name).toBe('สมชาย ใจดี');
   });
 
   it('ส่ง null ล้างการยืนยัน', async () => {
