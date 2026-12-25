@@ -52,7 +52,7 @@ function LoadState({ error, retry }: { error: boolean; retry: () => void }) {
   );
 }
 
-// คาบของสัปดาห์ที่เลือก สัปดาห์ที่ผ่านไปแล้วไม่ต้องใช้ตารางประจำ
+// คาบของสัปดาห์นี้ วันอาทิตย์ไม่เหลือวันข้างหน้าแล้ว ไม่ต้องใช้ตารางประจำ
 function useWeek(courses: Course[] | null, monday: string, today: string) {
   const [weeks, setWeeks] = useRemembered<Record<string, WeekItem[]>>("weeks");
   const [failed, setFailed] = useState<string | null>(null);
@@ -90,18 +90,12 @@ export function TeacherHome() {
   const t = useT();
   const [now, setNow] = useState(() => Date.now());
   const today = bangkokDate(new Date(now));
-  // ไม่ได้เลือกสัปดาห์เองคือสัปดาห์นี้ เปิดค้างข้ามสัปดาห์แล้วเลื่อนตาม
-  const [chosenMonday, setChosenMonday] = useState<string | null>(null);
-  const thisMonday = mondayOf(today);
-  const monday = chosenMonday ?? thisMonday;
-  const setMonday = (next: string) => setChosenMonday(next === thisMonday ? null : next);
-  const [picked, setPicked] = useState<string | null>(null);
+  const monday = mondayOf(today);
   const courses = useHomeResource<Course[]>("/courses");
   const live = useHomeResource<LiveSession[]>(`/live/sessions?date=${today}`);
   const leave = useHomeResource<LeaveRequest[]>("/leave-requests/pending");
   const setLeave = leave.setData;
-  const week = useWeek(monday === thisMonday ? null : courses.data, monday, today);
-  const current = useWeek(courses.data, thisMonday, today);
+  const week = useWeek(courses.data, monday, today);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30_000);
@@ -122,48 +116,35 @@ export function TeacherHome() {
       title: session.title, onDate: today, startsAt: session.startsAt, endsAt: session.endsAt, roomName: session.roomName, cancelled: false,
     })),
   ].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-  const thisWeek = withDuties(current.items ?? []);
-  const shown = monday === thisMonday ? thisWeek : week.items ?? [];
+  const thisWeek = withDuties(week.items ?? []);
   const todays = thisWeek.filter((item) => item.onDate === today && item.sessionId && !item.cancelled);
   const ended = (item: WeekItem) => now >= Date.parse(item.endsAt);
-  const focus = todays.find((item) => item.sessionId === picked)
-    ?? todays.find((item) => now >= Date.parse(item.startsAt) && !ended(item))
+  const focus = todays.find((item) => now >= Date.parse(item.startsAt) && !ended(item))
     ?? todays.findLast(ended)
     ?? todays[0]
     ?? null;
   const next = thisWeek.find((item) => !item.cancelled && Date.parse(item.startsAt) > now);
-  const sunday = addDays(monday, 6);
-  const range = sunday.slice(0, 7) === monday.slice(0, 7)
-    ? `${Number(monday.slice(8))}–${formatDay(sunday).split(" ").slice(1).join(" ")}`
-    : `${formatDay(monday).split(" ").slice(1).join(" ")} – ${formatDay(sunday).split(" ").slice(1).join(" ")}`;
-  const ready = courses.data && (courses.data.length === 0 || current.items);
+  const ready = courses.data && (courses.data.length === 0 || week.items);
 
   return (
     <main aria-label={t("วันนี้")}>
       <header className="cp-band grid gap-3">
-        <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <h1><time dateTime={today}>{t(formatLongDay(today))}</time></h1>
-          <div className="flex items-center gap-2">
-            <button type="button" aria-label={t("สัปดาห์ก่อน")} className={ui.arrow} onClick={() => setMonday(addDays(monday, -7))}><Icon name="left" /></button>
-            <button type="button" className="min-w-30 rounded-xl px-2 text-center font-normal whitespace-nowrap hover:bg-cp-raise/45 disabled:opacity-100 disabled:hover:bg-transparent" disabled={monday === thisMonday} data-tip={monday === thisMonday ? undefined : t("กลับสัปดาห์นี้")} onClick={() => setMonday(thisMonday)}>{t(range)}</button>
-            <button type="button" aria-label={t("สัปดาห์ถัดไป")} className={ui.arrow} onClick={() => setMonday(addDays(monday, 7))}><Icon name="right" /></button>
-          </div>
-        </div>
+        <h1><time dateTime={today}>{t(formatLongDay(today))}</time></h1>
         {courses.error && <LoadState {...courses} />}
-        {!courses.data && courses.error ? null : !ready || (monday !== thisMonday && !week.items) ? (
-          <Skeleton label={t("กำลังโหลดตาราง...")}><WeekGrid loading items={[]} monday={monday} today={today} now={now} selected={null} onSelect={setPicked} /></Skeleton>
+        {!courses.data && courses.error ? null : !ready ? (
+          <Skeleton label={t("กำลังโหลดตาราง...")}><WeekGrid loading items={[]} monday={monday} today={today} now={now} /></Skeleton>
         ) : courses.data?.length === 0 && thisWeek.length === 0 ? (
           <div className="pb-1">
             <p className="text-cp-on-band">{t("ยังไม่มีวิชาที่สอน")}</p>
             <Link href="/courses" className={`${ui.btnPrimary} mt-3`}>{t("เพิ่มวิชา")}</Link>
           </div>
         ) : (
-          <WeekGrid items={shown} monday={monday} today={today} now={now} selected={focus?.sessionId ?? null} onSelect={setPicked} />
+          <WeekGrid items={thisWeek} monday={monday} today={today} now={now} />
         )}
-        {(week.failed || current.failed) && (
+        {week.failed && (
           <p className="flex flex-wrap items-center gap-2 text-cp-danger">
             {t("โหลดตารางไม่ครบทุกวิชา")}
-            <button type="button" className={ui.btnSecondarySm} onClick={() => { week.retry(); current.retry(); }}>{t("ลองใหม่")}</button>
+            <button type="button" className={ui.btnSecondarySm} onClick={week.retry}>{t("ลองใหม่")}</button>
           </p>
         )}
       </header>

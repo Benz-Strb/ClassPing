@@ -76,9 +76,6 @@
   --color-cp-pending: #1d3650;
   --color-cp-unseen: #c3d0dc;
   --color-cp-photo: #7e90a3;
-  --color-cp-tint-sky: #cfe2f3;
-  --color-cp-tint-mint: #cde7e3;
-  --color-cp-tint-peach: #f2dfd3;
 
   --shadow-cp-sm: var(--cp-card-edge);
   --shadow-cp-card: var(--cp-card-edge);
@@ -124,6 +121,18 @@
   --color-green-600: #1f5c94;
   --color-green-700: #1f5c94;
   --color-green-800: #1d3650;
+}
+
+/* สีประจำวิชา เลือกตอนเปิดเว็บ จึงต้องเก็บไว้ทุกสี */
+@theme static {
+  --color-cp-tint-sky: #cfe2f3;
+  --color-cp-tint-mint: #cde7e3;
+  --color-cp-tint-sage: #dbe8c9;
+  --color-cp-tint-sand: #f0e8c6;
+  --color-cp-tint-peach: #f2dfd3;
+  --color-cp-tint-rose: #f3dae0;
+  --color-cp-tint-lilac: #dfdcf3;
+  --color-cp-tint-steel: #c9d3e2;
 }
 
 /* โหมดมืด ฟ้าตอนกลางคืน ไล่จากหัวหน้าลงมาเป็นพื้นเข้ม */
@@ -177,7 +186,12 @@
   --color-cp-bone-light: #2f3a4d;
   --color-cp-tint-sky: #1f4175;
   --color-cp-tint-mint: #17504a;
+  --color-cp-tint-sage: #3a4c22;
+  --color-cp-tint-sand: #4d431c;
   --color-cp-tint-peach: #5e3a2c;
+  --color-cp-tint-rose: #5a2d3d;
+  --color-cp-tint-lilac: #413a6b;
+  --color-cp-tint-steel: #37455f;
 }
 [data-theme=dark] .app-content { background: linear-gradient(var(--color-cp-band), var(--color-cp-bg) 460px) local; }
 [data-theme=dark] .cp-band::before { content: none; }
@@ -461,47 +475,53 @@
 .cp-rows > li:first-child { border-top: 0; }
 .cp-rows > li:last-child { padding-bottom: 0; }
 
-/* ตารางสอนทั้งสัปดาห์บนแถบฟ้า */
-.cp-week { display: grid; gap: 5px; }
-.cp-week-hours, .cp-day { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; }
-.cp-week-hours { height: 24px; font-size: 13px; color: var(--color-cp-on-band); font-variant-numeric: tabular-nums; }
-.cp-week-hours > div { position: relative; height: 24px; }
-.cp-week-hours > div > span { position: absolute; }
-.cp-day h3 { font-family: var(--font-sans); font-size: 15px; font-weight: 400; color: var(--color-cp-on-band); white-space: nowrap; }
-.cp-day[data-today=true] h3 { font-size: 16px; font-weight: 600; color: var(--color-cp-ink); }
-.cp-track { position: relative; height: calc(40px * var(--rows)); border-radius: 12px; background: rgb(from var(--color-cp-raise) r g b / .24); }
-.cp-day[data-today=true] .cp-track { height: calc(62px * var(--rows)); background: rgb(from var(--color-cp-raise) r g b / .5); }
-.cp-track > i { position: absolute; inset-block: 0; width: 1px; background: rgb(from var(--color-cp-on-band) r g b / .2); }
-.cp-track > i:first-child { display: none; }
-.cp-track > b { position: absolute; z-index: 1; inset-block: -4px; width: 2px; background: var(--color-cp-absent); }
-.cp-block { position: absolute; z-index: 2; min-height: 0; display: flex; align-items: center; column-gap: 7px; padding: 0 10px; overflow: hidden; border-radius: 12px; background: var(--color-cp-raise); color: var(--color-cp-ink); font-weight: 400; font-size: 13px; line-height: 1.5; text-align: left; text-decoration: none; white-space: nowrap; }
-.cp-block strong { font-weight: 600; font-size: 14px; }
-.cp-block .when { color: var(--color-cp-on-band); font-variant-numeric: tabular-nums; }
-.cp-block .state { font-size: 13px; color: var(--color-cp-muted); }
-.cp-block:hover { background: var(--color-cp-hover); }
+/* ตารางสอนหนึ่งสัปดาห์ หน้าตาเดียวกับภาพตารางเรียนรายสัปดาห์ */
+.cp-week { --label: 88px; container-type: inline-size; overflow: hidden; border-radius: 18px; background: var(--color-cp-surface); box-shadow: var(--shadow-cp-card); font-variant-numeric: tabular-nums; }
+.cp-week-hours { display: grid; grid-template-columns: repeat(var(--hours), minmax(0, 1fr)); padding-left: var(--label); font-size: 12px; color: var(--color-cp-ink); }
+.cp-week-hours > div { container-type: inline-size; height: 28px; background: var(--color-cp-band); }
+.cp-week-hours > div:nth-child(even) { background: var(--color-cp-selected); }
+.cp-week-hours p { display: flex; align-items: center; justify-content: center; gap: .3em; height: 100%; white-space: nowrap; }
+.cp-day { display: grid; grid-template-columns: var(--label) minmax(0, 1fr); border-top: 1px solid var(--color-cp-surface); }
+.cp-day:nth-child(odd) { background: var(--color-cp-surface-subtle); }
+.cp-day h3 { display: flex; align-items: center; justify-content: center; font-family: var(--font-sans); font-size: 14px; line-height: 1.4; font-weight: 500; color: var(--color-cp-ink); background: var(--color-cp-band); white-space: nowrap; }
+.cp-day:nth-child(odd) h3 { background: var(--color-cp-selected); }
+.cp-day[data-today=true] h3 { background: var(--color-cp-action); color: var(--color-cp-on-action); }
+.cp-track { position: relative; height: calc(42px * var(--rows)); margin-block: 3px; }
+.cp-day[data-empty=true] .cp-track { height: 24px; }
+.cp-track::before { content: ''; position: absolute; inset: -3px 0; background: repeating-linear-gradient(90deg, var(--color-cp-border) 0 1px, transparent 1px calc(100% / var(--hours))); }
+.cp-track > i { position: absolute; z-index: 1; inset-block: -3px; width: 2px; margin-left: -1px; background: var(--color-cp-danger); }
+.cp-block { container-type: inline-size; position: absolute; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; justify-items: center; padding: 0 6px; overflow: hidden; border-radius: 8px; background: var(--tint, var(--color-cp-bg-elevated)); color: var(--color-cp-ink); font-weight: 400; font-size: 13px; line-height: 1.4; text-align: center; text-decoration: none; white-space: nowrap; transition: box-shadow .15s; }
+.cp-block > span:not(.sr-only) { display: flex; align-items: center; justify-content: center; gap: 5px; max-width: 100%; }
+.cp-block :is(em, .time) { flex-shrink: 0; }
+.cp-block strong { flex-shrink: 0; max-width: 100%; font-weight: 600; font-size: 14px; }
+.cp-block em { padding: 0 6px; border-radius: 6px; background: var(--color-cp-ink); color: var(--color-cp-surface); font-style: normal; font-size: 12px; font-weight: 500; }
+.cp-block :is(strong, .name, .room) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+a.cp-block:hover { box-shadow: inset 0 0 0 1.5px rgb(from var(--color-cp-ink) r g b / .35); }
 .cp-block:focus-visible { outline-offset: -3px; }
-.cp-block[data-state=past] { background: rgb(from var(--color-cp-raise) r g b / .55); }
-.cp-block[data-state=past]:hover { background: rgb(from var(--color-cp-raise) r g b / .8); }
+.cp-block[data-state=past] { background: color-mix(in srgb, var(--tint) 60%, var(--color-cp-surface)); color: var(--color-cp-nav); }
 .cp-block[data-state=live] { background: var(--color-cp-action); color: var(--color-cp-on-action); }
-.cp-block[data-state=live] :is(.when, .state) { color: inherit; opacity: .8; }
-[data-theme=dark] .cp-block[data-state=live] :is(.when, .state) { opacity: 1; }
-.cp-block[data-state=cancelled] { background: none; box-shadow: inset 0 0 0 1px rgb(from var(--color-cp-on-band) r g b / .35); }
-.cp-block[data-state=cancelled] :is(strong, .when) { text-decoration: line-through; color: var(--color-cp-on-band); }
-.cp-day[data-today=true] .cp-block { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; padding: 0 13px; }
-/* กล่องแคบจนสถานะไม่พอดี ให้ตกบรรทัดไปถูกตัดทิ้งทั้งคำ ไม่ทับรหัสวิชา */
-.cp-day[data-today=true] .cp-block .state { display: flex; flex-wrap: wrap; justify-content: flex-end; height: 1.5em; overflow: hidden; }
-.cp-day[data-today=true] .cp-block .state::before { content: ''; width: 1px; height: 1.5em; }
-.cp-day[data-today=true] .cp-block strong { font-size: 17px; line-height: 1.35; }
-.cp-day[data-today=true] .cp-block .when { grid-column: 1 / -1; grid-row: 2; font-size: 14px; }
-.cp-day[data-today=true] .cp-block[data-state=past] { background: rgb(from var(--color-cp-raise) r g b / .85); }
-.cp-day[data-today=true] .cp-block[aria-pressed=true]:not([data-state=live]) { background: var(--color-cp-raise); box-shadow: inset 0 -3px 0 var(--color-cp-action); }
-@media (max-width: 719.9px) {
-  .cp-week-hours, .cp-track > :is(i, b) { display: none; }
-  .cp-day { grid-template-columns: 92px minmax(0, 1fr); align-items: start; }
-  .cp-day h3 { line-height: 40px; }
-  .cp-track, .cp-day[data-today=true] .cp-track { height: auto; min-height: 40px; display: grid; gap: 4px; }
-  .cp-block { position: relative; inset: auto !important; width: 100% !important; height: auto !important; min-height: 40px; }
-  .cp-day[data-today=true] .cp-block { min-height: 60px; }
+.cp-block[data-state=live] em { background: var(--color-cp-on-action); color: var(--color-cp-action); }
+.cp-block[data-state=cancelled] { border: 1.5px dashed var(--color-cp-border-strong); background: var(--color-cp-surface); color: var(--color-cp-muted); }
+.cp-block[data-state=cancelled] em { background: var(--color-cp-danger-bg); color: var(--color-cp-danger); }
+.cp-block[data-state=cancelled] :is(strong, .name, .time, .room) { text-decoration: line-through; }
+/* ช่องแคบ เก็บไว้แค่ที่อ่านได้เต็ม ที่เหลือดูตอนชี้ */
+@container (max-width: 84px) { .cp-week-hours p > span { display: none; } }
+@container (max-width: 100px) { .cp-block strong { font-size: 12px; } }
+@container (max-width: 125px) { .cp-block .room, .cp-block em + .name { display: none; } }
+@container (max-width: 76px) {
+  .cp-block .name, .cp-block .time > span { display: none; }
+}
+@container (max-width: 96px) {
+  .cp-block em ~ .name, .cp-block > span:has(em) + span:not(.sr-only) { display: none; }
+  .cp-block > span:has(em) { flex-wrap: wrap; gap: 0 4px; }
+}
+@container (max-width: 860px) { .cp-block { padding: 0 2px; } }
+/* จอแคบ เรียงเป็นรายการของแต่ละวัน */
+@container (max-width: 640px) {
+  .cp-week-hours, .cp-track::before, .cp-track > i { display: none; }
+  .cp-day { --label: 76px; }
+  .cp-track { height: auto; min-height: 28px; margin: 5px 6px; display: grid; gap: 5px; }
+  .cp-track > .cp-block { position: relative; inset: auto !important; width: 100% !important; height: 46px !important; }
 }
 
 /* โครงระหว่างรอข้อมูล สีเทากลางเข้มกว่าพื้นที่วางอยู่ */

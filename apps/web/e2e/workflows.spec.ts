@@ -658,6 +658,94 @@ test('teacher weekly timetable displays saved slots and opens a larger image', a
   await expect(page.getByRole('dialog')).not.toBeVisible();
 });
 
+test('the home timetable places classes by hour, gives neighbours different colours and opens the course', async ({ page, context }) => {
+  await setSession(context, 'teacher');
+  // พฤหัสบดี 17 ธ.ค. 2026 เวลา 10:30
+  await page.clock.install({ time: new Date('2026-12-17T03:30:00Z') });
+  const courses = [course, { ...course, id: 'course-2', code: 'CS202', name: 'อีกวิชา' }];
+  const at = (id: string, courseId: string, onDate: string, start: string, end: string, status: string, more = {}) => ({
+    id, courseId, scheduleId: null, kind: 'class', title: null, onDate, roomId: 'r1', roomName: '593', status, cancelled: false,
+    startsAt: `${onDate}T${start}:00+07:00`, endsAt: `${onDate}T${end}:00+07:00`, ...more,
+  });
+  const sessions = [
+    at('mon', 'course-1', '2026-12-14', '09:00', '12:00', 'ended', { cancelled: true }),
+    at('now', 'course-1', '2026-12-17', '10:00', '12:00', 'live'),
+    at('later', 'course-2', '2026-12-17', '13:00', '16:00', 'upcoming'),
+    at('sat', 'course-2', '2026-12-19', '18:00', '21:00', 'upcoming'),
+  ];
+  await page.route(`${backend}/**`, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/me') return route.continue();
+    if (path === '/courses') return route.fulfill({ json: { data: courses } });
+    const of = /^\/courses\/([^/]+)\/sessions$/.exec(path)?.[1];
+    if (of) return route.fulfill({ json: { data: sessions.filter((item) => item.courseId === of) } });
+    const one = courses.find((item) => path === `/courses/${item.id}`);
+    if (one) return route.fulfill({ json: { data: one } });
+    if (path.endsWith('/attendance')) {
+      const session = sessions.find((item) => path.includes(`/${item.id}/`))!;
+      return route.fulfill({ json: { data: { session: { ...session, recorded: true, outOfRoomLimitMin: 15 }, rows: [], unknown: [], tripReviews: [], unknownTrips: [] } } });
+    }
+    if (path.endsWith('/recording')) return route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: 'ไม่พบ' } } });
+    return route.fulfill({ json: { data: [] } });
+  });
+  await page.goto('/');
+  const block = (name: RegExp) => page.locator('.cp-block').filter({ hasText: name });
+  const now = page.getByRole('link', { name: /CS101.*10:00–12:00/ });
+  const later = page.getByRole('link', { name: /CS202.*13:00–16:00/ });
+  // ไม่มีปุ่มเลือกวันหรือเลือกคาบ
+  await expect(page.locator('main').getByRole('button')).toHaveCount(0);
+  await expect(now).toHaveAttribute('data-state', 'live');
+  await expect(block(/09:00–12:00/)).toHaveAttribute('data-state', 'cancelled');
+  await expect(page.getByRole('heading', { name: 'เสาร์', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'อาทิตย์', exact: true })).toBeVisible();
+  await expect(page.locator('.cp-week-hours')).toContainText('08:00 – 09:00');
+  const [a, b] = [(await now.boundingBox())!, (await later.boundingBox())!];
+  expect((b.x - a.x) / (b.width + 5)).toBeCloseTo(1, 1);
+
+  // กดวิชาเข้ารายละเอียด เปลี่ยนแท็บและรีเฟรชแล้วปุ่มกลับยังพากลับหน้าแรก
+  await later.click();
+  await expect(page).toHaveURL('/courses/course-2/checkin/later');
+  const home = page.locator('main').getByRole('link', { name: 'หน้าหลัก', exact: true });
+  await page.getByRole('navigation', { name: 'เมนูรายวิชา' }).getByRole('link', { name: 'นักศึกษา' }).click();
+  await expect(page).toHaveURL('/courses/course-2/students');
+  await page.reload();
+  await home.click();
+  await expect(page).toHaveURL('/');
+  await expect(now).toBeVisible();
+  // เข้ากล้องจากหน้าแรกก็กลับหน้าแรก
+  await page.getByRole('link', { name: 'ดูกล้อง', exact: true }).click();
+  await expect(page).toHaveURL('/live/now');
+  await home.click();
+  await expect(page).toHaveURL('/');
+  // เข้าจากหน้ารายวิชา กลับไปหน้ารายวิชา
+  await page.getByRole('link', { name: 'รายวิชา', exact: true }).first().click();
+  await expect(page).toHaveURL('/courses');
+  await page.locator('main a[href="/courses/course-1/students"]').click();
+  await expect(page).toHaveURL('/courses/course-1/students');
+  await page.locator('main').getByRole('link', { name: 'รายวิชา', exact: true }).click();
+  await expect(page).toHaveURL('/courses');
+  await page.goto('/');
+  await expect(later).toBeVisible();
+
+  // คาบที่อยู่ติดกันสีไม่ซ้ำกัน และรีเฟรชแล้วได้สีใหม่
+  const colours = () => page.locator('.cp-block[data-state=next]').evaluateAll((all) => all.map((el) => getComputedStyle(el).backgroundColor));
+  const before = await colours();
+  expect(before).toHaveLength(2);
+  expect(before[0]).not.toBe(before[1]);
+  await page.reload();
+  await expect(later).toBeVisible();
+  const after = await colours();
+  expect(after[0]).not.toBe(before[0]);
+  expect(after[1]).not.toBe(before[1]);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.locator('.cp-week-hours')).toBeHidden();
+  const [first, second] = [(await now.boundingBox())!, (await later.boundingBox())!];
+  expect(second.y).toBeGreaterThanOrEqual(first.y + first.height);
+  expect(second.x).toBe(first.x);
+});
+
 test('admin previews the DPU room workbook and skips existing rooms', async ({ page, context }) => {
   const file = process.env.ROOM_IMPORT_TEST_FILE;
   test.skip(!file, 'Provide an Excel file matching the DPU 245-room sample');
@@ -895,13 +983,46 @@ test('student and user tables fit a phone without sideways scrolling', async ({ 
     page.getByRole('button', { name: 'รีเซ็ตใบหน้า' }), page.getByRole('button', { name: 'ถอนความยินยอม' }));
 });
 
-test('the status of a class today never covers its course code', async ({ context, page }) => {
+test('a long course code stays inside a short class and the tooltip tells only what is cut', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await page.clock.install({ time: new Date('2026-12-11T09:30:00+07:00') });
+  const long = { ...course, code: 'EXAMPLE101', name: 'กฎหมายและจรรยาบรรณทางวิชาชีพเทคโนโลยีสารสนเทศ' };
+  const at = (id: string, start: string, end: string, status: string) => ({
+    ...liveSession, id, courseId: course.id, scheduleId: null, roomId: null, roomName: '51106', onDate: '2026-12-11', cancelled: false, status,
+    startsAt: `2026-12-11T${start}:00+07:00`, endsAt: `2026-12-11T${end}:00+07:00`,
+  });
+  await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [long] } }));
+  await page.route(`${backend}/courses/${course.id}/sessions?*`, (route) => route.fulfill({ json: { data: [at('past', '08:00', '09:00', 'ended'), at('mid', '13:00', '16:00', 'upcoming'), at('late', '20:50', '22:00', 'upcoming')] } }));
+  for (const path of [`/courses/${course.id}/schedules`, `/courses/${course.id}/overrides?*`, '/live/sessions?*', '/leave-requests/pending']) {
+    await page.route(backend + path, (route) => route.fulfill({ json: { data: [] } }));
+  }
+  await page.goto('/');
+  await expect(page.locator('.cp-block')).toHaveCount(3);
+  for (const width of [1440, 1280, 1100, 800, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const outside = await page.locator('.cp-block').evaluateAll((blocks) => blocks.flatMap((block) => {
+      const box = block.getBoundingClientRect();
+      return [...block.querySelectorAll('strong, em, .name, .time, .room')].map((part) => part.getBoundingClientRect())
+        .filter((part) => part.width && (part.left < box.left || part.right > box.right || part.top < box.top || part.bottom > box.bottom));
+    }));
+    expect(outside, `${width}`).toEqual([]);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const tip = page.locator('.cp-tip');
+  await page.locator('.cp-block').nth(1).hover();
+  await expect(tip).toHaveText(long.name);
+  await page.locator('.cp-block').nth(0).hover();
+  await expect(tip).toContainText('08:00–09:00');
+  await expect(tip).not.toContainText('จบแล้ว');
+});
+
+test('the exam badge never covers the course code in a short class', async ({ context, page }) => {
   await setSession(context, 'teacher');
   await page.clock.install({ time: new Date('2026-12-11T09:30:00+07:00') });
   const at = (hour: string) => `2026-12-11T${hour}:00+07:00`;
   const today = { ...liveSession, courseId: course.id, scheduleId: null, roomId: null, onDate: '2026-12-11', cancelled: false };
   const sessions = [
-    { ...today, id: 'short', status: 'live', startsAt: at('09:00'), endsAt: at('10:00') },
+    { ...today, id: 'short', kind: 'exam', status: 'live', startsAt: at('09:00'), endsAt: at('10:00') },
     { ...today, id: 'wide', status: 'upcoming', startsAt: at('13:00'), endsAt: at('21:00') },
   ];
   await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [course] } }));
@@ -912,17 +1033,15 @@ test('the status of a class today never covers its course code', async ({ contex
   await page.goto('/');
   const block = page.locator('.cp-block[data-state=live]');
   await expect(block).toBeVisible();
-  const covered = () => block.evaluate((node) => {
-    const status = node.querySelector('.state')!;
-    const range = document.createRange();
-    range.selectNodeContents(status);
-    const text = range.getBoundingClientRect();
-    const shown = text.top < status.getBoundingClientRect().bottom - 2;
-    return shown && text.left < node.querySelector('strong')!.getBoundingClientRect().right;
+  const readable = () => block.evaluate((node) => {
+    const outer = node.getBoundingClientRect();
+    const [code, badge] = ['strong', 'em'].map((name) => node.querySelector(name)!.getBoundingClientRect());
+    const inside = [code, badge].every((box) => box.width > 0 && box.left >= outer.left && box.right <= outer.right && box.top >= outer.top && box.bottom <= outer.bottom);
+    return inside && (badge.left >= code.right || badge.top >= code.bottom - 1);
   });
   for (const width of [1440, 1100, 800, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    expect(await covered()).toBe(false);
+    expect(await readable(), `${width}`).toBe(true);
   }
 });
 
@@ -1174,17 +1293,15 @@ test('the home page left open moves to the new week by itself', async ({ context
   const sunday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - now.getUTCDay(), 16, 59));
   await page.clock.install({ time: sunday });
   await page.goto('/');
-  const week = page.getByRole('button', { name: 'สัปดาห์ก่อน' }).locator('+ button');
-  await expect(week).toBeDisabled();
-  const before = await week.textContent();
+  // หน้าแรกจากเซิร์ฟเวอร์ใช้วันจริง รอให้หน้าใช้นาฬิกาที่ตั้งไว้ก่อน
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(`อาทิตย์ที่ ${sunday.getUTCDate()} `);
+  const today = page.locator('.cp-day[data-today=true] h3');
+  await expect(today).toHaveText('อาทิตย์');
+  const next = new Date(sunday.getTime() + 86_400_000).toISOString().slice(0, 10);
+  const asked = page.waitForRequest((request) => request.url().includes(`/sessions?from=${next}`));
   await page.clock.runFor(120_000);
-  await expect(week).not.toHaveText(before!);
-  await expect(week).toBeDisabled();
-  // เลือกสัปดาห์เองแล้วกลับมาได้
-  await page.getByRole('button', { name: 'สัปดาห์ก่อน' }).click();
-  await expect(week).toHaveText(before!);
-  await page.getByRole('button', { name: 'สัปดาห์ถัดไป' }).click();
-  await expect(week).toBeDisabled();
+  await asked;
+  await expect(today).toHaveText('จันทร์');
 });
 
 test('the camera list left open moves to the new day by itself', async ({ context, page }) => {

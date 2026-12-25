@@ -46,6 +46,9 @@ export function ArrivalChart({ data, now, lateAfterMin }: { data: SessionAttenda
   const live = now < end;
   const nowX = x(now);
   const lateAt = lateAfterMin === null ? null : start + lateAfterMin * MINUTE;
+  // ป้ายเวลาตอนนี้อยู่ชิดเส้นนับสาย ย้ายข้อความไปอีกฝั่ง
+  const lateX = lateAt === null ? 0 : x(lateAt);
+  const lateFlip = live && nowX > lateX - 70 && nowX < lateX + 130 && lateX > 130;
   const step = end - start > 4 * 60 * MINUTE ? 60 : 30;
   const ticks: number[] = [];
   for (let at = Math.ceil(from / (step * MINUTE)) * step * MINUTE; at < end; at += step * MINUTE) ticks.push(at);
@@ -64,8 +67,8 @@ export function ArrivalChart({ data, now, lateAfterMin }: { data: SessionAttenda
             <div className="absolute inset-y-0 left-0 bg-cp-selected" style={{ width: nowX }} />
             {live && <div className="absolute inset-y-0 right-0 bg-[repeating-linear-gradient(135deg,transparent_0_9px,rgb(29_54_80/.05)_9px_10px)]" style={{ left: nowX }} />}
             {lateAt !== null && lateAt < end && (
-              <div className="absolute top-7 bottom-0 border-l border-dashed border-cp-muted" style={{ left: x(lateAt) }}>
-                <span className="block pl-2 text-[13px] whitespace-nowrap text-cp-on-band">{t(width < 560 ? "สาย" : `หลัง ${formatTime(new Date(lateAt).toISOString())} นับสาย`)}</span>
+              <div className="absolute top-7 bottom-0 border-l border-dashed border-cp-muted" style={{ left: lateX }}>
+                <span className={`block text-[13px] ${lateFlip ? "absolute right-0 pr-2" : "pl-2"} whitespace-nowrap text-cp-on-band`}>{t(width < 560 ? "สาย" : `หลัง ${formatTime(new Date(lateAt).toISOString())} นับสาย`)}</span>
               </div>
             )}
             {[...bins].flatMap(([bin, list]) => list.map(({ row, at }, index) => (

@@ -53,7 +53,7 @@ function wrap(value: string, width: number): string[] {
   return lines;
 }
 
-export function buildTimetableGrid(rows: TimetableEntry[], identity?: { fullName: string; studentId: string }, t: (text: string) => string = value => value) {
+export function buildTimetableGrid(rows: TimetableEntry[], identity?: { fullName: string; studentId: string }, t: (text: string) => string = value => value, slotColors?: string[]) {
   const valid = rows.flatMap((row, index) => placeable(row)
     ? [{ row, index, start: timeMinutes(row.startTime)!, end: timeMinutes(row.endTime)! }] : []);
   const startHour = Math.min(8, ...valid.map(item => Math.floor(item.start / 60)));
@@ -107,8 +107,9 @@ export function buildTimetableGrid(rows: TimetableEntry[], identity?: { fullName
     for (const card of cards) {
       const x = LABEL_WIDTH + (card.start - startHour * 60) / 60 * HOUR_WIDTH + 4;
       const cardY = y + laneHeights.slice(0, card.lane).reduce((sum, height) => sum + height, 0) + 4;
+      const fill = slotColors?.length ? slotColors[placements.length % slotColors.length] : courseColors.get(`${card.row.courseCode}:${card.row.section}`);
       placements.push({ index: card.index, weekday, lane: card.lane, x, y: cardY, width: card.cardWidth });
-      parts.push(`<rect x="${x}" y="${cardY}" width="${card.cardWidth}" height="${laneHeights[card.lane] - 8}" rx="10" fill="${courseColors.get(`${card.row.courseCode}:${card.row.section}`)}"/>`);
+      parts.push(`<rect x="${x}" y="${cardY}" width="${card.cardWidth}" height="${laneHeights[card.lane] - 8}" rx="10" fill="${fill}"/>`);
       const textTop = cardY + (laneHeights[card.lane] - 8 - card.lines.length * 28) / 2 + 20;
       card.lines.forEach((line, index) => parts.push(text(x + card.cardWidth / 2, textTop + index * 28, line, 18, '#162A3E', `text-anchor="middle"${index === 0 ? ' font-weight="600"' : ''}`)));
     }

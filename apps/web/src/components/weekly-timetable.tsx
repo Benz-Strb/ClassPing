@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useState } from "react";
+import { pictureTints } from "@/lib/course-tint";
 import { ui } from "@/lib/ui";
 import { buildTimetableGrid, type TimetableEntry } from "../../../mobile/src/lib/timetable-grid";
 import { Dialog } from "./dialog";
@@ -13,7 +14,7 @@ export function WeeklyTimetable({ rows, title }: { rows: TimetableEntry[]; title
   const t = useT();
   const [zoomed, setZoomed] = useState(false);
   const [downloadError, setDownloadError] = useState(false);
-  const grid = buildTimetableGrid(rows);
+  const grid = buildTimetableGrid(rows, undefined, undefined, pictureTints);
   const src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(grid.xml.replace(/>([^<]+)</g, (_, text: string) => `>${t(text).replace(/^(\w{3})\w*day$/, "$1")}<`));
   if (!rows.length) return null;
   if (!grid.placements.length) return <p role="status">{t("ระบุวันและเวลาเรียนให้ครบเพื่อแสดงภาพตาราง")}</p>;
