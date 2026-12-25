@@ -346,7 +346,7 @@ describe('EnrollmentService.verifyIdentity', () => {
     ]);
   });
 
-  it('บัตรอังกฤษผ่าน ใช้ชื่ออังกฤษเมื่อบัญชียังไม่มีชื่อไทย', async () => {
+  it('บัตรอังกฤษผ่าน แต่ไม่เอาชื่อบนบัตรไปทับชื่อในบัญชี', async () => {
     const save = async (fullName: string | null) => {
       const { service, face, studyInfos } = setup();
       const me = unverified({ fullName });
@@ -365,9 +365,7 @@ describe('EnrollmentService.verifyIdentity', () => {
       return studyInfos;
     };
     const study = { faculty: 'College of Engineering and Technology', major: 'Program in Computer Engineering' };
-    expect(await save(null)).toEqual([{ fullName: 'Somchai Jaidee', ...study }]);
-    expect(await save('SOMCHAI JAIDEE')).toEqual([{ fullName: 'Somchai Jaidee', ...study }]);
-    expect(await save('สมชาย ใจดี')).toEqual([{ fullName: null, ...study }]);
+    for (const name of [null, 'Somying Rakdee', 'สมชาย ใจดี']) expect(await save(name)).toEqual([{ fullName: null, ...study }]);
   });
 
   it('บัตรของตัวเอง หน้าตรงกับบัตร ผ่าน บันทึกหน้าตรงและคะแนน', async () => {

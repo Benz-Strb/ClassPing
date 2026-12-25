@@ -327,10 +327,9 @@ describe('บัตรภาษาอังกฤษ', () => {
     expect(checkCard(old.filter((l) => !l.text.startsWith('OFFICIAL')), expect106)).toMatchObject({ code: 'CARD_UNREADABLE' });
   });
 
-  it('อ่านชื่อ คณะ และสาขา ทั้งแยกบรรทัดและรวมบรรทัด', () => {
+  it('อ่านคณะและสาขา ทั้งแยกบรรทัดและรวมบรรทัด ไม่เอาชื่อ', () => {
     const info = {
       fullNameTh: null,
-      fullNameEn: 'Somchai Jaidee',
       faculty: 'College of Engineering and Technology',
       major: 'Program in Computer Engineering',
     };
@@ -339,11 +338,5 @@ describe('บัตรภาษาอังกฤษ', () => {
       l.text.startsWith('College') ? { ...l, text: `${l.text} Program in Computer Engineering` } : l,
     );
     expect(readStudyInfo(joined, '66000001')).toEqual(info);
-  });
-
-  it('ชื่อหลายคำหรือมีขีดอ่านได้ ไม่มีชื่อก็ไม่เดา', () => {
-    const name = (...lines: string[]) => readStudyInfo(swap('Somchai Jaidee', ...lines), '66000001').fullNameEn;
-    expect(name("Anne-Marie O'Neil", 'van der Berg')).toBe("Anne-Marie O'Neil van der Berg");
-    expect(name()).toBeUndefined();
   });
 });

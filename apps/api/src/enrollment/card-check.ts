@@ -103,8 +103,6 @@ export function checkCard(
 export interface StudyInfo {
   // ชื่อ-สกุลภาษาไทยบนบัตร (ไม่มีคำนำหน้า)
   fullNameTh: string | null;
-  // มีเฉพาะบัตรอังกฤษ
-  fullNameEn?: string;
   faculty: string | null;
   major: string | null;
 }
@@ -133,29 +131,7 @@ function readThaiName(sure: string[], studentCode: string): string | null {
   return count >= 2 && count <= MAX_NAME_WORDS && name.length <= MAX_NAME_LENGTH ? name : null;
 }
 
-const LATIN_WORDS = /^\p{Script=Latin}[\p{Script=Latin}.'’-]*( \p{Script=Latin}[\p{Script=Latin}.'’-]*)*$/u;
-const NOT_NAME_EN = /\b(dpu|dhurak\w*|pundit|university|\w*graduated?|bachelor|master|doctora\w*|studying)\b/i;
-// ชื่อต่างชาติมีหลายคำกว่าชื่อไทย
-const MAX_NAME_WORDS_EN = 6;
-
-function readEnglishName(sure: string[], studentCode: string): string | undefined {
-  const at = sure.findIndex((t) => t.includes(studentCode));
-  if (at < 0) return undefined;
-  const words: string[] = [];
-  for (const line of sure.slice(at + 1, at + 6)) {
-    if (!LATIN_WORDS.test(line) || NOT_NAME_EN.test(line) || FACULTY_EN.test(line) || MAJOR_EN.test(line)) {
-      // โลโก้ที่อ่านแทรกก่อนชื่อ ข้ามไปได้ แต่เจอบรรทัดสถานะแล้วแปลว่าไม่มีชื่อ
-      if (words.length || /studying|graduate/i.test(line)) break;
-      continue;
-    }
-    words.push(line);
-  }
-  const name = words.join(' ');
-  const count = name.split(' ').length;
-  return count >= 2 && count <= MAX_NAME_WORDS_EN && name.length <= MAX_NAME_LENGTH ? name : undefined;
-}
-
-function readEnglishStudy(sure: string[], studentCode: string): StudyInfo {
+function readEnglishStudy(sure: string[]): StudyInfo {
   let faculty: string | null = null;
   let major: string | null = null;
   for (const line of sure) {
@@ -164,13 +140,13 @@ function readEnglishStudy(sure: string[], studentCode: string): StudyInfo {
     if (!faculty && FACULTY_EN.test(before)) faculty = before;
     if (!major && split >= 0) major = line.slice(split).trim();
   }
-  return { fullNameTh: null, fullNameEn: studentCode ? readEnglishName(sure, studentCode) : undefined, faculty, major };
+  return { fullNameTh: null, faculty, major };
 }
 
 // อ่านไม่ได้ไม่ใช่เหตุให้ยืนยันบัตรไม่ผ่าน เก็บเป็นค่าว่างไว้
 export function readStudyInfo(lines: CardLine[], studentCode = ''): StudyInfo {
   const sure = sureLines(lines);
-  if (isEnglishCard(sure)) return readEnglishStudy(sure, studentCode);
+  if (isEnglishCard(sure)) return readEnglishStudy(sure);
   let faculty: string | null = null;
   let major: string | null = null;
   for (const line of sure) {
