@@ -37,6 +37,7 @@ export const MESSAGES: Messages = {
   "ยังไม่ระบุผู้สอน": ["No teacher", "未填教师"],
   "รหัสนักศึกษา": ["Virtual ID", "学号"],
   "ลงทะเบียนใบหน้า": ["Register face", "录入人脸"],
+  "การลงทะเบียนใบหน้า": ["Face registration", "人脸录入"],
   "บัญชีของฉัน": ["My account", "我的账号"],
   "ภาษา": ["Language", "语言"],
   "ออกจากระบบ": ["Sign out", "退出登录"],

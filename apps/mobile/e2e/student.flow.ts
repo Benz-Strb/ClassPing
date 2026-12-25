@@ -295,6 +295,22 @@ test('เปลี่ยนภาษาแล้วเปิดใหม่ย�
   await expect(tab(page, 'Schedule')).toBeVisible();
 });
 
+test('ชื่อ คณะ และสาขาในหน้าบัญชีเปลี่ยนตามภาษา', async ({ page }) => {
+  await start(page, { api: replies({ 'GET /me': {
+    id: 'u1', email: 'student@example.test', fullName: 'นักศึกษา ตัวอย่าง', googleName: 'Student Example', role: 'student', studentId: '60000001',
+    pdpaConsentAt: '2026-01-01', identityVerifiedAt: '2026-01-01', faculty: 'วิทยาลัยวิศวกรรมศาสตร์และเทคโนโลยี', major: 'สาขาวิชาวิศวกรรมคอมพิวเตอร์',
+  } }) });
+  await tab(page, 'บัญชี').click();
+  await expect(text(page, 'นักศึกษา ตัวอย่าง')).toBeVisible();
+  await expect(text(page, 'วิศวกรรมคอมพิวเตอร์')).toBeVisible();
+  await page.getByRole('radio', { name: 'English' }).click();
+  await expect(text(page, 'Student Example')).toBeVisible();
+  await expect(text(page, 'College of Engineering and Technology')).toBeVisible();
+  await expect(text(page, 'Computer Engineering')).toBeVisible();
+  await page.getByRole('radio', { name: 'ไทย' }).click();
+  await expect(text(page, 'วิทยาลัยวิศวกรรมศาสตร์และเทคโนโลยี')).toBeVisible();
+});
+
 test('จัดการตาราง ลบแล้ววิชาจากตารางหายจากทุกหน้า', async ({ page }) => {
   page.on('dialog', dialog => void dialog.accept());
   const api = await start(page);

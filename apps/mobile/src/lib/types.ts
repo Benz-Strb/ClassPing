@@ -4,6 +4,8 @@ export interface Me {
   id: string;
   email: string;
   fullName: string | null;
+  // ชื่อในบัญชี Google อาจเป็นคนละภาษากับชื่อบนบัตร
+  googleName?: string | null;
   avatarUrl?: string | null;
   role: "student" | "teacher" | "admin";
   studentId: string | null;

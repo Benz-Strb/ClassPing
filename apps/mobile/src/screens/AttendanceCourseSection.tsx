@@ -139,9 +139,9 @@ function HistoryRow({ session, first, onRefresh }: { session: AttendedSession; f
       ? <Pressable still accessibilityState={{ expanded: open }} accessibilityLabel={[day, when, status].join(', ')} onPress={() => setOpen(!open)} style={styles.row}>{summary}</Pressable>
       : <View accessible accessibilityLabel={[day, when, status].join(', ')} style={styles.row}>{summary}</View>}
     {open && hasMore && <Reveal rise={-8} style={styles.details}>
-      {details.map(([label, value]) => <View key={label} style={styles.detail}><Text style={styles.detailLabel}>{label}</Text><Text style={styles.detailValue}>{value}</Text></View>)}
+      {details.map(([label, value]) => <View key={label}><Text style={styles.detailLabel}>{label}</Text><Text style={styles.detailValue}>{value}</Text></View>)}
       {session.imageUrl && (lost
-        ? <View style={styles.detail}><Text style={styles.detailLabel}>{t('เปิดภาพเช็กชื่อไม่ได้')}</Text><Pressable onPress={onRefresh} style={styles.textButton}><Text style={styles.link}>{t('โหลดใหม่')}</Text></Pressable></View>
+        ? <View style={styles.lost}><Text style={styles.detailLabel}>{t('เปิดภาพเช็กชื่อไม่ได้')}</Text><Pressable onPress={onRefresh} style={styles.textButton}><Text style={styles.link}>{t('โหลดใหม่')}</Text></Pressable></View>
         : <Image source={{ uri: session.imageUrl }} onError={() => setLost(true)} accessibilityLabel={t('ภาพเช็กชื่อของฉัน')} style={styles.photo} resizeMode="cover" />)}
     </Reveal>}
   </View>;
@@ -185,10 +185,10 @@ const useStyles = themed(({ typography, cardSurface, colors }) => StyleSheet.cre
   unrecorded: { color: colors.muted, backgroundColor: colors.background },
   statusBone: { width: 66, height: 27, borderRadius: 14 },
   noChevron: { width: 18 },
-  details: { gap: 6, marginHorizontal: 16, paddingBottom: 14 },
-  detail: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12 },
-  detailLabel: { fontSize: 14, lineHeight: 22, color: colors.muted },
-  detailValue: { flexShrink: 1, fontSize: 14, lineHeight: 22, fontWeight: '500', color: colors.ink },
+  details: { gap: 8, marginHorizontal: 16, paddingBottom: 14 },
+  lost: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12 },
+  detailLabel: { fontSize: 13, lineHeight: 20, color: colors.muted },
+  detailValue: { fontSize: 15, lineHeight: 24, fontWeight: '500', color: colors.ink },
   photo: { width: 112, height: 112, borderRadius: 12, marginTop: 4, backgroundColor: colors.background },
   more: { alignSelf: 'center', minHeight: 48, justifyContent: 'center', paddingHorizontal: 16 },
   textButton: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 },

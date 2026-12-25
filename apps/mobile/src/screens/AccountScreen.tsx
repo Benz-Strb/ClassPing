@@ -9,12 +9,14 @@ import {StyleSheet, View} from 'react-native';
 import {Pressable, ScrollView, Text} from '../ui/primitives';
 import { themed, useTheme } from '../ui/theme';
 import type {FaceStatus, Me} from '../lib/types';
-import { useT } from '../lib/preferences';
+import { useLang, useT } from '../lib/preferences';
+import { displayName, facultyName, majorName } from '../lib/programs';
 
-const DETAIL_ICONS: Record<string, AppIconName> = { 'รหัสนักศึกษา': 'card', 'คณะ': 'school', 'สาขา': 'book', 'ลงทะเบียนใบหน้า': 'scan' };
+const DETAIL_ICONS: Record<string, AppIconName> = { 'รหัสนักศึกษา': 'card', 'คณะ': 'school', 'สาขา': 'book', 'การลงทะเบียนใบหน้า': 'scan' };
 
 export function AccountScreen({me, face, banner, onUpload, onSignOut}: {me: Me; face: FaceStatus | null; banner?: ReactNode; onUpload?: () => void; onSignOut: () => void}) {
   const t = useT();
+  const lang = useLang();
   const styles = useStyles();
   const { colors } = useTheme();
   const {width, fontScale} = useWindowDimensions();
@@ -23,19 +25,22 @@ export function AccountScreen({me, face, banner, onUpload, onSignOut}: {me: Me; 
     <Band><Text accessibilityRole="header" style={styles.title}>{t("บัญชีของฉัน")}</Text></Band>
     <View style={[styles.profile, compact && styles.profileStacked]}>
       <ProfileAvatar user={me} style={styles.avatar} textStyle={styles.initial} />
-      <View style={[styles.identity, compact && styles.identityStacked]}><Text style={styles.name}>{me.fullName ?? me.email}</Text><Text selectable style={styles.muted}>{me.email}</Text></View>
+      <View style={[styles.identity, compact && styles.identityStacked]}><Text style={styles.name}>{displayName(me, lang)}</Text><Text selectable style={styles.muted}>{me.email}</Text></View>
     </View>
     {!!(me.studentId || me.faculty || me.major) && <View style={styles.details}>
       {([
         ...(me.studentId ? [['รหัสนักศึกษา', me.studentId]] : []),
-        ...(me.faculty ? [['คณะ', me.faculty]] : []),
-        ...(me.major ? [['สาขา', me.major]] : []),
-        ...(me.studentId ? [['ลงทะเบียนใบหน้า', t(face?.complete ? 'เรียบร้อยแล้ว' : 'ยังไม่ครบ')]] : []),
-      ] as [string, string][]).map(([label, value], index, all) => <View key={label} style={[styles.row, index === all.length - 1 && styles.lastRow, compact && styles.rowStacked]}><View style={styles.detailLabel}><AppIcon name={DETAIL_ICONS[label] ?? "card"} size={18} color={colors.muted} /><Text style={styles.muted}>{t(label)}</Text></View><Text selectable style={styles.value}>{value}</Text></View>)}
+        ...(me.faculty ? [['คณะ', facultyName(me.faculty, lang)]] : []),
+        ...(me.major ? [['สาขา', majorName(me.major, lang)]] : []),
+        ...(me.studentId ? [['การลงทะเบียนใบหน้า', t(face?.complete ? 'เรียบร้อยแล้ว' : 'ยังไม่ครบ')]] : []),
+      ] as [string, string][]).map(([label, value], index, all) => <View key={label} style={[styles.row, index === all.length - 1 && styles.lastRow]}>
+        <AppIcon name={DETAIL_ICONS[label] ?? "card"} size={18} color={colors.muted} />
+        <View style={styles.detail}><Text style={styles.detailLabel}>{t(label)}</Text><Text selectable style={styles.value}>{value}</Text></View>
+      </View>)}
     </View>}
     <View style={styles.details}>
       <View style={styles.language}>
-        <View style={styles.detailLabel}><AppIcon name="globe" size={18} color={colors.muted} /><Text style={styles.settingLabel}>{t('ภาษา')}</Text></View>
+        <View style={styles.setting}><AppIcon name="globe" size={18} color={colors.muted} /><Text style={styles.settingLabel}>{t('ภาษา')}</Text></View>
         <LanguagePicker />
       </View>
       <DarkModeSwitch />
@@ -55,19 +60,20 @@ const useStyles = themed(({ typography, workspace, colors, cardSurface }) => Sty
   initial: {fontSize: 24, fontWeight: '500', color: colors.identity},
   profileStacked: {flexDirection: 'column', alignItems: 'flex-start'},
   identityStacked: {flex: 0, width: '100%'},
-  rowStacked: {flexDirection: 'column', alignItems: 'flex-start'},
-  detailLabel: {flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1},
+  setting: {flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1},
   identity: {flex: 1, minWidth: 0, gap: 4},
   name: {fontSize: 20, lineHeight: 30, fontWeight: '500'},
   muted: {fontSize: 14, lineHeight: 23, color: colors.muted},
   details: {...cardSurface, paddingHorizontal: 18},
-  row: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12, paddingVertical: 16, borderBottomWidth: 1, borderColor: workspace.divider},
+  row: {flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, borderBottomWidth: 1, borderColor: workspace.divider},
   lastRow: {borderBottomWidth: 0},
   language: {gap: 12, paddingVertical: 16, borderBottomWidth: 1, borderColor: workspace.divider},
   link: {minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderColor: workspace.divider},
   linkText: {flex: 1},
   settingLabel: {fontSize: 15, fontWeight: '500'},
-  value: {fontSize: 15, fontWeight: '500', flexShrink: 1},
+  detail: {flex: 1, minWidth: 0},
+  detailLabel: {fontSize: 13, lineHeight: 20, color: colors.muted},
+  value: {fontSize: 15, lineHeight: 24, fontWeight: '500'},
   signOut: {flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', minHeight: 48, backgroundColor: colors.dangerBg, borderRadius: 12, padding: 12},
   signOutText: {color: colors.danger, fontWeight: '500'},
 }));
