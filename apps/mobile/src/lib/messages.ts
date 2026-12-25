@@ -477,6 +477,5 @@ export const MESSAGES: Messages = {
   "กล้องเห็นครั้งแรก": ["First seen by camera", "摄像头首次识别"],
   "เปิดภาพเช็กชื่อไม่ได้": ["Couldn't open the check-in photo", "无法打开签到照片"],
   "โหลดใหม่": ["Reload", "重新加载"],
-  "คาบใน 7 วันนี้": ["Next 7 days", "未来 7 天的课"],
   "มีผลแล้ว {0} คาบ": ["{0} recorded", "已有结果 {0} 节"],
 };

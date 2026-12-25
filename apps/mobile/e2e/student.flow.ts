@@ -185,6 +185,8 @@ test('ประวัติเข้าเรียน ไม่มีคาบ�
   const rows = page.getByLabel(/09:00–12:00, (มาเรียน|มาสาย|ขาด)/).filter({ visible: true });
   await expect(rows).toHaveCount(history.length);
   await expect(page.getByLabel(/ยังไม่มีผล/)).toHaveCount(0);
+  await expect(text(page, 'คาบถัดไป')).toBeVisible();
+  await expect(text(page, 'พ. 30 ธ.ค. · 09:00–12:00')).toBeVisible();
   await button(page, 'ตัวกรอง').click();
   await page.getByRole('radio', { name: 'ขาด', exact: true }).click();
   await button(page, /12 ธันวาคม.*1 คาบ/).click();

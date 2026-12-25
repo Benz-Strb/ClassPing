@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, StyleSheet, View } from 'react-native';
-import { clock, monthTitle, shortDate } from '../lib/agenda';
+import { clock, monthTitle, shortDate, weekdayOf, WEEKDAYS_SHORT } from '../lib/agenda';
 import { apiGet } from '../lib/api';
-import { byMonth, filterHistory, formatDays, formatOutOfRoom, HISTORY_STATUS, NO_HISTORY_FILTER, startedSessions, type AttendedSession, type HistoryFilter } from '../lib/attendance';
+import { byMonth, filterHistory, formatDays, formatOutOfRoom, HISTORY_STATUS, nextSession, NO_HISTORY_FILTER, startedSessions, type AttendedSession, type HistoryFilter } from '../lib/attendance';
 import { expireResponses, recall } from '../lib/memory';
 import { useT } from '../lib/preferences';
+import { roomLabel } from '../lib/timetable-grid';
 import type { AttendanceCounts } from '../lib/types';
 import { AppIcon } from '../ui/AppIcon';
 import { Filterable, FilterableSkeleton, type FilterGroup } from '../ui/FilterSheet';
@@ -28,8 +29,7 @@ interface CourseAttendance {
 // คาบล่าสุดที่เห็นก่อนกดดูทั้งหมด
 const RECENT = 6;
 
-// children คือส่วนที่คั่นระหว่างสรุปกับประวัติ
-export function AttendanceCourseSection({ courseId, refreshTick = 0, children }: { courseId: string; refreshTick?: number; children?: ReactNode }) {
+export function AttendanceCourseSection({ courseId, refreshTick = 0 }: { courseId: string; refreshTick?: number }) {
   const t = useT();
   const styles = useStyles();
   const [reload, setReload] = useState(0);
@@ -56,11 +56,32 @@ export function AttendanceCourseSection({ courseId, refreshTick = 0, children }:
 
   return <View style={styles.root}>
     {error && <View style={styles.error}><Text accessibilityRole="alert" style={styles.errorText}>{t(error)}</Text><Pressable style={styles.textButton} onPress={refresh}><Text style={styles.link}>{t('ลองใหม่')}</Text></Pressable></View>}
-    {!student && !error && <AttendanceOverviewSkeleton label="อัตราเข้าเรียน" />}
-    {student && <Arrived waited={waited}><Reveal><AttendanceOverview label="อัตราเข้าเรียน" counts={student.counts} rate={student.attendanceRate} outOfRoomSeconds={student.outOfRoomSeconds} /></Reveal></Arrived>}
-    {children}
+    {!student && !error && <><AttendanceOverviewSkeleton label="อัตราเข้าเรียน" /><NextSkeleton /></>}
+    {student && <Arrived waited={waited}><Reveal><AttendanceOverview label="อัตราเข้าเรียน" counts={student.counts} rate={student.attendanceRate} outOfRoomSeconds={student.outOfRoomSeconds} /></Reveal><Next sessions={student.sessions} /></Arrived>}
     {student ? <Arrived waited={waited}><History sessions={student.sessions} onRefresh={refresh} /></Arrived> : !error && <HistorySkeleton />}
   </View>;
+}
+
+// คาบเดียวที่ต้องรู้ คาบอื่นๆ ดูได้ที่ตารางเรียนในหน้าแรก
+function Next({ sessions }: { sessions: AttendedSession[] }) {
+  const t = useT();
+  const styles = useStyles();
+  const now = Date.now();
+  const next = nextSession(sessions, now);
+  if (!next) return null;
+  const about = [t(next.roomName ? roomLabel(next.roomName) : 'ยังไม่ระบุห้อง'), next.kind === 'exam' && t('สอบ'), next.title].filter(Boolean).join(' · ');
+  return <Reveal order={1}><View accessible style={styles.next}>
+    <Text style={styles.nextLabel}>{t(Date.parse(next.startsAt) <= now ? 'กำลังเรียน' : 'คาบถัดไป')}</Text>
+    <View style={styles.nextText}><Text style={styles.time}>{`${t(shortDate(next.onDate))} · ${clock(Date.parse(next.startsAt))}–${clock(Date.parse(next.endsAt))}`}</Text><Text style={styles.muted}>{about}</Text></View>
+  </View></Reveal>;
+}
+
+function NextSkeleton() {
+  const t = useT();
+  const styles = useStyles();
+  return <Skeleton label={t('กำลังโหลดคาบเรียน')} style={styles.next}>
+    <Text style={styles.nextLabel}>{t('คาบถัดไป')}</Text><View style={styles.nextText}><TextBone like={styles.time} width={160} /><TextBone like={styles.muted} width={84} /></View>
+  </Skeleton>;
 }
 
 function History({ sessions: term, onRefresh }: { sessions: AttendedSession[]; onRefresh: () => void }) {
@@ -104,14 +125,14 @@ function History({ sessions: term, onRefresh }: { sessions: AttendedSession[]; o
     {found.length === 0 && <Text style={styles.empty}>{t(sessions.length ? 'ไม่มีคาบตามที่เลือก' : 'ยังไม่มีคาบที่เริ่มเรียนแล้ว')}</Text>}
     {byMonth(short ? found.slice(0, RECENT) : found).map(({ month, sessions: inMonth }, index) => <Reveal key={month} order={index} style={styles.month}>
       <Text style={styles.monthTitle}>{t(monthTitle(month))}</Text>
-      <View style={styles.list}>{inMonth.map((session, at) => <HistoryRow key={session.sessionId} first={at === 0} session={session} onRefresh={onRefresh} />)}</View>
+      <View style={styles.list}>{inMonth.map((session, at) => <HistoryRow key={session.sessionId} before={inMonth[at - 1]?.onDate} session={session} onRefresh={onRefresh} />)}</View>
     </Reveal>)}
     {short && <Pressable onPress={() => setAll(true)} style={styles.more}><Text style={styles.link}>{t(`ดูทั้งหมด ${found.length} คาบ`)}</Text></Pressable>}
   </>;
 }
 
-// เห็นแค่วัน เวลา และผล กดแล้วค่อยเปิดรายละเอียด
-function HistoryRow({ session, first, onRefresh }: { session: AttendedSession; first: boolean; onRefresh: () => void }) {
+// เห็นแค่วัน เวลา และผล กดแล้วค่อยเปิดรายละเอียด before คือวันของแถวบน วันเดียวกันไม่ต้องเขียนวันซ้ำ
+function HistoryRow({ session, before, onRefresh }: { session: AttendedSession; before?: string; onRefresh: () => void }) {
   const t = useT();
   const styles = useStyles();
   const { colors } = useTheme();
@@ -122,7 +143,9 @@ function HistoryRow({ session, first, onRefresh }: { session: AttendedSession; f
   const day = t(shortDate(session.onDate));
   const status = t(HISTORY_STATUS[session.status]);
   const out = formatOutOfRoom(session.outOfRoomSeconds ?? 0);
-  const when = [`${clock(Date.parse(session.startsAt))}–${clock(Date.parse(session.endsAt))}`, session.kind === 'exam' && t('สอบ'), out && t(out)].filter(Boolean).join(' · ');
+  const time = `${clock(Date.parse(session.startsAt))}–${clock(Date.parse(session.endsAt))}`;
+  const note = [session.kind === 'exam' && t('สอบ'), out && t(out)].filter(Boolean).join(' · ');
+  const when = [time, note].filter(Boolean).join(' · ');
   const details = [
     [t('หัวข้อ'), session.title],
     [t('ห้องเรียน'), session.roomName],
@@ -130,11 +153,12 @@ function HistoryRow({ session, first, onRefresh }: { session: AttendedSession; f
   ].filter((line): line is [string, string] => !!line[1]);
   const hasMore = details.length > 0 || !!session.imageUrl;
   const summary = <>
-    <View style={styles.rowText}><Text style={styles.day}>{day}</Text><Text style={styles.muted}>{when}</Text></View>
+    <View style={styles.date}>{before !== session.onDate && <><Text maxFontSizeMultiplier={1.3} style={styles.dateNumber}>{Number(session.onDate.slice(8))}</Text><Text maxFontSizeMultiplier={1.3} style={styles.dateName}>{t(WEEKDAYS_SHORT[weekdayOf(session.onDate)])}</Text></>}</View>
+    <View style={styles.rowText}><Text style={styles.time}>{time}</Text>{!!note && <Text style={styles.muted}>{note}</Text>}</View>
     <Text maxFontSizeMultiplier={1.4} style={[styles.status, styles[session.status]]}>{status}</Text>
     {hasMore ? <Animated.View style={{ transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ['90deg', '270deg'] }) }] }}><AppIcon name="chevron" size={18} color={colors.muted} /></Animated.View> : <View style={styles.noChevron} />}
   </>;
-  return <View style={!first && styles.divided}>
+  return <View style={before !== undefined && before !== session.onDate && styles.divided}>
     {hasMore
       ? <Pressable still accessibilityState={{ expanded: open }} accessibilityLabel={[day, when, status].join(', ')} onPress={() => setOpen(!open)} style={styles.row}>{summary}</Pressable>
       : <View accessible accessibilityLabel={[day, when, status].join(', ')} style={styles.row}>{summary}</View>}
@@ -155,7 +179,7 @@ function HistorySkeleton() {
     <Skeleton label={t('กำลังโหลดรายละเอียด')} style={styles.month}>
       <TextBone like={styles.monthTitle} width={104} />
       <View style={styles.list}>{times(4, index => <View key={index} style={[styles.row, index > 0 && styles.divided, rowFade(index)]}>
-        <View style={styles.rowText}><TextBone like={styles.day} width={92} /><TextBone like={styles.muted} width={index % 2 ? 132 : 96} /></View>
+        <View style={styles.date}><TextBone like={styles.dateNumber} width={24} /><TextBone like={styles.dateName} width={18} /></View><View style={styles.rowText}><TextBone like={styles.time} width={96} /></View>
         <Bone style={styles.statusBone} /><View style={styles.noChevron} />
       </View>)}</View>
     </Skeleton>
@@ -171,9 +195,16 @@ const useStyles = themed(({ typography, cardSurface, colors }) => StyleSheet.cre
   monthTitle: { fontSize: 14, lineHeight: 22, color: colors.muted },
   list: { ...cardSurface },
   divided: { borderTopWidth: 1, borderColor: colors.border },
-  row: { minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 16, paddingRight: 14, paddingVertical: 10 },
+  next: { ...cardSurface, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 16, paddingHorizontal: 18, paddingVertical: 12 },
+  nextLabel: { fontSize: 14, lineHeight: 26, color: colors.muted },
+  nextText: { flexShrink: 1, alignItems: 'flex-end' },
+  row: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 12, paddingRight: 14, paddingVertical: 10 },
   rowText: { flex: 1, minWidth: 0 },
-  day: { fontSize: 16, lineHeight: 26, fontWeight: '500', color: colors.ink },
+  // ทุกแถวกว้างเท่ากัน เวลาจึงเรียงตรงกัน
+  date: { width: 44, alignItems: 'center' },
+  dateNumber: { fontSize: 18, lineHeight: 24, fontWeight: '600', color: colors.ink, fontVariant: ['tabular-nums'] },
+  dateName: { fontSize: 12, lineHeight: 16, color: colors.muted },
+  time: { fontSize: 16, lineHeight: 26, fontWeight: '500', color: colors.ink, fontVariant: ['tabular-nums'] },
   muted: { fontSize: 14, lineHeight: 22, color: colors.muted },
   status: { fontSize: 13, lineHeight: 21, fontWeight: '500', borderRadius: 999, overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 3 },
   present: { color: colors.onSelected, backgroundColor: colors.selected },
@@ -181,10 +212,11 @@ const useStyles = themed(({ typography, cardSurface, colors }) => StyleSheet.cre
   absent: { color: colors.danger, backgroundColor: colors.dangerBg },
   leave: { color: colors.muted, backgroundColor: colors.border },
   pending: { color: colors.ink, backgroundColor: colors.background },
-  unrecorded: { color: colors.muted, backgroundColor: colors.background },
+  // ยังไม่มีผลไม่ต้องเด่นเท่าผลจริง
+  unrecorded: { color: colors.muted, fontWeight: '400', paddingHorizontal: 0 },
   statusBone: { width: 66, height: 27, borderRadius: 14 },
   noChevron: { width: 18 },
-  details: { gap: 8, marginHorizontal: 16, paddingBottom: 14 },
+  details: { gap: 8, marginLeft: 66, marginRight: 16, paddingBottom: 14 },
   lost: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12 },
   detailLabel: { fontSize: 13, lineHeight: 20, color: colors.muted },
   detailValue: { fontSize: 15, lineHeight: 24, fontWeight: '500', color: colors.ink },

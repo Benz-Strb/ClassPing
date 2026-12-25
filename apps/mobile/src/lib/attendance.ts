@@ -108,6 +108,10 @@ export const NO_HISTORY_FILTER: HistoryFilter = { status: null, kind: null, days
 export const startedSessions = (sessions: AttendedSession[], now: number) =>
   sessions.filter(({ startsAt }) => Date.parse(startsAt) <= now);
 
+// คาบที่กำลังเรียนอยู่ ไม่มีก็คาบที่จะถึง
+export const nextSession = (sessions: AttendedSession[], now: number) =>
+  sessions.filter(({ endsAt }) => Date.parse(endsAt) > now).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0];
+
 // API ส่งมาจากเก่าไปใหม่ แต่หน้าจอให้คาบล่าสุดขึ้นก่อน
 export const filterHistory = (sessions: AttendedSession[], filter: HistoryFilter) =>
   sessions
