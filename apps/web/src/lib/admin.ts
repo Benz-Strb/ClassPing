@@ -17,15 +17,6 @@ export function cameraState(camera: Camera, now: number): "online" | "offline" |
   return camera.lastSeenAt && now - Date.parse(camera.lastSeenAt) < CAMERA_ONLINE_MS ? "online" : "offline";
 }
 
-export async function readAdminText(file: File): Promise<string> {
-  if (file.size > 200_000) throw new Error("ไฟล์ต้องไม่เกิน 200 KB");
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
-  } catch {
-    throw new Error("อ่านไฟล์ไม่ได้ กรุณาบันทึกไฟล์เป็น UTF-8");
-  }
-}
-
 export interface VideoView {
   viewedAt: string;
   // ดูต่อเนื่องถึงเวลานี้

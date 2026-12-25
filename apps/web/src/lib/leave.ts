@@ -4,15 +4,6 @@ export interface DocumentDetails {
   leaveStartDate: string;
   leaveEndDate: string;
 }
-export const EMPTY_DOCUMENT_DETAILS: DocumentDetails = {
-  facility: '', documentDate: '', leaveStartDate: '', leaveEndDate: '',
-};
-export interface LeaveDraft {
-  text: string;
-  reason: string;
-  documentDetails: DocumentDetails;
-  missingFields: string[];
-}
 export const DOCUMENT_FIELDS = [
   ['facility', 'สถานพยาบาล'],
   ['documentDate', 'วันที่ออกเอกสาร'],
@@ -75,29 +66,6 @@ const dateTime = new Intl.DateTimeFormat("th-TH", {
   timeStyle: "short",
   timeZone: "Asia/Bangkok",
 });
-
-const sessionDate = new Intl.DateTimeFormat("th-TH", {
-  dateStyle: "medium",
-  timeZone: "Asia/Bangkok",
-});
-
-const sessionTime = new Intl.DateTimeFormat("th-TH", {
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-  timeZone: "Asia/Bangkok",
-});
-
-export function formatSession(session: LeaveSession) {
-  const section = session.section ? ` กลุ่ม ${session.section}` : "";
-  const room = session.roomName ? ` · ห้อง ${session.roomName}` : "";
-  const startsAt = new Date(session.startsAt);
-  const endsAt = new Date(session.endsAt);
-  const schedule = `${sessionDate.format(startsAt)} ${sessionTime.format(startsAt)}–${sessionTime.format(endsAt)}`;
-  const cancelled = session.cancelled ? " · คาบนี้ถูกลบแล้ว" : "";
-  return `${session.courseCode}${section} · ${session.courseName} · ${schedule}${room}${cancelled}`;
-}
-
 
 export function formatSubmittedAt(value: string) {
   return dateTime.format(new Date(value));

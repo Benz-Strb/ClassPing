@@ -40,7 +40,6 @@
   .auth-stage[data-phase="cover"] .signin-card-motion { opacity: 0; pointer-events: none; }
   .auth-transition-cover[data-phase="cover"] { animation: auth-expand 500ms cubic-bezier(.16, 1, .3, 1) both; }
   .auth-transition-cover[data-phase="reveal"] { animation: auth-uncover 650ms ease-out both; pointer-events: none; }
-  .auth-stage[data-phase="reveal"] .app-shell { animation: auth-home 700ms cubic-bezier(.16, 1, .3, 1) both; }
 
   .signin-clock-intro { display: grid; animation: signin-clock-reveal 1850ms ease-in both; }
   .signin-page:focus-within .signin-clock-intro { display: none; }
@@ -57,7 +56,6 @@
   @keyframes auth-fold { to { opacity: 0; transform: perspective(1000px) rotateX(80deg) scale(.75); filter: blur(3px); } }
   @keyframes auth-expand { from { clip-path: circle(0% at 50% 50%); } to { clip-path: circle(150% at 50% 50%); } }
   @keyframes auth-uncover { from { opacity: 1; } to { opacity: 0; } }
-  @keyframes auth-home { from { opacity: .25; transform: scale(.94); clip-path: inset(8% 10% round 16px); } to { opacity: 1; transform: none; clip-path: none; } }
   @keyframes signin-clock-spin {
     0%, 6% { transform: rotate(var(--hand-start)); animation-timing-function: cubic-bezier(.35, 0, .24, 1); }
     55%, 100% { transform: rotate(var(--hand-stop)); }
