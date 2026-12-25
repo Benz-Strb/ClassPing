@@ -90,14 +90,17 @@ export function TeacherHome() {
   const t = useT();
   const [now, setNow] = useState(() => Date.now());
   const today = bangkokDate(new Date(now));
-  const [monday, setMonday] = useState(() => mondayOf(bangkokDate(new Date())));
+  // ไม่ได้เลือกสัปดาห์เองคือสัปดาห์นี้ เปิดค้างข้ามสัปดาห์แล้วเลื่อนตาม
+  const [chosenMonday, setChosenMonday] = useState<string | null>(null);
+  const thisMonday = mondayOf(today);
+  const monday = chosenMonday ?? thisMonday;
+  const setMonday = (next: string) => setChosenMonday(next === thisMonday ? null : next);
   const [picked, setPicked] = useState<string | null>(null);
   const courses = useHomeResource<Course[]>("/courses");
   const live = useHomeResource<LiveSession[]>(`/live/sessions?date=${today}`);
   const leave = useHomeResource<LeaveRequest[]>("/leave-requests/pending");
   const setLeave = leave.setData;
-  const week = useWeek(monday === mondayOf(today) ? null : courses.data, monday, today);
-  const thisMonday = mondayOf(today);
+  const week = useWeek(monday === thisMonday ? null : courses.data, monday, today);
   const current = useWeek(courses.data, thisMonday, today);
 
   useEffect(() => {
@@ -141,9 +144,9 @@ export function TeacherHome() {
         <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <h1><time dateTime={today}>{t(formatLongDay(today))}</time></h1>
           <div className="flex items-center gap-2">
-            <button type="button" aria-label={t("สัปดาห์ก่อน")} className={ui.arrow} onClick={() => setMonday((value) => addDays(value, -7))}><Icon name="left" /></button>
+            <button type="button" aria-label={t("สัปดาห์ก่อน")} className={ui.arrow} onClick={() => setMonday(addDays(monday, -7))}><Icon name="left" /></button>
             <button type="button" className="min-w-30 rounded-xl px-2 text-center font-normal whitespace-nowrap hover:bg-cp-raise/45 disabled:opacity-100 disabled:hover:bg-transparent" disabled={monday === thisMonday} data-tip={monday === thisMonday ? undefined : t("กลับสัปดาห์นี้")} onClick={() => setMonday(thisMonday)}>{t(range)}</button>
-            <button type="button" aria-label={t("สัปดาห์ถัดไป")} className={ui.arrow} onClick={() => setMonday((value) => addDays(value, 7))}><Icon name="right" /></button>
+            <button type="button" aria-label={t("สัปดาห์ถัดไป")} className={ui.arrow} onClick={() => setMonday(addDays(monday, 7))}><Icon name="right" /></button>
           </div>
         </div>
         {courses.error && <LoadState {...courses} />}

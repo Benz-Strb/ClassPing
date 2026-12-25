@@ -324,6 +324,17 @@ test('teacher filters a report by date range and clears every filter', async ({ 
   await expect(page.getByRole('button', { name: 'ล้างตัวกรอง' })).toHaveCount(0);
 });
 
+test('report minutes out of the room match the attendance page', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  const counts = { ...emptyReport.summary.counts, present: 1, total: 1 };
+  const report = { ...emptyReport, students: [{ ...student, userId: null, counts, totalSessions: 1, attendanceRate: 100, outOfRoomSeconds: 119, sessions: [] }] };
+  await page.route(`${backend}/courses/${course.id}/reports/attendance*`, (route) => route.fulfill({ json: { data: report } }));
+  await page.goto(`/courses/${course.id}/reports`);
+  // 1 นาที 59 วินาที นับเป็น 1 นาทีเหมือนหน้าเช็กชื่อ แอป และไฟล์ส่งออก
+  await expect(page.getByRole('row', { name: new RegExp(student.fullName) }).getByRole('cell').nth(6)).toHaveText('1');
+});
+
 test('teacher narrows the roster by status and search, then clears both', async ({ context, page }) => {
   await setSession(context, 'teacher');
   await mockCourse(page);
@@ -1062,6 +1073,49 @@ test('the home page shows new leave requests without a reload', async ({ context
   requests = [leaveRequest];
   await page.clock.runFor(10_000);
   await expect(card.getByText('นักศึกษาทดสอบ')).toBeVisible();
+});
+
+test('the home page left open moves to the new week by itself', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [course] } }));
+  for (const path of [`/courses/${course.id}/sessions?*`, `/courses/${course.id}/schedules`, `/courses/${course.id}/overrides?*`, '/live/sessions?*', '/leave-requests/pending']) {
+    await page.route(backend + path, (route) => route.fulfill({ json: { data: [] } }));
+  }
+  // คืนวันอาทิตย์ ก่อนเที่ยงคืน 1 นาที
+  const now = new Date();
+  const sunday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - now.getUTCDay(), 16, 59));
+  await page.clock.install({ time: sunday });
+  await page.goto('/');
+  const week = page.getByRole('button', { name: 'สัปดาห์ก่อน' }).locator('+ button');
+  await expect(week).toBeDisabled();
+  const before = await week.textContent();
+  await page.clock.runFor(120_000);
+  await expect(week).not.toHaveText(before!);
+  await expect(week).toBeDisabled();
+  // เลือกสัปดาห์เองแล้วกลับมาได้
+  await page.getByRole('button', { name: 'สัปดาห์ก่อน' }).click();
+  await expect(week).toHaveText(before!);
+  await page.getByRole('button', { name: 'สัปดาห์ถัดไป' }).click();
+  await expect(week).toBeDisabled();
+});
+
+test('the camera list left open moves to the new day by itself', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  const asked: (string | null)[] = [];
+  await page.route(`${backend}/live/sessions?*`, (route) => {
+    asked.push(new URL(route.request().url()).searchParams.get('date'));
+    return route.fulfill({ json: { data: [] } });
+  });
+  // คืนก่อน เหลือ 1 นาทีเที่ยงคืนเวลาไทย
+  const now = new Date();
+  const night = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1, 16, 59));
+  await page.clock.install({ time: night });
+  await page.goto('/live');
+  await expect(page.getByText('วันนี้ไม่มีคาบ')).toBeVisible();
+  await page.clock.runFor(120_000);
+  await expect.poll(() => asked.at(-1)).toBe(new Date(night.getTime() + 8 * 3600_000).toISOString().slice(0, 10));
+  await expect(page.getByText('วันนี้ไม่มีคาบ')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'วันถัดไป' })).toBeDisabled();
 });
 
 test('students who upload a timetable appear in the roster without a reload', async ({ context, page }) => {

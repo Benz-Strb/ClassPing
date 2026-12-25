@@ -24,7 +24,9 @@ export function LiveSessions() {
   const t = useT();
   const router = useRouter();
   const today = bangkokDate(new Date());
-  const [date, setDate] = useState(today);
+  // ไม่ได้เลือกวันเองคือวันนี้ เปิดค้างข้ามวันแล้วเลื่อนตาม
+  const [chosen, setChosen] = useState<string | null>(null);
+  const date = chosen ?? today;
   const [sessions, setSessions] = useRemembered<LiveSession[]>(`live:${date}`);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,7 +58,7 @@ export function LiveSessions() {
 
   function go(next: string) {
     setError(null);
-    setDate(next);
+    setChosen(next === today ? null : next);
   }
 
   const dayText = `${date === today ? "วันนี้ " : ""}${formatDay(date)}${date.slice(0, 4) === today.slice(0, 4) ? "" : ` ${Number(date.slice(0, 4)) + 543}`}`;

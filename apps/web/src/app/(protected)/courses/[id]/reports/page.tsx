@@ -202,7 +202,7 @@ function StudentTable({ students }: { students: StudentReport[] }) {
             <tr key={student.studentCode}>
               <td><strong className="mr-2.5 font-semibold">{student.fullName ?? t("ยังไม่มีชื่อ")}</strong><span className="text-cp-muted">{student.studentCode}</span></td>
               <CountCells counts={student.counts} />
-              <td className={number}>{Math.round(student.outOfRoomSeconds / 60)}</td>
+              <td className={number}>{Math.floor(student.outOfRoomSeconds / 60)}</td>
               <td className={`${number} font-semibold`}>{formatRate(student.counts, student.attendanceRate)}</td>
             </tr>
           ))}

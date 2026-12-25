@@ -36,6 +36,9 @@ it("บอกตัวกรองเป็นข้อความสั้น"
   expect(describeFilters(NO_FILTERS, nameOf)).toEqual([]);
   expect(describeFilters({ ...NO_FILTERS, students: ["1"], rate: "below", percent: 80, days: [3, 1], results: ["late"], from: "2026-11-01", to: "2026-11-30" }, nameOf))
     .toEqual(["ชื่อ 1", "อัตราต่ำกว่า 80%", "1–30 พ.ย. 2569", "จันทร์", "พุธ", "สาย"]);
+  // มีแค่วันเริ่มหรือวันจบ ต้องไม่อ่านเป็นวันเดียว
+  expect(describeFilters({ ...NO_FILTERS, from: "2026-11-01" }, nameOf)).toEqual(["ตั้งแต่ 1 พ.ย. 2569"]);
+  expect(describeFilters({ ...NO_FILTERS, to: "2026-11-30" }, nameOf)).toEqual(["ถึง 30 พ.ย. 2569"]);
 });
 
 it("ช่วงวันที่สำเร็จรูปนับวันนี้ด้วย", () => {

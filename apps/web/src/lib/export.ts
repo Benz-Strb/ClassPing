@@ -93,7 +93,8 @@ export function describeFilters(filters: ExportFilters, nameOf: (code: string) =
   if (filters.minLate) said.push(`สายตั้งแต่ ${filters.minLate} ครั้ง`);
   if (filters.minOut) said.push(`นอกห้องตั้งแต่ ${filters.minOut} นาที`);
   if (filters.from && filters.to) said.push(formatDateRange(filters.from, filters.to));
-  else if (filters.from || filters.to) said.push(formatBuddhistDate(filters.from || filters.to));
+  else if (filters.from) said.push(`ตั้งแต่ ${formatBuddhistDate(filters.from)}`);
+  else if (filters.to) said.push(`ถึง ${formatBuddhistDate(filters.to)}`);
   if (filters.sessions.length) said.push(`เลือก ${filters.sessions.length} คาบ`);
   if (filters.kind !== "all") said.push(filters.kind === "exam" ? "คาบสอบ" : "คาบเรียน");
   said.push(...[...filters.days].sort().map((day) => WEEKDAYS[day]), ...filters.rooms, ...filters.results.map((result) => RESULTS[result]));
