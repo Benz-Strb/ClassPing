@@ -9,12 +9,14 @@ import { AppIcon } from '../ui/AppIcon';
 import { Filterable, FilterableSkeleton, type FilterGroup } from '../ui/FilterSheet';
 import { MonthCalendar } from '../ui/MonthCalendar';
 import { Fold } from '../ui/Fold';
+import { useDragSelect } from '../ui/drag-select';
 import { Reveal, useSlide } from '../ui/motion';
 import { Pressable, Text } from '../ui/primitives';
 import { Bone, rowFade, Skeleton, TextBone, times, titleWidth } from '../ui/Skeleton';
 import { themed, useTheme } from '../ui/theme';
 
 const STATUSES = ['all', 'pending', 'approved', 'rejected'] as const;
+const TABS_PAD = 4;
 
 export function LeaveRequests({ requests }: { requests: LeaveRequest[] }) {
   const t = useT();
@@ -22,6 +24,10 @@ export function LeaveRequests({ requests }: { requests: LeaveRequest[] }) {
   const [filter, setFilter] = useState<LeaveFilter>(NO_LEAVE_FILTER);
   const { fontScale } = useWindowDimensions();
   const change = (next: Partial<LeaveFilter>) => setFilter(current => ({ ...current, ...next }));
+
+  // ตัวหนังสือใหญ่จะขึ้นสองแถว ลากไม่ได้ กดได้อย่างเดียว
+  const large = fontScale > 1.4;
+  const { track, pill, shown: at, press } = useDragSelect({ count: STATUSES.length, index: STATUSES.indexOf(filter.status), pad: TABS_PAD, enabled: !large, onPick: index => change({ status: STATUSES[index] }) });
 
   const courses = useMemo(() => [...new Map(requests.map(({ session }) => [session.courseId, session])).values()], [requests]);
   const shown = filterLeaves(requests, filter);
@@ -49,12 +55,13 @@ export function LeaveRequests({ requests }: { requests: LeaveRequest[] }) {
     {requests.length === 0 ? <><Text accessibilityRole="header" style={styles.heading}>{t('คำขอลาของฉัน')}</Text><Text style={styles.muted}>{t('ยังไม่มีคำขอลา')}</Text></> : <>
       <Filterable title={t('คำขอลาของฉัน')} value={filter} cleared={NO_LEAVE_FILTER} groups={groups} onApply={setFilter}
         count={draft => filterLeaves(requests, draft).length} show={count => t(`ดู ${count} ใบ`)} none={t('ไม่มีใบลาตามที่เลือก')} />
-      <View accessibilityRole="radiogroup" style={styles.tabs}>
-        {STATUSES.map(status => {
-          const selected = filter.status === status;
+      <View accessibilityRole="radiogroup" style={styles.tabs} {...track}>
+        {pill && !large && <Animated.View pointerEvents="none" style={[styles.pill, pill]} />}
+        {STATUSES.map((status, index) => {
+          const selected = index === at;
           const count = status === 'all' ? inStatus.length : inStatus.filter(request => request.status === status).length;
           const label = t(status === 'all' ? 'ทั้งหมด' : LEAVE_STATUS_LABEL[status]);
-          return <Pressable key={status} accessibilityRole="radio" accessibilityLabel={`${label} ${count}`} accessibilityState={{ checked: selected }} onPress={() => change({ status })} style={[styles.tab, fontScale > 1.4 && styles.wideTab, selected && styles.tabOn]}>
+          return <Pressable key={status} accessibilityRole="radio" accessibilityLabel={`${label} ${count}`} accessibilityState={{ checked: filter.status === status }} onPress={() => press(index)} style={[styles.tab, large && styles.wideTab, large && selected && styles.tabOn]}>
             <Text style={[styles.tabCount, selected && styles.tabTextOn]}>{count}</Text><Text style={[styles.tabText, selected && styles.tabTextOn]}>{label}</Text>
           </Pressable>;
         })}
@@ -131,7 +138,8 @@ function Detail({ label, value }: { label: string; value: string }) {
 const useStyles = themed(({ colors, cardSurface }) => StyleSheet.create({
   root: { gap: 12 },
   heading: { marginTop: 8, fontSize: 18, lineHeight: 28, fontWeight: '600' },
-  tabs: { ...cardSurface, flexDirection: 'row', flexWrap: 'wrap', padding: 4 },
+  tabs: { ...cardSurface, flexDirection: 'row', flexWrap: 'wrap', borderWidth: 0, padding: TABS_PAD },
+  pill: { position: 'absolute', top: TABS_PAD, bottom: TABS_PAD, left: TABS_PAD, borderRadius: 14, backgroundColor: colors.selected },
   tab: { flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', paddingVertical: 4, borderRadius: 14 },
   wideTab: { flexBasis: '50%' },
   tabOn: { backgroundColor: colors.selected },

@@ -312,24 +312,54 @@ test.describe('ท่าทางบนมือถือ', () => {
     await expect(text(page, 'เลือกคาบได้หลายวันและแนบหลักฐานครั้งเดียว')).toBeInViewport();
   });
 
-  test('ปัดบนแถบวันที่เปลี่ยนวัน สุดสัปดาห์แล้วอยู่ที่เดิม', async ({ page }) => {
+  for (const motion of ['reduce', 'no-preference'] as const) test(`ลากแถบวันที่ตามนิ้ว ปล่อยตรงวันไหนได้วันนั้น (${motion})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: motion });
     await start(page);
-    const day = (date: string) => expect(page.getByText(new RegExp(`ที่ ${date} ธันวาคม`)).filter({ visible: true }).first()).toBeVisible();
-    await day('24');
-    const box = (await page.getByRole('tab', { name: /24 ธันวาคม/ }).boundingBox())!;
-    const y = box.y + box.height / 2;
-    const left = () => swipe(page, [300, y], [120, y + 8]);
-    await day('24');
-    await left();
-    await day('25');
-    await left();
-    await left();
-    await day('26');
-    await swipe(page, [120, y], [300, y + 8]);
-    await day('25');
+    const day = (date: string) => page.getByRole('tab', { name: new RegExp(`ที่ ${date} ธันวาคม`) });
+    const middle = async (date: string): Promise<[number, number]> => { const box = (await day(date).boundingBox())!; return [box.x + box.width / 2, box.y + box.height / 2]; };
+    const picked = (date: string) => expect(page.getByText(new RegExp(`ที่ ${date} ธันวาคม`)).filter({ visible: true }).first()).toBeVisible();
+    await picked('24');
+    // กดได้แปลว่าหยดน้ำตอนเปิดแอปเล่นจบแล้ว
+    await day('24').click();
+    await page.waitForTimeout(100);
+    // นิ้วไปขวา วันที่ก็ไปขวา
+    await swipe(page, await middle('24'), await middle('26'));
+    await picked('26');
+    await swipe(page, await middle('26'), await middle('21'));
+    await picked('21');
+    // เริ่มลากจากวันอื่นที่ไม่ได้เลือกอยู่ และลากเลยขอบแถบ
+    const [, y] = await middle('22');
+    await swipe(page, await middle('22'), [389, y]);
+    await picked('26');
+    // ระหว่างลากยังไม่เปลี่ยน ลากกลับมาที่เดิมก็ไม่เปลี่ยน
+    await page.mouse.move(...await middle('26'));
+    await page.mouse.down();
+    await page.mouse.move(...await middle('23'), { steps: 8 });
+    await picked('26');
+    await page.mouse.move(...await middle('26'), { steps: 8 });
+    await page.mouse.up();
+    await picked('26');
+    // ไม่ได้พาไปแท็บข้างๆ และยังกดได้ตามเดิม
+    await page.waitForTimeout(500);
+    await expect(day('26')).toBeInViewport();
+    await day('25').click();
+    await picked('25');
     // เลื่อนขึ้นลงไม่ใช่การเปลี่ยนวัน
-    await swipe(page, [200, 900], [170, 700]);
-    await day('25');
+    const [x] = await middle('25');
+    await swipe(page, [x, y], [x - 30, y - 200]);
+    await picked('25');
+  });
+
+  test('ลากแถบภาษาเปลี่ยนภาษาตอนปล่อยนิ้ว', async ({ page }) => {
+    await start(page);
+    await tab(page, 'บัญชี').click();
+    const option = (name: string) => page.getByRole('radio', { name });
+    const middle = async (name: string): Promise<[number, number]> => { const box = (await option(name).boundingBox())!; return [box.x + box.width / 2, box.y + box.height / 2]; };
+    await swipe(page, await middle('ไทย'), await middle('中文'));
+    await expect(tab(page, '账号')).toBeVisible();
+    await expect(option('中文')).toBeInViewport();
+    await swipe(page, await middle('中文'), await middle('English'));
+    await expect(tab(page, 'Account')).toBeVisible();
   });
 
   for (const motion of ['reduce', 'no-preference'] as const) test(`ปัดซ้ายขวาเปลี่ยนแท็บ สุดแท็บแล้วอยู่ที่เดิม (${motion})`, async ({ page }) => {

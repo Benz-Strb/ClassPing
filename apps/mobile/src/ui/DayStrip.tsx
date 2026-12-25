@@ -1,8 +1,7 @@
-import { useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import { longDate, WEEKDAYS_SHORT, weekdayOf } from '../lib/agenda';
 import { useT } from '../lib/preferences';
-import { useSlide } from './motion';
+import { useDragSelect } from './drag-select';
 import { Pressable, Text } from './primitives';
 import { themed } from './theme';
 
@@ -12,15 +11,13 @@ const PAD = 4;
 export function DayStrip({ days, today, value, counts, onChange }: { days: string[]; today: string; value: string; counts: Map<string, number>; onChange: (day: string) => void }) {
   const t = useT();
   const styles = useStyles();
-  const [width, setWidth] = useState(0);
-  const step = Math.max(0, (width - PAD * 2) / days.length);
-  const slide = useSlide(Math.max(0, days.indexOf(value)));
-  return <View accessibilityRole="tablist" style={styles.track} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
-    {step > 0 && <Animated.View pointerEvents="none" style={[styles.pill, { width: step, transform: [{ translateX: Animated.multiply(slide, step) }] }]} />}
-    {days.map(day => {
-      const selected = day === value;
+  const { track, pill, shown, press } = useDragSelect({ count: days.length, index: Math.max(0, days.indexOf(value)), pad: PAD, onPick: index => onChange(days[index]) });
+  return <View accessibilityRole="tablist" style={styles.track} {...track}>
+    {pill && <Animated.View pointerEvents="none" style={[styles.pill, pill]} />}
+    {days.map((day, index) => {
+      const selected = index === shown;
       const count = counts.get(day) ?? 0;
-      return <Pressable key={day} still accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={`${t(longDate(day))}, ${t(count ? `${count} คาบ` : 'ไม่มีคาบ')}`} onPress={() => onChange(day)} style={styles.day}>
+      return <Pressable key={day} still accessibilityRole="tab" accessibilityState={{ selected: day === value }} accessibilityLabel={`${t(longDate(day))}, ${t(count ? `${count} คาบ` : 'ไม่มีคาบ')}`} onPress={() => press(index)} style={styles.day}>
         <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={[styles.weekday, day === today && styles.today, selected && styles.selected]}>{t(day === today ? 'วันนี้' : WEEKDAYS_SHORT[weekdayOf(day)])}</Text>
         <Text maxFontSizeMultiplier={1.3} style={[styles.date, day < today && styles.past, day === today && styles.today, selected && styles.selected]}>{Number(day.slice(8))}</Text>
         <View style={[styles.dot, count > 0 && styles.busy, count > 0 && selected && styles.busySelected]} />
