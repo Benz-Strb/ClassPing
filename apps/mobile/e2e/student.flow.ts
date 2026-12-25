@@ -604,6 +604,44 @@ test.describe('ยื่นใบลา', () => {
     const api = await start(page, { api: replies({ 'POST /leave-requests/preview': read }) });
     api['POST /leave-requests'] = (route: Parameters<typeof json>[0]) => {
       body = route.request().postData() ?? '';
+  test('รายการให้เลือกและปฏิทินลอยทับหน้า ส่วนอื่นไม่ขยับ แตะข้างนอกแล้วปิด', async ({ page }) => {
+    await start(page, { api: replies({ 'POST /leave-requests/preview': read }) });
+    await fill(page);
+    const send = button(page, 'ส่งคำขอลา');
+    const fits = async (inner: ReturnType<typeof text>) => {
+      await page.waitForTimeout(350);
+      const box = (await inner.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+    };
+    const course = page.getByRole('combobox', { name: 'รายวิชา' });
+    const options = page.getByRole('radiogroup', { name: 'รายวิชา' });
+    await course.scrollIntoViewIfNeeded();
+    const before = (await send.boundingBox())!.y;
+    await course.click();
+    await expect(options).toBeVisible();
+    await fits(options);
+    expect((await send.boundingBox())!.y).toBe(before);
+    await page.mouse.click(5, 5);
+    await expect(options).toHaveCount(0);
+    await course.click();
+    await expect(options).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(options).toHaveCount(0);
+
+    const end = button(page, /^[^,]+, 26 ธ\.ค\. 2569$/);
+    await end.scrollIntoViewIfNeeded();
+    const held = (await send.boundingBox())!.y;
+    await end.click();
+    const clear = button(page, 'ล้างวันที่');
+    await expect(clear).toBeVisible();
+    await fits(clear);
+    expect((await send.boundingBox())!.y).toBe(held);
+    await button(page, /28 ธันวาคม/).click();
+    await expect(clear).toHaveCount(0);
+    await expect(button(page, /28 ธ\.ค\. 2569/)).toBeVisible();
+  });
+
       api['GET /leave-requests/mine'] = [leaveRequest('l1', 'pending')];
       return json(route, { id: 'l1', status: 'pending', ocrStatus: 'pending' });
     };
