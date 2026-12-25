@@ -119,27 +119,6 @@ class OnvifPtz:
             f"<tptz:PresetToken>{escape(token)}</tptz:PresetToken>",
         )
 
-    def set_preset(self, token: str | None, name: str) -> str:
-        """ตั้ง preset จากตำแหน่งปัจจุบัน ถ้าไม่ส่ง token จะได้ token ใหม่"""
-        inner = (
-            f"<tptz:ProfileToken>{escape(self.profile)}</tptz:ProfileToken>"
-            f"<tptz:PresetName>{escape(name)}</tptz:PresetName>"
-        )
-        if token is not None:
-            inner += f"<tptz:PresetToken>{escape(token)}</tptz:PresetToken>"
-        root = self._call("SetPreset", inner)
-        got = root.find(f".//{{{NS_PTZ}}}PresetToken")
-        if got is None or not got.text:
-            raise PtzError("SetPreset: กล้องไม่ส่ง token กลับมา")
-        return got.text
-
-    def stop(self) -> None:
-        self._call(
-            "Stop",
-            f"<tptz:ProfileToken>{escape(self.profile)}</tptz:ProfileToken>"
-            "<tptz:PanTilt>true</tptz:PanTilt><tptz:Zoom>true</tptz:Zoom>",
-        )
-
     def _status(self) -> ET.Element:
         root = self._call(
             "GetStatus", f"<tptz:ProfileToken>{escape(self.profile)}</tptz:ProfileToken>"
@@ -148,16 +127,6 @@ class OnvifPtz:
         if st is None:
             raise PtzError("GetStatus: ไม่มี PTZStatus")
         return st
-
-    def is_idle(self) -> bool | None:
-        """True/False จาก MoveStatus ของ PanTilt, None ถ้ากล้องไม่รายงาน"""
-        move = self._status().find(f"{{{NS_SCHEMA}}}MoveStatus/{{{NS_SCHEMA}}}PanTilt")
-        value = (move.text or "").strip().upper() if move is not None else ""
-        if value == "IDLE":
-            return True
-        if value == "MOVING":
-            return False
-        return None
 
     def _position(self) -> tuple[str | None, str | None, str | None] | None:
         """None ถ้ากล้องไม่ส่งตำแหน่งมาเลย"""
