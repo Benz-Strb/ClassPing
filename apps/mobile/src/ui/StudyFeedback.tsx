@@ -68,7 +68,7 @@ const useStyles = themed(({ colors, cardSurface }) => StyleSheet.create({
   counts: { flexDirection: 'row', marginTop: 4 },
   count: { flex: 1, alignItems: 'center' },
   number: { fontSize: 20, lineHeight: 30, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  presentNumber: { color: colors.success },
+  presentNumber: { color: colors.action },
   lateNumber: { color: colors.warning },
   absentNumber: { color: colors.danger },
   leaveNumber: { color: colors.ink },

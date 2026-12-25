@@ -127,11 +127,42 @@ test('ประวัติเข้าเรียน ไม่มีคาบ�
   await expect(rows).toHaveCount(history.length);
   await expect(page.getByLabel(/ยังไม่มีผล/)).toHaveCount(0);
   await button(page, 'ตัวกรอง').click();
-  await page.getByRole('combobox', { name: 'ผลเข้าเรียน' }).click();
   await page.getByRole('radio', { name: 'ขาด', exact: true }).click();
+  await button(page, /12 ธันวาคม.*1 คาบ/).click();
+  // ปิดโดยไม่กดดูผล รายการต้องเหมือนเดิม
+  await button(page, 'ปิด').click();
+  await expect(page.getByRole('radio')).toHaveCount(0);
+  await expect(rows).toHaveCount(3);
+  await button(page, 'ตัวกรอง').click();
+  await expect(button(page, 'ดู 3 คาบ')).toBeVisible();
+  await page.getByRole('radio', { name: 'ขาด', exact: true }).click();
+  await button(page, /12 ธันวาคม.*1 คาบ/).click();
+  await page.getByRole('radio', { name: 'มาสาย', exact: true }).click();
+  await expect(button(page, 'ไม่มีคาบตามที่เลือก')).toBeDisabled();
+  await page.getByRole('radio', { name: 'ขาด', exact: true }).click();
+  await button(page, 'ดู 1 คาบ').click();
+  await expect(page.getByRole('radio')).toHaveCount(0);
   await expect(rows).toHaveCount(1);
+  await button(page, 'เลิกกรอง 12 ธ.ค. 2569').click();
+  await button(page, 'ตัวกรอง 1').click();
   await button(page, 'ล้างตัวกรอง').click();
+  await button(page, 'ดู 3 คาบ').click();
   await expect(rows).toHaveCount(history.length);
+});
+
+test('กรองใบลาตามวิชาและสถานะ แล้วล้างได้', async ({ page }) => {
+  await start(page, { api: replies({ 'GET /leave-requests/mine': [leaveRequest('l1', 'approved'), leaveRequest('l2', 'pending', sessions[1])] }) });
+  await tab(page, 'การลา').click();
+  const cards = page.getByRole('button', { name: /CE(360|401),/ }).filter({ visible: true });
+  await expect(cards).toHaveCount(2);
+  await button(page, 'ตัวกรอง').click();
+  await page.getByRole('radio', { name: 'โครงงานวิศวกรรม' }).click();
+  await button(page, 'ดู 1 ใบ').click();
+  await expect(cards).toHaveCount(1);
+  await page.getByRole('radio', { name: /^อนุมัติแล้ว 0/ }).click();
+  await expect(text(page, 'ไม่มีใบลาตามที่เลือก')).toBeVisible();
+  await button(page, 'เลิกกรอง โครงงานวิศวกรรม').click();
+  await expect(cards).toHaveCount(1);
 });
 
 test.describe('ยื่นใบลา', () => {

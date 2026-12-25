@@ -99,7 +99,7 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onReplace, 
       <View style={styles.result}><TextBone like={styles.rate} width={50} /><TextBone like={styles.muted} width={36} /></View>
       <AppIcon name="chevron" size={18} color={colors.muted} />
     </View>)}</Skeleton> : <Arrived waited={waited}>
-      {searchable && <View style={styles.searchField}><TextInput accessibilityLabel={t("ค้นหารายวิชา")} placeholder={t("ค้นหารหัสหรือชื่อวิชา")} placeholderTextColor={colors.muted} value={search} onChangeText={setSearch} style={styles.search} autoCapitalize="none" /><View pointerEvents="none" style={styles.searchIcon}><AppIcon name="search" color={colors.muted} size={20} /></View></View>}
+      {searchable && <View style={styles.searchField}><TextInput accessibilityLabel={t("ค้นหารายวิชา")} placeholder={t("ค้นหารหัสหรือชื่อวิชา")} placeholderTextColor={colors.muted} value={search} onChangeText={setSearch} style={styles.search} autoCapitalize="none" /><View pointerEvents="none" style={styles.searchIcon}><AppIcon name="search" color={colors.muted} size={20} /></View>{search !== '' && <Pressable accessibilityLabel={t("ล้างคำค้น")} onPress={() => setSearch('')} style={styles.searchClear}><AppIcon name="close" color={colors.muted} size={18} /></Pressable>}</View>}
       {found.length > 0 && <Reveal order={1} style={styles.list}>{found.map((item, index) => {
         const result = report?.courses.find(({ course: { id } }) => id === item.id);
         return <Pressable still key={item.id} onPress={() => onOpen({ id: item.id })} style={[styles.course, index > 0 && styles.divided]}>
@@ -132,7 +132,8 @@ const useStyles = themed(({ colors, typography, cardSurface }) => StyleSheet.cre
   muted: { fontSize: 14, lineHeight: 22, color: colors.muted },
   searchField: { justifyContent: 'center' },
   searchIcon: { position: 'absolute', left: 14 },
-  search: { minHeight: 52, paddingLeft: 42, paddingRight: 14, borderWidth: 1, borderColor: colors.outline, borderRadius: 14 },
+  searchClear: { position: 'absolute', right: 2, width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  search: { minHeight: 52, paddingLeft: 42, paddingRight: 50, borderWidth: 1, borderColor: colors.outline, borderRadius: 14 },
   courseName: { fontSize: 17, lineHeight: 27, fontWeight: '500', color: colors.ink },
   list: { ...cardSurface },
   divided: { borderTopWidth: 1, borderColor: colors.border },

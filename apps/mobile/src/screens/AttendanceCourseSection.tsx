@@ -7,10 +7,10 @@ import { expireResponses, recall } from '../lib/memory';
 import { useT } from '../lib/preferences';
 import type { AttendanceCounts } from '../lib/types';
 import { AppIcon } from '../ui/AppIcon';
+import { Filterable, FilterableSkeleton, type FilterGroup } from '../ui/FilterSheet';
 import { MonthCalendar } from '../ui/MonthCalendar';
 import { Arrived, Reveal, useSlide, useWaited } from '../ui/motion';
 import { Pressable, Text } from '../ui/primitives';
-import { SelectField } from '../ui/SelectField';
 import { Bone, rowFade, Skeleton, TextBone, times } from '../ui/Skeleton';
 import { AttendanceOverview, AttendanceOverviewSkeleton } from '../ui/StudyFeedback';
 import { themed, useTheme } from '../ui/theme';
@@ -67,51 +67,46 @@ function History({ sessions: term, onRefresh }: { sessions: AttendedSession[]; o
   const styles = useStyles();
   const { colors } = useTheme();
   const [filter, setFilter] = useState<HistoryFilter>(NO_HISTORY_FILTER);
-  const [choosing, setChoosing] = useState(false);
   const [all, setAll] = useState(false);
   const sessions = useMemo(() => startedSessions(term, Date.now()), [term]);
-  const change = (next: Partial<HistoryFilter>) => setFilter(current => ({ ...current, ...next }));
 
   const found = useMemo(() => filterHistory(sessions, filter), [filter, sessions]);
-  // วันที่กดได้คือวันที่มีคาบตามสถานะและประเภทที่เลือกอยู่
-  const marks = useMemo(() => {
-    const days = new Map<string, number>();
-    for (const { onDate } of filterHistory(sessions, { ...filter, onDate: null })) days.set(onDate, (days.get(onDate) ?? 0) + 1);
-    return days;
-  }, [filter, sessions]);
-  const picked = [
-    filter.status && { key: 'status', label: t(HISTORY_STATUS[filter.status]), clear: () => change({ status: null }) },
-    filter.kind && { key: 'kind', label: t(filter.kind === 'exam' ? 'คาบสอบ' : 'คาบเรียน'), clear: () => change({ kind: null }) },
-    filter.onDate && { key: 'day', label: t(formatBuddhistDate(filter.onDate)), clear: () => change({ onDate: null }) },
-  ].filter(item => !!item);
-  const short = !all && picked.length === 0 && found.length > RECENT;
+  const kinds = new Set(sessions.map(({ kind }) => kind));
+  const groups = (draft: HistoryFilter, pick: (next: Partial<HistoryFilter>) => void): FilterGroup<HistoryFilter>[] => {
+    // วันที่กดได้คือวันที่มีคาบตามผลและประเภทที่เลือกอยู่
+    const marks = new Map<string, number>();
+    for (const { onDate } of filterHistory(sessions, { ...draft, onDate: null })) marks.set(onDate, (marks.get(onDate) ?? 0) + 1);
+    return [
+      {
+        key: 'status', label: t('ผลเข้าเรียน'), empty: t('ทุกผล'),
+        options: Object.entries(HISTORY_STATUS).filter(([key]) => sessions.some(({ status }) => status === key)).map(([value, label]) => ({ value, label: t(label) })),
+      },
+      // มีแต่คาบเรียนก็ไม่ต้องกรองประเภท
+      ...(kinds.size > 1 ? [{
+        key: 'kind' as const, label: t('ประเภทคาบ'), empty: t('ทุกประเภท'),
+        options: [{ value: 'class', label: t('คาบเรียน') }, { value: 'exam', label: t('คาบสอบ') }],
+      }] : []),
+      {
+        key: 'onDate', label: t('วันที่ของคาบ'), text: draft.onDate ? t(formatBuddhistDate(draft.onDate)) : '',
+        calendar: marks.size > 0 || draft.onDate
+          ? <MonthCalendar countLabel={count => `${count} คาบ`} value={draft.onDate} marks={marks} onChange={onDate => pick({ onDate })} />
+          : <Text style={styles.muted}>{t('ไม่มีคาบตามที่เลือก')}</Text>,
+      },
+    ];
+  };
+  const filtered = Object.values(filter).some(value => value !== null);
+  const short = !all && !filtered && found.length > RECENT;
 
   return <>
-    <View style={styles.top}>
-      <Text accessibilityRole="header" style={styles.heading}>{t('ประวัติเข้าเรียน')}</Text>
-      {sessions.length > 0 && <Pressable accessibilityState={{ expanded: choosing }} onPress={() => setChoosing(!choosing)} style={[styles.toggle, choosing && styles.toggleOn]}>
-        <AppIcon name="filter" size={18} color={choosing ? colors.action : colors.ink} /><Text style={[styles.toggleText, choosing && styles.toggleTextOn]}>{t('ตัวกรอง')}</Text>
-      </Pressable>}
-    </View>
-    {choosing && <Reveal rise={-8} style={styles.panel}>
-      <SelectField label={t('ผลเข้าเรียน')} placeholder={t('ทุกผล')} value={filter.status ?? ''}
-        options={[{ value: '', label: t('ทุกผล') }, ...Object.entries(HISTORY_STATUS).filter(([key]) => sessions.some(({ status }) => status === key)).map(([value, label]) => ({ value, label: t(label) }))]}
-        onChange={value => change({ status: (value || null) as HistoryFilter['status'] })} />
-      <SelectField label={t('ประเภทคาบ')} placeholder={t('ทั้งหมด')} value={filter.kind ?? ''}
-        options={[{ value: '', label: t('ทั้งหมด') }, { value: 'class', label: t('คาบเรียน') }, { value: 'exam', label: t('คาบสอบ') }]}
-        onChange={value => change({ kind: (value || null) as HistoryFilter['kind'] })} />
-      {(marks.size > 0 || filter.onDate) && <View style={styles.dates}><Text style={styles.label}>{t('วันที่ของคาบ')}</Text><MonthCalendar countLabel={count => `${count} คาบ`} value={filter.onDate} marks={marks} onChange={onDate => change({ onDate })} /></View>}
-    </Reveal>}
-    {picked.length > 0 && <View style={styles.picked}>
-      {picked.map(item => <Pressable key={item.key} accessibilityLabel={t(`เลิกกรอง ${item.label}`)} onPress={item.clear} style={styles.pick}><Text style={styles.pickText}>{item.label}</Text><AppIcon name="close" size={16} color={colors.onSelected} /></Pressable>)}
-    </View>}
+    {sessions.length > 0 ? <Filterable title={t('ประวัติเข้าเรียน')} value={filter} cleared={NO_HISTORY_FILTER} groups={groups} onApply={setFilter}
+      count={draft => filterHistory(sessions, draft).length} show={count => t(`ดู ${count} คาบ`)} none={t('ไม่มีคาบตามที่เลือก')} />
+      : <Text accessibilityRole="header" style={[styles.heading, styles.top]}>{t('ประวัติเข้าเรียน')}</Text>}
     {found.length === 0 && <Text style={styles.empty}>{t(sessions.length ? 'ไม่มีคาบตามที่เลือก' : 'ยังไม่มีคาบที่เริ่มเรียนแล้ว')}</Text>}
     {byMonth(short ? found.slice(0, RECENT) : found).map(({ month, sessions: inMonth }, index) => <Reveal key={month} order={index} style={styles.month}>
       <Text style={styles.monthTitle}>{t(monthTitle(month))}</Text>
       <View style={styles.list}>{inMonth.map((session, at) => <HistoryRow key={session.sessionId} first={at === 0} session={session} onRefresh={onRefresh} />)}</View>
     </Reveal>)}
     {short && <Pressable onPress={() => setAll(true)} style={styles.more}><Text style={styles.link}>{t(`ดูทั้งหมด ${found.length} คาบ`)}</Text></Pressable>}
-    {picked.length > 0 && <Pressable onPress={() => setFilter(NO_HISTORY_FILTER)} style={styles.more}><Text style={styles.link}>{t('ล้างตัวกรอง')}</Text></Pressable>}
   </>;
 }
 
@@ -157,7 +152,7 @@ function HistorySkeleton() {
   const styles = useStyles();
   const { colors } = useTheme();
   return <>
-    <View style={styles.top}><Text accessibilityRole="header" style={styles.heading}>{t('ประวัติเข้าเรียน')}</Text><View style={[styles.toggle, styles.toggleWaiting]}><AppIcon name="filter" size={18} color={colors.muted} /><Text style={[styles.toggleText, styles.muted]}>{t('ตัวกรอง')}</Text></View></View>
+    <FilterableSkeleton title={t('ประวัติเข้าเรียน')} />
     <Skeleton label={t('กำลังโหลดรายละเอียด')} style={styles.month}>
       <TextBone like={styles.monthTitle} width={104} />
       <View style={styles.list}>{times(4, index => <View key={index} style={[styles.row, index > 0 && styles.divided, rowFade(index)]}>
@@ -170,19 +165,8 @@ function HistorySkeleton() {
 
 const useStyles = themed(({ typography, cardSurface, colors }) => StyleSheet.create({
   root: { gap: 12 },
-  top: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 8 },
+  top: { marginTop: 8 },
   heading: { ...typography.sectionTitle },
-  toggle: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  toggleOn: { borderColor: colors.action },
-  toggleText: { fontSize: 14, lineHeight: 22, fontWeight: '500' },
-  toggleTextOn: { color: colors.action },
-  toggleWaiting: { minHeight: 48 },
-  panel: { ...cardSurface, padding: 16, gap: 16 },
-  dates: { gap: 4 },
-  label: { fontSize: 14, lineHeight: 22, fontWeight: '500' },
-  picked: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  pick: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 14, paddingRight: 12, borderRadius: 12, backgroundColor: colors.selected },
-  pickText: { fontSize: 14, lineHeight: 22, fontWeight: '500', color: colors.onSelected },
   empty: { ...cardSurface, padding: 20, fontSize: 14, lineHeight: 22, color: colors.muted, textAlign: 'center' },
   month: { gap: 6 },
   monthTitle: { fontSize: 14, lineHeight: 22, color: colors.muted },
@@ -193,7 +177,7 @@ const useStyles = themed(({ typography, cardSurface, colors }) => StyleSheet.cre
   day: { fontSize: 16, lineHeight: 26, fontWeight: '500', color: colors.ink },
   muted: { fontSize: 14, lineHeight: 22, color: colors.muted },
   status: { fontSize: 13, lineHeight: 21, fontWeight: '500', borderRadius: 999, overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 3 },
-  present: { color: colors.success, backgroundColor: colors.successBg },
+  present: { color: colors.onSelected, backgroundColor: colors.selected },
   late: { color: colors.warning, backgroundColor: colors.warningBg },
   absent: { color: colors.danger, backgroundColor: colors.dangerBg },
   leave: { color: colors.muted, backgroundColor: colors.border },
