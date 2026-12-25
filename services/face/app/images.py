@@ -8,8 +8,11 @@ from app.errors import FaceError
 
 # 16 ล้านพิกเซล (เช่น 4096x4096) ใหญ่กว่ากล้องมือถือและเว็บแคมทั่วไป
 MAX_PIXELS = 16_000_000
+# เอกสารและบัตรถ่ายจากมือถือ รุ่นใหม่ได้ภาพ 24-48 ล้านพิกเซล
+MAX_DOCUMENT_PIXELS = 50_000_000
 # มือถือส่ง JPEG กล้องส่ง JPEG/PNG รับแค่นี้ ลดโอกาสที่ Pillow กับ OpenCV อ่านไฟล์ไม่ตรงกัน
-ALLOWED_FORMATS = {"JPEG", "PNG"}
+# MPO คือ JPEG ที่มือถือบางรุ่นแนบภาพที่สองมาด้วย ใช้ภาพแรก
+ALLOWED_FORMATS = {"JPEG", "MPO", "PNG"}
 
 
 def too_large(message: str) -> FaceError:
@@ -20,7 +23,7 @@ def invalid() -> FaceError:
     return FaceError(400, "INVALID_IMAGE", "อ่านไฟล์รูปไม่ได้")
 
 
-def decode_image(data: bytes, max_bytes: int) -> np.ndarray:
+def decode_image(data: bytes, max_bytes: int, max_pixels: int = MAX_PIXELS) -> np.ndarray:
     """แปลงไฟล์รูปเป็นภาพ BGR ในหน่วยความจำ ไม่เขียนลงดิสก์
 
     ตรวจขนาดจาก header ก่อน decode กันไฟล์เล็กที่ขยายแล้วกินหน่วยความจำมหาศาล
@@ -41,7 +44,7 @@ def decode_image(data: bytes, max_bytes: int) -> np.ndarray:
         raise invalid() from None
     if image_format not in ALLOWED_FORMATS:
         raise invalid()
-    if width * height > MAX_PIXELS:
+    if width * height > max_pixels:
         raise too_large("รูปใหญ่เกินไป")
 
     try:

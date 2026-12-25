@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { allRows } from '../common/all-rows.js';
 import { dbError } from '../common/db-error.js';
 import { SUPABASE_ADMIN } from '../supabase/supabase.module.js';
 
@@ -88,9 +89,10 @@ export class SupabaseCoursesRepo implements CoursesRepo {
   }
 
   async listAll(): Promise<Course[]> {
-    const { data, error } = await this.db.from('courses').select(COURSE_COLUMNS).order('code');
-    if (error) throw dbError();
-    return (data as CourseRow[]).map(toCourse);
+    const rows = await allRows<CourseRow>((a, b) =>
+      this.db.from('courses').select(COURSE_COLUMNS).order('code').order('id').range(a, b),
+    );
+    return rows.map(toCourse);
   }
 
   async listByTeacher(teacherId: string): Promise<Course[]> {

@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { allRows } from '../common/all-rows.js';
 import { dbError } from '../common/db-error.js';
 import { SUPABASE_ADMIN } from '../supabase/supabase.module.js';
 
@@ -120,9 +121,10 @@ export class SupabaseSchedulesRepo implements SchedulesRepo {
   constructor(@Inject(SUPABASE_ADMIN) private readonly db: SupabaseClient) {}
 
   async listAll(): Promise<Schedule[]> {
-    const { data, error } = await this.db.from('schedules').select(SCHEDULE_COLUMNS);
-    if (error) throw dbError();
-    return (data as unknown as ScheduleRow[]).map(toSchedule);
+    const rows = await allRows<ScheduleRow>((a, b) =>
+      this.db.from('schedules').select(SCHEDULE_COLUMNS).order('id').range(a, b),
+    );
+    return rows.map(toSchedule);
   }
 
   async listByCourse(courseId: string): Promise<Schedule[]> {
@@ -147,12 +149,15 @@ export class SupabaseSchedulesRepo implements SchedulesRepo {
   }
 
   async listByWeekday(weekday: number): Promise<Schedule[]> {
-    const { data, error } = await this.db
-      .from('schedules')
-      .select(SCHEDULE_COLUMNS)
-      .eq('weekday', weekday);
-    if (error) throw dbError();
-    return (data as unknown as ScheduleRow[]).map(toSchedule);
+    const rows = await allRows<ScheduleRow>((a, b) =>
+      this.db
+        .from('schedules')
+        .select(SCHEDULE_COLUMNS)
+        .eq('weekday', weekday)
+        .order('id')
+        .range(a, b),
+    );
+    return rows.map(toSchedule);
   }
 
   async insert(schedule: NewSchedule): Promise<Schedule> {
@@ -195,13 +200,17 @@ export class SupabaseSchedulesRepo implements SchedulesRepo {
   }
 
   async listOverridesBetween(from: string, to: string): Promise<Override[]> {
-    const { data, error } = await this.db
-      .from('schedule_overrides')
-      .select(OVERRIDE_COLUMNS)
-      .gte('on_date', from)
-      .lte('on_date', to);
-    if (error) throw dbError();
-    return (data as OverrideRow[]).map(toOverride);
+    const rows = await allRows<OverrideRow>((a, b) =>
+      this.db
+        .from('schedule_overrides')
+        .select(OVERRIDE_COLUMNS)
+        .gte('on_date', from)
+        .lte('on_date', to)
+        .order('schedule_id')
+        .order('on_date')
+        .range(a, b),
+    );
+    return rows.map(toOverride);
   }
 
   listExamsBetween(from: string, to: string): Promise<ExamSlot[]> {
@@ -213,26 +222,27 @@ export class SupabaseSchedulesRepo implements SchedulesRepo {
   }
 
   private async listSlots(kind: 'class' | 'exam', from: string, to: string): Promise<ExamSlot[]> {
-    const { data, error } = await this.db
-      .from('sessions')
-      .select('id, course_id, room_id, on_date, starts_at, ends_at, rooms(name), courses(code)')
-      .eq('kind', kind)
-      .is('cancelled_at', null)
-      .gte('on_date', from)
-      .lte('on_date', to);
-    if (error) throw dbError();
-    return (
-      data as unknown as {
-        id: string;
-        course_id: string;
-        room_id: string;
-        on_date: string;
-        starts_at: string;
-        ends_at: string;
-        rooms: { name: string } | null;
-        courses: { code: string } | null;
-      }[]
-    ).map((row) => ({
+    const rows = await allRows<{
+      id: string;
+      course_id: string;
+      room_id: string;
+      on_date: string;
+      starts_at: string;
+      ends_at: string;
+      rooms: { name: string } | null;
+      courses: { code: string } | null;
+    }>((a, b) =>
+      this.db
+        .from('sessions')
+        .select('id, course_id, room_id, on_date, starts_at, ends_at, rooms(name), courses(code)')
+        .eq('kind', kind)
+        .is('cancelled_at', null)
+        .gte('on_date', from)
+        .lte('on_date', to)
+        .order('id')
+        .range(a, b),
+    );
+    return rows.map((row) => ({
       id: row.id,
       courseId: row.course_id,
       courseCode: row.courses?.code ?? '',

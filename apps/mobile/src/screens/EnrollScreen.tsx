@@ -1,14 +1,16 @@
-import { EnrollmentProgress } from '../ui/EnrollmentProgress';
+import { EnrollmentStep } from '../ui/EnrollmentStep';
 import { AppIcon } from '../ui/AppIcon';
-import { colors, typography, workspace } from '../ui/theme';
+import { themed, useTheme, themes } from '../ui/theme';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Linking, ScrollView as NativeScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Pressable, Text } from '../ui/primitives';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { ApiError, apiFetch } from '../lib/api';
-import { discardCard, uploadPose, verifyIdentity } from '../lib/face';
+import { discardCached, uploadPose, verifyIdentity } from '../lib/face';
+import { nextShotDelay } from '../lib/enroll-pace';
 import type { FaceStatus, Pose } from '../lib/types';
+import { useT } from '../lib/preferences';
 
 const POSES: Pose[] = ['front', 'left', 'right', 'up', 'down'];
 
@@ -25,7 +27,7 @@ const CARD_ERRORS = new Set([
 ]);
 
 const HINT: Record<Pose, string> = {
-  front: 'มองตรงกล้อง ระบบจะเทียบกับรูปในบัตร',
+  front: 'มองตรงกล้องเพื่อเทียบกับรูปในบัตร',
   left: 'หันหน้าไปทางซ้าย แล้วค้างไว้',
   right: 'หันหน้าไปทางขวา แล้วค้างไว้',
   up: 'เงยหน้าเล็กน้อย แล้วค้างไว้',
@@ -39,8 +41,8 @@ const ARC_AT: Partial<Record<Pose, number>> = { up: -90, right: 0, down: 90, lef
 const PICTURE_SIZE = '1280x720';
 
 const GREY = 'rgba(255,255,255,0.35)';
-const BLUE = workspace.cameraActive;
-const GREEN = workspace.cameraComplete;
+const BLUE = themes.light.workspace.cameraActive;
+const GREEN = themes.light.workspace.cameraComplete;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -58,7 +60,6 @@ interface Props {
   card: string | null;
   onCardRejected: (message: string) => void;
   onComplete: (status: FaceStatus) => void;
-  onUnauthorized: (message: string) => void;
   onSignOut: () => void;
 }
 
@@ -67,14 +68,17 @@ export function EnrollScreen({
   card,
   onCardRejected,
   onComplete,
-  onUnauthorized,
   onSignOut,
 }: Props) {
-  const [permission, requestPermission] = useCameraPermissions();
+  const t = useT();
+  const styles = useStyles();
+  const { colors, workspace } = useTheme();
+  const [permission, requestPermission, getPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
   const window = useWindowDimensions();
   const [bounds, setBounds] = useState<{ width: number; height: number } | null>(null);
   const { width, height } = bounds ?? window;
+  const [headerHeight, setHeaderHeight] = useState(66);
   const [ready, setReady] = useState(false);
   const [pictureSize, setPictureSize] = useState<string>();
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
@@ -83,18 +87,28 @@ export function EnrollScreen({
   const [message, setMessage] = useState<string | null>(null);
   const [stopped, setStopped] = useState<string | null>(null);
   const busy = useRef(false);
-  const callbacks = useRef({ card, onCardRejected, onComplete, onUnauthorized });
-  callbacks.current = { card, onCardRejected, onComplete, onUnauthorized };
+  const callbacks = useRef({ card, onCardRejected, onComplete });
+  callbacks.current = { card, onCardRejected, onComplete };
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => setForeground(state === 'active'));
     return () => sub.remove();
   }, []);
 
+  // เปิดสิทธิ์กล้องในการตั้งค่าแล้วกลับมา ต้องถามสถานะใหม่เอง
+  const granted = permission?.granted;
+  useEffect(() => {
+    if (foreground && granted === false) void getPermission();
+  }, [foreground]);
+
   // ถ่ายแล้วส่งตรวจไปเรื่อยๆ ทีละรูป จนครบทุกท่าหรือเจอ error ที่ถ่ายใหม่ไม่ช่วย
   useEffect(() => {
     if (!ready || !foreground || stopped) return;
     let cancelled = false;
+    const pause = async (ms: number) => {
+      const until = Date.now() + ms;
+      while (!cancelled && Date.now() < until) await wait(100);
+    };
 
     (async () => {
       // รอบเก่าที่ยังรอ API อยู่ต้องจบก่อน จะได้ไม่ส่งซ้อนกัน
@@ -103,8 +117,11 @@ export function EnrollScreen({
         const pose = POSES.find((p) => !doneRef.current.includes(p));
         if (!pose || !camera.current) return;
         busy.current = true;
+        const startedAt = Date.now();
+        let shot: string | null = null;
         try {
           const photo = await camera.current.takePictureAsync({ quality: 0.7, shutterSound: false });
+          shot = photo.uri;
           if (cancelled) return;
           const { card: cardUri } = callbacks.current;
           if (pose === 'front' && !cardUri) {
@@ -115,7 +132,7 @@ export function EnrollScreen({
             pose === 'front' && cardUri
               ? await verifyIdentity(cardUri, photo)
               : await uploadPose(pose, photo);
-          if (pose === 'front') discardCard(cardUri);
+          if (pose === 'front') discardCached(cardUri);
           doneRef.current = status.done;
           setDone(status.done);
           setMessage(null);
@@ -123,8 +140,7 @@ export function EnrollScreen({
             callbacks.current.onComplete(status);
             return;
           }
-          // ให้เวลาเปลี่ยนท่า รูปที่ถ่ายเร็วไปจะยังเป็นท่าเดิมแล้วโดนตีกลับ
-          await wait(1200);
+          await pause(nextShotDelay(pose, 'passed', Date.now() - startedAt));
         } catch (e) {
           if (cancelled) return;
           if (e instanceof ApiError && (CARD_ERRORS.has(e.code) || e.code === 'IDENTITY_REQUIRED')) {
@@ -138,14 +154,16 @@ export function EnrollScreen({
           }
           if (e instanceof ApiError && e.status === 422) {
             setMessage(e.message);
-            // ตอนส่งบัตรไปด้วย เว้นจังหวะไม่ให้ส่งภาพบัตรซ้ำถี่ ๆ
-            if (pose === 'front') await wait(1200);
+            await pause(nextShotDelay(pose, 'retake', Date.now() - startedAt));
             continue;
           }
-          if (e instanceof ApiError && e.status === 401) {
-            callbacks.current.onUnauthorized(e.message);
-            return;
+          if (e instanceof ApiError && e.status === 429) {
+            setMessage(e.message);
+            await pause(nextShotDelay(pose, 'rate-limited', 0));
+            continue;
           }
+          // กลับไปหน้าเข้าสู่ระบบแล้ว
+          if (e instanceof ApiError && e.status === 401) return;
           // ลงทะเบียนครบจากเครื่องอื่นไปแล้ว
           if (e instanceof ApiError && e.code === 'ALREADY_ENROLLED') {
             const status = await apiFetch<FaceStatus>('/me/face').catch(() => null);
@@ -157,6 +175,7 @@ export function EnrollScreen({
           setStopped(e instanceof Error ? e.message : 'ส่งรูปไม่สำเร็จ');
           return;
         } finally {
+          discardCached(shot);
           busy.current = false;
         }
       }
@@ -167,47 +186,47 @@ export function EnrollScreen({
     };
   }, [ready, foreground, stopped]);
 
-  if (!permission) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator color={colors.action} />
-      </View>
-    );
-  }
+  // เห็นแถบขั้นตอนต่อเนื่องระหว่างถามสิทธิ์กล้อง
+  if (!permission) return <EnrollmentStep current={2} />;
 
   if (!permission.granted) {
     return (
-      <NativeScrollView style={styles.permissionRoot} contentContainerStyle={styles.center}>
-        <EnrollmentProgress current={2} />
-        <View style={styles.permissionIcon}><AppIcon name="camera" size={36} /></View>
-        <Text accessibilityRole="header" style={styles.permissionTitle}>พร้อมสแกนใบหน้า</Text>
-        <Text style={styles.body}>ต้องใช้กล้องหน้าสแกนหน้าเพื่อลงทะเบียนใบหน้า</Text>
+      <EnrollmentStep current={2} icon="camera" title={t("พร้อมสแกนใบหน้า")} footer={<>
         {permission.canAskAgain ? (
           <Pressable style={styles.primary} onPress={requestPermission}>
-            <Text style={styles.primaryText}>อนุญาตใช้กล้อง</Text>
+            <Text style={styles.primaryText}>{t("อนุญาตใช้กล้อง")}</Text>
           </Pressable>
         ) : (
           <Pressable style={styles.primary} onPress={() => Linking.openSettings()}>
-            <Text style={styles.primaryText}>เปิดการตั้งค่า</Text>
+            <Text style={styles.primaryText}>{t("เปิดการตั้งค่า")}</Text>
           </Pressable>
         )}
-        <Pressable style={styles.link} onPress={onSignOut}>
-          <Text style={styles.linkGrey}>ออกจากระบบ</Text>
+        <Pressable style={styles.signOut} onPress={onSignOut}>
+          <Text style={styles.linkGrey}>{t("ออกจากระบบ")}</Text>
         </Pressable>
-      </NativeScrollView>
+      </>}>
+        <Text style={styles.body}>{t("ใช้กล้องหน้าสแกน 5 มุม เลือกที่ที่แสงส่องถึงใบหน้า แล้วขยับตามคำแนะนำบนหน้าจอ")}</Text>
+      </EnrollmentStep>
     );
   }
 
   const pose = POSES.find((p) => !done.includes(p));
-  const color = (p: Pose) => (done.includes(p) ? GREEN : p === pose ? BLUE : GREY);
+  const color = (p: Pose) => done.includes(p) ? GREEN : p === pose ? BLUE : GREY;
+  const direction = pose && ARC_AT[pose];
+  const progress = (
+    <View style={styles.top}>
+      <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={1.4}>{t("สแกนใบหน้า")}</Text>
+      <Text style={styles.progressText} maxFontSizeMultiplier={1.6} accessibilityLiveRegion="polite">{t(`สำเร็จ ${done.length} จาก ${POSES.length} มุม`)}</Text>
+    </View>
+  );
 
   // วงกลมกลางจอ พื้นรอบๆ ทำจากขอบหนาๆ ของ View ที่โค้งเป็นวงกลม
   const landscape = width > height;
-  const hole = Math.max(96, Math.min(width * (landscape ? 0.4 : 0.72), height * (landscape ? 0.6 : 0.38), 320));
+  const hole = Math.max(96, Math.min(width * (landscape ? 0.4 : 0.7), height * (landscape ? 0.6 : 0.35), 320));
   const cx = landscape ? width * 0.28 : width / 2;
-  const cy = height * (landscape ? 0.54 : 0.42);
+  const cy = landscape ? height / 2 : Math.max(headerHeight + 56 + hole / 2, height * 0.36);
   const edge = Math.max(width, height);
-  const ring = hole + 40;
+  const ring = hole + 80;
   const r = hole / 2 + 12;
 
   return (
@@ -241,84 +260,105 @@ export function EnrollScreen({
           height={ring}
           style={{ position: 'absolute', left: cx - ring / 2, top: cy - ring / 2 }}
         >
-          <Circle cx={ring / 2} cy={ring / 2} r={r} stroke={color('front')} strokeWidth={3} fill="none" />
+          <Circle cx={ring / 2} cy={ring / 2} r={r} stroke={pose === 'front' ? BLUE : GREY} strokeWidth={pose === 'front' ? 4 : 2} fill="none" />
           {(Object.keys(ARC_AT) as Pose[]).map((p) => (
             <Path
               key={p}
               d={arcPath(ring / 2, r, ARC_AT[p]! - 30, ARC_AT[p]! + 30)}
               stroke={color(p)}
-              strokeWidth={8}
+              strokeWidth={pose === p ? 9 : 5}
               strokeLinecap="round"
               fill="none"
             />
           ))}
+          {direction !== undefined && !stopped && (
+            <Path
+              d="M-6 -7 L1 0 L-6 7"
+              transform={`translate(${ring / 2} ${ring / 2}) rotate(${direction}) translate(${r + 20} 0)`}
+              stroke={colors.onAction} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" fill="none"
+            />
+          )}
         </Svg>
       </View>
 
-      <View style={[styles.top, landscape && { left: width * 0.56, right: 24 }]}>
-        <Text accessibilityRole="header" style={styles.title}>สแกนใบหน้า</Text>
-        <Text style={styles.progressText} accessibilityLiveRegion="polite">สำเร็จ {done.length} / {POSES.length} มุม</Text>
-      </View>
-
-      <NativeScrollView style={[styles.bottom, { top: landscape ? 104 : cy + ring / 2 + 16, bottom: 16 }, landscape && { left: width * 0.56 }]} contentContainerStyle={styles.captureActions}>
-        <View style={styles.poseSteps} accessible accessibilityLabel={`สแกนสำเร็จ ${done.length} จาก ${POSES.length} มุม`}>
-          {POSES.map((p, index) => <View key={p} style={styles.poseStep}>
-            <View style={[styles.poseTrack, { backgroundColor: color(p) }]} />
-            <View style={styles.poseLabel}>{done.includes(p) && <AppIcon name="check" size={14} color={GREEN} />}<Text style={[styles.poseText, p === pose && styles.activePoseText]}>{['ตรง', 'ซ้าย', 'ขวา', 'เงย', 'ก้ม'][index]}</Text></View>
-          </View>)}
+      {!landscape && <View style={styles.header} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>{progress}</View>}
+      <NativeScrollView
+        style={[styles.bottom, landscape ? { top: 8, left: width * 0.56 } : { top: cy + ring / 2 + 6 }]}
+        contentContainerStyle={styles.captureActions}
+      >
+        {landscape && progress}
+        <View style={styles.sheet}>
+          <Text style={styles.hint} accessibilityLiveRegion="polite">{pose ? t(HINT[pose]) : t('สแกนครบแล้ว')}</Text>
+          <View style={styles.poseSteps} accessible accessibilityLabel={t(`สแกนสำเร็จ ${done.length} จาก ${POSES.length} มุม`)}>
+            {POSES.map((p, index) => <View key={p} style={styles.poseStep}>
+              <View style={[styles.poseTrack, done.includes(p) ? styles.completeTrack : p === pose && styles.currentTrack]} />
+              <View style={styles.poseLabel}>{done.includes(p) && <AppIcon name="check" size={14} color={colors.success} />}<Text style={[styles.poseText, done.includes(p) && styles.completeText, p === pose && styles.activePoseText]}>{[t('ตรง'), t('ซ้าย'), t('ขวา'), t('เงย'), t('ก้ม')][index]}</Text></View>
+            </View>)}
+          </View>
+          {stopped ? (
+            <>
+              <Text accessibilityRole="alert" style={styles.error}>{t(stopped)}</Text>
+              <Pressable style={styles.primary} onPress={() => setStopped(null)}>
+                <Text style={styles.primaryText}>{t("ลองอีกครั้ง")}</Text>
+              </Pressable>
+            </>
+          ) : (
+            <View style={styles.feedback}>
+              {!message && pose && <ActivityIndicator size="small" color={colors.action} />}
+              <Text style={[styles.message, !!message && styles.notice]} accessibilityLiveRegion="polite">
+                {message ? t(message) : (t(!pose ? 'สแกนครบทั้ง 5 มุม' : ready ? 'กำลังสแกน…' : 'กำลังเปิดกล้อง…'))}
+              </Text>
+            </View>
+          )}
         </View>
-        <Text style={styles.hint} accessibilityLiveRegion="polite">{pose ? HINT[pose] : 'สแกนครบแล้ว'}</Text>
-        {stopped ? (
-          <>
-            <Text accessibilityRole="alert" style={styles.error}>{stopped}</Text>
-            <Pressable style={styles.primary} onPress={() => setStopped(null)}>
-              <Text style={styles.primaryText}>ลองอีกครั้ง</Text>
+        <View style={styles.links}>
+          {pose === 'front' && card && (
+            <Pressable
+              style={styles.link}
+              onPress={() => onCardRejected('เลือกภาพบัตรใหม่ได้เลย')}
+            >
+              <Text style={styles.linkLight}>{t("เปลี่ยนภาพบัตร")}</Text>
             </Pressable>
-          </>
-        ) : (
-          <Text style={styles.message} accessibilityLiveRegion="polite">{message ?? (ready ? 'กำลังสแกน…' : 'กำลังเปิดกล้อง…')}</Text>
-        )}
-        {pose === 'front' && card && (
-          <Pressable
-            style={styles.link}
-            onPress={() => onCardRejected('เลือกภาพบัตรใหม่ได้เลย')}
-          >
-            <Text style={styles.linkLight}>เปลี่ยนภาพบัตร</Text>
+          )}
+          <Pressable style={styles.link} onPress={onSignOut}>
+            <Text style={styles.linkLight}>{t("ออกจากระบบ")}</Text>
           </Pressable>
-        )}
-        <Pressable style={styles.link} onPress={onSignOut}>
-          <Text style={styles.linkLight}>ออกจากระบบ</Text>
-        </Pressable>
+        </View>
       </NativeScrollView>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ workspace, typography, colors }) => StyleSheet.create({
   root: { flex: 1, backgroundColor: workspace.camera },
   clip: { overflow: 'hidden' },
-  permissionRoot: { flex: 1, backgroundColor: workspace.background },
-  center: { flexGrow: 1, justifyContent: 'center', padding: 24, gap: 20, backgroundColor: workspace.background },
-  permissionTitle: { ...typography.pageTitle },
-  permissionIcon: { width: 80, height: 80, backgroundColor: colors.selected, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  top: { position: 'absolute', top: 16, left: 24, right: 24, alignItems: 'center' },
-  title: { color: colors.surface, fontSize: 24, lineHeight: 34, fontWeight: '600', textAlign: 'center' },
-  progressText: { color: workspace.cameraActive, fontSize: 14, lineHeight: 24 },
-  poseSteps: { flexDirection: 'row', gap: 8, marginBottom: 8 },
+  header: { position: 'absolute', top: 10, left: 12, right: 12 },
+  top: { alignItems: 'center', gap: 4 },
+  title: { color: colors.onAction, fontSize: 24, lineHeight: 34, fontWeight: '600', textAlign: 'center' },
+  progressText: { color: '#D5E6F7', fontSize: 14, lineHeight: 22, paddingHorizontal: 14, paddingVertical: 3, borderRadius: 18, backgroundColor: '#243E58' },
+  poseSteps: { flexDirection: 'row', gap: 6 },
   poseStep: { flex: 1, gap: 8 },
-  poseTrack: { height: 4, borderRadius: 2 },
+  poseTrack: { height: 5, borderRadius: 3, backgroundColor: colors.border },
+  completeTrack: { backgroundColor: colors.success },
+  currentTrack: { backgroundColor: colors.fill },
+  completeText: { color: colors.success },
   poseLabel: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 2 },
-  poseText: { color: colors.onAction, fontSize: 12, lineHeight: 20, textAlign: 'center' },
-  activePoseText: { color: workspace.cameraActive, fontWeight: '600' },
-  hint: { color: colors.onAction, fontSize: 18, lineHeight: 28, textAlign: 'center', fontWeight: '500' },
-  bottom: { position: 'absolute', left: 24, right: 24 },
-  captureActions: { alignItems: 'stretch', gap: 12, flexGrow: 1, padding: 16, borderRadius: 16, backgroundColor: workspace.camera },
-  message: { color: colors.surface, fontSize: 16, textAlign: 'center' },
-  error: { color: '#fca5a5', fontSize: 16, textAlign: 'center' },
+  poseText: { color: colors.muted, fontSize: 12, lineHeight: 20, textAlign: 'center' },
+  activePoseText: { color: colors.action, fontWeight: '600' },
+  hint: { ...typography.sectionTitle, textAlign: 'center' },
+  bottom: { position: 'absolute', left: 12, right: 12, bottom: 0 },
+  captureActions: { width: '100%', maxWidth: 500, alignSelf: 'center', gap: 10, paddingBottom: 10 },
+  sheet: { padding: 16, gap: 12, borderRadius: 24, backgroundColor: colors.surface },
+  feedback: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.background, padding: 10, borderRadius: 14 },
+  message: { color: colors.action, fontSize: 15, textAlign: 'center' },
+  notice: { color: colors.warning },
+  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly' },
+  error: { color: colors.danger, backgroundColor: colors.dangerBg, padding: 12, borderRadius: 12, fontSize: 16, textAlign: 'center' },
   body: { fontSize: 15, lineHeight: 24, color: colors.muted },
-  primary: { minHeight: 52, justifyContent: 'center', backgroundColor: colors.actionFill, borderRadius: 12, paddingVertical: 14, paddingHorizontal: 32, alignItems: 'center' },
-  primaryText: { color: colors.ink, fontSize: 16 },
+  primary: { minHeight: 52, justifyContent: 'center', backgroundColor: colors.fill, borderRadius: 12, paddingVertical: 14, paddingHorizontal: 32, alignItems: 'center' },
+  primaryText: { color: colors.onAction, fontSize: 16 },
   link: { minHeight: 48, alignItems: 'center', justifyContent: 'center', padding: 8 },
+  signOut: { minHeight: 54, alignItems: 'center', justifyContent: 'center', padding: 8 },
   linkGrey: { color: colors.muted },
   linkLight: { color: colors.onAction, fontSize: 14, lineHeight: 24 },
-});
+}));

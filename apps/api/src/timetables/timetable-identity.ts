@@ -3,9 +3,6 @@ import { AppError } from '../common/app-error.js';
 import type { AppUser } from '../users/users.service.js';
 
 export interface TimetableIdentity { studentId: string; fullName: string }
-const nameKey = (value: string) => value.normalize('NFKC').trim()
-  .replace(/^(?:นาย|นางสาว|นาง|น\.ส\.|mr\.?|mrs\.?|ms\.?)\s*/iu, '')
-  .replace(/\s+/g, '').toLowerCase();
 
 export { readTimetableIdentity } from './timetable-draft.js';
 import { normalizeCode, normalizeSection } from './timetable-draft.js';
@@ -32,13 +29,11 @@ export function inDocument(courses: DocumentCourse[], code: string, section: str
   return courses.some((d) => normalizeCode(d.code) === c && (!d.section || normalizeSection(d.section) === s));
 }
 
+// ใช้เลขนักศึกษาอย่างเดียว ชื่อในบัญชีอาจเป็นภาษาอังกฤษหรือสะกดต่างจากเอกสารได้
 export function checkTimetableIdentity(user: AppUser, identity: TimetableIdentity | null): asserts identity is TimetableIdentity {
   if (!identity) throw new AppError(400, 'TIMETABLE_IDENTITY_MISSING', 'ไม่พบเลขนักศึกษาและชื่อในช่องเลขทะเบียน กรุณาอัปโหลดเอกสารที่เห็นส่วนหัวครบ');
-  if (!user.fullName?.trim()) throw new AppError(400, 'PROFILE_NAME_REQUIRED', 'กรุณาตรวจสอบชื่อในบัญชีก่อนอัปโหลดตารางเรียน');
   if (identity.studentId !== user.studentId)
     throw new AppError(403, 'TIMETABLE_OWNER_MISMATCH', 'เลขนักศึกษาในเอกสารไม่ตรงกับบัญชี กรุณาใช้ตารางเรียนของคุณเอง');
-  if (nameKey(identity.fullName) !== nameKey(user.fullName))
-    throw new AppError(403, 'TIMETABLE_NAME_MISMATCH', `เลขนักศึกษาตรงกัน แต่ชื่อในบัญชีคือ “${user.fullName}” และชื่อในเอกสารคือ “${identity.fullName}” กรุณาตรวจสอบชื่อในบัญชีให้ตรงกับเอกสาร`);
 }
 
 export function signTimetableIdentity(userId: string, identity: TimetableIdentity, expiresAt: string | null, secret: string, courses: DocumentCourse[] = []): string {
@@ -69,6 +64,6 @@ export function readTimetableProof(user: AppUser, proof: string, secret: string,
     return { identity: data.identity, courses, expiresAt: data.expiresAt };
   } catch (error) {
     if (error instanceof AppError) throw error;
-    throw new AppError(403, 'TIMETABLE_VERIFICATION_REQUIRED', 'กรุณาอัปโหลดตารางเรียนเพื่อตรวจสอบชื่อและเลขนักศึกษาอีกครั้ง');
+    throw new AppError(403, 'TIMETABLE_VERIFICATION_REQUIRED', 'กรุณาอัปโหลดตารางเรียนเพื่อตรวจสอบเลขนักศึกษาอีกครั้ง');
   }
 }

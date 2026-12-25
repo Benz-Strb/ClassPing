@@ -71,6 +71,8 @@ export interface LiveTicket {
 const MINUTE = 60_000;
 // ใช้แค่ตอนเริ่มต่อ MediaMTX หลุดแล้วหน้าเว็บขอใหม่
 const READ_TOKEN_MS = 60_000;
+// ภาพไม่มา เว็บขอดูใหม่ทุก 3 วิ ห่างจากครั้งก่อนไม่เกินนี้ถือว่าเปิดดูครั้งเดิม ไม่บันทึกซ้ำ
+const SAME_VIEW_MS = 30_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const notFound = () => new AppError(404, 'SESSION_NOT_FOUND', 'ไม่พบคาบนี้');
@@ -82,6 +84,9 @@ type People = Map<string, { name: string | null; studentCode: string }>;
 @Injectable()
 export class LiveService {
   private readonly people = new Map<string, { at: number; value: People }>();
+
+  // คาบ+คน+กล้อง → เวลาที่ขอดูล่าสุด
+  private readonly lastAsked = new Map<string, number>();
 
   constructor(
     @Inject(LIVE_REPO) private readonly repo: LiveRepo,
@@ -123,13 +128,24 @@ export class LiveService {
     const path = cameraPath(cameraId);
     const exp = this.now().getTime() + READ_TOKEN_MS;
     const token = signMediaToken(secret, { sub: user.id, path, act: 'read', sid: session.id, exp });
-    await this.repo.logView(session.id, user.id, 'live');
+    await this.logLiveView(session.id, user.id, kind);
     return {
       whepUrl: `${this.config.mediaWebrtcUrl}/${path}/whep`,
       token,
       expiresAt: new Date(exp).toISOString(),
       session: this.view(user, session, true),
     };
+  }
+
+  private async logLiveView(sessionId: string, userId: string, kind: CameraKind) {
+    const now = this.now().getTime();
+    for (const [key, at] of this.lastAsked) {
+      if (now - at > SAME_VIEW_MS) this.lastAsked.delete(key);
+    }
+    const key = `${sessionId} ${userId} ${kind}`;
+    // บันทึกไม่สำเร็จจะ throw ก่อนจำ ครั้งหน้าจึงบันทึกใหม่
+    if (!this.lastAsked.has(key)) await this.repo.logView(sessionId, userId, 'live');
+    this.lastAsked.set(key, now);
   }
 
   // กรอบหน้าล่าสุดจากกล้องเช็คชื่อ ไม่บันทึกการเปิดดูซ้ำ (บันทึกตอนขอดูสดแล้ว)

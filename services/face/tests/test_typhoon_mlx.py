@@ -31,10 +31,19 @@ def test_clean_text_drops_figures_signatures_markdown_and_loops():
     )
 
 
-def test_resize_keeps_small_images_and_shrinks_long_side():
-    from app.typhoon_mlx import LONG_SIDE, resize
+def test_resize_enlarges_small_images_and_keeps_detail_of_camera_photos():
+    from app.typhoon_mlx import LONG_SIDE, MAX_ENLARGE, PHOTO_LONG_SIDE, resize
 
-    small = np.zeros((600, 400, 3), dtype=np.uint8)
-    assert resize(small) is small
-    big = np.zeros((1705, 959, 3), dtype=np.uint8)
-    assert resize(big).shape[:2] == (LONG_SIDE, round(959 * LONG_SIDE / 1705))
+    assert max(resize(np.zeros((700, 500, 3), np.uint8)).shape) == LONG_SIDE
+    assert resize(np.zeros((100, 80, 3), np.uint8)).shape[:2] == (100 * MAX_ENLARGE, 80 * MAX_ENLARGE)
+    assert max(resize(np.zeros((2000, 1500, 3), np.uint8)).shape) == LONG_SIDE
+    assert max(resize(np.zeros((4032, 3024, 3), np.uint8)).shape) == PHOTO_LONG_SIDE
+
+
+def test_is_looping_only_when_the_same_line_repeats_to_the_end():
+    from app.typhoon_mlx import MAX_SAME_LINES, is_looping
+
+    assert is_looping('หัวเรื่อง\n' + 'สารบรรณ\n' * MAX_SAME_LINES + 'สาร')
+    assert not is_looping('สารบรรณ\n' * (MAX_SAME_LINES - 1) + 'สาร')
+    assert not is_looping('โทร.\nTel.\n' * MAX_SAME_LINES)
+    assert not is_looping('\n' * 50)

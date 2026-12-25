@@ -1,0 +1,118 @@
+import { createContext, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+
+// จังหวะเดียวกันทั้งแอป เข้าเร็วแล้วค่อยๆ หยุด
+export const SETTLE = Easing.bezier(0.2, 0.9, 0.3, 1);
+export const MOTION = { press: 110, release: 220, slide: 340, enter: 380, stagger: 55 };
+// แถบเมนูเคลื่อนช้าและนุ่มกว่าส่วนอื่น
+// จังหวะเดียวกับเมนูข้างของเว็บ (--ease-out-soft)
+export const NAV_EASE = Easing.bezier(0.22, 1, 0.36, 1);
+// แถบเลือกในเมนูล่างไหลไปหาแท็บใหม่
+export const FLOW = { duration: 250, easing: Easing.bezier(0.36, 0.04, 0.19, 1) };
+export const GLIDE = Easing.bezier(0.45, 0, 0.15, 1);
+const DISTANCE = 28;
+
+let reduced = true;
+let watching = false;
+const listeners = new Set<() => void>();
+const update = (value: boolean) => { reduced = value; listeners.forEach(listener => listener()); };
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  if (!watching) {
+    watching = true;
+    AccessibilityInfo.addEventListener('reduceMotionChanged', update);
+    AccessibilityInfo.isReduceMotionEnabled().then(update).catch(() => {});
+  }
+  return () => { listeners.delete(listener); };
+};
+
+// ถ้าเครื่องเปิดลดการเคลื่อนไหวไว้ ทุกอย่างเปลี่ยนทันที
+export const useReducedMotion = () => useSyncExternalStore(subscribe, () => reduced, () => true);
+
+// ค่าที่เลื่อนตามตัวเลขที่ส่งมา ใช้กับแถบเลือกและสวิตช์
+export function useSlide(to: number, duration = MOTION.slide) {
+  const still = useReducedMotion();
+  const [value] = useState(() => new Animated.Value(to));
+  useEffect(() => {
+    if (still) { value.setValue(to); return; }
+    const animation = Animated.timing(value, { toValue: to, duration, easing: SETTLE, useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [duration, still, to, value]);
+  return value;
+}
+
+// ขยับจาก 0 ไป 1 ครั้งเดียวตอนขึ้นจอ
+export function useEnter({ order = 0, still = false, duration = MOTION.enter } = {}) {
+  const [value] = useState(() => new Animated.Value(still || reduced ? 1 : 0));
+  const [plan] = useState(() => ({ skip: still || reduced, delay: Math.min(order, 6) * MOTION.stagger, duration }));
+  useEffect(() => {
+    if (plan.skip) return;
+    const animation = Animated.timing(value, { toValue: 1, duration: plan.duration, delay: plan.delay, easing: SETTLE, useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [plan, value]);
+  return value;
+}
+
+// เนื้อหาที่มาแทนโครงระหว่างโหลดขึ้นแทนที่เดิมทันที ไม่ลอยเข้ามาซ้ำ ของที่เปิดทีหลังยังขยับตามปกติ
+const InPlace = createContext(false);
+export function Arrived({ waited, children }: { waited: boolean; children: ReactNode }) {
+  const [inPlace, setInPlace] = useState(waited);
+  useEffect(() => { setInPlace(false); }, []);
+  return <InPlace.Provider value={inPlace}>{children}</InPlace.Provider>;
+}
+// เคยต้องรอข้อมูลมาก่อนไหม ใช้คู่กับ Arrived
+export function useWaited(loading: boolean) {
+  const [waited, setWaited] = useState(loading);
+  if (loading && !waited) setWaited(true);
+  return waited;
+}
+
+// เนื้อหาที่เพิ่งโหลดหรือเพิ่งเปิด ลอยขึ้นมาทีละชิ้นตาม order
+export function Reveal({ order, still, rise = 12, style, children }: { order?: number; still?: boolean; rise?: number; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  const inPlace = useContext(InPlace);
+  const enter = useEnter({ order, still: still ?? inPlace });
+  return <Animated.View style={[style, { opacity: enter, transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [rise, 0] }) }] }]}>{children}</Animated.View>;
+}
+
+// หน้าที่เปิดลึกเข้าไปเลื่อนมาจากขวา ย้อนกลับเลื่อนมาจากซ้าย ใส่ key ให้ต่างกันในแต่ละหน้า
+export type From = -1 | 0 | 1;
+export function Page({ from, children }: { from: From; children: ReactNode }) {
+  const enter = useEnter();
+  const [start] = useState(from * DISTANCE);
+  return <Animated.View style={[styles.fill, { opacity: enter, transform: [{ translateX: enter.interpolate({ inputRange: [0, 1], outputRange: [start, 0] }) }] }]}>{children}</Animated.View>;
+}
+
+// หน้าที่ค้างไว้ข้างหลังเพื่อเก็บสิ่งที่กรอกและตำแหน่งที่เลื่อนอยู่ ขยับเมื่อกลับมาแสดง
+export function Scene({ shown, from, children }: { shown: boolean; from: From; children: ReactNode }) {
+  const still = useReducedMotion();
+  const [enter] = useState(() => new Animated.Value(shown && (reduced || from === 0) ? 1 : 0));
+  useLayoutEffect(() => {
+    // ซ่อนแล้วตั้งค่าเริ่มต้นไว้เลย ตอนกลับมาจะไม่กะพริบ
+    if (!shown) { enter.setValue(0); return; }
+    if (still) { enter.setValue(1); return; }
+    const animation = Animated.timing(enter, { toValue: 1, duration: MOTION.slide, easing: SETTLE, useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [enter, shown, still]);
+  return <Animated.View pointerEvents={shown ? 'auto' : 'none'} accessibilityElementsHidden={!shown} importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'} style={[styles.scene, !shown && styles.hidden, {
+    opacity: enter, transform: [{ translateX: enter.interpolate({ inputRange: [0, 1], outputRange: [from * DISTANCE, 0] }) }],
+  }]}>{children}</Animated.View>;
+}
+
+// ทิศที่หน้าใหม่ควรเลื่อนเข้ามา เทียบลำดับกับหน้าก่อน
+export function useDirection(at: number): From {
+  const [trail, setTrail] = useState<{ at: number; from: From }>({ at, from: 0 });
+  if (trail.at === at) return trail.from;
+  const from: From = at > trail.at ? 1 : -1;
+  setTrail({ at, from });
+  return from;
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  scene: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
+  // ในเครื่องจริงถ้าใช้ display none หน้าจะเหลือขนาด 0 แล้วตำแหน่งที่เลื่อนไว้หาย จึงซ่อนด้วยความโปร่งใสแทน
+  hidden: Platform.OS === 'web' ? { display: 'none' } : {},
+});

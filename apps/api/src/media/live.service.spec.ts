@@ -45,7 +45,7 @@ const make = (patch: Partial<WatchableSession>): WatchableSession => ({
 
 function setup(
   sessions: WatchableSession[],
-  opts: { secret?: boolean; current?: string | null } = {},
+  opts: { secret?: boolean; current?: string | null; now?: () => Date } = {},
 ) {
   const views: string[] = [];
   const dates: string[] = [];
@@ -84,7 +84,7 @@ function setup(
       return open ? ({ id: open.id } as never) : null;
     },
   };
-  const service = new LiveService(repo, config, () => NOW, liveFaces, roster, cameras);
+  const service = new LiveService(repo, config, opts.now ?? (() => NOW), liveFaces, roster, cameras);
   return { service, views, dates, liveFaces };
 }
 
@@ -177,6 +177,22 @@ describe('LiveService.startLive', () => {
     expect(result.expiresAt).toBe(new Date(NOW.getTime() + 60_000).toISOString());
     expect(result.session).toMatchObject({ courseCode: 'CS101', roomName: 'ห้อง 1' });
     expect(views).toEqual([`live ${S1} ${owner.id}`]);
+  });
+
+  it('ต่อใหม่ถี่ ๆ ตอนภาพไม่มา บันทึกการเปิดดูครั้งเดียว เว้นนานแล้วเปิดใหม่บันทึกอีกครั้ง', async () => {
+    let now = NOW;
+    const after = (ms: number) => (now = new Date(now.getTime() + ms));
+    const { service, views } = setup([make({})], { now: () => now });
+    for (let i = 0; i < 20; i++) {
+      await service.startLive(owner, S1);
+      after(3_000);
+    }
+    expect(views).toHaveLength(1);
+    await service.startLive(admin, S1);
+    expect(views).toHaveLength(2);
+    after(31_000);
+    await service.startLive(owner, S1);
+    expect(views).toHaveLength(3);
   });
 
   it('ไม่มีสิทธิ์หรือไม่มีคาบได้ 404 และไม่บันทึก (คนคุมสอบที่ถูกเอาออกแล้วด้วย)', async () => {

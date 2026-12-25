@@ -80,3 +80,14 @@ export function nextWrite(
   if (current.reviewReason === 'spoof' && !incoming.clearsSpoof) return 'skip';
   return 'replace';
 }
+
+const BETTER_FIRST = ['present', 'late', 'absent'];
+
+// แถวรอตรวจที่กล้องเห็นตั้งแต่ก่อนเลยเกณฑ์ ถ้ามาเจอแบบมั่นใจทีหลังแล้วผลแย่ลง (สายหรือขาด)
+// ยังไม่ตัดสินเอง คงรูปกับเวลาแรกไว้ให้อาจารย์ยืนยัน ไม่งั้นคนที่มาทันจะกลายเป็นสาย
+export function keepForTeacher(
+  first: 'present' | 'late' | 'absent',
+  now: AttendanceStatus,
+): boolean {
+  return BETTER_FIRST.includes(now) && BETTER_FIRST.indexOf(first) < BETTER_FIRST.indexOf(now);
+}

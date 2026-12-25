@@ -1,7 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import type { Role } from '../auth/role-from-email.js';
-import { hashToken, newToken } from '../camera/camera-token.js';
 import { AppError } from '../common/app-error.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { parseBody } from '../common/validate.js';
@@ -17,13 +16,6 @@ import { addDays, bangkokDate, daysBetween, TZ_OFFSET } from '../sessions/plan-d
 
 const uuid = z.uuid({ error: 'รหัสไม่ถูกต้อง' });
 const roleSchema = z.object({ role: z.enum(['student', 'teacher', 'admin']) });
-const cameraKindSchema = z.object({
-  kind: z
-    .enum(['front', 'door', 'overview'], {
-      error: 'ชนิดกล้องต้องเป็น front, door หรือ overview',
-    })
-    .default('front'),
-});
 const roomSchema = z.object({
   name: z
     .string({ error: 'กรุณาใส่ชื่อห้อง' })
@@ -108,50 +100,21 @@ export class AdminService {
     return await this.repo.createRoom(name);
   }
 
+  async importRooms(body: unknown) {
+    const { names } = parseBody(z.object({ names: roomSchema.shape.name.array().min(1).max(1000) }), body);
+    const key = (name: string) => name.trim().normalize('NFKC').toUpperCase();
+    const seen = new Set((await this.repo.listRooms()).map(room => key(room.name)));
+    const pending = names.filter(name => {
+      const id = key(name);
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+    const added = pending.length ? await this.repo.importRooms(pending) : [];
+    return { added, skipped: names.length - added.length };
+  }
+
   listCameras(): Promise<CameraView[]> {
     return this.repo.listCameras();
-  }
-
-  async createCameraToken(
-    roomId: string,
-    body?: unknown,
-  ): Promise<{ cameraId: string; roomId: string; token: string }> {
-    const id = parseBody(uuid, roomId);
-    const { kind } = parseBody(cameraKindSchema, body ?? {});
-    if (!(await this.repo.findRoom(id))) {
-      throw new AppError(404, 'ROOM_NOT_FOUND', 'ไม่พบห้องนี้');
-    }
-    const token = newToken();
-    const camera = await this.repo.saveCameraToken(id, hashToken(token), kind);
-    return { cameraId: camera.id, roomId: camera.roomId, token };
-  }
-
-  // เว็บแคมเดิมของห้องกลายเป็นกล้องภาพรวม (id เดิม วิดีโอเก่าดูต่อได้) แล้วออก token front ใหม่ให้บอร์ด
-  async convertFrontToOverview(roomId: string): Promise<{
-    cameraId: string;
-    roomId: string;
-    token: string;
-    overviewCameraId: string;
-  }> {
-    const id = parseBody(uuid, roomId);
-    if (!(await this.repo.findRoom(id))) {
-      throw new AppError(404, 'ROOM_NOT_FOUND', 'ไม่พบห้องนี้');
-    }
-    if (await this.repo.findCameraId(id, 'overview')) {
-      throw new AppError(409, 'OVERVIEW_EXISTS', 'ห้องนี้มีกล้องภาพรวมแล้ว');
-    }
-    const front = await this.repo.findCameraId(id, 'front');
-    if (!front) throw new AppError(409, 'NO_FRONT_CAMERA', 'ห้องนี้ยังไม่มีกล้องหน้าห้อง');
-
-    // unique (room_id, kind) ห้ามใส่ front ใหม่ก่อน จึงเปลี่ยนชนิดตัวเดิมก่อนแล้วค่อยใส่
-    await this.repo.setCameraKind(front, 'overview');
-    const token = newToken();
-    try {
-      const board = await this.repo.saveCameraToken(id, hashToken(token), 'front');
-      return { cameraId: board.id, roomId: board.roomId, token, overviewCameraId: front };
-    } catch (error) {
-      await this.repo.setCameraKind(front, 'front');
-      throw error;
-    }
   }
 }

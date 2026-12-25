@@ -9,11 +9,13 @@ import type { DetectedFace, DetectResult } from '../face/face.client.js';
 import {
   ATTENDANCE_REPO,
   type AttendanceRepo,
+  type AttendanceRow,
   type CameraRecord,
   type SessionContext,
 } from './attendance.repo.js';
 import {
   classify,
+  keepForTeacher,
   livenessOf,
   nextWrite,
   statusAt,
@@ -147,12 +149,22 @@ export class FrameProcessor {
       reviewMin: this.config.matchReviewMin,
     };
 
-    for (const [i, face] of faces.entries()) {
+    const judged = faces.map((face) => {
       const best = bestTwo(face.embedding, gallery);
-      let verdict = classify(best, thresholds);
-      if (verdict.kind === 'review' && this.rejected.isRejected(job.sessionId, verdict.userId)) {
-        verdict = { kind: 'unknown' };
-      }
+      const verdict = classify(best, thresholds);
+      const rejected =
+        verdict.kind === 'review' && this.rejected.isRejected(job.sessionId, verdict.userId);
+      return { best, verdict: rejected ? ({ kind: 'unknown' } as const) : verdict };
+    });
+    const seenIds = judged.flatMap(({ verdict }) =>
+      verdict.kind === 'unknown' ? [] : [verdict.userId],
+    );
+    const rows = seenIds.length
+      ? await this.repo.findMany(job.sessionId, [...new Set(seenIds)])
+      : new Map<string, AttendanceRow>();
+
+    for (const [i, face] of faces.entries()) {
+      const { best, verdict } = judged[i];
       const liveness = livenessOf(face.liveness, this.config.livenessMin);
       if (this.config.matchLog) {
         const size = Math.round(Math.min(face.bbox[2] - face.bbox[0], face.bbox[3] - face.bbox[1]));
@@ -199,7 +211,7 @@ export class FrameProcessor {
             await this.closeTripIfOut(job.sessionId, verdict.userId, seenAt, verify);
           }
         }
-        await this.record(job.sessionId, context, verdict, face, seenAt, liveness, verify);
+        await this.record(job.sessionId, context, verdict, face, seenAt, liveness, verify, rows);
         outcome[verdict.kind === 'match' ? 'matched' : 'review']++;
       }
 
@@ -209,14 +221,17 @@ export class FrameProcessor {
       const matched =
         verdict.kind === 'match' && liveness !== 'spoof' && !verifyFailed ? verdict.userId : null;
       const kind = matched ? 'match' : verdict.kind === 'match' ? 'review' : verdict.kind;
-      // จำโซนเฉพาะ match ที่ตรวจครอปผ่านในเฟรมนี้ (ไม่ตรวจครอปทุกเฟรมเพื่อจำโซนอย่างเดียว)
-      if (matched && preset && checked.verification?.problem === null) {
+      // โซนใช้แค่บอกบอร์ดว่าควรไปดูตรงไหน ตอนปิดรอบยังตรวจครอปซ้ำอยู่ดี
+      // มุมประตูไม่ใช่ที่นั่ง จึงไม่จำ
+      if (matched && preset && !decideOnly && !(board && job.atDoor)) {
         this.zones.set(job.sessionId, matched, preset);
       }
       if (frameId) {
         results.push({
           kind,
-          settled: matched !== null && (await this.isSettled(job.sessionId, matched)),
+          settled:
+            matched !== null &&
+            (await this.isSettled(job.sessionId, matched, rows.get(matched), seenAt, context)),
           liveness: flags?.[i]?.smallFace ? 'unchecked' : liveness,
         });
       }
@@ -229,10 +244,17 @@ export class FrameProcessor {
   }
 
   // มีแถวมา/สายแล้ว และไม่มีรอบนอกห้องเปิด อ่านไม่ได้ถือว่ายังไม่มั่นใจ (บอร์ดซูมดูอีกที)
-  private async isSettled(sessionId: string, userId: string): Promise<boolean> {
+  // แถวที่เก็บไว้ให้อาจารย์ตัดสินก็ไม่ต้องซูมซ้ำ
+  private async isSettled(
+    sessionId: string,
+    userId: string,
+    row: AttendanceRow | undefined,
+    seenAt: Date,
+    context: SessionContext,
+  ): Promise<boolean> {
     try {
-      const row = await this.repo.find(sessionId, userId);
-      if (row?.status !== 'present' && row?.status !== 'late') return false;
+      const held = row !== undefined && this.isHeld(row, seenAt, context);
+      if (row?.status !== 'present' && row?.status !== 'late' && !held) return false;
       return !(await this.openTrips.has(sessionId, userId));
     } catch (error) {
       this.logger.warn(`อ่านสถานะของ ${userId} ไม่ได้: ${String(error)}`);
@@ -350,6 +372,7 @@ export class FrameProcessor {
     seenAt: Date,
     liveness: Liveness,
     verify: (() => Promise<Verification>) | null,
+    rows: Map<string, AttendanceRow>,
   ) {
     // ภาพ match นับทุกภาพ ส่วนภาพ review นับเฉพาะที่เป็น spoof เพื่อตัดรอบ
     const streak =
@@ -357,7 +380,7 @@ export class FrameProcessor {
         ? this.streaks.see(sessionId, verdict.userId, liveness, seenAt, context.endsAt)
         : { count: 0, since: null };
     const spoof = liveness === 'spoof';
-    const current = await this.repo.find(sessionId, verdict.userId);
+    const current = rows.get(verdict.userId) ?? null;
     let clearsSpoof =
       verdict.kind === 'match' && !spoof && streak.count >= this.config.livenessStreak;
     // แทนแถว spoof ด้วยคนจริง ให้นับเวลาจากภาพแรกของรอบ
@@ -374,6 +397,7 @@ export class FrameProcessor {
     };
     let action = nextWrite(existing, { status, clearsSpoof });
     if (action === 'skip') return;
+    if (action === 'replace' && current && this.isHeld(current, seenAt, context)) return;
 
     // ผลจากบอร์ดจะเขียนว่ามา/สาย ต้องให้ API ตรวจหน้าจากครอปซ้ำก่อน
     // ไม่ผ่านก็ลงเป็นรอตรวจ (ไม่ใช่ spoof จึงไม่ปลดแถว spoof) รอบหน้ายังอัปเกรดได้
@@ -411,10 +435,28 @@ export class FrameProcessor {
     }
     // ระหว่างอัปโหลด อาจารย์แก้แถวนี้ไปแล้ว ผลของอาจารย์ชนะ
     if (!written) {
+      rows.delete(verdict.userId);
       await this.removeQuietly(imagePath);
       return;
     }
+    rows.set(verdict.userId, {
+      status,
+      updatedBy: null,
+      imagePath,
+      reviewReason: record.reviewReason,
+      firstSeenAt: countedAt,
+    });
     if (action === 'replace') await this.removeQuietly(current?.imagePath ?? null);
+  }
+
+  // แถวรอตรวจที่เห็นครั้งแรกตอนยังมาทัน แต่ตอนนี้เลยเกณฑ์แล้ว รออาจารย์ตัดสิน
+  private isHeld(row: AttendanceRow, seenAt: Date, { startsAt, endsAt, rules }: SessionContext) {
+    if (row.status !== 'pending' || row.updatedBy !== null) return false;
+    if (row.reviewReason === 'spoof' || !row.firstSeenAt) return false;
+    return keepForTeacher(
+      statusAt(row.firstSeenAt, startsAt, endsAt, rules),
+      statusAt(seenAt, startsAt, endsAt, rules),
+    );
   }
 
   // ตรวจไม่ผ่านแล้วเว้นคนนั้นตามสาเหตุ ระหว่างนั้นถือว่าไม่ผ่าน (เขียนเป็นรอตรวจตามเดิม)
@@ -485,14 +527,23 @@ export class FrameProcessor {
         await this.removeQuietly(imagePath);
         throw error;
       }
+    } else if (face.crop) {
+      // อัปโหลดไม่สำเร็จ ยังไม่จำหน้านี้ เฟรมหน้าลองใหม่
+      return;
     }
     seen.embeddings.push(face.embedding);
   }
 
+  // ที่เก็บรูปล่มก็ยังต้องเช็กชื่อได้ บันทึกโดยไม่มีรูป
   private async upload(prefix: string, crop: string | null | undefined): Promise<string | null> {
     if (!crop) return null;
     const path = `${prefix}-${randomUUID()}.jpg`;
-    await this.repo.uploadCapture(path, Buffer.from(crop, 'base64'));
+    try {
+      await this.repo.uploadCapture(path, Buffer.from(crop, 'base64'));
+    } catch (error) {
+      this.logger.warn(`อัปโหลดรูปเช็กชื่อไม่สำเร็จ: ${String(error)}`);
+      return null;
+    }
     return path;
   }
 

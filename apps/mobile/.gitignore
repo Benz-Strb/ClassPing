@@ -39,3 +39,7 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# เทสต์การใช้งานจริงบนเบราว์เซอร์
+/e2e/.site/
+/e2e/test-results/

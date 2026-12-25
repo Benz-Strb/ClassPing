@@ -22,7 +22,9 @@ export function LoginBackdrop() {
     };
   }, []);
 
-  return <div ref={ref} className="signin-backdrop" aria-hidden="true">
-    <div className="signin-mist" />
-  </div>;
+  return (
+    <div ref={ref} className="signin-backdrop pointer-events-none absolute inset-0 overflow-clip bg-[#172d44]" aria-hidden="true">
+      <div className="signin-mist absolute inset-x-[-12%] top-[35%] bottom-0 bg-[radial-gradient(ellipse_at_45%_42%,rgba(170,204,235,0.28),transparent_66%)]" />
+    </div>
+  );
 }

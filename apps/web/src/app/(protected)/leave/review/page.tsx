@@ -1,203 +1,337 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { RetryButton } from "@/components/retry-button";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { apiFetch } from "@/lib/api";
-import { handleApiError } from "@/lib/auth-error";
 import { LeaveAccess } from "@/components/leave-access";
-import {
-  DOCUMENT_FIELDS,
-  formatSession,
-  formatSubmittedAt,
-  OCR_STATUS_LABEL,
-  STATUS_LABEL,
-  type LeaveRequest,
-} from "@/lib/leave";
+import { LEAVE_PENDING, LEAVE_REVIEWED } from "@/components/main-navigation";
+import { Tabs } from "@/components/tabs";
+import { ApiError, apiFetch, apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
+import { handleApiError } from "@/lib/auth-error";
+import { DOCUMENT_FIELDS, formatSubmittedAt, OCR_STATUS_LABEL, pendingKey, STATUS_LABEL, type LeaveRequest, type LeaveSession, type LeaveStatus } from "@/lib/leave";
+import { courseLabel, roomLabel } from "@/lib/text";
+import { bangkokDate, formatBuddhistDate, formatDay, formatTime } from "@/lib/time";
+import { badgeClass, ui, type BadgeTone } from "@/lib/ui";
+import { Bone, Skeleton, TextBone, times, titleWidth } from "@/components/skeleton";
+import { useT } from "@/lib/i18n";
+
+type Filter = "pending" | "reviewed" | "all";
+const TONE: Record<LeaveStatus, BadgeTone> = { pending: "warning", approved: "success", rejected: "danger" };
+
+const nameOf = (request: LeaveRequest) => request.student.fullName || request.student.studentId || "ไม่ระบุชื่อ";
+const dayOf = (session: LeaveSession) => formatDay(bangkokDate(new Date(session.startsAt)));
+const isSameStudent = (a: LeaveRequest, b: LeaveRequest) =>
+  a.student.studentId ? a.student.studentId === b.student.studentId : Boolean(a.student.id) && a.student.id === b.student.id;
 
 export default function LeaveReviewPage() {
   return <LeaveAccess role="teacher"><TeacherLeaveReviewPage /></LeaveAccess>;
 }
 
 function TeacherLeaveReviewPage() {
+  const t = useT();
   const router = useRouter();
-  const [requests, setRequests] = useState<LeaveRequest[] | null>(null);
-  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [requests, setRequests] = useRemembered<LeaveRequest[]>("leave-review");
+  // ยังไม่เลือกเอง ให้เปิดใบที่รอตรวจก่อน ไม่มีแล้วค่อยแสดงทั้งหมด
+  const [picked, setFilter] = useState<Filter | null>(null);
+  const filter = picked ?? (!requests || requests.some((request) => request.status === "pending") ? "pending" : "all");
+  const [query, setQuery] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-
-  async function load() {
-    try {
-      setRequests(await apiFetch<LeaveRequest[]>("/leave-requests/review"));
-    } catch (e) {
-      setError(await handleApiError(e, router));
-    }
-  }
+  const [version, setVersion] = useState(0);
+  const list = useRef<HTMLUListElement>(null);
+  const detail = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    apiFetch<LeaveRequest[]>("/leave-requests/review")
-      .then(setRequests)
-      .catch(async (e: unknown) => setError(await handleApiError(e, router)));
-  }, [router]);
+    let active = true;
+    apiGet<LeaveRequest[]>("/leave-requests/review")
+      .then((rows) => {
+        if (!active) return;
+        setRequests(rows);
+        // มาจากหน้าอื่นด้วย #request-... เปิดใบนั้นให้เลย
+        const linked = rows.find((request) => `#request-${request.id}` === window.location.hash);
+        if (linked) {
+          setSelectedId((current) => current ?? linked.id);
+          setFilter((current) => current ?? (linked.status === "pending" ? "pending" : "reviewed"));
+        }
+      })
+      .catch(async (e: unknown) => { const message = await handleApiError(e, router); if (active) setError(message); });
+    return () => { active = false; };
+  }, [router, version, setRequests]);
 
-  async function review(id: string, decision: "approved" | "rejected") {
-    setBusy(id);
+  const search = query.trim().toLowerCase();
+  const matching = (requests ?? []).filter((request) =>
+    `${request.student.fullName ?? ""} ${request.student.studentId ?? ""} ${request.session.courseCode} ${request.session.courseName}`.toLowerCase().includes(search));
+  const count = (status: Filter) => matching.filter((request) => status === "all" || (request.status === "pending") === (status === "pending")).length;
+  const shown = matching.filter((request) => filter === "all" || (request.status === "pending") === (filter === "pending"));
+  const selected = requests?.find((request) => request.id === selectedId) ?? shown[0] ?? null;
+  const loaded = requests !== null;
+
+  // มีใบใหม่ ใบที่ถูกตรวจ หรืออ่านเอกสารเสร็จ โหลดรายการใหม่ให้เอง
+  // ใบที่เปิดอยู่ต้องไม่ถูกใบใหม่แทนที่ หมายเหตุที่พิมพ์ค้างจะได้ไม่หาย
+  const loading = useRef(false);
+  const written = useRef(0);
+  useEffect(() => {
+    if (!requests) return;
+    const update = async (event: Event) => {
+      if (loading.current || pendingKey((event as CustomEvent<LeaveRequest[]>).detail) === pendingKey(requests)) return;
+      loading.current = true;
+      const before = written.current;
+      try {
+        const rows = await apiFetch<LeaveRequest[]>("/leave-requests/review");
+        // ระหว่างรอมีการตรวจใบลา ข้อมูลชุดนี้เก่าแล้ว
+        if (before !== written.current) return;
+        if (selected?.status === "pending") {
+          setSelectedId((current) => current ?? selected.id);
+          setFilter((current) => current ?? filter);
+        }
+        setRequests(rows);
+      } catch { /* รอรอบถัดไป */ } finally { loading.current = false; }
+    };
+    window.addEventListener(LEAVE_PENDING, update);
+    return () => window.removeEventListener(LEAVE_PENDING, update);
+  }, [requests, selected, filter, setRequests]);
+
+  useEffect(() => {
+    if (loaded && window.location.hash) list.current?.querySelector(`[id="${CSS.escape(window.location.hash.slice(1))}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [loaded]);
+
+  function pick(id: string) {
+    setSelectedId(id);
+    setFilter(filter);
     setError(null);
-    try {
-      await apiFetch(`/leave-requests/${id}/review`, {
-        method: "POST",
-        body: JSON.stringify({
-          decision,
-          reviewNote: notes[id]?.trim() || undefined,
-        }),
-      });
-      await load();
-    } catch (e) {
-      setError(await handleApiError(e, router));
-    } finally {
-      setBusy(null);
-    }
+    // จอแคบรายละเอียดอยู่ใต้รายการ
+    if (window.matchMedia("(max-width: 1023px)").matches) requestAnimationFrame(() => detail.current?.scrollIntoView({ block: "start" }));
   }
 
-  async function openEvidence(id: string) {
-    const tab = window.open("", "_blank");
-    if (tab) tab.opener = null;
-    setBusy(id);
+  async function refresh() {
+    setRequests(await apiFetch<LeaveRequest[]>("/leave-requests/review"));
+    window.dispatchEvent(new Event(LEAVE_REVIEWED));
+  }
+
+  async function review(id: string, decision: "approved" | "rejected", note: string) {
     setError(null);
+    // ใบที่เพิ่งตรวจยังเปิดค้างไว้ให้เห็นผล
+    setSelectedId(id);
+    setFilter(filter);
+    written.current += 1;
     try {
-      const { url } = await apiFetch<{ url: string }>(
-        `/leave-requests/${id}/evidence`,
-      );
-      if (tab) tab.location.replace(url);
-      else window.location.assign(url);
+      await apiFetch(`/leave-requests/${id}/review`, { method: "POST", body: JSON.stringify({ decision, reviewNote: note.trim() || undefined }) });
+      await refresh();
     } catch (e) {
-      tab?.close();
+      // 409 คือใบนี้ถูกตรวจไปแล้ว ดึงใหม่ให้เห็นสถานะล่าสุด
+      if (e instanceof ApiError && e.status === 409) await refresh().catch(() => {});
       setError(await handleApiError(e, router));
-    } finally {
-      setBusy(null);
     }
   }
 
   return (
-    <main className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-semibold">ตรวจคำขอลา</h1>
-        <p className="mt-1 text-sm text-gray-600">
-          ตรวจข้อมูลคาบ ข้อความ OCR และหลักฐานก่อนตัดสินใจ
-        </p>
-      </div>
-      {error && (
-        <p
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-700"
-        >
-          {error}
-        </p>
-      )}
+    <main>
+      <header className="cp-band grid gap-2.5">
+        <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
+          <h1>{t("ใบลา")}</h1>
+          {requests?.length !== 0 && <input type="search" className="w-72 max-sm:w-full" placeholder={t("ค้นชื่อ รหัส หรือวิชา")} aria-label={t("ค้นชื่อ รหัส หรือวิชา")} value={query} onChange={(event) => setQuery(event.target.value)} />}
+        </div>
+        {requests?.length !== 0 && (
+          <Tabs label={t("สถานะใบลา")} value={filter} onChange={(value) => { setFilter(value); setSelectedId(null); setError(null); }} options={[
+            { value: "pending", label: t(`รอตรวจ ${requests ? count("pending") : ""}`) },
+            { value: "reviewed", label: t(`ตรวจแล้ว ${requests ? count("reviewed") : ""}`) },
+            { value: "all", label: t("ทั้งหมด") },
+          ]} />
+        )}
+      </header>
+      {error && <p role="alert">{t(error)}</p>}
       {requests === null ? (
-        error ? <RetryButton /> : <p role="status">กำลังโหลด...</p>
+        error ? <div><button type="button" className={ui.btnSecondary} onClick={() => { setError(null); setVersion((value) => value + 1); }}>{t("ลองใหม่")}</button></div>
+          : <LeaveSkeleton />
       ) : requests.length === 0 ? (
-        <p className="rounded-lg border p-4 text-gray-600">ไม่มีคำขอลา</p>
+        <p className={ui.feedback}>{t("ไม่มีคำขอลา")}</p>
       ) : (
-        <ul className="space-y-4">
-          {requests.map((request) => (
-            <li
-              key={request.id}
-              id={`request-${request.id}`}
-              className="space-y-3 rounded-lg border bg-white p-4"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <h2 className="font-medium">
-                    {formatSession(request.session)}
-                  </h2>
-                  <p className="text-sm text-gray-600">
-                    {request.student.fullName || "ไม่พบชื่อ"}
-                    {request.student.studentId
-                      ? ` · ${request.student.studentId}`
-                      : ""}
-                  </p>
-                </div>
-                <span className="rounded-full border px-2 py-1 text-sm">
-                  {STATUS_LABEL[request.status]}
-                </span>
-              </div>
-              <div className="space-y-1 text-sm">
-                <p>
-                  <strong>เหตุผล:</strong> {request.reason}
-                </p>
-                {DOCUMENT_FIELDS.map(([key, label]) => request.documentDetails?.[key] ? (
-                  <p key={key}><strong>{label}:</strong> {request.documentDetails[key]}</p>
-                ) : null)}
-                <p>
-                  <strong>OCR:</strong> {OCR_STATUS_LABEL[request.ocrStatus]}
-                </p>
-                {request.ocrText && (
-                  <p className="whitespace-pre-wrap text-gray-700">
-                    {request.ocrText}
-                  </p>
-                )}
-                <p className="text-gray-500">
-                  ส่งเมื่อ {formatSubmittedAt(request.createdAt)}
-                </p>
-              </div>
-              {request.attachments.length > 0 && (
-                <button
-                  type="button"
-                  disabled={busy === request.id}
-                  onClick={() => void openEvidence(request.id)}
-                  className="text-sm text-blue-700 underline disabled:opacity-50"
-                >
-                  เปิดหลักฐาน: {request.attachments[0].fileName}
-                </button>
-              )}
-              {request.reviewNote && (
-                <p className="text-sm">หมายเหตุที่บันทึก: {request.reviewNote}</p>
-              )}
-                <div className="space-y-3 border-t pt-3">
-                  <label
-                    htmlFor={`review-note-${request.id}`}
-                    className="block"
-                  >
-                    <span className="mb-1 block text-sm font-medium">
-                      หมายเหตุถึงนักศึกษา (ถ้ามี)
-                    </span>
-                    <textarea
-                      id={`review-note-${request.id}`}
-                      maxLength={1000}
-                      value={notes[request.id] ?? ""}
-                      onChange={(event) =>
-                        setNotes((current) => ({
-                          ...current,
-                          [request.id]: event.target.value,
-                        }))
-                      }
-                      className="min-h-20 w-full rounded-lg border px-3 py-2"
-                    />
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    {request.status !== "approved" && <button
-                      type="button"
-                      disabled={busy === request.id}
-                      onClick={() => void review(request.id, "approved")}
-                      className="rounded-lg bg-green-700 px-3 py-2 text-white disabled:opacity-50"
-                    >
-                      {busy === request.id ? "กำลังบันทึก..." : request.status === "rejected" ? "เปลี่ยนเป็นอนุมัติ" : "อนุมัติ"}
-                    </button>}
-                    {request.status !== "rejected" && <button
-                      type="button"
-                      disabled={busy === request.id}
-                      onClick={() => void review(request.id, "rejected")}
-                      className="rounded-lg bg-red-700 px-3 py-2 text-white disabled:opacity-50"
-                    >
-                      {request.status === "approved" ? "ยกเลิกการอนุมัติ" : "ปฏิเสธ"}
-                    </button>}
-                  </div>
-                </div>
+        <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
+          <section className="min-w-0 rounded-[18px] bg-cp-surface p-2.5 shadow-cp-card" aria-label={t("รายการใบลา")}>
+            {shown.length === 0 ? <p className="p-3 text-cp-muted">{t(search ? "ไม่พบ" : "ตรวจครบแล้ว")}</p> : (
+              <ul ref={list} className="max-h-60 overflow-y-auto lg:max-h-[calc(100dvh-15rem)]">
+                {shown.map((request) => (
+                  <li key={request.id} id={`request-${request.id}`} className="scroll-m-2">
+                    <button type="button" aria-pressed={selected?.id === request.id} onClick={() => pick(request.id)} className="block w-full rounded-xl px-3.5 py-3 text-left font-normal hover:bg-cp-bg aria-pressed:bg-cp-selected">
+                      <strong className="block font-semibold [overflow-wrap:anywhere]">{nameOf(request)}</strong>
+                      <span className="block text-sm text-cp-muted">{request.session.courseCode}, {t(dayOf(request.session))}</span>
+                      {request.status === "pending" && Boolean(request.warnings?.length) && <span className={`${badgeClass("warning")} mt-1.5`}>{t("ตรวจเอกสาร")}</span>}
+                      {request.status !== "pending" && filter !== "pending" && selected?.id !== request.id && <span className={`${badgeClass(TONE[request.status])} mt-1.5`}>{t(STATUS_LABEL[request.status])}</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <div ref={detail} className="grid min-w-0 scroll-mt-4 gap-5">
+            {selected && <LeaveDetail key={selected.id} request={selected} onReview={review} onError={setError} />}
+            {selected && <History request={selected} requests={requests} onOpen={(request) => { setFilter("all"); setQuery(""); pick(request.id); }} />}
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}
+
+function LeaveSkeleton() {
+  const t = useT();
+  return (
+    <Skeleton className="grid items-start gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
+      <div className="rounded-[18px] bg-cp-surface p-2.5 shadow-cp-card">
+        <ul data-fade="true" className="max-lg:max-h-60 max-lg:overflow-hidden">
+          {times(5, (index) => (
+            <li key={index} className="px-3.5 py-3">
+              <strong className="block"><TextBone className={titleWidth(index)} /></strong>
+              <span className="block text-sm"><TextBone className="w-28" /></span>
             </li>
           ))}
         </ul>
+      </div>
+      <div className={ui.surface}>
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div>
+            <p className="font-display text-xl leading-[1.45]"><TextBone className="w-48" /></p>
+            <p><TextBone className="w-24" /></p>
+          </div>
+          <Bone className="h-6.5 w-16 !rounded-lg" />
+        </div>
+        <dl className="grid gap-x-6 gap-y-2.5 sm:grid-cols-[130px_minmax(0,1fr)]">
+          {([[t("วิชา"), "w-64"], [t("คาบ"), "w-72"], [t("เหตุผล"), "w-56"], [t("ส่งเมื่อ"), "w-36"]]).map(([label, width]) => (
+            <div key={label} className="contents">
+              <dt className="text-cp-muted max-sm:-mb-2.5 max-sm:text-sm">{label}</dt>
+              <dd><TextBone className={width} /></dd>
+            </div>
+          ))}
+        </dl>
+        <div className="mt-5 flex items-center justify-between gap-2 rounded-xl bg-cp-bg px-4 py-3"><TextBone className="w-40" /><Bone className="h-10 w-20 !rounded-xl" /></div>
+        <div className="mt-5 grid gap-3.5 border-t border-cp-border pt-5">
+          <div className={ui.fieldLabel}>{t("หมายเหตุถึงนักศึกษา (ถ้ามี)")}<textarea rows={2} disabled /></div>
+          <div className="flex flex-wrap gap-2.5">
+            <button type="button" disabled className={ui.btnPrimary}>{t("อนุมัติ")}</button>
+            <button type="button" disabled className={ui.btnDanger}>{t("ไม่อนุมัติ")}</button>
+          </div>
+        </div>
+      </div>
+    </Skeleton>
+  );
+}
+
+function LeaveDetail({ request, onReview, onError }: { request: LeaveRequest; onReview: (id: string, decision: "approved" | "rejected", note: string) => Promise<void>; onError: (message: string | null) => void }) {
+  const t = useT();
+  const router = useRouter();
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const { session, documentDetails: details } = request;
+
+  async function decide(decision: "approved" | "rejected") {
+    setBusy(true);
+    await onReview(request.id, decision, note);
+    setBusy(false);
+  }
+
+  async function openEvidence() {
+    const tab = window.open("", "_blank");
+    if (tab) tab.opener = null;
+    setBusy(true);
+    onError(null);
+    try {
+      const { url } = await apiFetch<{ url: string }>(`/leave-requests/${request.id}/evidence`);
+      if (tab) tab.location.replace(url);
+      else window.location.assign(url);
+    } catch (e) {
+      tab?.close();
+      onError(await handleApiError(e, router));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const facts: [string, string][] = [
+    [t("วิชา"), `${t(courseLabel({ code: session.courseCode, section: session.section }))} ${session.courseName}`],
+    [t("คาบ"), `${t(dayOf(session))} ${formatTime(session.startsAt)}–${formatTime(session.endsAt)}${session.kind === "exam" ? `, ${session.title || t("สอบ")}` : ""}${session.roomName ? `, ${t(roomLabel(session.roomName))}` : ""}${session.cancelled ? t(" (คาบนี้ถูกลบแล้ว)") : ""}`],
+    [t("เหตุผล"), request.reason],
+    ...DOCUMENT_FIELDS.flatMap(([key, label]): [string, string][] => details?.[key] ? [[t(label), key === "facility" ? details[key] : t(formatBuddhistDate(details[key]))]] : []),
+    [t("ส่งเมื่อ"), t(formatSubmittedAt(request.createdAt))],
+  ];
+
+  return (
+    <section className={ui.surface} aria-labelledby="leave-detail-title">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id="leave-detail-title" className="[overflow-wrap:anywhere]">{nameOf(request)}</h2>
+          {request.student.fullName && request.student.studentId && <p className="text-cp-muted">{request.student.studentId}</p>}
+        </div>
+        <span className={badgeClass(TONE[request.status])}>{t(STATUS_LABEL[request.status])}</span>
+      </div>
+      {request.warnings?.map((warning) => <p key={warning} className="mb-3 rounded-xl bg-cp-warning-bg px-4 py-3 text-cp-warning">{t(warning)}</p>)}
+
+      <dl className="grid gap-x-6 gap-y-2.5 sm:grid-cols-[130px_minmax(0,1fr)]">
+        {facts.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-cp-muted max-sm:-mb-2.5 max-sm:text-sm">{label}</dt>
+            <dd className="[overflow-wrap:anywhere]">{value}</dd>
+          </div>
+        ))}
+      </dl>
+
+      {(request.attachments.length > 0 || request.ocrText || request.ocrStatus !== "completed") && (
+        <div className="mt-5 rounded-xl bg-cp-bg px-4 py-3">
+          {request.attachments.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="min-w-0 [overflow-wrap:anywhere]">{request.attachments[0].fileName}</span>
+              <button type="button" disabled={busy} className={ui.btnSecondarySm} onClick={() => void openEvidence()}>{t("เปิดไฟล์")}</button>
+            </div>
+          )}
+          {request.ocrStatus !== "completed" && <p className="mt-1 text-sm text-cp-muted">{t(OCR_STATUS_LABEL[request.ocrStatus])}</p>}
+          {request.ocrText && (
+            <details className="mt-1">
+              <summary className="py-1.5 text-cp-link">{t("ข้อความที่อ่านได้")}</summary>
+              <p className="max-h-72 overflow-y-auto pt-1 text-sm whitespace-pre-wrap text-cp-muted">{request.ocrText}</p>
+            </details>
+          )}
+        </div>
       )}
-    </main>
+
+      {request.reviewNote && <p className="mt-4"><span className="text-cp-muted">{t("หมายเหตุที่ส่งไป")}</span> {request.reviewNote}</p>}
+
+      {/* อนุมัติแล้วดูได้อย่างเดียว */}
+      {request.status !== "approved" && (
+        <div className="mt-5 grid gap-3.5 border-t border-cp-border pt-5">
+          <label className={ui.fieldLabel}>
+            {t("หมายเหตุถึงนักศึกษา (ถ้ามี)")}
+            <textarea rows={2} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} />
+          </label>
+          <div className="flex flex-wrap gap-2.5">
+            <button type="button" className={ui.btnPrimary} disabled={busy} onClick={() => void decide("approved")}>{t(request.status === "rejected" ? "เปลี่ยนเป็นอนุมัติ" : "อนุมัติ")}</button>
+            {request.status === "pending" && <button type="button" className={ui.btnDanger} disabled={busy} onClick={() => void decide("rejected")}>{t("ไม่อนุมัติ")}</button>}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function History({ request, requests, onOpen }: { request: LeaveRequest; requests: LeaveRequest[]; onOpen: (request: LeaveRequest) => void }) {
+  const t = useT();
+  const others = requests.filter((item) => item.id !== request.id && isSameStudent(item, request))
+    .sort((a, b) => b.session.startsAt.localeCompare(a.session.startsAt));
+  if (others.length === 0) return null;
+  return (
+    <section className={ui.surface} aria-labelledby="leave-history-title">
+      <h2 id="leave-history-title" className="mb-1">{t(`ใบลาอื่นของนักศึกษาคนนี้ ${others.length} ใบ`)}</h2>
+      <ul className="cp-rows max-h-96 overflow-y-auto">
+        {others.map((item) => (
+          <li key={item.id} className="!py-1.5">
+            <button type="button" className="-mx-3 flex w-[calc(100%+1.5rem)] flex-wrap items-center gap-x-4 gap-y-1 rounded-xl px-3 py-2 text-left font-normal hover:bg-cp-bg" onClick={() => onOpen(item)}>
+              <span className="min-w-0 flex-[1_1_200px]">
+                <strong className="block font-semibold">{t(dayOf(item.session))}</strong>
+                <span className="block text-sm text-cp-muted [overflow-wrap:anywhere]">{item.session.courseCode}, {item.reason}</span>
+              </span>
+              <span className={badgeClass(TONE[item.status])}>{t(STATUS_LABEL[item.status])}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

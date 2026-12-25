@@ -520,6 +520,42 @@ describe('SessionsService กันพังตอนสร้างคาบ', 
     expect(sessions()).toHaveLength(1);
   });
 
+  it('ลบคาบหลังกล้องเปิด เลื่อนตารางไปบ่ายแล้วยกเลิกการลบ ได้คาบบ่าย ไม่ใช่เวลาเดิม', async () => {
+    const { course, service, addSchedule, setOverride, clearOverride, sessions, setNow } = setup();
+    const tuesday = addSchedule({ weekday: 2 });
+    await service.syncCourse(course.id);
+    setOverride({ scheduleId: tuesday.id, onDate: TODAY, cancelled: true });
+    await service.syncCourse(course.id);
+
+    Object.assign(tuesday, { startTime: '14:00', endTime: '17:00' });
+    clearOverride(tuesday.id, TODAY);
+    await service.syncCourse(course.id);
+    const active = () => sessions().filter((s) => !s.cancelledAt).map((s) => s.startsAt.toISOString());
+    expect(active()).toEqual(['2026-10-20T07:00:00.000Z']);
+
+    // ถึงเวลาคาบบ่ายแล้ว sync ซ้ำต้องไม่ดึงคาบเช้ากลับมา
+    setNow(new Date('2026-10-20T07:30:00Z'));
+    await service.syncCourse(course.id);
+    expect(active()).toEqual(['2026-10-20T07:00:00.000Z']);
+  });
+
+  it('ลบตารางแล้วเพิ่มใหม่คนละเวลาที่ทับคาบที่กำลังเรียน ไม่ได้สองคาบซ้อนกัน', async () => {
+    const { course, service, addSchedule, removeSchedule, sessions } = setup();
+    const old = addSchedule({ weekday: 2 });
+    await service.syncCourse(course.id);
+    const live = sessions()[0].id;
+    removeSchedule(old.id);
+    addSchedule({ weekday: 2, startTime: '09:30', endTime: '13:00' });
+    addSchedule({ weekday: 2, startTime: '14:00', endTime: '15:00' });
+    await service.syncCourse(course.id);
+    // คาบเดิมอยู่ต่อ ส่วนคาบบ่ายที่ไม่ทับยังได้ตามปกติ
+    expect(sessions().map((s) => s.startsAt.toISOString())).toEqual([
+      '2026-10-20T02:00:00.000Z',
+      '2026-10-20T07:00:00.000Z',
+    ]);
+    expect(sessions()[0].id).toBe(live);
+  });
+
   it('syncAll วิชาหนึ่งพัง วิชาอื่นยังได้คาบ', async () => {
     const { course, service, addSchedule, sessions, broken } = setup();
     const other = randomUUID();

@@ -1,48 +1,79 @@
-import { layout, colors, typography, workspace } from '../ui/theme';
-import { AppIcon } from '../ui/AppIcon';
-import { ProfileAvatar } from '../ui/ProfileAvatar';
-import { useEffect, useState } from 'react';
-import { AppState, BackHandler, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { Pressable, ScrollView, Text } from '../ui/primitives';
+import { layout, pageGutter, themed, useTheme } from '../ui/theme';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, AppState, BackHandler, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, Text } from '../ui/primitives';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { FaceStatus, Me } from '../lib/types';
-import { AttendanceSummarySection } from './AttendanceSummarySection';
-import { HomeStudies } from './HomeStudies';
+import { TimetableScreen } from './TimetableScreen';
 import { CoursesScreen } from './CoursesScreen';
-import { DocumentsScreen } from './DocumentsScreen';
+import { CourseDetail } from './CourseDetail';
+import { UploadScreen } from './UploadScreen';
+import { LeaveScreen } from './LeaveScreen';
 import { AccountScreen } from './AccountScreen';
-import {StudentTabBar, TABS, type Tab} from '../ui/StudentTabBar';
+import { StudentTabBar, TABS, tabBarSpace } from '../ui/StudentTabBar';
+import { AppIcon } from '../ui/AppIcon';
+import { BarsProvider, useHidingBars } from '../ui/Bars';
+import { Reveal, Scene, useDirection } from '../ui/motion';
+import { close, courseAt, goBack, goTo, open, replaceCourse, startAt, type CourseRef, type Opened, type Place, type Tab } from '../lib/places';
+import { useT } from '../lib/preferences';
 
+// บอกว่าปุ่มย้อนกลับพาไปไหน
+const BACK: Record<Tab, string> = { home: 'ย้อนกลับไปตารางเรียน', courses: 'ย้อนกลับไปรายวิชา', leave: 'ย้อนกลับไปการลา', account: 'ย้อนกลับไปบัญชี' };
 
-export function StudentNavigator({ me, face, onEnroll, onRefresh, onSignOut }: {
+export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSignOut }: {
   me: Me;
   face: FaceStatus | null;
   // กลับไปขั้นลงทะเบียนใบหน้า (ถามยินยอมก่อนถ้ายังไม่ยินยอม)
-  onEnroll: () => void;
+  onEnroll: (from: Tab) => void;
+  // แท็บที่เปิดก่อนออกไปลงทะเบียนใบหน้า กลับมาอยู่ที่เดิม
+  startTab: Tab;
   // ดึงข้อมูลบัญชีและสถานะใบหน้าใหม่
   onRefresh: () => void;
   onSignOut: () => void;
 }) {
+  const t = useT();
+  const styles = useStyles();
+  const { colors } = useTheme();
   // เพิ่มทุกครั้งที่แอปกลับมาเปิด ให้แต่ละแท็บโหลดข้อมูลใหม่
   const [focusTick, setFocusTick] = useState(0);
-  const [pulling, setPulling] = useState(false);
-  const [pullTick, setPullTick] = useState(0);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') setFocusTick((value) => value + 1);
     });
     return () => subscription.remove();
   }, []);
-  const [tab, setTab] = useState<Tab>('home');
-  const [visited, setVisited] = useState<Set<Tab>>(() => new Set(['home']));
+  const [place, setPlace] = useState(() => startAt(startTab));
+  const { tab, opened } = place;
+  // หน้าที่เปิดซ้อนอยู่ลึกกว่าแท็บของมันครึ่งขั้น เปิดเลื่อนจากขวา กลับเลื่อนจากซ้าย
+  const from = useDirection(TABS.findIndex(({ key }) => key === tab) + (opened[tab] ? 0.5 : 0));
+  const [visited, setVisited] = useState<Set<Tab>>(() => new Set([startTab]));
   const { width, height } = useWindowDimensions();
-  const { bottom } = useSafeAreaInsets();
+  const { top, bottom } = useSafeAreaInsets();
   const wide = width >= layout.tablet || width >= 600 && width > height;
-  const navigate = (next: Tab) => {
-    setVisited((previous) => new Set([...previous, next]));
-    setTab(next);
+  const bars = useHidingBars();
+  // โลโก้จางลงระหว่างที่หัวเลื่อนขึ้น จะได้ไม่ถูกตัดขอบแข็งๆ
+  const [brandOpacity] = useState(() => bars.away.interpolate({ inputRange: [0, 0.75, 1], outputRange: [1, 0, 0] }));
+  const [headerHeight, setHeaderHeight] = useState(52);
+  const tabHeight = tabBarSpace(bottom);
+  // เปิดหน้าอัปโหลดแล้วค้างไว้ข้างหลัง ที่แก้อยู่จะได้ไม่หาย
+  const [uploaded, setUploaded] = useState(false);
+  const move = (next: Place) => {
+    bars.show();
+    setVisited((previous) => previous.has(next.tab) ? previous : new Set([...previous, next.tab]));
+    setPlace(next);
   };
+  const show = (page: Opened) => {
+    if (page === 'upload') setUploaded(true);
+    move(open(place, page));
+  };
+  const back = () => move(close(place));
+  const replace = (at: Tab, course: CourseRef) => {
+    const before = courseAt(place, at);
+    if (before) setPlace((current) => replaceCourse(current, at, before, course));
+  };
+  const refresh = () => setFocusTick((value) => value + 1);
+  const homeCourse = courseAt(place, 'home');
 
   // เปิดหน้าบัญชีหรือกลับเข้าแอป ดึงสถานะใหม่ เช่นแอดมินรีเซ็ตใบหน้า
   useEffect(() => {
@@ -50,90 +81,66 @@ export function StudentNavigator({ me, face, onEnroll, onRefresh, onSignOut }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, focusTick]);
 
-  const today = new Date().toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', weekday: 'long', day: 'numeric', month: 'long' });
   const needsFace = !!face && !face.complete;
   const enrollBanner = needsFace && <View style={styles.banner}>
-    <Text style={styles.secondary}>{me.pdpaConsentAt ? 'ยังลงทะเบียนใบหน้าไม่ครบ กล้องในห้องเรียนจะยังเช็คชื่อให้คุณไม่ได้' : 'ยังไม่ได้ยินยอมให้ใช้ข้อมูลใบหน้า อาจารย์จะเช็คชื่อให้แทน'}</Text>
-    <Pressable accessibilityRole="button" style={styles.action} onPress={onEnroll}><Text style={styles.actionText}>ลงทะเบียนใบหน้า</Text></Pressable>
+    <Text style={styles.secondary}>{t(me.pdpaConsentAt ? 'ยังลงทะเบียนใบหน้าไม่ครบ กล้องในห้องเรียนจะยังเช็คชื่อให้คุณไม่ได้' : 'ยังไม่ได้ยินยอมให้ใช้ข้อมูลใบหน้า อาจารย์จะเช็คชื่อให้แทน')}</Text>
+    <Pressable accessibilityRole="button" style={styles.action} onPress={() => onEnroll(tab)}><Text style={styles.actionText}>{t("ลงทะเบียนใบหน้า")}</Text></Pressable>
   </View>;
 
+  // ลงทะเบียนครั้งเดียว ทุกหน้าย้อนกลับผ่านที่นี่ จะได้ไม่แย่งกัน
+  const pressBack = useRef<() => boolean>(() => false);
+  pressBack.current = () => {
+    const previous = goBack(place);
+    if (previous) move(previous);
+    return !!previous;
+  };
   useEffect(() => {
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (tab === 'home') return false;
-      setTab('home');
-      return true;
-    });
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => pressBack.current());
     return () => subscription.remove();
-  }, [tab]);
+  }, []);
 
   return <View style={[styles.root, wide && styles.wide]}>
     <View style={[styles.main, wide && { paddingBottom: bottom }]}>
-      <View style={[styles.header, { paddingHorizontal: width < layout.compact ? 16 : 24 }]}>
-        <View style={styles.brandGroup} accessible accessibilityLabel="ClassPing"><View style={styles.brandMark}><Svg width={25} height={25} viewBox="0 0 64 64" fill="none" accessible={false}><Path d="M43 16a22 22 0 1 0 5 31m-24-16 8 8 19-22" stroke={colors.ink} strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" /></Svg></View><Text style={styles.wordmark}>ClassPing</Text></View>
-        <Pressable accessibilityLabel="เปิดข้อมูลบัญชี" onPress={() => navigate('account')} style={styles.avatarButton}><ProfileAvatar user={me} style={styles.avatar} textStyle={styles.avatarText} /></Pressable>
-      </View>
-      {TABS.map(({ key }) => visited.has(key) && <View key={key} style={[styles.scene, tab !== key && styles.hidden]} accessibilityElementsHidden={tab !== key} importantForAccessibility={tab === key ? 'auto' : 'no-hide-descendants'}>
-        {key === 'home' && <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={pulling} tintColor={colors.action} onRefresh={() => { setPulling(true); setPullTick((value) => value + 1); }} />}>
-          <View style={styles.greeting}>
-            <Text accessibilityRole="header" maxFontSizeMultiplier={1.8} style={styles.homeName}>วันนี้ของคุณ</Text>
-            <Text style={styles.studentName}>{me.fullName ?? me.studentId}</Text>
-            <View style={styles.dateRow}>
-              <AppIcon name="calendar" size={17} color={colors.action} />
-              <Text style={styles.date}>{today}</Text>
-            </View>
-          </View>
-          {enrollBanner}
-          <View style={[styles.dashboard, wide && styles.dashboardWide]}>
-            <View style={[styles.panel, styles.schedulePanel, wide && styles.widePanel]}><HomeStudies refreshTick={focusTick + pullTick} onOpenCourses={() => navigate('courses')} onOpenAccount={() => navigate('account')} /></View>
-            <View style={[styles.panel, wide && styles.widePanel]}><AttendanceSummarySection active={tab === 'home'} refreshTick={focusTick + pullTick} onSettled={() => setPulling(false)} onOpenAccount={() => navigate('account')} /></View>
-          </View>
-          <View style={styles.shortcuts}>
-            {(['courses', 'leave'] as const).map((key) => <Pressable key={key} onPress={() => navigate(key)} style={[styles.shortcut, key === 'courses' && styles.primaryShortcut]}>
-              <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={key === 'courses' ? colors.ink : colors.action} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><Path d={TABS.find(item => item.key === key)!.path} /></Svg>
-              <Text style={[styles.shortcutText, key === 'courses' && styles.primaryShortcutText]}>{key === 'courses' ? 'รายวิชาของฉัน' : 'เอกสารของฉัน'}</Text>
-            </Pressable>)}
-          </View>
-        </ScrollView>}
-        {key === 'courses' && <CoursesScreen active={tab === 'courses'} refreshTick={focusTick + pullTick} onEnrollmentChanged={() => setFocusTick(value => value + 1)} />}
-        {key === 'leave' && <DocumentsScreen active={tab === 'leave'} focusTick={focusTick} onTimetableImported={() => setFocusTick(value => value + 1)} />}
-        {key === 'account' && <AccountScreen me={me} face={face} banner={enrollBanner} onSignOut={onSignOut} />}
-      </View>)}
+      <BarsProvider top={headerHeight} bottom={wide ? 0 : tabHeight} motion={bars}><View style={styles.scenes}>
+      {TABS.map(({ key }) => visited.has(key) && <Scene key={key} shown={tab === key && (key === 'courses' || key === 'leave' || !opened[key])} from={from}>
+        {key === 'home' && <TimetableScreen active={tab === 'home'} wide={wide} refreshTick={focusTick} banner={enrollBanner} onOpenCourse={course => show({ course })} onOpenCourses={() => move({ ...close(place, 'courses'), tab: 'courses' })} onOpenAccount={() => move(goTo(place, 'account'))} onUpload={() => show('upload')} />}
+        {key === 'courses' && <CoursesScreen active={tab === 'courses'} refreshTick={focusTick} opened={courseAt(place, 'courses')} onOpen={course => show({ course })} onReplace={course => replace('courses', course)} onOpenAccount={() => move(goTo(place, 'account'))} onEnrollmentChanged={refresh} />}
+        {key === 'leave' && <LeaveScreen active={tab === 'leave'} focusTick={focusTick} writing={opened.leave === 'form'} onWrite={() => show('form')} onClose={() => { bars.show(); setPlace(current => close(current, 'leave')); }} />}
+        {key === 'account' && <AccountScreen me={me} face={face} banner={enrollBanner} onUpload={() => show('upload')} onSignOut={onSignOut} />}
+      </Scene>)}
+      {homeCourse && <Scene key={JSON.stringify(homeCourse)} shown={tab === 'home'} from={from}><CourseDetail course={homeCourse} active={tab === 'home'} refreshTick={focusTick} onReplace={course => replace('home', course)} onEnrollmentChanged={refresh} /></Scene>}
+      {uploaded && <Scene shown={opened[tab] === 'upload'} from={from}><UploadScreen onImported={refresh} /></Scene>}
+      </View></BarsProvider>
+      <Animated.View onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)} style={[styles.header, { paddingHorizontal: pageGutter(width), transform: [{ translateY: Animated.multiply(bars.away, -headerHeight) }] }]}>
+        <Animated.View style={{ opacity: brandOpacity }}>
+          {/* หน้าที่เปิดซ้อนอยู่ใช้ปุ่มย้อนกลับแทนโลโก้ */}
+          <Reveal key={opened[tab] ? `back-${tab}` : 'brand'} rise={0} style={styles.headerRow}>{opened[tab]
+            ? <Pressable style={styles.back} onPress={back}><AppIcon name="back" size={22} /><Text style={styles.backText}>{t(BACK[tab])}</Text></Pressable>
+            : <View style={styles.brandGroup} accessible accessibilityLabel="ClassPing"><View style={styles.brandMark}><Svg width={25} height={25} viewBox="0 0 64 64" fill="none" accessible={false}><Path d="M43 16a22 22 0 1 0 5 31m-24-16 8 8 19-22" stroke={colors.ink} strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" /></Svg></View><Text style={styles.wordmark}>ClassPing</Text></View>}</Reveal>
+        </Animated.View>
+      </Animated.View>
     </View>
-    <StudentTabBar tab={tab} wide={wide} bottom={bottom} onNavigate={navigate} />
+    <StudentTabBar me={me} tab={tab} wide={wide} bottom={bottom} shrink={bars.away} onGrow={bars.show} onNavigate={next => move(goTo(place, next))} />
+    <View pointerEvents="none" style={[styles.statusBar, { top: -top, height: top }]} />
   </View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ workspace, colors }) => StyleSheet.create({
   root: { flex: 1, backgroundColor: workspace.background },
   wide: { flexDirection: 'row-reverse' },
   main: { flex: 1, minWidth: 0 },
-  header: { backgroundColor: colors.surface, paddingHorizontal: 24, paddingVertical: 6, borderBottomWidth: 1, borderColor: workspace.divider, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
-  brandGroup: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  wordmark: { fontSize: 19, fontWeight: '700', letterSpacing: -0.45, color: workspace.title },
+  scenes: { flex: 1 },
+  header: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: workspace.band },
+  headerRow: { minHeight: 52, justifyContent: 'center' },
+  back: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 12 },
+  backText: { fontSize: 16, lineHeight: 25, fontWeight: '500', color: colors.action },
+  // แถบเวลาของเครื่องเป็นสีเดียวกับหัวหน้า
+  statusBar: { position: 'absolute', left: 0, right: 0, backgroundColor: workspace.band },
+  brandGroup: { minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  wordmark: { fontSize: 18, fontWeight: '700', letterSpacing: -0.45, color: workspace.title },
   brandMark: { width: 36, height: 36, borderRadius: 12, backgroundColor: colors.actionFill, alignItems: 'center', justifyContent: 'center' },
-  scene: { flex: 1 },
-  hidden: { display: 'none' },
-  content: { paddingTop: 18, gap: 16, flexGrow: 1, width: '100%', maxWidth: 1040, alignSelf: 'center', paddingBottom: 32 },
-  avatarButton: { width: 48, height: 48, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
-  avatar: { width: 44, height: 44, flexShrink: 0, borderRadius: 22, backgroundColor: colors.selected, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: colors.action, fontWeight: '600', fontSize: 18 },
-  greeting: { gap: 3, padding: 20, borderRadius: 16, backgroundColor: workspace.tint },
-  homeName: { ...typography.pageTitle, fontSize: 30, lineHeight: 42, color: colors.ink },
-  studentName: { fontSize: 16, color: colors.muted },
-  dateRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
-  date: { fontSize: 14, color: colors.muted },
-  shortcuts: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  shortcut: { flex: 1, minWidth: 130, minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  primaryShortcut: { backgroundColor: colors.actionFill, borderColor: colors.actionFill },
-  shortcutText: { fontSize: 14, color: colors.action, fontWeight: '500' },
-  primaryShortcutText: { color: colors.ink },
-  dashboard: { gap: 16 },
-  dashboardWide: { flexDirection: 'row', alignItems: 'flex-start' },
-  panel: { flexGrow: 1, minWidth: 0, backgroundColor: colors.surface, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: workspace.divider },
-  schedulePanel: { flexGrow: 2 },
-  widePanel: { flex: 1 },
-  secondary: { fontSize: 16, color: colors.muted, lineHeight: 24 },
+  secondary: { fontSize: 16, color: workspace.onBand, lineHeight: 24 },
   banner: { gap: 10, padding: 16, borderRadius: 16, backgroundColor: workspace.tint },
-  action: { minHeight: 48, padding: 12, borderRadius: 12, backgroundColor: colors.actionFill, alignItems: 'center', justifyContent: 'center' },
-  actionText: { fontSize: 16, color: colors.ink, fontWeight: '500' },
-});
+  action: { minHeight: 48, padding: 12, borderRadius: 12, backgroundColor: colors.fill, alignItems: 'center', justifyContent: 'center' },
+  actionText: { fontSize: 16, color: colors.onAction, fontWeight: '500' },
+}));

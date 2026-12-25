@@ -1,8 +1,12 @@
 import type { TimetableEntry } from './timetable-grid';
 
-const codeKey = (value: string) => value.normalize('NFKC').replace(/\s/g, '').toUpperCase();
+export const codeKey = (value: string) => value.normalize('NFKC').replace(/\s/g, '').toUpperCase();
 const sectionKey = (value: string | null) => /^\d+$/.test(value?.trim() ?? '') ? String(Number(value)) : (value ?? '').normalize('NFKC').trim().toUpperCase();
-const courseKey = (code: string, section: string | null) => JSON.stringify([codeKey(code), sectionKey(section)]);
+export const courseKey = (code: string, section: string | null) => JSON.stringify([codeKey(code), sectionKey(section)]);
+
+// วิชาในระบบที่ตรงกับวิชาจากตารางที่อัปโหลด มีแล้วแปลว่าเข้าร่วมไปแล้ว
+export const joinedCourse = <T extends { code: string; section: string | null }>(key: string, registered: T[]) =>
+  registered.find(item => courseKey(item.code, item.section) === key);
 
 export function uploadedCourses(rows: TimetableEntry[], registered: { code: string; section: string | null }[]) {
   const existing = new Set(registered.map(item => courseKey(item.code, item.section)));

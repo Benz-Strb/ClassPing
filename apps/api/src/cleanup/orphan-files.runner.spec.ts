@@ -112,6 +112,9 @@ describe('OrphanFilesRunner', () => {
       { failFolders: 'captures' },
     );
     await expect(new OrphanFilesRunner(repo, () => NOW).run()).resolves.toBeUndefined();
-    expect(removed).toEqual([{ bucket: 'faces', paths: [`${GONE}/a.jpg`] }]);
+    expect(removed).toEqual([
+      { bucket: 'faces', paths: [`${GONE}/a.jpg`] },
+      { bucket: 'leave-evidence', paths: [`${GONE}/a.jpg`] },
+    ]);
   });
 });

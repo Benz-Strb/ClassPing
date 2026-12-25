@@ -631,3 +631,51 @@ describe('SupabaseReportsRepo', () => {
     expect(examSession.counts.absent).toBe(1);
   });
 });
+
+describe('คาบล่วงหน้าที่อนุมัติลาแล้ว', () => {
+  const report = async (now: string) => {
+    const session = (id: string, day: string) => ({
+      id, course_id: 'c', on_date: `2026-12-${day}`, kind: 'class',
+      starts_at: `2026-12-${day}T02:00:00Z`, ends_at: `2026-12-${day}T05:00:00Z`,
+      late_after_min: null, absent_after_min: null, out_of_room_limit_min: null,
+    });
+    const rows: Record<string, Record<string, unknown>[]> = {
+      courses: [{ id: 'c', code: 'CS101', name: 'ทดสอบ', section: null }],
+      attendance_rules: [],
+      enrollments: [{ course_id: 'c', student_code: '1', added_at: null }, { course_id: 'c', student_code: '2', added_at: null }],
+      users: [{ id: 'u1', student_id: '1' }, { id: 'u2', student_id: '2' }],
+      sessions: [session('past', '01'), session('next', '30')],
+      attendance: [
+        { session_id: 'past', student_id: 'u2', status: 'present' },
+        { session_id: 'next', student_id: 'u1', status: 'leave' },
+      ],
+    };
+    const db = {
+      from: (table: string) => {
+        let data = rows[table];
+        const q = {
+          select: () => q,
+          order: () => q,
+          eq: (key: string, value: unknown) => ((data = data.filter((row) => !(key in row) || row[key] === value)), q),
+          in: (key: string, values: unknown[]) => ((data = data.filter((row) => values.includes(row[key]))), q),
+          maybeSingle: async () => ({ data: data[0] ?? null, error: null }),
+          range: async (from: number, to: number) => ({ data: data.slice(from, to + 1), error: null }),
+        };
+        return q;
+      },
+    } as unknown as SupabaseClient;
+    return (await new SupabaseReportsRepo(db).getAttendanceReport('c', { kind: 'all' }, new Date(now)))!;
+  };
+
+  it('ยังไม่ถึงคาบ ไม่ดันอัตราเข้าเรียน แต่ยังเห็นว่าลาในรายการ', async () => {
+    const { students, summary } = await report('2026-12-10T00:00:00Z');
+    expect(students[0]).toMatchObject({ attendanceRate: 0, totalSessions: 1, counts: { absent: 1, leave: 0, total: 1 } });
+    expect(students[0].sessions.map((s) => s.status)).toEqual(['absent', 'leave']);
+    expect(summary.counts).toMatchObject({ present: 1, absent: 1, leave: 0, total: 2 });
+  });
+
+  it('พอคาบเริ่มแล้วจึงนับ', async () => {
+    const { students } = await report('2026-12-30T02:00:00Z');
+    expect(students[0]).toMatchObject({ attendanceRate: 50, totalSessions: 2, counts: { absent: 1, leave: 1, total: 2 } });
+  });
+});

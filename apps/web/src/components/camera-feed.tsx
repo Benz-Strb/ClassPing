@@ -6,7 +6,9 @@ import { useRouter } from "next/navigation";
 import { API_URL, ApiError, apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
 import { clock, gapAt, spanAt, type Span } from "@/lib/cctv";
+import { liveProblem } from "@/lib/live-problem";
 import type { CameraKind, LiveTicket } from "@/lib/types";
+import { useT } from "@/lib/i18n";
 
 // มาจาก /mediamtx/reader.js ของ MediaMTX (โหลดที่หน้าแม่)
 interface Reader {
@@ -24,9 +26,10 @@ declare global {
 }
 
 const RETRY_MS = 3000;
+// กล้องยังไม่เปิด รอจนถึงเวลาเปิดแล้วต่อให้เอง
+const NOT_LIVE_RETRY_MS = 15_000;
 // ลองใหม่ก็ไม่หาย หยุดต่อแล้วบอกผู้ใช้
 const PERMANENT = [
-  "NOT_LIVE",
   "NO_CAMERA",
   "SESSION_NOT_FOUND",
   "MEDIA_NOT_CONFIGURED",
@@ -82,6 +85,7 @@ export function CameraFeed({
   // ของที่วางทับภาพ แสดงเฉพาะตอนดูสด เช่นกรอบหน้า
   children?: ReactNode;
 }) {
+  const tr = useT();
   const router = useRouter();
   const video = useRef<HTMLVideoElement>(null);
   const [liveState, setLiveState] = useState<
@@ -127,10 +131,11 @@ export function CameraFeed({
         reader = new ReaderClass({
           url: ticket.whepUrl,
           token: ticket.token,
-          onError: () => {
+          onError: (err) => {
             reader?.close();
             reader = null;
             if (closed) return;
+            setLiveError(liveProblem(err));
             setLiveState("reconnecting");
             timer = setTimeout(() => void connect(), RETRY_MS);
           },
@@ -148,6 +153,12 @@ export function CameraFeed({
         ) {
           setLiveState("stopped");
           setLiveError(e.message);
+          return;
+        }
+        if (e instanceof ApiError && e.code === "NOT_LIVE") {
+          setLiveState("stopped");
+          setLiveError(e.message);
+          timer = setTimeout(() => void connect(), NOT_LIVE_RETRY_MS);
           return;
         }
         setLiveError(await handleApiError(e, router));
@@ -300,24 +311,31 @@ export function CameraFeed({
     if (liveState !== "playing")
       cover =
         liveState === "stopped"
-          ? (liveError ?? "ไม่มีภาพจากกล้อง")
-          : liveState === "reconnecting"
-            ? "ภาพหลุด กำลังต่อใหม่..."
-            : "กำลังต่อกล้อง...";
+          ? tr(liveError ?? "ไม่มีภาพจากกล้อง")
+          : liveState === "reconnecting" ? (
+              <>
+                <b className="font-medium text-white">
+                  {tr(liveError ?? "ภาพหลุด")}
+                </b>
+                <span>{tr("กำลังต่อใหม่...")}</span>
+              </>
+            ) : (
+              tr("กำลังต่อกล้อง...")
+            );
   } else if (!span) {
     const gap = gapAt(spans, t);
     cover = gap ? (
       <>
-        <b className="font-medium text-white">ไม่มีภาพช่วงนี้</b>
+        <b className="font-medium text-white">{tr("ไม่มีภาพช่วงนี้")}</b>
         <span>
-          กล้องหลุด {clock(gap.from)}–{clock(gap.to)}
+          {tr(`กล้องหลุด ${clock(gap.from)}–${clock(gap.to)}`)}
         </span>
       </>
     ) : (
-      <b className="font-medium text-white">ไม่มีภาพช่วงนี้</b>
+      <b className="font-medium text-white">{tr("ไม่มีภาพช่วงนี้")}</b>
     );
   } else if (blocked) {
-    cover = failed?.message;
+    cover = failed && tr(failed.message);
   }
 
   return (
@@ -325,7 +343,7 @@ export function CameraFeed({
     <figure
       className="cctv-tile relative m-0 aspect-video w-full select-none bg-black"
       onDoubleClick={onToggleLayout}
-      title="ดับเบิลคลิกเพื่อสลับมุมมอง"
+      data-tip={tr("ดับเบิลคลิกเพื่อสลับมุมมอง")}
     >
       {/* ปิดปุ่มลอยของเบราว์เซอร์ (ภาพซ้อนภาพ) ที่บังภาพตอนชี้เมาส์ */}
       <video
@@ -343,7 +361,7 @@ export function CameraFeed({
             <span
               className={`h-2 w-2 rounded-full ${showingLive ? "bg-red-500" : "bg-gray-400"}`}
             />
-            สด
+            {tr("สด")}
           </>
         ) : (
           badge
@@ -359,7 +377,7 @@ export function CameraFeed({
       ) : (
         stalled && (
           <p className="absolute inset-x-0 bottom-10 m-0 text-center text-xs text-white/80">
-            กำลังโหลดภาพ...
+            {tr("กำลังโหลดภาพ...")}
           </p>
         )
       )}

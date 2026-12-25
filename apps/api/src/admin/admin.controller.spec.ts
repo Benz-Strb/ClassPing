@@ -24,22 +24,6 @@ describe('AdminController', () => {
     expect(calls).toEqual([['u1', { role: 'teacher' }]]);
   });
 
-  it('ส่ง roomId ไปสร้าง token และคืน token จาก service', async () => {
-    const service = {
-      createCameraToken: async (roomId: string, _body?: unknown) => ({
-        cameraId: 'camera-1',
-        roomId,
-        token: 'camera-token',
-      }),
-    } as unknown as AdminService;
-    const controller = new AdminController(service);
-    await expect(controller.createCameraToken('room-1', undefined)).resolves.toEqual({
-      cameraId: 'camera-1',
-      roomId: 'room-1',
-      token: 'camera-token',
-    });
-  });
-
   it('ส่ง list และ create ไป service ที่ตรงกับ endpoint', async () => {
     const service = {
       listUsers: async () => [{ id: 'u1' }],

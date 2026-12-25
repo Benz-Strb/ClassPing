@@ -18,10 +18,17 @@ class Webcam:
     ภาพอยู่ในหน่วยความจำเท่านั้น ไม่บันทึกลงดิสก์
     """
 
-    def __init__(self, index: int | str, max_width: int, size: tuple[int, int] = (1920, 1080)):
+    def __init__(
+        self,
+        index: int | str,
+        max_width: int,
+        size: tuple[int, int] = (1920, 1080),
+        fps: int | None = None,
+    ):
         # index เป็นหมายเลข หรือ path ของกล้อง เช่น /dev/v4l/by-path/... (Linux ชื่อไม่สลับตอนรีบูต)
         self.index = index
         self.size = size
+        self.fps = fps
         self.max_width = max_width
         self._cap: cv2.VideoCapture | None = None
         self._frame = None
@@ -45,6 +52,8 @@ class Webcam:
             cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.size[0])
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.size[1])
+        if self.fps:
+            cap.set(cv2.CAP_PROP_FPS, self.fps)
         self._cap = cap
         self._running = True
         self._thread = threading.Thread(target=self._grab, daemon=True)

@@ -13,7 +13,7 @@ spec.loader.exec_module(worker)
 
 
 class Reader:
-    def read(self, image):
+    def read(self, image, cancelled=None):
         return 'TEST EVIDENCE\nRest 2 days'
 
 
@@ -38,7 +38,7 @@ class WorkerTests(unittest.TestCase):
         lock_states = []
 
         class CheckingReader:
-            def read(self, image):
+            def read(self, image, cancelled=None):
                 lock_states.append(PDF_LOCK.locked())
                 return 'TEST'
 
@@ -61,7 +61,7 @@ class WorkerTests(unittest.TestCase):
 
     def test_provider_failure(self):
         class Unavailable:
-            def read(self, image):
+            def read(self, image, cancelled=None):
                 raise RuntimeError('private provider detail')
         client = TestClient(worker.create_app(Unavailable(), 'x' * 32))
         data = io.BytesIO()
@@ -69,6 +69,57 @@ class WorkerTests(unittest.TestCase):
         response = client.post('/leave/ocr', headers=self.headers, files={'image': ('x.png', data.getvalue())})
         self.assertEqual(response.status_code, 503)
         self.assertNotIn('private provider detail', response.text)
+
+    def test_stops_reading_when_caller_leaves(self):
+        import asyncio
+        import threading
+        import time
+
+        import httpx
+
+        started = threading.Event()
+        stopped = threading.Event()
+
+        class Slow:
+            def read(self, image, cancelled):
+                started.set()
+                for _ in range(100):
+                    if cancelled():
+                        stopped.set()
+                        break
+                    time.sleep(0.05)
+                return 'partial'
+
+        data = io.BytesIO()
+        Image.new('RGB', (100, 100), 'white').save(data, format='PNG')
+        upload = httpx.Request('POST', 'http://test/leave/ocr', headers=self.headers,
+                               files={'image': ('x.png', data.getvalue(), 'image/png')})
+        body = upload.read()
+        scope = {'type': 'http', 'asgi': {'version': '3.0'}, 'http_version': '1.1', 'method': 'POST',
+                 'scheme': 'http', 'path': '/leave/ocr', 'raw_path': b'/leave/ocr', 'query_string': b'',
+                 'headers': [(k.lower(), v) for k, v in upload.headers.raw], 'client': None, 'server': None}
+        sent = [{'type': 'http.request', 'body': body, 'more_body': False}]
+
+        async def receive():
+            if sent:
+                return sent.pop()
+            while not started.is_set():
+                await asyncio.sleep(0.01)
+            return {'type': 'http.disconnect'}
+
+        async def send(message):
+            pass
+
+        # ผ่านทั้งแอปรวม middleware เหมือนตอนใช้จริง
+        asyncio.run(worker.create_app(Slow(), 'x' * 32)(scope, receive, send))
+        self.assertTrue(stopped.is_set())
+
+    def test_queued_job_is_skipped_when_caller_already_left(self):
+        job = worker.Job(Reader())
+        job.cancelled.set()
+        with self.assertRaises(worker.Cancelled):
+            job.read(None)
+        self.assertEqual(job.pages, 0)
 
     def test_schedules_images_and_scanned_pdf(self):
         for extension, mime in [('PNG', 'image/png'), ('PDF', 'application/pdf')]:
@@ -96,6 +147,22 @@ class WorkerTests(unittest.TestCase):
         response = self.client.post('/schedules/ocr', headers=self.headers, files={'image': ('large.pdf', data.getvalue(), 'application/pdf')})
         self.assertEqual(response.status_code, 400)
         self.assertIn('100', response.json()['error']['message'])
+
+    def test_timetable_engine_failure_is_not_the_users_file(self):
+        class Unavailable:
+            def read(self, image, cancelled=None):
+                raise RuntimeError('private provider detail')
+        client = TestClient(worker.create_app(Unavailable(), 'x' * 32))
+        data = io.BytesIO()
+        Image.new('RGB', (100, 100), 'white').save(data, format='PNG')
+        response = client.post('/schedules/ocr', headers=self.headers, files={'image': ('x.png', data.getvalue())})
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn('private provider detail', response.text)
+
+    def test_broken_timetable_pdf_is_the_users_file(self):
+        response = self.client.post('/schedules/ocr', headers=self.headers,
+                                    files={'image': ('x.pdf', b'%PDF-1.7 broken', 'application/pdf')})
+        self.assertEqual(response.status_code, 400)
 
     def test_health_and_no_face_engine(self):
         self.assertEqual(self.client.get('/health').json()['service'], 'leave-ocr')

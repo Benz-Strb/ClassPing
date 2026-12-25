@@ -2,29 +2,73 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { apiFetch } from "@/lib/api";
-import { bangkokDate, formatTime } from "@/lib/time";
+import { apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
+import { bangkokDate, formatLongDay, formatTime } from "@/lib/time";
+import { roomLabel } from "@/lib/text";
+import { ui } from "@/lib/ui";
 import type { LiveSession } from "@/lib/types";
+import { ListSkeleton, TextBone } from "./skeleton";
+import { useT } from "@/lib/i18n";
 
-const LABEL = { upcoming: "ยังไม่เริ่ม", live: "กำลังเรียน", ended: "จบแล้ว" };
+export const SESSION_STATUS = { upcoming: "ยังไม่เริ่ม", live: "กำลังเรียน", ended: "จบแล้ว" };
 
 export function TodayAgenda() {
-  const [sessions, setSessions] = useState<LiveSession[] | null>(null);
+  const t = useT();
+  const [today] = useState(() => bangkokDate(new Date()));
+  const [sessions, setSessions] = useRemembered<LiveSession[]>(`today:${today}`);
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     let active = true;
-    apiFetch<LiveSession[]>(`/live/sessions?date=${bangkokDate(new Date())}`)
-      .then(value => { if (active) setSessions(value); })
+    apiGet<LiveSession[]>(`/live/sessions?date=${today}`)
+      .then(value => { if (active) { setSessions(value); setError(false); } })
       .catch(() => { if (active) setError(true); });
     return () => { active = false; };
-  }, [revision]);
-  return <section className="work-surface" aria-labelledby="today-agenda-title">
-    <div className="surface-heading"><h2 id="today-agenda-title">คาบเรียนวันนี้</h2><Link href="/live">ดูคาบและกล้อง</Link></div>
-    {error ? <div className="space-y-2"><p className="tool-note">ยังโหลดคาบเรียนไม่ได้</p><button type="button" onClick={() => { setError(false); setSessions(null); setRevision(v => v + 1); }} className="rounded-lg border px-4 py-2">ลองใหม่</button></div> : !sessions ? <p role="status">กำลังโหลดคาบเรียน...</p> : !sessions.length ? <p className="tool-note py-4">ไม่มีคาบเรียนหรือคาบสอบในวันนี้</p> : <ul className="agenda-list">{sessions.map(session => <li className="agenda-row" key={session.id}>
-      <div className="agenda-time"><span>{formatTime(session.startsAt)}</span><small>{formatTime(session.endsAt)}</small></div>
-      <div className="agenda-description"><strong>{session.courseCode} · {session.courseName}</strong><p>{session.roomName || "ยังไม่ระบุห้อง"}{session.kind === "exam" ? " · คาบสอบ" : " · คาบเรียน"}</p></div>
-      <span className="agenda-state" data-state={session.status}>{LABEL[session.status]}</span>
-    </li>)}</ul>}
-  </section>;
+  }, [revision, today, setSessions]);
+  return (
+    <>
+      <header className={ui.pageHeader}>
+        <h1>{t(formatLongDay(today))}</h1>
+      </header>
+      <section className={ui.surface} aria-labelledby="today-agenda-title">
+        <div className={ui.sectionHeader}>
+          <h2 id="today-agenda-title">{t("คาบวันนี้")}</h2>
+          <Link href="/live" className={`${ui.link} -mr-2.5`}>{t("ดูกล้อง")}</Link>
+        </div>
+        {error && (
+          <div role="alert">
+            <p>{t("โหลดคาบเรียนไม่สำเร็จ")}</p>
+            <button type="button" onClick={() => { setError(false); setRevision(v => v + 1); }} className={`${ui.btnSecondarySm} mt-2`}>{t("ลองใหม่")}</button>
+          </div>
+        )}
+        {!sessions ? (
+          !error && <ListSkeleton rows={4} lead={<span className="w-13 shrink-0"><TextBone className="w-11" /></span>} />
+        ) : !sessions.length ? (
+          <p className="text-cp-muted">{t("วันนี้ไม่มีคาบ")}</p>
+        ) : (
+          <SessionRows sessions={sessions} />
+        )}
+      </section>
+    </>
+  );
+}
+
+export function SessionRows({ sessions }: { sessions: LiveSession[] }) {
+  const t = useT();
+  return (
+    <ul className="cp-rows">
+      {sessions.map(session => (
+        <li key={session.id}>
+          <strong className="w-13 shrink-0 font-semibold tabular-nums">{formatTime(session.startsAt)}</strong>
+          <p className="min-w-0 flex-1">
+            <strong className="block font-semibold [overflow-wrap:anywhere]">{session.courseCode} {session.courseName}</strong>
+            <span className="text-sm text-cp-muted">
+              {session.kind === "exam" && `${session.title || t("สอบ")}, `}{t(roomLabel(session.roomName))}, {t(SESSION_STATUS[session.status])}
+            </span>
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
 }

@@ -48,10 +48,15 @@ export type LeaveRequest = {
   status: LeaveStatus;
   reviewNote: string | null;
   ocrText: string;
+  warnings?: string[];
   ocrStatus: OcrStatus;
   createdAt: string;
   attachments: { fileName: string; mime: string; size: number }[];
 };
+
+// ใบที่รอตรวจชุดเดียวกันและอ่านเอกสารถึงขั้นเดียวกันได้ค่าเดียวกัน
+export const pendingKey = (requests: LeaveRequest[]) =>
+  requests.filter((request) => request.status === "pending").map((request) => `${request.id}:${request.ocrStatus}`).sort().join();
 
 export const STATUS_LABEL: Record<LeaveStatus, string> = {
   pending: "รอตรวจ",

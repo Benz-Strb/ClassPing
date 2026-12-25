@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
-import { buildTimetableGrid, timeMinutes } from './timetable-grid.ts';
+import { test } from 'vitest';
+import { buildTimetableGrid, roomLabel, timeMinutes, weekDays } from './timetable-grid.ts';
 
 const entry = {
   courseCode: 'CE360', courseName: 'เทคโนโลยีบล็อกเชน', section: '511',
@@ -8,12 +8,27 @@ const entry = {
   startTime: '09:00', endTime: '10:30',
 };
 
-test('positions half-hour cards proportionally and orders weekdays Monday first', () => {
+test('positions half-hour cards proportionally and orders weekdays Sunday first', () => {
   const grid = buildTimetableGrid([entry, { ...entry, weekday: 0, startTime: '13:30', endTime: '16:30' }]);
-  assert.equal(grid.placements[0].x, 284);
-  assert.equal(grid.placements[0].width, 262);
-  assert.equal(grid.placements[1].x, 1094);
-  assert.ok(grid.placements[1].y > grid.placements[0].y);
+  const [sunday, monday] = grid.placements;
+  assert.deepEqual([sunday.weekday, monday.weekday], [0, 1]);
+  assert.equal(monday.x, 284);
+  assert.equal(monday.width, 262);
+  assert.equal(sunday.x, 1094);
+  assert.ok(monday.y > sunday.y);
+  assert.ok(grid.xml.indexOf('อาทิตย์') < grid.xml.indexOf('จันทร์'));
+});
+
+test('groups the week by day from Sunday, sorted by time, and keeps incomplete rows apart', () => {
+  const late = { ...entry, startTime: '13:00', endTime: '16:00' };
+  const sunday = { ...entry, weekday: 0 };
+  const undated = { ...entry, weekday: null };
+  const { days, unplaced } = weekDays([late, undated, entry, sunday]);
+  assert.deepEqual(days.map(day => day.weekday), [0, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(days[0].rows, [sunday]);
+  assert.deepEqual(days[1].rows, [entry, late]);
+  assert.deepEqual(days[2].rows, []);
+  assert.deepEqual(unplaced, [undated]);
 });
 
 test('separates simultaneous courses and reuses lanes after a course ends', () => {
@@ -41,4 +56,10 @@ test('escapes OCR text in exported SVG and retains all course details', () => {
   assert.ok(!grid.xml.includes('<script>'));
   assert.ok(grid.xml.includes('&lt;script&gt;&amp;'));
   for (const value of ['CE360', '511', '51106', '09:00', '10:30', 'สมชาย']) assert.ok(grid.xml.includes(value));
+});
+
+test('adds the word room only to room numbers', () => {
+  assert.equal(roomLabel('7-304'), 'ห้อง 7-304');
+  assert.equal(roomLabel('ออนไลน์'), 'ออนไลน์');
+  assert.ok(!buildTimetableGrid([{ ...entry, roomName: 'ออนไลน์' }]).xml.includes('ห้อง ออนไลน์'));
 });

@@ -1,62 +1,75 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, usePathname, useRouter } from "next/navigation";
-import { apiFetch } from "@/lib/api";
+import { apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
+import { ui } from "@/lib/ui";
+import { Icon } from "./icon";
+import { useWebUser } from "./web-access";
 import type { Course } from "@/lib/types";
+import { Skeleton, TextBone } from "./skeleton";
+import { useT } from "@/lib/i18n";
 
 const TABS = [
-  { path: "checkin", label: "เช็คชื่อ" },
+  { path: "checkin", label: "เช็กชื่อ" },
+  { path: "reports", label: "รายงาน" },
   { path: "students", label: "นักศึกษา" },
+  { path: "schedule", label: "ตารางเรียน" },
   { path: "exams", label: "สอบ" },
   { path: "rules", label: "เกณฑ์" },
-  { path: "reports", label: "รายงาน" },
 ];
 
 export function CourseHeader() {
+  const t = useT();
   const { id } = useParams<{ id: string }>();
   const pathname = usePathname();
   const router = useRouter();
-  const [course, setCourse] = useState<Course | null>(null);
+  const me = useWebUser();
+  const tabs = useRef<HTMLElement>(null);
+  const [course, setCourse] = useRemembered<Course>(`course:${id}`);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    apiFetch<Course>(`/courses/${id}`)
+    apiGet<Course>(`/courses/${id}`)
       .then(setCourse)
       .catch(async (e: unknown) => setError(await handleApiError(e, router)));
-  }, [id, router]);
+  }, [id, router, setCourse]);
+
+  // จอแคบแท็บเลื่อนได้ เลื่อนให้เห็นแท็บที่เปิดอยู่
+  useEffect(() => {
+    const current = tabs.current?.querySelector<HTMLElement>("[aria-current=page]");
+    if (current) tabs.current!.scrollLeft = current.offsetLeft - (tabs.current!.clientWidth - current.offsetWidth) / 2;
+  }, [pathname]);
 
   return (
-    <header className="course-heading space-y-4">
-      <Link href="/courses" className="back-link">
-        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m12 5-7 7 7 7M5 12h14" /></svg>
-        ย้อนกลับไปรายวิชา
-      </Link>
-      {error ? (
-        <p className="text-red-600">{error}</p>
-      ) : (
-        <h1 className="text-2xl sm:text-3xl font-semibold">
-          {course ? `${course.code} ${course.name}` : "กำลังโหลด..."}
-          {course?.section && (
-            <span className="font-normal text-gray-500"> · กลุ่ม {course.section}</span>
-          )}
-        </h1>
-      )}
-      <nav aria-label="เมนูรายวิชา" className="course-tabs">
+    <header className="cp-band grid gap-3">
+      <div>
+        <Link href={me?.role === "admin" ? "/admin/courses" : "/courses"} className={ui.backLink}>
+          <Icon name="left" className="size-4" />
+          {t("รายวิชา")}
+        </Link>
+        {error && !course ? (
+          <p role="alert">{t(error)}</p>
+        ) : (
+          <div className="flex flex-wrap items-baseline gap-x-4">
+            {course ? <h1>{course.name}</h1> : (
+              <Skeleton className="cp-bone-band flex flex-wrap items-baseline gap-x-4">
+                <p className="font-display text-[clamp(1.56rem,2.4vw,1.94rem)] leading-[1.35]"><TextBone className="w-64" /></p>
+                <p className="text-base max-sm:hidden"><TextBone className="w-28" /></p>
+              </Skeleton>
+            )}
+            {course && <p className="text-base text-cp-on-band">{course.code}{course.section && t(` กลุ่ม ${course.section}`)}</p>}
+          </div>
+        )}
+      </div>
+      <nav ref={tabs} aria-label={t("เมนูรายวิชา")} className="cp-tabs relative -mx-4 px-4 sm:mx-0 sm:px-0">
         {TABS.map((tab) => {
           const href = `/courses/${id}/${tab.path}`;
           const active = pathname === href || pathname.startsWith(`${href}/`);
-          return (
-            <Link
-              key={tab.path}
-              href={href}
-              aria-current={active ? "page" : undefined}
-            >
-              {tab.label}
-            </Link>
-          );
+          return <Link key={tab.path} href={href} aria-current={active ? "page" : undefined}>{t(tab.label)}</Link>;
         })}
       </nav>
     </header>

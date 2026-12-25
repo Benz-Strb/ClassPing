@@ -27,6 +27,7 @@ export interface AttendanceRow {
   imagePath: string | null;
   // spoof = สงสัยว่าเป็นรูปหรือจอ · null = รอตรวจแบบเดิม
   reviewReason: 'spoof' | null;
+  firstSeenAt: Date | null;
 }
 
 export interface CameraRecord {
@@ -42,7 +43,8 @@ export interface CameraRecord {
 export interface AttendanceRepo {
   sessionContext(sessionId: string): Promise<SessionContext | null>;
   faceEmbeddings(userIds: string[], model: string): Promise<FaceEmbedding[]>;
-  find(sessionId: string, userId: string): Promise<AttendanceRow | null>;
+  // แถวเช็กชื่อของคนที่ระบุ ถามครั้งเดียวต่อเฟรม คนที่ยังไม่มีแถวไม่อยู่ใน Map
+  findMany(sessionId: string, userIds: string[]): Promise<Map<string, AttendanceRow>>;
   // ผลจากกล้อง (updated_by ว่าง) เขียนได้เฉพาะตอนที่ยังไม่มีแถว คืน false ถ้ามีแถวอยู่แล้ว
   insertIfAbsent(record: CameraRecord): Promise<boolean>;
   // แทนแถวรอตรวจที่กล้องเขียนไว้ คืน false ถ้าอาจารย์แก้ไปแล้วหรือแถวหายไป
@@ -154,27 +156,33 @@ export class SupabaseAttendanceRepo implements AttendanceRepo {
     return rows;
   }
 
-  async find(sessionId: string, userId: string): Promise<AttendanceRow | null> {
-    const { data, error } = await this.db
-      .from('attendance')
-      .select('status, updated_by, image_path, review_reason')
-      .eq('session_id', sessionId)
-      .eq('student_id', userId)
-      .maybeSingle();
-    if (error) throw dbError();
-    if (!data) return null;
-    const row = data as {
-      status: AttendanceStatus;
-      updated_by: string | null;
-      image_path: string | null;
-      review_reason: 'spoof' | null;
-    };
-    return {
-      status: row.status,
-      updatedBy: row.updated_by,
-      imagePath: row.image_path,
-      reviewReason: row.review_reason,
-    };
+  async findMany(sessionId: string, userIds: string[]): Promise<Map<string, AttendanceRow>> {
+    const rows = new Map<string, AttendanceRow>();
+    for (const batch of chunk(userIds, BATCH)) {
+      const { data, error } = await this.db
+        .from('attendance')
+        .select('student_id, status, updated_by, image_path, review_reason, first_seen_at')
+        .eq('session_id', sessionId)
+        .in('student_id', batch);
+      if (error) throw dbError();
+      for (const row of data as {
+        student_id: string;
+        status: AttendanceStatus;
+        updated_by: string | null;
+        image_path: string | null;
+        review_reason: 'spoof' | null;
+        first_seen_at: string | null;
+      }[]) {
+        rows.set(row.student_id, {
+          status: row.status,
+          updatedBy: row.updated_by,
+          imagePath: row.image_path,
+          reviewReason: row.review_reason,
+          firstSeenAt: row.first_seen_at ? new Date(row.first_seen_at) : null,
+        });
+      }
+    }
+    return rows;
   }
 
   async insertIfAbsent(record: CameraRecord): Promise<boolean> {

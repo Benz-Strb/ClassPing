@@ -51,13 +51,11 @@ describe('Catalog validation and atomic import', () => {
     await expect(service.create('reference', { code: 'faculty', name: 'คณะ', category: 'มหาวิทยาลัย', content: 'ข้อมูล', active: false }))
       .resolves.toMatchObject({ code: 'FACULTY', category: 'มหาวิทยาลัย', year: null, active: false });
   });
-  it('imports both shipped example files through the real validators', async () => {
+  it('imports the shipped example file through the real validators', async () => {
     const { repo, service } = setup();
-    for (const kind of ['curricula', 'reference']) {
-      const csv = readFileSync(new URL(`../../../web/public/admin-${kind}-template.csv`, import.meta.url), 'utf8');
-      await expect(service.importCsv(kind, { csv })).resolves.toEqual({ imported: 1 });
-    }
-    expect(repo.insert).toHaveBeenCalledTimes(2);
+    const csv = readFileSync(new URL('../../../web/public/admin-reference-template.csv', import.meta.url), 'utf8');
+    await expect(service.importCsv('reference', { csv })).resolves.toEqual({ imported: 1 });
+    expect(repo.insert).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -49,6 +49,7 @@ function setup(
     zones?: CameraZones;
     zonesFail?: boolean;
     rules?: SessionRulesRow | null;
+    handleOut?: () => Promise<void>;
   } = {},
 ) {
   const calls: { roomId: string; opensBy: Date; now: Date }[] = [];
@@ -84,6 +85,7 @@ function setup(
   const doorProcessor = {
     handleOut: async (sessionId: string, images: Buffer[], outAt: Date): Promise<TripResult> => {
       outs.push({ sessionId, images, outAt });
+      await opts.handleOut?.();
       return 'confirmed';
     },
   } as unknown as DoorProcessor;
@@ -300,6 +302,47 @@ describe('CameraService.acceptDoorCrossing', () => {
     await service.acceptDoorCrossing(door, 'out', [], at.toISOString());
     expect(outs[0].outAt).toEqual(at);
     expect(calls[0].now).toEqual(at);
+  });
+
+  const CROSSING = '0b6f3c1e-9a43-4d4e-8f0a-2c5d7e9b1a34';
+
+  it('บอร์ดส่งซ้ำด้วย crossingId เดิม จดครั้งเดียวและได้ผลเดิม แม้ครั้งแรกยังทำไม่เสร็จ', async () => {
+    let finish = () => {};
+    const { service, outs } = setup({
+      handleOut: () => new Promise<void>((resolve) => (finish = resolve)),
+    });
+    const send = () => service.acceptDoorCrossing(door, 'out', [], undefined, CROSSING);
+    const both = [send(), send()];
+    await vi.waitFor(() => expect(outs).toHaveLength(1));
+    finish();
+    await expect(Promise.all(both)).resolves.toEqual([{ trip: 'confirmed' }, { trip: 'confirmed' }]);
+    await send();
+    expect(outs).toHaveLength(1);
+  });
+
+  it('ขาเข้าที่ส่งซ้ำนับคนเดียว ส่วนคนละคนที่ข้ามพร้อมกันนับแยก', async () => {
+    const { service, entries } = setup();
+    const at = new Date(NOW.getTime() - 60_000);
+    const send = (id: string) => service.acceptDoorCrossing(door, 'in', [], at.toISOString(), id);
+    await send(CROSSING);
+    await send(CROSSING);
+    expect(entries.between('s1', at, NOW)).toHaveLength(1);
+    await send(CROSSING.replace('0b', '1b'));
+    expect(entries.between('s1', at, NOW)).toHaveLength(2);
+  });
+
+  it('ครั้งแรกบันทึกไม่สำเร็จ ส่งซ้ำแล้วจดใหม่ได้', async () => {
+    let down = true;
+    const { service, outs } = setup({
+      handleOut: async () => {
+        if (down) throw new Error('db down');
+      },
+    });
+    const send = () => service.acceptDoorCrossing(door, 'out', [], undefined, CROSSING);
+    await expect(send()).rejects.toThrow('db down');
+    down = false;
+    await expect(send()).resolves.toEqual({ trip: 'confirmed' });
+    expect(outs).toHaveLength(2);
   });
 
   it('เข้า: at ใช้จดเวลาเข้า', async () => {

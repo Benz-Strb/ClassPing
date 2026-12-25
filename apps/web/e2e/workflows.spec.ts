@@ -1,0 +1,992 @@
+import { readFile } from 'node:fs/promises';
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
+
+const backend = 'http://127.0.0.1:3211';
+const course = { id: 'course-1', code: 'CS101', name: 'วิชาทดสอบ', section: null };
+const startsAt = '2026-12-11T02:00:00Z';
+const endsAt = '2026-12-11T04:00:00Z';
+const student = { studentCode: '66000001', fullName: 'นักศึกษาทดสอบ' };
+
+type Account = 'teacher' | 'student' | 'admin' | 'wrong-domain' | 'revoked' | 'outage';
+
+async function setSession(context: BrowserContext, account: Account, expiresIn = 3600) {
+  const expiresAt = Math.floor(Date.now() / 1000) + expiresIn;
+  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const user = {
+    id: 'e2e-user',
+    email: `${account}@example.test`,
+    aud: 'authenticated',
+    user_metadata: {},
+    app_metadata: {},
+  };
+  // Supabase's HS256 claims path validates the session with the local /auth/v1/user fixture.
+  const signature = Buffer.from(account).toString('base64url');
+  const accessToken = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ exp: expiresAt, sub: user.id })}.${signature}`;
+  await context.addCookies([{
+    name: 'sb-127-auth-token',
+    value: `base64-${encode({
+      access_token: accessToken,
+      refresh_token: 'local-refresh',
+      expires_at: expiresAt,
+      expires_in: expiresIn,
+      token_type: 'bearer',
+      user,
+    })}`,
+    domain: '127.0.0.1',
+    path: '/',
+  }]);
+}
+
+async function mockCourse(page: Page) {
+  await page.route(`${backend}/courses/${course.id}`, (route) =>
+    route.fulfill({ json: { data: course } }),
+  );
+}
+
+test('signed-out visitors are redirected to login', async ({ page }) => {
+  await page.goto('/courses');
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole('button', { name: 'เข้าสู่ระบบด้วย Google' })).toBeVisible();
+});
+
+test('shows an actionable error when the login popup is blocked', async ({ page }) => {
+  await page.addInitScript(() => { window.open = () => null; });
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'เข้าสู่ระบบด้วย Google' }).click();
+  await expect(page.getByText(/เบราว์เซอร์บล็อกหน้าต่างเลือกบัญชี/)).toBeVisible();
+});
+
+test('student web sessions are redirected to login with the app message', async ({ context, page }) => {
+  await setSession(context, 'student');
+  await page.goto('/leave');
+  await expect(page).toHaveURL(/\/login\?error=/);
+  await expect(page.getByText(/นักศึกษากรุณาใช้งานผ่านแอป ClassPing/)).toBeVisible();
+});
+
+for (const decision of ['approved', 'rejected'] as const) {
+  test(`teacher reviews a leave request: ${decision}`, async ({ context, page }) => {
+    await setSession(context, 'teacher');
+    let status: 'pending' | 'approved' | 'rejected' = 'pending';
+    const request = {
+      id: 'leave-1',
+      session: { courseCode: course.code, courseName: course.name, startsAt, endsAt },
+      student: { fullName: student.fullName, studentId: student.studentCode },
+      reason: 'พบแพทย์',
+      ocrStatus: 'completed',
+      createdAt: startsAt,
+      attachments: [],
+    };
+    await page.route(`${backend}/leave-requests/review`, (route) =>
+      route.fulfill({ json: { data: [{ ...request, status }] } }),
+    );
+    await page.route(`${backend}/leave-requests/${request.id}/review`, (route) => {
+      expect(route.request().method()).toBe('POST');
+      expect(route.request().postDataJSON()).toEqual({ decision, reviewNote: 'ตรวจเอกสารแล้ว' });
+      status = decision;
+      return route.fulfill({ json: { data: { ...request, status } } });
+    });
+
+    await page.goto('/leave/review');
+    await expect(page.getByRole('heading', { name: student.fullName })).toBeVisible();
+    await page.getByRole('textbox', { name: /หมายเหตุถึงนักศึกษา/ }).fill('ตรวจเอกสารแล้ว');
+    await page.getByRole('button', { name: decision === 'approved' ? 'อนุมัติ' : 'ไม่อนุมัติ', exact: true }).click();
+    await expect(page.getByText(decision === 'approved' ? 'อนุมัติแล้ว' : 'ไม่อนุมัติ', { exact: true })).toBeVisible();
+  });
+}
+
+const attendanceRow = {
+  ...student, faceEnrolled: true, status: 'present', absentByTime: false,
+  firstSeenAt: startsAt, confidence: null, imageUrl: null, updatedBy: null, reviewReason: null,
+  outOfRoom: { totalSeconds: 0, minutes: 0, label: null, trips: [] },
+};
+const attendance = {
+  session: { onDate: '2026-12-11', startsAt, endsAt, roomName: 'ห้อง 1', status: 'ended', recorded: true },
+  rows: [attendanceRow], unknown: [], tripReviews: [], unknownTrips: [],
+};
+
+test('teacher updates a recorded attendance status', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  const path = `${backend}/sessions/session-1/attendance`;
+  await page.route(path, (route) => route.fulfill({ json: { data: attendance } }));
+  await page.route(`${path}/${student.studentCode}`, (route) => {
+    expect(route.request().method()).toBe('PATCH');
+    expect(route.request().postDataJSON()).toEqual({ status: 'late' });
+    return route.fulfill({ json: { data: { ...attendance, rows: [{ ...attendanceRow, status: 'late' }] } } });
+  });
+
+  await page.goto(`/courses/${course.id}/checkin/session-1`);
+  await expect(page.getByText(student.fullName, { exact: true })).toBeVisible();
+  await page.getByRole('combobox').selectOption('late');
+  await expect(page.getByText(/มา 0 · สาย 1/)).toBeVisible();
+});
+
+const emptyReport = {
+  course, filter: { kind: 'all' }, sessions: [], students: [],
+  summary: {
+    totalSessions: 0, totalStudents: 0, attendanceRate: 0,
+    counts: { present: 0, late: 0, absent: 0, leave: 0, pending: 0, total: 0 },
+  },
+};
+
+for (const format of ['csv', 'pdf'] as const) {
+  test(`teacher downloads an attendance report as ${format}`, async ({ context, page }) => {
+    await setSession(context, 'teacher');
+    await mockCourse(page);
+    const path = `${backend}/courses/${course.id}/reports/attendance`;
+    const content = format === 'csv' ? 'studentCode,status\n66000001,present\n' : '%PDF-1.4\n';
+    const filter = `?studentCode=${student.studentCode}`;
+    const report = { json: { data: emptyReport } };
+    await page.route(path, (route) => route.fulfill(report));
+    await page.route(path + filter, (route) => route.fulfill(report));
+    await page.route(`${path}/${format}${filter}`, (route) => {
+      expect(route.request().headers().authorization).toMatch(/^Bearer /);
+      return route.fulfill({ body: content, contentType: format === 'csv' ? 'text/csv' : 'application/pdf' });
+    });
+
+    await page.goto(`/courses/${course.id}/reports`);
+    await expect(page.getByRole('button', { name: 'ส่งออก CSV' })).toBeEnabled();
+    await page.getByPlaceholder('เช่น 66000001').fill(student.studentCode);
+    await Promise.all([
+      page.waitForResponse(path + filter),
+      page.getByRole('button', { name: 'ค้นหา' }).click(),
+    ]);
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: `ส่งออก ${format.toUpperCase()}` }).click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(new RegExp(`^attendance-report-CS101-.*\\.${format}$`));
+    expect(await readFile(await download.path(), 'utf8')).toBe(content);
+  });
+}
+
+test('admin changes a user role', async ({ context, page }) => {
+  await setSession(context, 'admin');
+  const user = {
+    id: 'student-1', email: 'student@example.test', fullName: student.fullName,
+    role: 'student', studentId: student.studentCode, hasFace: false,
+  };
+  await page.route(`${backend}/admin/users`, (route) =>
+    route.fulfill({ json: { data: [user] } }),
+  );
+  await page.route(`${backend}/admin/users/${user.id}/role`, (route) => {
+    expect(route.request().method()).toBe('PATCH');
+    expect(route.request().postDataJSON()).toEqual({ role: 'teacher' });
+    return route.fulfill({ json: { data: { ...user, role: 'teacher' } } });
+  });
+
+  await page.goto('/admin/users');
+  const role = page.getByRole('combobox', { name: `บทบาทของ ${user.email}` });
+  await expect(role).toHaveValue('student');
+  await role.selectOption('teacher');
+  await expect(page.getByRole('status')).toContainText(`เปลี่ยนบทบาทของ ${user.fullName} แล้ว`);
+  await expect(role).toHaveValue('teacher');
+});
+
+test('teacher cannot open the admin user page', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await page.goto('/admin/users');
+  await expect(page).toHaveURL('/');
+  await expect(page.getByRole('combobox', { name: /บทบาทของ/ })).toHaveCount(0);
+});
+
+test('OAuth denial returns to login with a retry message', async ({ page }) => {
+  await page.goto('/auth/callback?error=access_denied');
+  await expect(page).toHaveURL(/\/login\?error=/);
+  await expect(page.getByText('เข้าสู่ระบบไม่สำเร็จ กรุณากดเข้าสู่ระบบอีกครั้ง')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'เข้าสู่ระบบด้วย Google' })).toBeEnabled();
+});
+
+test('teacher can retry loading leave requests after a network failure', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  const url = `${backend}/leave-requests/review`;
+  await page.route(url, (route) => route.abort('connectionreset'));
+  await page.goto('/leave/review');
+  await expect(page.getByRole('alert').filter({ hasText: 'ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง' })).toBeVisible();
+  await page.route(url, (route) => route.fulfill({ json: { data: [] } }));
+  await page.getByRole('button', { name: 'ลองใหม่', exact: true }).click();
+  await expect(page.getByText('ไม่มีคำขอลา')).toBeVisible();
+  await expect(page.getByText('ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง')).toHaveCount(0);
+});
+
+test('attendance refreshes when a change conflicts with a new pending review', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  const url = `${backend}/sessions/session-1/attendance`;
+  const message = 'รายการนี้รอตรวจ กรุณาตรวจผลก่อนแก้สถานะ';
+  let current = attendance;
+  await page.route(url, (route) => route.fulfill({ json: { data: current } }));
+  await page.route(`${url}/${student.studentCode}`, (route) => {
+    expect(route.request().method()).toBe('PATCH');
+    expect(route.request().postDataJSON()).toEqual({ status: 'late' });
+    current = { ...attendance, rows: [{ ...attendanceRow, status: 'pending' }] };
+    return route.fulfill({ status: 409, json: { error: { code: 'PENDING_REVIEW', message } } });
+  });
+
+  await page.goto(`/courses/${course.id}/checkin/session-1`);
+  await page.getByRole('combobox').selectOption('late');
+  await expect(page.getByText(message)).toBeVisible();
+  await expect(page.getByText(/มา 0 · สาย 0 · ขาด 0 · ลา 0 · รอตรวจ 1/)).toBeVisible();
+  await expect(page.getByRole('combobox')).toHaveCount(0);
+});
+
+test('report export shows the server failure and allows another attempt', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  const url = `${backend}/courses/${course.id}/reports/attendance`;
+  await page.route(url, (route) => route.fulfill({ json: { data: emptyReport } }));
+  await page.route(`${url}/pdf`, (route) =>
+    route.fulfill({ body: '%PDF-1.4\n', contentType: 'application/pdf' }),
+  );
+  await page.route(`${url}/pdf`, (route) => route.fulfill({ status: 500 }), { times: 1 });
+
+  await page.goto(`/courses/${course.id}/reports`);
+  const exportPdf = page.getByRole('button', { name: 'ส่งออก PDF' });
+  await exportPdf.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'ดาวน์โหลดไฟล์ไม่สำเร็จ' })).toBeVisible();
+  await expect(exportPdf).toBeEnabled();
+  const [download] = await Promise.all([page.waitForEvent('download'), exportPdf.click()]);
+  expect(await readFile(await download.path(), 'utf8')).toBe('%PDF-1.4\n');
+});
+
+const accessRoutes = [
+  { path: '/courses', endpoint: '/courses', marker: 'ยังไม่มีวิชา', roles: ['teacher', 'admin'] },
+  { path: '/leave/review', endpoint: '/leave-requests/review', marker: 'ไม่มีคำขอลา', roles: ['teacher'] },
+  { path: '/admin/users', endpoint: '/admin/users', marker: 'ยังไม่มีผู้ใช้', roles: ['admin'] },
+];
+
+for (const role of ['guest', 'student', 'teacher', 'admin'] as const) {
+  for (const { path, endpoint, marker, roles } of accessRoutes) {
+    test(`role access: ${role} opens ${path} directly`, async ({ context, page }) => {
+      if (role !== 'guest') await setSession(context, role);
+      const url = backend + endpoint;
+      let calls = 0;
+      await page.route(url, (route) => {
+        calls += 1;
+        return route.fulfill({ json: { data: [] } });
+      });
+
+      if (roles.includes(role)) {
+        const adminCourses = role === 'admin' && path === '/courses';
+        if (adminCourses) {
+          await page.route(backend + '/admin/users', (route) => route.fulfill({ json: { data: [] } }));
+        }
+        await Promise.all([page.waitForResponse(url), page.goto(path)]);
+        await expect(page).toHaveURL(new RegExp(`${adminCourses ? '/admin/courses' : path}$`));
+        await expect(page.getByText(adminCourses ? 'ยังไม่มีรายวิชา' : marker, { exact: true })).toBeVisible();
+      } else {
+        await page.goto(path);
+        const destination = role === 'guest' ? /\/login$/ : role === 'student' ? /\/login\?error=/ : role === 'admin' ? '/admin' : '/';
+        await expect(page).toHaveURL(destination);
+        expect(calls).toBe(0);
+      }
+    });
+  }
+}
+
+test('account outside the university domain is redirected with the API rejection', async ({ context, page }) => {
+  await setSession(context, 'wrong-domain');
+  await page.goto('/courses');
+  await expect(page).toHaveURL(/\/login\?error=/);
+  await expect(page.getByText('กรุณาใช้บัญชีมหาวิทยาลัย', { exact: true })).toBeVisible();
+});
+
+test('an existing session revoked by the API cannot open admin pages', async ({ context, page }) => {
+  await setSession(context, 'revoked');
+  await page.goto('/admin/users');
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole('button', { name: 'เข้าสู่ระบบด้วย Google' })).toBeVisible();
+});
+
+test('an expired admin session with a rejected refresh returns to login', async ({ context, page }) => {
+  await setSession(context, 'admin', -60);
+  await page.goto('/admin/users');
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole('button', { name: 'เข้าสู่ระบบด้วย Google' })).toBeVisible();
+});
+
+test('a teacher cannot load a different teacher’s course when the API returns 404', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  const message = 'ไม่พบรายวิชา';
+  await page.route(`${backend}/courses/other-course`, (route) =>
+    route.fulfill({ status: 404, json: { error: { code: 'COURSE_NOT_FOUND', message } } }),
+  );
+  await page.route(`${backend}/courses/other-course/students`, (route) =>
+    route.fulfill({ status: 404, json: { error: { code: 'COURSE_NOT_FOUND', message } } }),
+  );
+
+  await page.goto('/courses/other-course/students');
+  await expect(page.getByText(message, { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(student.fullName, { exact: true })).toHaveCount(0);
+});
+
+test('teacher reviews OCR on the courses page, then edits an imported course', async ({ page, context }) => {
+  await setSession(context, 'teacher');
+  const row = { courseCode: 'CS101', courseName: 'ชื่อจากไฟล์', section: '001', teacherName: '', weekday: 1, startTime: '09:00', endTime: '10:30', roomName: '101' };
+  const imported = { ...course, section: '001' };
+  await page.route(backend + '/rooms', route => route.fulfill({ json: { data: [{ id: 'room', name: '101' }] } }));
+  await page.route(backend + '/teacher/timetable', route => route.fulfill({ json: { data: [row] } }));
+  await page.route(backend + '/teacher/timetable/preview', route => route.fulfill({ json: { data: { rows: [row], warnings: [] } } }));
+  await page.route(backend + '/teacher/timetable/import', route => {
+    expect(route.request().postDataJSON().rows).toEqual([{ ...row, courseName: course.name }]);
+    return route.fulfill({ json: { data: { results: [{ index: 0, status: 'imported', message: 'สร้างวิชาแล้ว' }] } } });
+  });
+  await page.route(backend + '/courses', route => route.fulfill({ json: { data: [imported] } }));
+  await page.route(backend + '/courses/' + course.id, route => {
+    expect(route.request().method()).toBe('PATCH');
+    imported.name = route.request().postDataJSON().name;
+    return route.fulfill({ json: { data: imported } });
+  });
+  await page.goto('/courses');
+  await page.getByRole('button', { name: 'อัปโหลดตารางเรียน' }).click();
+  await page.getByLabel('ไฟล์ตารางเรียน').setInputFiles({ name: 'test.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-test') });
+  await expect(page.getByRole('img', { name: 'ภาพตัวอย่างก่อนบันทึก' })).toBeVisible();
+  await page.getByLabel('ชื่อวิชา').fill(course.name);
+  await page.getByRole('button', { name: 'ยืนยันสร้างวิชาและบันทึกคาบ' }).click();
+  await expect(page.getByText('สร้างวิชาแล้ว', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'ดูรายวิชาของฉัน' }).click();
+  await page.getByRole('button', { name: 'แก้ไขวิชา CS101' }).click();
+  await page.getByRole('textbox', { name: 'ชื่อวิชา', exact: true }).fill('ชื่อใหม่');
+  await page.getByRole('button', { name: 'บันทึกการแก้ไข' }).click();
+  await expect(page.getByRole('heading', { name: 'ชื่อใหม่' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'สร้างวิชา', exact: true })).toBeVisible();
+});
+
+test('teacher weekly timetable displays saved slots and opens a larger image', async ({ page, context }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  const base = backend + '/courses/' + course.id;
+  for (const url of [backend + '/rooms', base + '/sessions?*', base + '/overrides?*']) {
+    await page.route(url, route => route.fulfill({ json: { data: [] } }));
+  }
+  await page.route(base + '/schedules', route => route.fulfill({ json: { data: [
+    { id: 's1', weekday: 3, startTime: '09:00', endTime: '12:00', roomName: '51103', courseId: course.id },
+  ] } }));
+  await page.goto('/courses/' + course.id + '/schedule');
+  const img = page.getByRole('img', { name: 'ตารางเรียนรายสัปดาห์' });
+  await expect(img).toBeVisible();
+  await expect.poll(() => img.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  const xml = decodeURIComponent(await img.getAttribute('src') ?? '');
+  for (const text of [course.code, course.name, '51103', '09:00 – 12:00']) expect(xml).toContain(text);
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'ดาวน์โหลด PNG' }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe('ClassPing-timetable.png');
+  expect((await readFile(await download.path())).subarray(1, 4).toString()).toBe('PNG');
+  await page.getByRole('button', { name: 'ขยายตาราง' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).not.toBeVisible();
+});
+
+test('admin previews the DPU room workbook and skips existing rooms', async ({ page, context }) => {
+  const file = process.env.ROOM_IMPORT_TEST_FILE;
+  test.skip(!file, 'Provide an Excel file matching the DPU 245-room sample');
+  await setSession(context, 'admin');
+  let calls = 0;
+  await page.route(backend + '/admin/rooms', route => route.fulfill({ json: { data: [{ id: '1', name: '141' }] } }));
+  await page.route(backend + '/admin/rooms/import', route => {
+    calls++;
+    const names: string[] = route.request().postDataJSON().names;
+    expect(names).toHaveLength(244);
+    expect(names).not.toContain('141');
+    expect(names).toEqual(expect.arrayContaining(['213A', '213B', '1A', '1B', '1C']));
+    return route.fulfill({ json: { data: { added: names.map(name => ({ id: name, name })), skipped: 0 } } });
+  });
+  await page.goto('/admin/rooms');
+  const input = page.getByLabel('ไฟล์เลขห้อง');
+  await input.setInputFiles(file!);
+  const save = page.getByRole('button', { name: 'ยืนยันเพิ่ม 244 ห้อง' });
+  await expect(save).toBeVisible();
+  expect(calls).toBe(0);
+  await save.click();
+  await expect(page.getByText('เพิ่มแล้ว 244 ห้อง · ข้าม 1 รายการ')).toBeVisible();
+  await input.setInputFiles(file!);
+  await expect(page.getByRole('button', { name: 'ยืนยันเพิ่ม 0 ห้อง' })).toBeDisabled();
+  expect(calls).toBe(1);
+});
+
+test('admin browses building floors and searches for lettered rooms', async ({ page, context }) => {
+  await setSession(context, 'admin');
+  await page.route(backend + '/admin/rooms', route => route.fulfill({ json: { data:
+    ['141', '3102', '351', '213A', '1C'].map(name => ({ id: name, name })) } }));
+  await page.goto('/admin/rooms');
+  await page.locator('summary').filter({ hasText: 'ตึก 3' }).click();
+  await page.locator('summary').filter({ hasText: 'ชั้น 10' }).click();
+  await expect(page.getByText('3102', { exact: true })).toBeVisible();
+  await page.getByRole('searchbox').fill('213a');
+  await expect(page.getByText('ลำดับ 3A')).toBeVisible();
+  await expect(page.getByText('3102', { exact: true })).toHaveCount(0);
+});
+
+test('admin filters academic year and staff groups', async ({ page, context }) => {
+  await setSession(context, 'admin');
+  const users = ['student', 'teacher', 'admin'].map((role, i) => ({
+    role, id: role, email: role + '@example.test', fullName: role, studentId: i ? null : '66112126', hasFace: false,
+  }));
+  await page.route(backend + '/admin/users', route => route.fulfill({ json: { data: users } }));
+  await page.goto('/admin/users');
+  await page.getByLabel('ปีการศึกษา').selectOption('2569');
+  await expect(page.getByText(/นักศึกษา · ชั้นปีที่ 4/)).toBeVisible();
+  await page.getByLabel('ปีการศึกษา').selectOption('2568');
+  await expect(page.getByText(/นักศึกษา · ชั้นปีที่ 3/)).toBeVisible();
+  await page.getByRole('button', { name: /อาจารย์ 1/ }).click();
+  await expect(page.getByText('teacher@example.test', { exact: true })).toBeVisible();
+  await expect(page.getByText('66112126')).toHaveCount(0);
+  await page.getByRole('button', { name: /ผู้ดูแล 1/ }).click();
+  await expect(page.getByText('admin@example.test', { exact: true }).first()).toBeVisible();
+});
+
+const liveSession = {
+  id: 'session-1', kind: 'class', title: null, courseCode: 'CS101', courseName: 'วิชาทดสอบชื่อยาวสำหรับจอมือถือ',
+  roomName: '593', startsAt, endsAt, status: 'live', cameraOpen: true, hasCamera: true, hasDoorCamera: false, canDownload: false,
+};
+const leaveRequest = {
+  id: 'leave-1', sessionId: 'session-1',
+  session: { ...liveSession, courseId: 'course-1', section: null, onDate: '2026-12-11', cancelled: false },
+  student: { id: 'student-1', studentId: '66000001', fullName: 'นักศึกษาทดสอบ' },
+  reason: 'ป่วย', status: 'pending', reviewNote: null, ocrText: '', ocrStatus: 'completed',
+  createdAt: startsAt, attachments: [],
+};
+
+test('error page retry loads the page again once the API is back', async ({ context, page, request }) => {
+  await setSession(context, 'outage');
+  await request.get(`${backend}/__outage/on`);
+  await page.goto('/documents');
+  await expect(page.getByRole('heading', { name: 'โหลดหน้าไม่สำเร็จ' })).toBeVisible();
+  await request.get(`${backend}/__outage/off`);
+  await page.getByRole('button', { name: 'ลองใหม่' }).click();
+  await expect(page.getByRole('heading', { name: 'เอกสาร' })).toBeVisible();
+});
+
+test('home links to the chosen leave request', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  const requests = Array.from({ length: 6 }, (_, i) => ({ ...leaveRequest, id: `leave-${i}` }));
+  await page.route(`${backend}/leave-requests/review`, (route) => route.fulfill({ json: { data: requests } }));
+  await page.goto('/leave/review#request-leave-5');
+  await expect(page.locator('#request-leave-5')).toBeInViewport();
+});
+
+test('leave review warns about a wrong document but can still approve', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  const warning = 'เอกสารนี้ไม่เหมือนใบรับรองแพทย์หรือใบลา กรุณาตรวจว่าแนบถูกไฟล์';
+  await page.route(`${backend}/leave-requests/review`, (route) =>
+    route.fulfill({ json: { data: [{ ...leaveRequest, warnings: [warning] }] } }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/leave/review');
+  await expect(page.getByText(warning)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'อนุมัติ', exact: true })).toBeEnabled();
+  await page.screenshot({ path: test.info().outputPath('leave-warning.png') });
+});
+
+test('leave review shows the latest status after a conflict', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  let reviewed = false;
+  await page.route(`${backend}/leave-requests/review`, (route) =>
+    route.fulfill({ json: { data: [{ ...leaveRequest, status: reviewed ? 'approved' : 'pending' }] } }));
+  await page.route(`${backend}/leave-requests/leave-1/review`, (route) => {
+    reviewed = true;
+    return route.fulfill({ status: 409, json: { error: { code: 'LEAVE_REQUEST_NOT_PENDING', message: 'คำขอลานี้ถูกตรวจไปแล้ว' } } });
+  });
+  await page.goto('/leave/review');
+  await page.getByRole('button', { name: 'ไม่อนุมัติ' }).click();
+  await expect(page.getByText('คำขอลานี้ถูกตรวจไปแล้ว')).toBeVisible();
+  await expect(page.getByText('อนุมัติแล้ว', { exact: true })).toBeVisible();
+});
+
+test('deleting a course removes it and the next form starts empty', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [course] } }));
+  await page.route(`${backend}/courses/course-1`, (route) => route.fulfill({ json: { data: null } }));
+  await page.goto('/courses');
+  await page.getByRole('button', { name: 'แก้ไขวิชา CS101' }).click();
+  await expect(page.getByLabel('รหัสวิชา')).toHaveValue('CS101');
+  await page.getByRole('button', { name: 'ยกเลิก' }).click();
+  await page.getByRole('button', { name: 'ลบวิชา CS101' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'ลบวิชา' }).click();
+  await expect(page.getByText('ยังไม่มีวิชา', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'สร้างวิชา', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'สร้างวิชา', exact: true })).toBeVisible();
+  await expect(page.getByLabel('รหัสวิชา')).toHaveValue('');
+});
+
+test('live list shows the watch button when the camera opens', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await page.clock.install();
+  let open = false;
+  await page.route(`${backend}/live/sessions?*`, (route) =>
+    route.fulfill({ json: { data: [{ ...liveSession, status: open ? 'live' : 'upcoming', cameraOpen: open }] } }));
+  await page.goto('/live');
+  await expect(page.getByText('ยังไม่เริ่ม')).toBeVisible();
+  open = true;
+  await page.clock.runFor(31_000);
+  await expect(page.getByRole('link', { name: 'ดูสด' })).toBeVisible();
+});
+
+test('the camera page can jump to any past day, month and year from the calendar', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await page.clock.setFixedTime('2026-12-23T03:00:00Z');
+  const asked: (string | null)[] = [];
+  await page.route(`${backend}/live/sessions?*`, (route) => {
+    asked.push(new URL(route.request().url()).searchParams.get('date'));
+    return route.fulfill({ json: { data: [] } });
+  });
+  await page.goto('/live');
+  await expect(page.getByText('วันนี้ไม่มีคาบ')).toBeVisible();
+  await page.getByRole('button', { name: 'วันที่ วันนี้ พุธ 23 ธ.ค.' }).click();
+  await expect(page.getByRole('button', { name: '24 ธ.ค. 2569' })).toBeDisabled();
+  await page.getByRole('button', { name: 'เดือนก่อน' }).click();
+  await page.getByRole('button', { name: '10 พ.ย. 2569' }).click();
+  await expect(page.getByRole('button', { name: 'วันที่ อังคาร 10 พ.ย.' })).toBeVisible();
+  await page.getByRole('button', { name: 'วันถัดไป' }).click();
+  await expect(page.getByRole('button', { name: 'วันที่ พุธ 11 พ.ย.' })).toBeVisible();
+  // ข้ามไปปีก่อนโดยไม่ต้องกดทีละเดือน
+  await page.getByRole('button', { name: 'วันที่ พุธ 11 พ.ย.' }).click();
+  await page.getByRole('button', { name: 'พฤศจิกายน 2569' }).click();
+  await page.getByRole('button', { name: '2569', exact: true }).click();
+  await expect(page.getByRole('button', { name: '2570', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: '2568', exact: true }).click();
+  await page.getByRole('button', { name: 'กุมภาพันธ์', exact: true }).click();
+  await page.getByRole('button', { name: '14 ก.พ. 2568' }).click();
+  await expect(page.getByRole('button', { name: 'วันที่ ศุกร์ 14 ก.พ. 2568' })).toBeVisible();
+  await expect.poll(() => asked).toEqual(['2026-12-23', '2026-11-10', '2026-11-11', '2025-02-14']);
+});
+
+test('live page connects by itself when the camera opens and clears a stale error', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await page.clock.install({ time: new Date('2026-12-11T01:50:00Z') });
+  let open = false;
+  let asked = 0;
+  await page.route(`${backend}/sessions/session-1/recording**`, (route) =>
+    route.request().url().includes('camera=') && !open
+      ? route.abort('connectionrefused')
+      : route.fulfill({ json: { data: { session: liveSession, segments: [], cameras: ['front'], expiresOn: null, canDownload: false } } }));
+  await page.route(`${backend}/sessions/session-1/live?*`, (route) => {
+    asked++;
+    return open
+      ? route.fulfill({ json: { data: { whepUrl: `${backend}/no-stream`, token: 't', expiresAt: endsAt, session: liveSession } } })
+      : route.fulfill({ status: 409, json: { error: { code: 'NOT_LIVE', message: 'ตอนนี้กล้องของคาบนี้ไม่ได้เปิด' } } });
+  });
+  await page.goto('/live/session-1');
+  await expect(page.getByText('ตอนนี้กล้องของคาบนี้ไม่ได้เปิด')).toBeVisible();
+  await expect(page.getByText('ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง')).toBeVisible();
+  const before = asked;
+  open = true;
+  await page.clock.runFor(31_000);
+  expect(asked).toBeGreaterThan(before);
+  await expect(page.getByText('ตอนนี้กล้องของคาบนี้ไม่ได้เปิด')).toHaveCount(0);
+  await expect(page.getByText('ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง')).toHaveCount(0);
+});
+
+test('course names stay readable on a phone', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [course] } }));
+  await page.route(`${backend}/live/sessions?*`, (route) =>
+    route.fulfill({ json: { data: [{ ...liveSession, kind: 'exam', title: 'สอบกลางภาค' }] } }));
+  await page.goto('/courses');
+  expect((await page.getByRole('heading', { name: course.name }).boundingBox())!.width).toBeGreaterThan(150);
+  await page.goto('/live');
+  expect((await page.getByText(liveSession.courseName).boundingBox())!.width).toBeGreaterThan(150);
+});
+
+test('student and user tables fit a phone without sideways scrolling', async ({ context, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockCourse(page);
+  await page.route(`${backend}/courses/${course.id}/students`, (route) =>
+    route.fulfill({ json: { data: [{ ...student, hasLoggedIn: true, faceEnrolled: false, faceImageUrl: null }] } }));
+  await page.route(`${backend}/admin/users`, (route) => route.fulfill({ json: { data: [{
+    id: 'student-1', email: 'a.very.long.email.address@student.example.test', fullName: student.fullName,
+    role: 'student', studentId: student.studentCode, hasFace: true,
+  }] } }));
+  const fits = async (...items: Locator[]) => {
+    for (const item of items) {
+      await expect(item).toBeVisible();
+      const box = (await item.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(390);
+    }
+  };
+  await setSession(context, 'teacher');
+  await page.goto(`/courses/${course.id}/students`);
+  await fits(page.getByText('ยังไม่ลงทะเบียนใบหน้า', { exact: true }), page.getByRole('button', { name: 'เอาออก' }));
+  await setSession(context, 'admin');
+  await page.goto('/admin/users');
+  await fits(page.getByRole('combobox', { name: /^บทบาทของ/ }), page.getByText('ลงทะเบียนแล้ว', { exact: true }),
+    page.getByRole('button', { name: 'รีเซ็ตใบหน้า' }), page.getByRole('button', { name: 'ถอนความยินยอม' }));
+});
+
+test('the status of a class today never covers its course code', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await page.clock.install({ time: new Date('2026-12-11T09:30:00+07:00') });
+  const at = (hour: string) => `2026-12-11T${hour}:00+07:00`;
+  const today = { ...liveSession, courseId: course.id, scheduleId: null, roomId: null, onDate: '2026-12-11', cancelled: false };
+  const sessions = [
+    { ...today, id: 'short', status: 'live', startsAt: at('09:00'), endsAt: at('10:00') },
+    { ...today, id: 'wide', status: 'upcoming', startsAt: at('13:00'), endsAt: at('21:00') },
+  ];
+  await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [course] } }));
+  await page.route(`${backend}/courses/${course.id}/sessions?*`, (route) => route.fulfill({ json: { data: sessions } }));
+  for (const path of [`/courses/${course.id}/schedules`, `/courses/${course.id}/overrides?*`, '/live/sessions?*', '/leave-requests/pending']) {
+    await page.route(backend + path, (route) => route.fulfill({ json: { data: [] } }));
+  }
+  await page.goto('/');
+  const block = page.locator('.cp-block[data-state=live]');
+  await expect(block).toBeVisible();
+  const covered = () => block.evaluate((node) => {
+    const status = node.querySelector('.state')!;
+    const range = document.createRange();
+    range.selectNodeContents(status);
+    const text = range.getBoundingClientRect();
+    const shown = text.top < status.getBoundingClientRect().bottom - 2;
+    return shown && text.left < node.querySelector('strong')!.getBoundingClientRect().right;
+  });
+  for (const width of [1440, 1100, 800, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await covered()).toBe(false);
+  }
+});
+
+test('going back shows the last data at once, then the new data', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  let name = 'ชื่อเดิม';
+  let calls = 0;
+  let fail = false;
+  let release = () => {};
+  let gate: Promise<void> | null = null;
+  await page.route(`${backend}/courses`, async (route) => {
+    calls += 1;
+    if (gate) await gate;
+    if (fail) return route.fulfill({ status: 500, json: { error: { code: 'INTERNAL', message: 'ระบบขัดข้อง' } } });
+    return route.fulfill({ json: { data: [{ ...course, name }] } });
+  });
+  await page.clock.install();
+  await page.goto('/courses');
+  const main = page.getByRole('main');
+  await expect(main.getByText('ชื่อเดิม')).toBeVisible();
+
+  const leave = async () => {
+    await page.getByRole('link', { name: /กล้อง/ }).first().click();
+    await expect(page).toHaveURL('/live');
+  };
+  const back = async () => {
+    await page.getByRole('link', { name: 'รายวิชา', exact: true }).first().click();
+    await expect(page).toHaveURL('/courses');
+  };
+
+  // กลับมาทันที ไม่ถามเซิร์ฟเวอร์ซ้ำ
+  const first = calls;
+  await leave();
+  await back();
+  await expect(main.getByText('ชื่อเดิม')).toBeVisible();
+  expect(calls).toBe(first);
+
+  // นานกว่า 30 วินาที เห็นของเดิมระหว่างรอ แล้วเปลี่ยนเป็นของใหม่
+  await leave();
+  await page.clock.fastForward(31_000);
+  name = 'ชื่อใหม่';
+  gate = new Promise((resolve) => { release = resolve; });
+  await back();
+  await expect.poll(() => calls).toBe(first + 1);
+  await expect(main.getByText('ชื่อเดิม')).toBeVisible();
+  release();
+  await expect(main.getByText('ชื่อใหม่')).toBeVisible();
+
+  // โหลดใหม่ไม่ได้ บอกว่าพลาดแต่ข้อมูลยังอยู่
+  gate = null;
+  fail = true;
+  await leave();
+  await page.clock.fastForward(31_000);
+  await back();
+  await expect(main.getByRole('alert')).toContainText('ระบบขัดข้อง');
+  await expect(main.getByText('ชื่อใหม่')).toBeVisible();
+});
+
+test('the menu stays narrow and opens over the page on hover or keyboard focus', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [course] } }));
+  await page.route(`${backend}/leave-requests/pending`, (route) => route.fulfill({ json: { data: [leaveRequest] } }));
+  await page.goto('/courses');
+  const badge = page.getByLabel('รอตรวจ 1 ใบ');
+  const link = page.getByRole('link', { name: 'รายวิชา', exact: true }).first();
+  const right = async (locator: typeof link) => { const box = (await locator.boundingBox())!; return box.x + box.width; };
+  await expect.poll(() => right(badge)).toBeLessThan(74);
+  expect(await right(link)).toBeLessThan(74);
+  const content = await page.locator('#main-content').boundingBox();
+
+  await link.hover();
+  await expect.poll(() => right(badge)).toBeGreaterThan(180);
+  expect(await page.locator('#main-content').boundingBox()).toEqual(content);
+  await page.mouse.move(800, 400);
+  await expect.poll(() => right(badge)).toBeLessThan(74);
+
+  await link.focus();
+  await page.keyboard.press('Tab');
+  await expect.poll(() => right(link)).toBeGreaterThan(180);
+});
+
+test('a refresh in the background does not overwrite rules being edited', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  const rules = { lateAfterMin: 15, absentAfterMin: 60, outOfRoomLimitMin: 15 };
+  let saved: Record<string, number> | null = null;
+  let release = () => {};
+  let gate: Promise<void> | null = null;
+  await page.route(`${backend}/courses/${course.id}/rules`, async (route) => {
+    if (route.request().method() === 'PUT') { saved = route.request().postDataJSON(); return route.fulfill({ json: { data: saved } }); }
+    if (gate) await gate;
+    return route.fulfill({ json: { data: rules } });
+  });
+  await page.route(`${backend}/courses/${course.id}/students`, (route) => route.fulfill({ json: { data: [] } }));
+  await page.clock.install();
+  await page.goto(`/courses/${course.id}/rules`);
+  const input = page.getByLabel('สายหลัง (นาที)');
+  await expect(input).toBeVisible();
+  await page.getByRole('link', { name: 'นักศึกษา', exact: true }).click();
+  await expect(page).toHaveURL(/students/);
+  await page.clock.fastForward(31_000);
+  gate = new Promise((resolve) => { release = resolve; });
+  await page.getByRole('link', { name: 'เกณฑ์', exact: true }).click();
+  await input.fill('7');
+  const done = page.waitForResponse((response) => response.url().endsWith('/rules'));
+  release();
+  await done;
+  await expect(input).toHaveValue('7');
+  await page.getByRole('button', { name: 'บันทึก' }).click();
+  await expect.poll(() => Object.values(saved ?? {})).toContain(7);
+});
+
+test('a new review arriving does not swap the student the teacher is looking at', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  const path = `${backend}/sessions/session-1/attendance`;
+  const pending = (studentCode: string, fullName: string) => ({ ...attendanceRow, studentCode, fullName, status: 'pending', confidence: 0.4 });
+  const second = pending('66000002', 'คนที่กำลังดู');
+  const live = { ...attendance, session: { ...attendance.session, status: 'live' } };
+  let rows = [second];
+  await page.clock.install({ time: new Date(startsAt) });
+  await page.route(path, (route) => route.fulfill({ json: { data: { ...live, rows } } }));
+  let confirmed = '';
+  await page.route(`${path}/*/review`, (route) => {
+    confirmed = route.request().url();
+    rows = rows.filter((row) => row !== second);
+    return route.fulfill({ json: { data: { ...live, rows } } });
+  });
+
+  await page.goto(`/courses/${course.id}/checkin/session-1`);
+  const review = page.getByRole('region', { name: 'ตรวจใบหน้า' });
+  await expect(review.getByText('คนที่กำลังดู')).toBeVisible();
+  rows = [pending('66000001', 'คนที่เพิ่งมา'), second];
+  await page.clock.fastForward(5_100);
+  await expect(review.getByRole('heading')).toContainText('2');
+  await expect(review.getByText('คนที่กำลังดู')).toBeVisible();
+  await review.getByRole('button', { name: 'ใช่', exact: true }).click();
+  await expect(review.getByText('คนที่เพิ่งมา')).toBeVisible();
+  expect(confirmed).toContain('66000002');
+});
+
+test('older sessions stay in the picker after opening one of them', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  await page.clock.install({ time: new Date('2026-12-12T03:00:00Z') });
+  const session = (id: string, onDate: string) => ({ id, courseId: course.id, scheduleId: null, kind: 'class', title: null, onDate, startsAt: `${onDate}T02:00:00Z`, endsAt: `${onDate}T04:00:00Z`, roomName: '1', cancelled: false, status: 'ended' });
+  const all = [session('old-2', '2026-09-15'), session('old-1', '2026-10-27'), session('new-1', '2026-12-11')];
+  await page.route(`${backend}/courses/${course.id}/sessions?*`, (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    return route.fulfill({ json: { data: all.filter((item) => item.onDate >= query.get('from')! && item.onDate <= query.get('to')!) } });
+  });
+  await page.route(`${backend}/sessions/*/attendance`, (route) => route.fulfill({ json: { data: attendance } }));
+
+  await page.goto(`/courses/${course.id}/checkin/new-1`);
+  const earlier = page.getByRole('button', { name: 'คาบก่อนหน้า' });
+  for (const id of ['old-1', 'old-2']) {
+    await earlier.click();
+    await expect(page).toHaveURL(new RegExp(`/checkin/${id}$`));
+  }
+  for (const id of ['old-1', 'new-1']) {
+    await page.getByRole('button', { name: 'คาบถัดไป' }).click();
+    await expect(page).toHaveURL(new RegExp(`/checkin/${id}$`));
+  }
+});
+
+test('being signed out while using the site explains why', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  const message = 'กรุณาเข้าสู่ระบบใหม่';
+  await page.route(`${backend}/auth/v1/logout*`, (route) => route.fulfill({ status: 204 }));
+  await page.route(`${backend}/courses`, (route) => route.fulfill({ status: 401, json: { error: { code: 'UNAUTHORIZED', message } } }));
+  await page.goto('/courses');
+  await expect(page).toHaveURL(/\/login\?error=/);
+  await expect(page.getByText(message, { exact: true })).toBeVisible();
+});
+
+test('the outside link and the list agree once the class has ended', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  const trip = (brief: boolean) => ({ id: `trip-${brief}`, outAt: '2026-12-11T03:00:00Z', backAt: '2026-12-11T03:10:00Z', backBy: 'camera', seconds: 600, brief, imageUrl: null, suggestedBackAt: null });
+  const row = (code: string, fullName: string, trips: object[]) => ({ ...attendanceRow, studentCode: code, fullName, outOfRoom: { ...attendanceRow.outOfRoom, trips } });
+  const rows = [row('66000001', 'ออกนานจริง', [trip(false)]), row('66000002', 'ออกแป๊บเดียว', [trip(true)]), row('66000003', 'ไม่ได้ออก', [])];
+  await page.route(`${backend}/sessions/session-1/attendance`, (route) => route.fulfill({ json: { data: { ...attendance, rows } } }));
+  await page.goto(`/courses/${course.id}/checkin/session-1?show=out`);
+  const roster = page.getByRole('region', { name: 'รายชื่อ' });
+  await expect(roster.getByText('ออกนานจริง')).toBeVisible();
+  await expect(roster.getByText('ออกแป๊บเดียว')).toHaveCount(0);
+  await expect(roster.getByText('ไม่ได้ออก')).toHaveCount(0);
+});
+
+test('new leave requests appear without a reload and keep the note being typed', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  let requests: object[] = [leaveRequest];
+  let fullLoads = 0;
+  await page.route(`${backend}/leave-requests/pending`, (route) =>
+    route.fulfill({ json: { data: requests.filter((request) => (request as typeof leaveRequest).status === 'pending') } }));
+  await page.route(`${backend}/leave-requests/review`, (route) => { fullLoads += 1; return route.fulfill({ json: { data: requests } }); });
+  await page.clock.install();
+  await page.goto('/leave/review');
+  const list = page.getByRole('region', { name: 'รายการใบลา' });
+  const note = page.getByRole('textbox', { name: /หมายเหตุถึงนักศึกษา/ });
+  await note.fill('ขอใบตัวจริง');
+
+  // ไม่มีอะไรเปลี่ยน ไม่โหลดรายการเต็มซ้ำ
+  const loads = fullLoads;
+  const polled = page.waitForResponse(`${backend}/leave-requests/pending`);
+  await page.clock.runFor(10_000);
+  await polled;
+  expect(fullLoads).toBe(loads);
+
+  requests = [{ ...leaveRequest, id: 'leave-2', student: { id: 'student-2', studentId: '66000002', fullName: 'คนที่สอง' } }, leaveRequest];
+  await page.clock.runFor(10_000);
+  await expect(list.getByText('คนที่สอง')).toBeVisible();
+  await expect(page.getByLabel('รอตรวจ 2 ใบ')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'นักศึกษาทดสอบ' })).toBeVisible();
+  await expect(note).toHaveValue('ขอใบตัวจริง');
+
+  // ตรวจจากอีกแท็บแล้ว ใบนั้นหายจากรายการรอตรวจ
+  requests = [{ ...requests[0], status: 'approved' }, leaveRequest];
+  await page.clock.runFor(10_000);
+  await expect(list.getByText('คนที่สอง')).toBeHidden();
+});
+
+test('the home page shows new leave requests without a reload', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  let requests: object[] = [];
+  await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [course] } }));
+  for (const path of [`/courses/${course.id}/sessions?*`, `/courses/${course.id}/schedules`, `/courses/${course.id}/overrides?*`, '/live/sessions?*']) {
+    await page.route(backend + path, (route) => route.fulfill({ json: { data: [] } }));
+  }
+  await page.route(`${backend}/leave-requests/pending`, (route) => route.fulfill({ json: { data: requests } }));
+  await page.clock.install();
+  await page.goto('/');
+  const card = page.getByRole('region', { name: /ใบลารอตรวจ/ });
+  await expect(page.getByRole('heading', { name: 'วันนี้ไม่มีคาบ' })).toBeVisible();
+  await expect(card).toBeHidden();
+  requests = [leaveRequest];
+  await page.clock.runFor(10_000);
+  await expect(card.getByText('นักศึกษาทดสอบ')).toBeVisible();
+});
+
+test('students who upload a timetable appear in the roster without a reload', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  const entry = { ...student, hasLoggedIn: true, faceEnrolled: true, faceImageUrl: null };
+  let roster = [entry];
+  await page.route(`${backend}/courses/${course.id}/students`, (route) => route.fulfill({ json: { data: roster } }));
+  await page.clock.install();
+  await page.goto(`/courses/${course.id}/students`);
+  await expect(page.getByRole('heading', { name: 'นักศึกษา 1 คน' })).toBeVisible();
+  roster = [entry, { ...entry, studentCode: '66000002', fullName: 'คนที่สอง' }];
+  await page.clock.runFor(30_000);
+  await expect(page.getByRole('heading', { name: 'นักศึกษา 2 คน' })).toBeVisible();
+});
+
+test('the account menu shows who is signed in and remembers dark mode', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [course] } }));
+  await page.goto('/courses');
+  const html = page.locator('html');
+  const trigger = page.getByRole('button', { name: /อาจารย์/ });
+  const menu = page.getByRole('group', { name: 'บัญชีและการตั้งค่า' });
+
+  await trigger.click();
+  await expect(menu).toContainText('teacher@example.test');
+  await expect(page).toHaveURL('/courses');
+  const dark = menu.getByRole('switch', { name: 'โหมดมืด' });
+  await expect(dark).not.toBeChecked();
+  await dark.click();
+  await expect(dark).toBeChecked();
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  // เลื่อนจากเมนูกลับมาที่ปุ่มยังเปิดอยู่ เอาเมาส์ออกไปแล้วปิดเอง
+  await trigger.hover();
+  await page.waitForTimeout(400);
+  await expect(menu).toBeVisible();
+  await page.mouse.move(900, 500, { steps: 5 });
+  await expect(menu).toBeHidden();
+
+  await page.reload();
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+
+  // คีย์บอร์ด: เปิดแล้วไปที่ปุ่มแรก Esc แล้วกลับมาที่เดิม
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  await expect(dark).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(html).not.toHaveAttribute('data-theme', 'dark');
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  await menu.getByRole('button', { name: 'ออกจากระบบ' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test('language switch translates the page, dates and API errors, and is kept after reload', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [course] } }));
+  await page.route(`${backend}/teacher/timetable`, (route) =>
+    route.fulfill({ status: 503, json: { error: { code: 'DB_DOWN', message: 'เชื่อมต่อฐานข้อมูลไม่ได้ ลองใหม่อีกครั้ง' } } }));
+  await page.goto('/courses');
+  const html = page.locator('html');
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading).toHaveText('รายวิชา');
+
+  await page.getByRole('button', { name: /อาจารย์/ }).click();
+  await page.getByRole('button', { name: 'English' }).click();
+  await expect(html).toHaveAttribute('lang', 'en');
+  await expect(heading).toHaveText('Courses');
+  await expect(page.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
+
+  await page.reload();
+  await expect(html).toHaveAttribute('lang', 'en');
+  await expect(heading).toHaveText('Courses');
+  // ชื่อวิชาเป็นข้อมูลของผู้ใช้ ไม่แปล
+  await expect(page.getByText(course.name).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Clear teaching schedule' }).click();
+  await page.getByRole('button', { name: 'Clear schedule', exact: true }).click();
+  await expect(page.getByText('Could not reach the database. Please try again.')).toBeVisible();
+
+  await page.getByRole('button', { name: /Teacher/ }).click();
+  await page.getByRole('button', { name: '中文' }).click();
+  await expect(html).toHaveAttribute('lang', 'zh');
+  await expect(heading).toHaveText('课程');
+  await page.getByRole('button', { name: 'ไทย' }).click();
+  await expect(heading).toHaveText('รายวิชา');
+});
+
+test('teacher clears the timetable from the courses page after confirming', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  let cleared = 0;
+  await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [course] } }));
+  await page.route(`${backend}/teacher/timetable`, (route) => {
+    expect(route.request().method()).toBe('DELETE');
+    cleared += 1;
+    return route.fulfill({ json: { data: { ok: true } } });
+  });
+  await page.goto('/courses');
+  await page.getByRole('button', { name: 'ล้างตารางสอน' }).click();
+  await page.getByRole('button', { name: 'ยกเลิก' }).click();
+  expect(cleared).toBe(0);
+  await page.getByRole('button', { name: 'ล้างตารางสอน' }).click();
+  await page.getByRole('button', { name: 'ล้างตาราง', exact: true }).click();
+  await expect(page.getByText('ล้างตารางสอนแล้ว')).toBeVisible();
+  expect(cleared).toBe(1);
+});

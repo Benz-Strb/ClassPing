@@ -140,13 +140,18 @@ export class SupabaseExamsRepo implements ExamsRepo {
   }
 
   async setProctors(id: string, userIds: string[]): Promise<void> {
-    const { error } = await this.db.from('session_proctors').delete().eq('session_id', id);
+    // เพิ่มคนใหม่ก่อนแล้วค่อยเอาคนเก่าออก พังกลางทางจะไม่เหลือคาบสอบที่ไม่มีคนคุม
+    if (userIds.length) {
+      const { error } = await this.db.from('session_proctors').upsert(
+        userIds.map((userId) => ({ session_id: id, user_id: userId })),
+        { onConflict: 'session_id,user_id', ignoreDuplicates: true },
+      );
+      if (error) throw dbError();
+    }
+    let old = this.db.from('session_proctors').delete().eq('session_id', id);
+    if (userIds.length) old = old.not('user_id', 'in', `(${userIds.join(',')})`);
+    const { error } = await old;
     if (error) throw dbError();
-    if (!userIds.length) return;
-    const { error: insertError } = await this.db
-      .from('session_proctors')
-      .insert(userIds.map((userId) => ({ session_id: id, user_id: userId })));
-    if (insertError) throw dbError();
   }
 
   // คาบสอบที่มีใบลาลบจริงไม่ได้ ใบลากับหลักฐานจะหายตาม จึงทำเครื่องหมายแทน

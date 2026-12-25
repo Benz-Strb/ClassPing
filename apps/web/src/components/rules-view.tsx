@@ -2,55 +2,43 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { apiFetch } from "@/lib/api";
+import { notify } from "@/components/notifications";
+import { apiFetch, apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
+import { ui } from "@/lib/ui";
 import type { Rules } from "@/lib/types";
-
-interface Form {
-  lateAfterMin: string;
-  absentAtEnd: boolean;
-  absentAfterMin: string;
-  outOfRoomLimitMin: string;
-}
-
-const toForm = (rules: Rules): Form => ({
-  lateAfterMin: String(rules.lateAfterMin),
-  absentAtEnd: rules.absentAfterMin === null,
-  absentAfterMin: String(rules.absentAfterMin ?? rules.lateAfterMin + 15),
-  outOfRoomLimitMin: String(rules.outOfRoomLimitMin),
-});
+import { fromRulesForm, RuleFields, toRulesForm, type RulesForm } from "./rule-fields";
+import { Skeleton, TextBone } from "./skeleton";
+import { useT } from "@/lib/i18n";
 
 export function RulesView() {
+  const t = useT();
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const [form, setForm] = useState<Form | null>(null);
+  const [rules, setRules] = useRemembered<Rules>(`rules:${id}`);
+  // ที่กำลังแก้อยู่ ข้อมูลที่โหลดใหม่จะไม่ทับ
+  const [edited, setForm] = useState<RulesForm | null>(null);
+  const form = edited ?? (rules && toRulesForm(rules));
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    apiFetch<Rules>(`/courses/${id}/rules`)
-      .then((rules) => setForm(toForm(rules)))
+    apiGet<Rules>(`/courses/${id}/rules`)
+      .then(setRules)
       .catch(async (e: unknown) => setError(await handleApiError(e, router)));
-  }, [id, router]);
+  }, [id, router, setRules]);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (!form) return;
     setSaving(true);
     setError(null);
-    setSaved(false);
     try {
-      const rules = await apiFetch<Rules>(`/courses/${id}/rules`, {
-        method: "PUT",
-        body: JSON.stringify({
-          lateAfterMin: Number(form.lateAfterMin),
-          absentAfterMin: form.absentAtEnd ? null : Number(form.absentAfterMin),
-          outOfRoomLimitMin: Number(form.outOfRoomLimitMin),
-        }),
-      });
-      setForm(toForm(rules));
-      setSaved(true);
+      const saved = await apiFetch<Rules>(`/courses/${id}/rules`, { method: "PUT", body: JSON.stringify(fromRulesForm(form)) });
+      setRules(saved);
+      setForm(null);
+      notify("บันทึกเกณฑ์แล้ว");
     } catch (e) {
       setError(await handleApiError(e, router));
     } finally {
@@ -58,78 +46,39 @@ export function RulesView() {
     }
   }
 
-  if (!form) return error ? <p className="text-red-600">{error}</p> : <p>กำลังโหลด...</p>;
+  if (!form) return error ? <p role="alert">{t(error)}</p> : <RulesSkeleton />;
 
   return (
-    <form onSubmit={save} className="max-w-md space-y-5">
-      <p className="text-sm text-gray-600">นับจากเวลาเริ่มคาบ</p>
-
-      <label className="block space-y-1">
-        <span className="font-medium">ตัดสาย (นาที)</span>
-        <input
-          type="number"
-          min={0}
-          max={240}
-          required
-          value={form.lateAfterMin}
-          onChange={(e) => setForm({ ...form, lateAfterMin: e.target.value })}
-          className="w-32 rounded-lg border px-3 py-2"
-        />
-        <span className="block text-sm text-gray-600">
-          มาหลังจากนี้นับว่าสาย
-        </span>
-      </label>
-
-      <fieldset className="space-y-2">
-        <legend className="font-medium">ตัดขาด</legend>
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={form.absentAtEnd}
-            onChange={(e) => setForm({ ...form, absentAtEnd: e.target.checked })}
-          />
-          นับขาดตอนหมดคาบ
-        </label>
-        {!form.absentAtEnd && (
-          <label className="block space-y-1">
-            <span className="text-sm">มาหลังจากนี้นับว่าขาด (นาที)</span>
-            <input
-              type="number"
-              min={1}
-              max={240}
-              required
-              value={form.absentAfterMin}
-              onChange={(e) => setForm({ ...form, absentAfterMin: e.target.value })}
-              className="block w-32 rounded-lg border px-3 py-2"
-            />
-          </label>
-        )}
-      </fieldset>
-
-      <label className="block space-y-1">
-        <span className="font-medium">ออกนอกห้องเกิน (นาที)</span>
-        <input
-          type="number"
-          min={1}
-          max={240}
-          required
-          value={form.outOfRoomLimitMin}
-          onChange={(e) => setForm({ ...form, outOfRoomLimitMin: e.target.value })}
-          className="w-32 rounded-lg border px-3 py-2"
-        />
-        <span className="block text-sm text-gray-600">
-          ออกนอกห้องรวมเกินนี้ขึ้นป้ายว่าหาย
-        </span>
-      </label>
-
-      {error && <p className="text-red-600">{error}</p>}
-      {saved && <p className="text-green-700">บันทึกแล้ว</p>}
-      <button
-        disabled={saving}
-        className="rounded-lg action-filled px-4 py-2 disabled:opacity-50"
-      >
-        {saving ? "กำลังบันทึก..." : "บันทึกเกณฑ์"}
-      </button>
+    <form onSubmit={save} className={`${ui.surface} grid w-full max-w-[520px] gap-5`}>
+      <div>
+        <h2>{t("เกณฑ์เช็กชื่อ")}</h2>
+        <p className="text-cp-muted">{t("นับจากเวลาเริ่มคาบ")}</p>
+      </div>
+      <RuleFields form={form} onChange={setForm} />
+      {error && <p role="alert">{t(error)}</p>}
+      <button disabled={saving} className={`${ui.btnPrimary} justify-self-start`}>{t(saving ? "กำลังบันทึก..." : "บันทึก")}</button>
     </form>
+  );
+}
+
+function RulesSkeleton() {
+  const t = useT();
+  const box = <span className="flex h-11 w-46 max-w-full items-center rounded-xl border border-cp-border-strong px-3.5"><TextBone className="w-6" /></span>;
+  return (
+    <div className={`${ui.surface} w-full max-w-[520px]`}>
+      <Skeleton className="grid gap-5">
+        <div>
+          <h2>{t("เกณฑ์เช็กชื่อ")}</h2>
+          <p className="text-cp-muted">{t("นับจากเวลาเริ่มคาบ")}</p>
+        </div>
+        <div className={ui.fieldLabel}>{t("สายหลัง (นาที)")}{box}</div>
+        <div className="grid gap-3">
+          <div className="flex items-center gap-2.5"><input type="checkbox" disabled />{t("ขาดเมื่อหมดคาบ")}</div>
+          <div className={ui.fieldLabel}>{t("ขาดหลัง (นาที)")}{box}</div>
+        </div>
+        <div className={ui.fieldLabel}>{t("นอกห้องเกิน (นาที)")}{box}<span className="text-sm font-normal text-cp-muted">{t("เกินนี้ขึ้นว่า “หาย”")}</span></div>
+        <button type="button" disabled className={`${ui.btnPrimary} justify-self-start`}>{t("บันทึก")}</button>
+      </Skeleton>
+    </div>
   );
 }

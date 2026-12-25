@@ -7,6 +7,8 @@ import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
 import type { Course } from "@/lib/types";
+import { ui } from "@/lib/ui";
+import { useT } from "@/lib/i18n";
 
 export function DeleteCourseButton({ course, disabled = false, onDeleted, onError }: {
   course: Course;
@@ -14,11 +16,12 @@ export function DeleteCourseButton({ course, disabled = false, onDeleted, onErro
   onDeleted: () => void;
   onError: (message: string | null) => void;
 }) {
+  const t = useT();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   async function remove() {
-    const label = `${course.code} · ${course.name}${course.section ? ` · กลุ่ม ${course.section}` : ''}`;
-    if (!(await confirmAction(`ลบวิชา ${label} ใช่ไหม?\nตารางเรียน รายชื่อนักศึกษา และผลเข้าเรียนของวิชานี้จะถูกลบด้วย และกู้คืนไม่ได้`, { title: 'ลบรายวิชานี้?', confirmLabel: 'ลบวิชา', danger: true }))) return;
+    const label = `${course.code} ${course.name}${course.section ? ` กลุ่ม ${course.section}` : ''}`;
+    if (!(await confirmAction(`${label}\nตารางเรียน รายชื่อนักศึกษา และผลเข้าเรียนของวิชานี้จะถูกลบด้วย และกู้คืนไม่ได้`, { title: 'ลบรายวิชานี้?', confirmLabel: 'ลบวิชา', danger: true }))) return;
     setBusy(true);
     onError(null);
     try {
@@ -31,5 +34,9 @@ export function DeleteCourseButton({ course, disabled = false, onDeleted, onErro
       setBusy(false);
     }
   }
-  return <button type="button" disabled={disabled || busy} onClick={() => void remove()} aria-label={`ลบวิชา ${course.code}${course.section ? ` กลุ่ม ${course.section}` : ''}`} className="rounded-lg px-3 py-2 text-sm text-red-700 underline disabled:opacity-50">{busy ? 'กำลังลบ…' : 'ลบวิชา'}</button>;
+  return (
+    <button type="button" className={ui.link} data-tone="quiet" disabled={disabled || busy} onClick={() => void remove()} aria-label={t(`ลบวิชา ${course.code}${course.section ? t(` กลุ่ม ${course.section}`) : ''}`)}>
+      {t(busy ? 'กำลังลบ...' : 'ลบ')}
+    </button>
+  );
 }

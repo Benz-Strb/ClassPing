@@ -18,6 +18,7 @@ import {
   type LeaveRequest,
   type LeaveSession,
 } from "@/lib/leave";
+import { useT } from "@/lib/i18n";
 
 const MAX_EVIDENCE_BYTES = 25 * 1024 * 1024;
 
@@ -26,6 +27,7 @@ export default function LeavePage() {
 }
 
 function StudentLeavePage() {
+  const t = useT();
   const router = useRouter();
   const [requests, setRequests] = useState<LeaveRequest[] | null>(null);
   const [sessions, setSessions] = useState<LeaveSession[] | null>(null);
@@ -174,9 +176,9 @@ function StudentLeavePage() {
   return (
     <main className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
       <div>
-        <h1 className="text-2xl sm:text-3xl font-semibold">ยื่นคำขอลา</h1>
+        <h1 className="text-2xl sm:text-3xl font-semibold">{t("ยื่นคำขอลา")}</h1>
         <p className="mt-1 text-sm text-gray-600">
-          เลือกคาบ แนบหลักฐาน และตรวจสถานะได้จากหน้านี้
+          {t("เลือกคาบ แนบหลักฐาน และตรวจสถานะได้จากหน้านี้")}
         </p>
       </div>
       {error && (
@@ -184,7 +186,7 @@ function StudentLeavePage() {
           role="alert"
           className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-700"
         >
-          {error}
+          {t(error)}
         </p>
       )}
 
@@ -194,7 +196,7 @@ function StudentLeavePage() {
       >
         <fieldset disabled={saving || reading} className="space-y-4">
           <label htmlFor="leave-session" className="block">
-            <span className="mb-1 block font-medium">คาบที่ต้องการลา</span>
+            <span className="mb-1 block font-medium">{t("คาบที่ต้องการลา")}</span>
             <select
               id="leave-session"
               required
@@ -210,21 +212,21 @@ function StudentLeavePage() {
               className="w-full rounded-lg border px-3 py-2 disabled:bg-gray-100"
             >
               <option value="">
-                {sessions === null
+                {t(sessions === null
                   ? "กำลังโหลดคาบเรียน..."
                   : availableSessions.length === 0
                     ? "ไม่มีคาบที่ยื่นลาได้"
-                    : "เลือกคาบเรียน"}
+                    : "เลือกคาบเรียน")}
               </option>
               {availableSessions.map((session) => (
                 <option key={session.id} value={session.id}>
-                  {formatSession(session)}
+                  {t(formatSession(session))}
                 </option>
               ))}
             </select>
           </label>
           <label htmlFor="leave-reason" className="block">
-            <span className="mb-1 block font-medium">เหตุผลการลา</span>
+            <span className="mb-1 block font-medium">{t("เหตุผลการลา")}</span>
             <textarea
               id="leave-reason"
               required
@@ -235,12 +237,12 @@ function StudentLeavePage() {
             />
           </label>
           <fieldset className="space-y-3" disabled={saving || reading}>
-            <legend className="font-medium">ข้อมูลร่างจากหลักฐาน</legend>
-            <p className="text-sm text-gray-600">ตรวจแก้ก่อนส่ง ช่องที่อ่านไม่พบเว้นว่างได้ วันที่เหล่านี้ไม่เปลี่ยนคาบเรียนที่เลือก</p>
+            <legend className="font-medium">{t("ข้อมูลร่างจากหลักฐาน")}</legend>
+            <p className="text-sm text-gray-600">{t("ตรวจแก้ก่อนส่ง ช่องที่อ่านไม่พบเว้นว่างได้ วันที่เหล่านี้ไม่เปลี่ยนคาบเรียนที่เลือก")}</p>
             <div className="grid gap-3 sm:grid-cols-2">
               {DOCUMENT_FIELDS.map(([key, label]) => (
                 <label key={key} className="block">
-                  <span className="mb-1 block">{label}</span>
+                  <span className="mb-1 block">{t(label)}</span>
                   <input type={key === 'facility' ? 'text' : 'date'}
                     maxLength={key === 'facility' ? 200 : undefined}
                     value={documentDetails[key]}
@@ -251,9 +253,9 @@ function StudentLeavePage() {
             </div>
           </fieldset>
           <fieldset disabled={saving || reading} className="space-y-2">
-            <legend className="mb-1 font-medium">หลักฐานการลา</legend>
+            <legend className="mb-1 font-medium">{t("หลักฐานการลา")}</legend>
             <select
-              aria-label="เลือกวิธีแนบหลักฐาน"
+              aria-label={t("เลือกวิธีแนบหลักฐาน")}
               value=""
               onChange={(event) => {
                 const inputs: Record<string, typeof cameraInput> = { camera: cameraInput, photos: photosInput, files: fileInput };
@@ -262,10 +264,10 @@ function StudentLeavePage() {
               }}
               className="w-full rounded-lg border px-3 py-2"
             >
-              <option value="" disabled>เลือกวิธีแนบหลักฐาน</option>
-              <option value="camera">ถ่ายรูป</option>
-              <option value="photos">เลือกจากคลังภาพ</option>
-              <option value="files">เลือกไฟล์ PDF / รูปภาพ</option>
+              <option value="" disabled>{t("เลือกวิธีแนบหลักฐาน")}</option>
+              <option value="camera">{t("ถ่ายรูป")}</option>
+              <option value="photos">{t("เลือกจากคลังภาพ")}</option>
+              <option value="files">{t("เลือกไฟล์ PDF / รูปภาพ")}</option>
             </select>
             {([
               [cameraInput, "image/jpeg,image/png", "environment"],
@@ -292,9 +294,9 @@ function StudentLeavePage() {
                   if (sessionId) void autoReadEvidence(sessionId, file);
                 }} />
             ))}
-            {evidence && <p role="status" className="break-all text-sm">ไฟล์ที่เลือก: {evidence.name}</p>}
-            <p className="text-sm text-gray-500">PDF, JPG หรือ PNG ขนาดไม่เกิน 25 MB · แนบได้ครั้งละ 1 ไฟล์</p>
-            <p className="text-sm text-gray-500">การถ่ายรูปขึ้นอยู่กับอุปกรณ์และเบราว์เซอร์ที่ใช้</p>
+            {evidence && <p role="status" className="break-all text-sm">{t(`ไฟล์ที่เลือก: ${evidence.name}`)}</p>}
+            <p className="text-sm text-gray-500">{t("PDF, JPG หรือ PNG ขนาดไม่เกิน 25 MB · แนบได้ครั้งละ 1 ไฟล์")}</p>
+            <p className="text-sm text-gray-500">{t("การถ่ายรูปขึ้นอยู่กับอุปกรณ์และเบราว์เซอร์ที่ใช้")}</p>
           </fieldset>
           <button
             type="button"
@@ -302,41 +304,40 @@ function StudentLeavePage() {
             disabled={!evidence || !sessionId}
             className="rounded-lg border px-4 py-2 disabled:opacity-50"
           >
-            {reading ? "กำลังอ่านหลักฐาน..." : "อ่านหลักฐานช่วยกรอกเหตุผล"}
+            {t(reading ? "กำลังอ่านหลักฐาน..." : "อ่านหลักฐานช่วยกรอกเหตุผล")}
           </button>
           {ocrText !== null && (
             <div role="status" className="space-y-2 rounded-lg bg-blue-50 p-3">
               <details>
-                <summary className="cursor-pointer">ดูข้อความต้นฉบับที่ OCR อ่านได้</summary>
-                <p className="whitespace-pre-wrap">{ocrText || "ไม่พบข้อความ กรุณากรอกข้อมูลเอง"}</p>
+                <summary className="cursor-pointer">{t("ดูข้อความต้นฉบับที่ OCR อ่านได้")}</summary>
+                <p className="whitespace-pre-wrap">{ocrText || t("ไม่พบข้อความ กรุณากรอกข้อมูลเอง")}</p>
               </details>
               <p>
-                ตรวจและแก้เหตุผลด้านบนก่อนส่ง หากกรอกไว้แล้วระบบจะไม่เขียนทับ
+                {t("ตรวจและแก้เหตุผลด้านบนก่อนส่ง หากกรอกไว้แล้วระบบจะไม่เขียนทับ")}
               </p>
             </div>
           )}
           <p className="text-sm text-gray-600">
-            OCR เป็นข้อมูลร่าง ไม่รับรองความแท้ของหลักฐาน
-            การอ่านร่างยังไม่ส่งคำขอลา
+            {t("OCR เป็นข้อมูลร่าง ไม่รับรองความแท้ของหลักฐาน การอ่านร่างยังไม่ส่งคำขอลา")}
           </p>
           <button
             type="submit"
             disabled={saving || availableSessions.length === 0}
             className="rounded-lg action-filled px-4 py-2 font-medium disabled:opacity-50"
           >
-            {saving ? "กำลังส่ง..." : "ส่งคำขอลา"}
+            {t(saving ? "กำลังส่ง..." : "ส่งคำขอลา")}
           </button>
         </fieldset>
       </form>
 
       <section className="space-y-3" aria-labelledby="my-leave-requests">
         <h2 id="my-leave-requests" className="font-medium">
-          คำขอลาของฉัน
+          {t("คำขอลาของฉัน")}
         </h2>
         {requests === null ? (
-          error ? <RetryButton /> : <p role="status">กำลังโหลด...</p>
+          error ? <RetryButton /> : <p role="status">{t("กำลังโหลด...")}</p>
         ) : requests.length === 0 ? (
-          <p className="rounded-lg border p-4 text-gray-600">ยังไม่มีคำขอลา</p>
+          <p className="rounded-lg border p-4 text-gray-600">{t("ยังไม่มีคำขอลา")}</p>
         ) : (
           <ul className="space-y-3">
             {requests.map((request) => (
@@ -346,23 +347,23 @@ function StudentLeavePage() {
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <h3 className="font-medium">
-                    {formatSession(request.session)}
+                    {t(formatSession(request.session))}
                   </h3>
                   <span className="rounded-full border px-2 py-1 text-sm">
-                    {STATUS_LABEL[request.status]}
+                    {t(STATUS_LABEL[request.status])}
                   </span>
                 </div>
                 <p>{request.reason}</p>
                 {DOCUMENT_FIELDS.map(([key, label]) => request.documentDetails?.[key] ? (
-                  <p key={key} className="text-sm">{label}: {request.documentDetails[key]}</p>
+                  <p key={key} className="text-sm">{t(label)}: {request.documentDetails[key]}</p>
                 ) : null)}
                 <p className="text-sm text-gray-600">
-                  OCR: {OCR_STATUS_LABEL[request.ocrStatus]}
+                  OCR: {t(OCR_STATUS_LABEL[request.ocrStatus])}
                   {request.ocrText ? ` — ${request.ocrText}` : ""}
                 </p>
                 {request.reviewNote && (
                   <p className="text-sm">
-                    หมายเหตุจากอาจารย์: {request.reviewNote}
+                    {t(`หมายเหตุจากอาจารย์: ${request.reviewNote}`)}
                   </p>
                 )}
                 {request.attachments.length > 0 && (
@@ -372,13 +373,13 @@ function StudentLeavePage() {
                     onClick={() => void openEvidence(request.id)}
                     className="text-sm text-blue-700 underline disabled:opacity-50"
                   >
-                    {opening === request.id
+                    {t(opening === request.id
                       ? "กำลังเปิด..."
-                      : `เปิดหลักฐาน: ${request.attachments[0].fileName}`}
+                      : `เปิดหลักฐาน: ${request.attachments[0].fileName}`)}
                   </button>
                 )}
                 <p className="text-sm text-gray-500">
-                  ส่งเมื่อ {formatSubmittedAt(request.createdAt)}
+                  {t(`ส่งเมื่อ ${formatSubmittedAt(request.createdAt)}`)}
                 </p>
               </li>
             ))}

@@ -3,113 +3,119 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { apiFetch } from "@/lib/api";
+import { apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
-import { addDays, bangkokDate, formatDate, formatTime } from "@/lib/time";
+import { roomLabel } from "@/lib/text";
+import { addDays, bangkokDate, formatDay, formatTime } from "@/lib/time";
+import { badgeClass, ui } from "@/lib/ui";
 import type { LiveSession } from "@/lib/types";
 import { ExamBadge } from "./exam-badge";
+import { DateInput } from "./controls";
+import { Icon } from "./icon";
+import { SESSION_STATUS } from "./today-agenda";
+import { Bone, ListSkeleton, TextBone } from "./skeleton";
+import { useT } from "@/lib/i18n";
 
-const STATUS = {
-  upcoming: { label: "ยังไม่เริ่ม", className: "bg-gray-100 text-gray-700" },
-  live: { label: "กำลังเรียน", className: "bg-green-100 text-green-800" },
-  ended: { label: "จบแล้ว", className: "bg-gray-100 text-gray-500" },
-};
+// กล้องเปิดและคาบเปลี่ยนสถานะเองตามเวลา
+const REFRESH_MS = 30_000;
 
 export function LiveSessions() {
+  const t = useT();
   const router = useRouter();
   const today = bangkokDate(new Date());
   const [date, setDate] = useState(today);
-  const [sessions, setSessions] = useState<LiveSession[] | null>(null);
+  const [sessions, setSessions] = useRemembered<LiveSession[]>(`live:${date}`);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    apiFetch<LiveSession[]>(`/live/sessions?date=${date}`)
-      .then((rows) => {
-        if (!cancelled) setSessions(rows);
-      })
-      .catch(async (e: unknown) => {
-        const message = await handleApiError(e, router);
-        if (!cancelled) setError(message);
-      });
+    const load = (freshMs?: number) =>
+      apiGet<LiveSession[]>(`/live/sessions?date=${date}`, freshMs)
+        .then((rows) => {
+          if (cancelled) return;
+          setSessions(rows);
+          setError(null);
+        })
+        .catch(async (e: unknown) => {
+          const message = await handleApiError(e, router);
+          if (!cancelled) setError(message);
+        });
+    void load();
+    const timer =
+      date === today
+        ? setInterval(() => {
+            if (document.visibilityState === "visible") void load(0);
+          }, REFRESH_MS)
+        : undefined;
     return () => {
       cancelled = true;
+      clearInterval(timer);
     };
-  }, [date, router]);
+  }, [date, today, router, setSessions]);
 
-  function go(days: number) {
-    setSessions(null);
+  function go(next: string) {
     setError(null);
-    setDate((d) => addDays(d, days));
+    setDate(next);
   }
 
+  const dayText = `${date === today ? "วันนี้ " : ""}${formatDay(date)}${date.slice(0, 4) === today.slice(0, 4) ? "" : ` ${Number(date.slice(0, 4)) + 543}`}`;
+  const open = sessions?.filter((session) => session.cameraOpen) ?? [];
+  const others = sessions?.filter((session) => !session.cameraOpen) ?? [];
+
   return (
-    <section className="live-sessions flex h-full min-h-0 flex-col gap-4">
-      <header className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">กล้องวงจรปิด</h1>
+    <>
+      <header className={ui.pageHeader}>
+        <h1>{t("กล้อง")}</h1>
+        <div className="flex items-center gap-2 max-sm:w-full">
+          <button type="button" aria-label={t("วันก่อน")} className={ui.arrow} onClick={() => go(addDays(date, -1))}><Icon name="left" /></button>
+          <DateInput required aria-label={t("วันที่")} className="w-60 max-sm:w-auto max-sm:flex-1" value={date} max={today} text={t(dayText)} onChange={(event) => go(event.target.value)} />
+          <button type="button" aria-label={t("วันถัดไป")} className={ui.arrow} disabled={date >= today} onClick={() => go(addDays(date, 1))}><Icon name="right" /></button>
+        </div>
       </header>
-      <p className="text-sm text-gray-600">
-        เห็นเฉพาะคาบของวิชาที่สอนและคาบสอบที่คุม กล้องเปิดเฉพาะช่วงที่มีคาบ
-      </p>
 
-      <div className="date-toolbar">
-        <button onClick={() => go(-1)} className="rounded-lg border px-3 py-1">
-          วันก่อน
-        </button>
-        <h2 className="font-medium">
-          {date === today ? "วันนี้ · " : ""}
-          {formatDate(date)}
-        </h2>
-        {date < today && (
-          <button onClick={() => go(1)} className="rounded-lg border px-3 py-1">
-            วันถัดไป
-          </button>
-        )}
-      </div>
-
-      <div className="workspace-body">
-      {error && <p className="text-red-600">{error}</p>}
-
+      {error && <p role="alert">{t(error)}</p>}
       {sessions === null ? (
-        !error && <p>กำลังโหลด...</p>
+        !error && <div className={ui.surface}><ListSkeleton rows={4} lead={<span className="w-13 shrink-0"><TextBone className="w-11" /></span>} tail={<Bone className="h-11 w-26 !rounded-xl" />} /></div>
       ) : sessions.length === 0 ? (
-        <p className="text-gray-600">ไม่มีคาบในวันนี้</p>
+        <p className={ui.feedback}>{t(date === today ? "วันนี้ไม่มีคาบ" : "วันที่เลือกไม่มีคาบ")}</p>
       ) : (
-        <ul className="session-list">
-          {sessions.map((s) => (
-            <li key={s.id} className="session-link">
-              <span className="agenda-time">{formatTime(s.startsAt)}<small>{formatTime(s.endsAt)}</small></span><span className="session-description"><strong>{s.courseCode} · {s.courseName}</strong><small>{s.roomName || 'ยังไม่ระบุห้อง'}</small></span>
-              {s.kind === "exam" && <ExamBadge title={s.title} />}
-              <span className={`rounded-full px-2 py-0.5 text-xs ${STATUS[s.status].className}`}>
-                {STATUS[s.status].label}
-              </span>
-              <span className="ml-auto text-sm">
-                {!s.hasCamera && !s.hasDoorCamera ? (
-                  <span className="text-gray-500">ห้องนี้ไม่มีกล้อง</span>
-                ) : (
-                  <span className="space-x-3">
-                    {s.cameraOpen && (
-                      <Link href={`/live/${s.id}`} className="text-blue-600 hover:underline">
-                        ดูสด
-                      </Link>
-                    )}
-                    {/* ระหว่างคาบย้อนดูได้จากแถบเวลาในหน้าดูสด จบคาบแล้วเปิดหน้าเดียวกันที่ต้นคาบ */}
-                    {s.status === "ended" && (
-                      <Link
-                        href={`/live/${s.id}`}
-                        className="text-blue-600 hover:underline"
-                      >
-                        ดูย้อนหลัง
-                      </Link>
-                    )}
-                  </span>
-                )}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <>
+          {open.length > 0 && (
+            <section className={ui.surface} aria-labelledby="camera-open-title">
+              <h2 id="camera-open-title" className="mb-1 flex items-center gap-2.5"><span className="cp-live-dot size-2.5 rounded-full bg-cp-danger" aria-hidden="true" />{t("กล้องเปิดอยู่")}</h2>
+              <ul className="cp-rows">{open.map((session) => <SessionRow key={session.id} session={session} />)}</ul>
+            </section>
+          )}
+          {others.length > 0 && (
+            <section className={ui.surface} aria-label={open.length ? undefined : t("คาบเรียน")} aria-labelledby={open.length ? "camera-others-title" : undefined}>
+              {open.length > 0 && <h2 id="camera-others-title" className="mb-1">{t("คาบอื่น")}</h2>}
+              <ul className="cp-rows">{others.map((session) => <SessionRow key={session.id} session={session} />)}</ul>
+            </section>
+          )}
+        </>
       )}
+    </>
+  );
+}
+
+function SessionRow({ session }: { session: LiveSession }) {
+  const t = useT();
+  const camera = session.hasCamera || session.hasDoorCamera;
+  return (
+    <li>
+      <p className="w-13 shrink-0 font-semibold tabular-nums">{formatTime(session.startsAt)}</p>
+      <div className="min-w-0 flex-1">
+        <strong className="block font-semibold [overflow-wrap:anywhere]">{session.courseCode} {session.courseName}</strong>
+        <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-cp-muted">
+          <span>{t(`${roomLabel(session.roomName)}, ถึง ${formatTime(session.endsAt)}`)}</span>
+          {session.kind === "exam" && <ExamBadge title={session.title} />}
+        </p>
       </div>
-    </section>
+      {!camera ? <span className={badgeClass()}>{t("ห้องนี้ไม่มีกล้อง")}</span>
+        : session.cameraOpen ? <Link href={`/live/${session.id}`} className={ui.btnPrimary}>{t("ดูสด")}</Link>
+        : session.status === "ended" ? <Link href={`/live/${session.id}`} className={ui.btnSecondary}>{t("ดูย้อนหลัง")}</Link>
+        : <span className="text-cp-muted">{t(SESSION_STATUS[session.status])}</span>}
+    </li>
   );
 }

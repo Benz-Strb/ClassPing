@@ -1,307 +1,201 @@
 "use client";
 
-import { confirmAction } from "@/components/notifications";
-
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
-import { ApiError, apiFetch } from "@/lib/api";
-import { handleApiError } from "@/lib/auth-error";
-import { bangkokTimeToIso, formatDate, formatTime } from "@/lib/time";
+import { useDeferredValue, useEffect, useState } from "react";
+import { useParams, useSearchParams } from "next/navigation";
+import { countAttendance, initialOf, matchesCount, needsAttention, type CountKey } from "@/lib/attendance";
+import { roomLabel } from "@/lib/text";
+import { bangkokTimeToIso, formatDay, formatTime } from "@/lib/time";
+import { badgeClass, ui } from "@/lib/ui";
 import type { AttendanceRow, AttendanceStatus, SessionAttendance } from "@/lib/types";
+import { AttendanceStrip } from "./attendance-strip";
+import { SessionPicker } from "./checkin-sessions";
+import { Select } from "./controls";
+import { confirmAction } from "./notifications";
 import { Photo } from "./photo";
-import { ReassignForm, ReviewCard, type ReviewAction } from "./review-card";
+import { FaceReview, ReassignForm, reviewItems, type ReviewAction } from "./review-card";
 import { TripChip } from "./trip-chip";
 import { TripDialog, type TripResult } from "./trip-dialog";
-import { ExamBadge } from "./exam-badge";
+import { useAttendance, useRegisteredFaces } from "./use-attendance";
+import { CheckinSkeleton, SessionLineSkeleton } from "./checkin-skeleton";
+import { useT } from "@/lib/i18n";
 
-const POLL_MS = 5000;
-// คาบจบแล้วไม่ดึงถี่ แต่ดึงเป็นระยะให้ URL รูปไม่หมดอายุ (อายุ 10 นาที)
-const IDLE_POLL_MS = 4 * 60 * 1000;
-// รูปโหลดไม่ได้ (URL หมดอายุ) ดึงใหม่ได้อย่างมากทุก 30 วินาที
-const IMAGE_RELOAD_MS = 30_000;
-
-const STATUS_LABEL: Record<AttendanceStatus, { label: string; className: string }> = {
-  present: { label: "มา", className: "bg-green-100 text-green-800" },
-  late: { label: "สาย", className: "bg-yellow-100 text-yellow-800" },
-  absent: { label: "ขาด", className: "bg-red-100 text-red-700" },
-  leave: { label: "ลา", className: "bg-blue-100 text-blue-800" },
-  pending: { label: "รอตรวจ", className: "bg-orange-100 text-orange-800" },
+const STATUS: Record<AttendanceStatus, { label: string; dot: string }> = {
+  present: { label: "มา", dot: "bg-cp-present" },
+  late: { label: "สาย", dot: "bg-cp-late" },
+  absent: { label: "ขาด", dot: "bg-cp-absent" },
+  leave: { label: "ลา", dot: "bg-cp-leave" },
+  pending: { label: "รอตรวจ", dot: "bg-cp-pending" },
 };
-
+const UNSEEN = { label: "ยังไม่เห็น", dot: "bg-cp-unseen" };
 const EDITABLE = ["present", "late", "absent"] as const;
 
 const OUT_LABEL = {
-  out_now: { text: (n: number) => `ออกอยู่ ${n} นาที`, className: "bg-gray-100 text-gray-700" },
-  out: { text: (n: number) => `ออก ${n} นาที`, className: "bg-gray-100 text-gray-700" },
-  gone: { text: (n: number) => `หาย ${n} นาที`, className: "bg-red-100 text-red-700" },
-  gone_no_return: { text: () => "หาย · ไม่กลับ", className: "bg-red-100 text-red-700" },
+  out_now: { text: (n: number) => (n ? `ออกไป ${n} นาที` : "เพิ่งออก"), className: "text-cp-warning" },
+  out: { text: (n: number) => `นอกห้อง ${n} นาที`, className: "text-cp-muted" },
+  gone: { text: (n: number) => `หาย ${n} นาที`, className: "text-cp-danger" },
+  gone_no_return: { text: () => "หาย ไม่กลับ", className: "text-cp-danger" },
 };
 
 export function CheckinView() {
   const { id, sessionId } = useParams<{ id: string; sessionId: string }>();
-  const router = useRouter();
-  const [data, setData] = useState<SessionAttendance | null>(null);
-  // error จากการกดแก้ กับ error จากการดึงข้อมูลเป็นรอบ แยกกันเพื่อให้รอบที่สำเร็จล้างได้เฉพาะอย่างหลัง
-  const [error, setError] = useState<string | null>(null);
-  const [pollError, setPollError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  // นับตอนเริ่มและตอนจบการกดแก้ ผลจากรอบดึงข้อมูลที่เริ่มก่อนการแก้เสร็จจะไม่ถูกใช้
-  const edits = useRef(0);
-  // 403 คือไม่มีสิทธิ์ดูคาบนี้ ลองใหม่ก็ไม่หาย
-  const forbidden = useRef(false);
-  const lastImageReload = useRef(0);
-  const [openTrip, setOpenTrip] = useState<{ code: string; tripId: string } | null>(null);
-  const base = `/sessions/${sessionId}/attendance`;
+  // เปลี่ยนคาบแล้วเริ่มใหม่ทั้งหน้า ไม่ให้ข้อมูลคาบเก่าค้าง
+  return <Session key={sessionId} courseId={id} sessionId={sessionId} />;
+}
 
-  const load = useCallback(() => {
-    const startedAt = edits.current;
-    return apiFetch<SessionAttendance>(base)
-      .then((next) => {
-        if (edits.current === startedAt) {
-          setData(next);
-          setPollError(null);
-        }
-        return next;
-      })
-      .catch(async (e: unknown) => {
-        if (e instanceof ApiError && e.status === 403) forbidden.current = true;
-        setPollError(await handleApiError(e, router));
-        return null;
-      });
-  }, [base, router]);
-
-  // ดึงใหม่เรื่อย ๆ จนคาบจบ (กล้องเริ่มก่อนเวลาคาบ) แท็บที่ซ่อนอยู่ข้ามรอบนั้นไป
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let stopped = false;
-    const tick = async () => {
-      let ended = false;
-      if (document.visibilityState === "visible") {
-        const next = await load();
-        ended = next?.session.status === "ended";
-      }
-      if (!stopped && !forbidden.current) timer = setTimeout(tick, ended ? IDLE_POLL_MS : POLL_MS);
-    };
-    void tick();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [load]);
-
-  // คืนข้อความ error ให้ผู้เรียกเลือกที่แสดงเอง (ออกจากระบบแล้ว error เป็น null)
-  async function run(path: string, method: string, body?: unknown): Promise<TripResult> {
-    edits.current += 1;
-    setBusy(true);
-    let result: TripResult;
-    // 409 (NOT_PENDING, PENDING_REVIEW) คือข้อมูลบนจอเก่า แสดงข้อความแล้วดึงใหม่
-    let stale = false;
-    try {
-      const init = body === undefined ? { method } : { method, body: JSON.stringify(body) };
-      setData(await apiFetch<SessionAttendance>(path, init));
-      result = { ok: true, error: null };
-    } catch (e) {
-      stale = e instanceof ApiError && e.status === 409;
-      result = { ok: false, error: await handleApiError(e, router) };
-    }
-    edits.current += 1;
-    setBusy(false);
-    if (stale) void load();
-    return result;
-  }
-
-  // รูปโหลดไม่ได้มักเพราะ URL หมดอายุ (เปิดหน้าทิ้งไว้) ดึงข้อมูลใหม่ให้ได้ URL ใหม่
-  function reloadOnImageError() {
-    const now = Date.now();
-    if (now - lastImageReload.current < IMAGE_RELOAD_MS) return;
-    lastImageReload.current = now;
-    void load();
-  }
-
-  async function send(path: string, method: string, body?: unknown) {
-    setError(null);
-    const result = await run(path, method, body);
-    if (!result.ok) setError(result.error);
-  }
-
-  const tripBase = `/sessions/${sessionId}/trips`;
-
-  function reviewTrip(tripId: string, action: ReviewAction) {
-    return send(`${tripBase}/${tripId}/review`, "POST", action);
-  }
-
-  function reviewTripResult(tripId: string, action: ReviewAction) {
-    return run(`${tripBase}/${tripId}/review`, "POST", action);
-  }
-
-  function review(code: string, action: ReviewAction) {
-    return send(`${base}/${code}/review`, "POST", action);
-  }
-
-  function setStatus(code: string, status: string) {
-    return send(`${base}/${code}`, "PATCH", { status });
-  }
-
-  if (!data) {
-    const message = error ?? pollError;
-    return message ? <p className="text-red-600">{message}</p> : <p>กำลังโหลด...</p>;
-  }
-
-  const { session, rows, unknown, tripReviews, unknownTrips } = data;
-  const pending = rows.filter((r) => r.status === "pending");
-  const unseen = rows.filter((r) => r.status === null);
-  const absentByTime = rows.filter((r) => r.absentByTime).length;
-  const backAtFor = (hhmm: string) =>
-    bangkokTimeToIso(session.onDate, hhmm, session.startsAt, session.endsAt);
-  const selected = openTrip
-    ? rows
-        .find((r) => r.studentCode === openTrip.code)
-        ?.outOfRoom.trips.find((t) => t.id === openTrip.tripId)
-    : undefined;
-  const selectedRow = openTrip ? rows.find((r) => r.studentCode === openTrip.code) : undefined;
-  const count = (status: AttendanceStatus) => rows.filter((r) => r.status === status).length;
-
+function Session({ courseId, sessionId }: { courseId: string; sessionId: string }) {
+  const t = useT();
+  const attendance = useAttendance(sessionId);
+  const { data, error } = attendance;
   return (
-    <section className="checkin-view space-y-6" onErrorCapture={reloadOnImageError}>
-      <div className="space-y-1">
-        <Link href={`/courses/${id}/checkin`} className="text-sm text-blue-600 underline">
-          คาบทั้งหมด
-        </Link>
-        <h2 className="font-medium">
-          {formatDate(session.onDate)} {formatTime(session.startsAt)}-{formatTime(session.endsAt)} ·{" "}
-          {session.roomName}
-          {session.kind === "exam" && (
-            <span className="ml-2">
-              <ExamBadge title={session.title} />
-            </span>
-          )}
-          {!session.cancelled && session.status === "live" && (
-            <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-800">
-              กำลังเรียน
-            </span>
-          )}
-          {!session.cancelled && session.status === "upcoming" && (
-            <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
-              ยังไม่เริ่ม
-            </span>
-          )}
-        </h2>
-        <p className="text-sm text-gray-600">
-          มา {count("present")} · สาย {count("late")} · ขาด {count("absent") + absentByTime} · ลา{" "}
-          {count("leave")} · รอตรวจ {pending.length + tripReviews.length} · ยังไม่เห็น{" "}
-          {unseen.length - absentByTime}
-        </p>
-        {session.cancelled ? (
-          <p className="text-sm text-red-700">คาบนี้ถูกลบแล้ว รายงานไม่นับคาบนี้</p>
-        ) : (
-          session.status === "ended" &&
-          !session.recorded && (
-            <p className="text-sm text-yellow-700">
-              คาบนี้ไม่มีข้อมูลจากกล้อง รายงานจึงยังไม่นับคาบนี้
-            </p>
-          )
+    <>
+      <div className="cp-band flex flex-wrap items-center gap-x-3 gap-y-2.5">
+        <SessionPicker courseId={courseId} sessionId={sessionId} />
+        {!data && !error && <SessionLineSkeleton />}
+        {data && !data.session.cancelled && data.session.status !== "upcoming" && (
+          <Link href={`/live/${sessionId}`} className={`${ui.btnSecondary} border-transparent`}>{t("ดูกล้อง")}</Link>
+        )}
+        {data && (
+          <p className="text-cp-on-band">
+            {t(formatDay(data.session.onDate))} {formatTime(data.session.startsAt)}–{formatTime(data.session.endsAt)}, {t(roomLabel(data.session.roomName))}
+          </p>
         )}
       </div>
+      {data ? <Loaded courseId={courseId} attendance={attendance} data={data} error={error} />
+        : error ? <p role="alert">{t(error)}</p> : <CheckinSkeleton />}
+    </>
+  );
+}
 
-      {(error ?? pollError) && <p className="text-red-600">{error ?? pollError}</p>}
+function Loaded({ courseId, attendance, data, error }: { courseId: string; attendance: ReturnType<typeof useAttendance>; data: SessionAttendance; error: string | null }) {
+  const t = useT();
+  const show = useSearchParams().get("show");
+  const [filter, setFilter] = useState<CountKey>(show === "out" ? "out" : "total");
+  const [query, setQuery] = useState("");
+  const search = useDeferredValue(query.trim().toLowerCase());
+  const [openTrip, setOpenTrip] = useState<{ code: string; tripId: string } | null>(null);
+  const { session, rows, unknown, unknownTrips } = data;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (session.status !== "live") return;
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, [session.status]);
+  const count = countAttendance(data);
+  const items = reviewItems(data).length;
+  const faces = useRegisteredFaces(courseId, items > 0);
+  const hasSide = items > 0 || unknown.length > 0 || unknownTrips.length > 0;
+  const backAtFor = (hhmm: string) => bangkokTimeToIso(session.onDate, hhmm, session.startsAt, session.endsAt);
 
-      {(pending.length > 0 || tripReviews.length > 0) && (
-        <div className="space-y-3">
-          <h3 className="font-medium">รอตรวจ</h3>
-          <p className="text-sm text-gray-600">ระบบไม่แน่ใจว่าเป็นคนนี้ ดูรูปแล้วเลือก</p>
-          {pending.map((row) => (
-            <ReviewCard
+  const reviewCodes = data.tripReviews.map((trip) => trip.guessCode);
+
+  const visible = rows.filter((row) =>
+    matchesCount(row, filter, session.status, reviewCodes)
+    && (!search || row.studentCode.includes(search) || (row.fullName ?? "").toLowerCase().includes(search)));
+  const grouped = filter === "total" && !search;
+  const attention = grouped ? visible.filter((row) => needsAttention(row, session.status)) : [];
+  const rest = attention.length ? visible.filter((row) => !attention.includes(row)) : visible;
+
+  const selectedRow = openTrip ? rows.find((row) => row.studentCode === openTrip.code) : undefined;
+  const selected = selectedRow?.outOfRoom.trips.find((trip) => trip.id === openTrip?.tripId);
+
+  const table = (list: AttendanceRow[], label: string) => (
+    <div className={ui.tableWrap}>
+      <table aria-label={label} className="table-fixed">
+        <thead>
+          <tr>
+            <th className="w-[38%]">{t("นักศึกษา")}</th>
+            <th className="w-16">{t("เข้า")}</th>
+            <th>{t(`อยู่ในห้อง ${formatTime(session.startsAt)}–${formatTime(session.endsAt)}`)}</th>
+            <th className="w-[148px]">{t("สถานะ")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {list.map((row) => (
+            <StudentRow
               key={row.studentCode}
-              imageUrl={row.imageUrl}
-              code={row.studentCode}
-              name={row.fullName}
-              spoof={row.reviewReason === "spoof"}
-              detail={`เห็นตอน ${row.firstSeenAt ? formatTime(row.firstSeenAt) : "-"}${
-                row.confidence !== null ? ` · ความเหมือน ${Math.round(row.confidence * 100)}%` : ""
-              }`}
-              rejectLabel="ไม่ใช่นักศึกษาวิชานี้"
-              rejectMessage={
-                row.reviewReason === "spoof"
-                  ? "ไม่นับรูปนี้ใช่ไหม ถ้าตัวจริงเข้ามา กล้องจะเช็คให้ใหม่"
-                  : `ไม่ใช่นักศึกษาวิชานี้ใช่ไหม รูปนี้จะไม่ถูกนับเป็นของ ${row.studentCode}`
-              }
-              candidates={unseen}
-              busy={busy}
-              onReview={(action) => review(row.studentCode, action)}
+              row={row}
+              session={session}
+              now={now}
+              busy={attendance.busy}
+              onChange={(status) => attendance.setStatus(row.studentCode, status)}
+              onOpenTrip={(tripId) => setOpenTrip({ code: row.studentCode, tripId })}
             />
           ))}
-          {tripReviews.map((t) => (
-            <ReviewCard
-              key={t.id}
-              imageUrl={t.imageUrl}
-              code={t.guessCode}
-              name={t.guessName}
-              detail={`ออกตอน ${formatTime(t.outAt)}${
-                t.score !== null ? ` · ความเหมือน ${Math.round(t.score * 100)}%` : ""
-              }${t.brief ? " · กลับภายใน 10 วินาที" : ""}`}
-              rejectLabel="ไม่ใช่ ลบรอบนี้"
-              rejectMessage="ลบรอบนี้ใช่ไหม รอบนี้จะหายไปจากการนับเวลานอกห้อง"
-              candidates={rows}
-              busy={busy}
-              backAtFor={backAtFor}
-              onReview={(action) => reviewTrip(t.id, action)}
-            />
-          ))}
-        </div>
-      )}
+        </tbody>
+      </table>
+    </div>
+  );
 
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-gray-50 text-gray-600">
-            <tr>
-              <th className="px-4 py-2">รูป</th>
-              <th className="px-4 py-2">นักศึกษา</th>
-              <th className="px-4 py-2">เห็นตอน</th>
-              <th className="px-4 py-2">สถานะ</th>
-              <th className="px-4 py-2">นอกห้อง</th>
-              <th className="px-4 py-2">แก้</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y">
-            {rows.map((row) => (
-              <StudentRow
-                key={row.studentCode}
-                row={row}
-                busy={busy}
-                ended={session.status === "ended"}
-                onChange={(status) => setStatus(row.studentCode, status)}
-                onOpenTrip={(tripId) => setOpenTrip({ code: row.studentCode, tripId })}
-              />
-            ))}
-          </tbody>
-        </table>
-      </div>
+  return (
+    <div className="contents" onErrorCapture={attendance.reloadImages}>
+      <section className={`${ui.surface} !py-4`} aria-label={t("สรุปคาบ")}>
+        <p role="status" className="sr-only">
+          {t(`มา ${count.present} · สาย ${count.late} · ขาด ${count.absent} · ลา ${count.leave} · รอตรวจ ${count.review} · ยังไม่เห็น ${count.unseen}`)}
+        </p>
+        <AttendanceStrip count={count} selected={filter} onSelect={(key) => setFilter((current) => (current === key ? "total" : key))} />
+        {session.cancelled ? (
+          <p className={`${badgeClass("danger")} mt-3`}>{t("งดสอน รายงานไม่นับคาบนี้")}</p>
+        ) : session.status === "ended" && !session.recorded && (
+          <p className={`${badgeClass("warning")} mt-3 !whitespace-normal`}>{t("คาบนี้ไม่มีข้อมูลจากกล้อง รายงานจึงยังไม่นับ")}</p>
+        )}
+      </section>
 
-      {(unknown.length > 0 || unknownTrips.length > 0) && (
-        <div className="space-y-2">
-          <h3 className="font-medium">หน้าที่ไม่ตรงกับใครในวิชา</h3>
-          <p className="text-sm text-gray-600">เก็บไว้ 7 วันแล้วลบเอง</p>
-          <div className="flex flex-wrap gap-2">
-            {unknown.map((face, index) => (
-              <figure key={`${face.seenAt}-${index}`} className="text-center text-xs text-gray-500">
-                <Photo src={face.imageUrl} size="h-20 w-20" />
-                <figcaption>{formatTime(face.seenAt)}</figcaption>
-              </figure>
-            ))}
+      {error && <p role="alert">{t(error)}</p>}
+
+      <div className={`grid min-w-0 items-start gap-5 ${hasSide ? "lg:grid-cols-[minmax(0,1fr)_minmax(300px,352px)]" : ""}`}>
+        <section className={ui.surface} aria-labelledby="roster-title">
+          <div className={ui.sectionHeader}>
+            <h2 id="roster-title">{t("รายชื่อ")}</h2>
+            <input type="search" aria-label={t("ค้นชื่อหรือรหัส")} placeholder={t("ค้นชื่อหรือรหัส")} value={query} onChange={(event) => setQuery(event.target.value)} className="w-full sm:w-52" />
           </div>
-          {unknownTrips.map((t) => (
-            <UnknownTripCard
-              key={t.id}
-              trip={t}
-              candidates={rows}
-              busy={busy}
-              backAtFor={backAtFor}
-              onReview={(action) => reviewTripResult(t.id, action)}
-            />
-          ))}
-        </div>
-      )}
+          {rows.length === 0 ? (
+            <p className="text-cp-muted">{t("วิชานี้ยังไม่มีนักศึกษา ")}<Link href={`/courses/${courseId}/students`} className="text-cp-link">{t("เพิ่มนักศึกษา")}</Link></p>
+          ) : visible.length === 0 ? (
+            <p className="text-cp-muted">{t("ไม่พบนักศึกษา")}</p>
+          ) : (
+            <>
+              {attention.length > 0 && (
+                <div className="mb-7">
+                  <h3 className="mb-1 font-sans font-semibold">{t("ต้องตรวจสอบ ")}<span className="font-normal text-cp-muted">{t(`${attention.length} คน`)}</span></h3>
+                  {table(attention, t("ต้องตรวจสอบ"))}
+                </div>
+              )}
+              {attention.length > 0 && rest.length > 0 && <h3 className="mb-1 font-sans font-semibold">{t("คนอื่น ")}<span className="font-normal text-cp-muted">{t(`${rest.length} คน`)}</span></h3>}
+              {rest.length > 0 && table(rest, t(attention.length ? "คนอื่น" : "รายชื่อ"))}
+            </>
+          )}
+        </section>
+
+        {hasSide && (
+          <div className="grid min-w-0 gap-5 max-lg:order-first">
+            <FaceReview data={data} faces={faces} control={attendance} backAtFor={backAtFor} />
+            {(unknown.length > 0 || unknownTrips.length > 0) && (
+              <section className={ui.surface} aria-labelledby="unknown-title">
+                <h2 id="unknown-title">{t("คนที่ไม่รู้จัก")}</h2>
+                <p className="mb-3 text-sm text-cp-muted">{t("หน้าที่ไม่ตรงกับใครในวิชา เก็บไว้ 7 วัน")}</p>
+                {unknown.length > 0 && (
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(68px,1fr))] gap-2.5">
+                    {unknown.map((face, index) => (
+                      <figure key={`${face.seenAt}-${index}`} className="text-center text-sm text-cp-muted tabular-nums">
+                        <Photo src={face.imageUrl} size="aspect-square w-full" />
+                        <figcaption>{formatTime(face.seenAt)}</figcaption>
+                      </figure>
+                    ))}
+                  </div>
+                )}
+                {unknownTrips.length > 0 && (
+                  <ul className="cp-rows">
+                    {unknownTrips.map((trip) => (
+                      <UnknownTrip key={trip.id} trip={trip} candidates={rows} busy={attendance.busy} backAtFor={backAtFor} onReview={(action) => attendance.reviewTrip(trip.id, action)} />
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
+          </div>
+        )}
+      </div>
 
       {openTrip && selected && selectedRow && (
         <TripDialog
@@ -310,97 +204,117 @@ export function CheckinView() {
           fullName={selectedRow.fullName}
           trip={selected}
           session={session}
-          busy={busy}
-          onSave={(backAt) => run(`${tripBase}/${openTrip.tripId}`, "PATCH", { backAt })}
-          onDelete={() => run(`${tripBase}/${openTrip.tripId}`, "DELETE")}
+          busy={attendance.busy}
+          onSave={(backAt) => attendance.saveTrip(openTrip.tripId, backAt)}
+          onDelete={() => attendance.deleteTrip(openTrip.tripId)}
           onClose={() => setOpenTrip(null)}
         />
       )}
-    </section>
+    </div>
   );
 }
 
 function StudentRow({
   row,
+  session,
+  now,
   busy,
-  ended,
   onChange,
   onOpenTrip,
 }: {
   row: AttendanceRow;
+  session: SessionAttendance["session"];
+  now: number;
   busy: boolean;
-  // คาบจบแล้ว (สถานะมากับข้อมูลที่ดึงใหม่ทุกรอบ)
-  ended: boolean;
   onChange: (status: string) => void;
   onOpenTrip: (tripId: string) => void;
 }) {
+  const t = useT();
+  const ended = session.status === "ended";
   const editable = EDITABLE.find((s) => s === row.status);
+  const shown = row.status ? STATUS[row.status] : row.absentByTime ? STATUS.absent : UNSEEN;
   return (
     <tr>
-      <td className="px-4 py-2">
-        {row.imageUrl ? (
-          <Photo src={row.imageUrl} size="h-12 w-12" />
-        ) : (
-          <div className="h-12 w-12" />
-        )}
-      </td>
-      <td className="px-4 py-2">
-        <div className="font-mono">{row.studentCode}</div>
-        <div className="text-gray-600">{row.fullName ?? "-"}</div>
-        {!row.faceEnrolled && <div className="text-xs text-yellow-700">ยังไม่ลงทะเบียนหน้า</div>}
-      </td>
-      <td className="px-4 py-2">{row.firstSeenAt ? formatTime(row.firstSeenAt) : "-"}</td>
-      <td className="px-4 py-2">
-        {row.status || row.absentByTime ? (
-          <span
-            className={`rounded-full px-2 py-0.5 text-xs ${STATUS_LABEL[row.status ?? "absent"].className}`}
-          >
-            {STATUS_LABEL[row.status ?? "absent"].label}
-          </span>
-        ) : (
-          <span className="text-gray-500">ยังไม่เห็น</span>
-        )}
-        {row.outOfRoom.label && (
-          <span
-            className={`ml-1 rounded-full px-2 py-0.5 text-xs ${OUT_LABEL[row.outOfRoom.label].className}`}
-          >
-            {OUT_LABEL[row.outOfRoom.label].text(row.outOfRoom.minutes)}
-          </span>
-        )}
-        {row.updatedBy && <div className="text-xs text-gray-500">แก้โดย {row.updatedBy}</div>}
-      </td>
-      <td className="px-4 py-2">
-        <div className="flex flex-wrap gap-1">
-          {row.outOfRoom.trips.map((trip) => (
-            <TripChip key={trip.id} trip={trip} ended={ended} onClick={() => onOpenTrip(trip.id)} />
-          ))}
+      <td>
+        <div className="flex min-w-0 items-center gap-3">
+          {row.imageUrl ? (
+            <Photo src={row.imageUrl} size="size-9 shrink-0 !rounded-full" />
+          ) : (
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-cp-selected font-medium text-cp-on-band" aria-hidden="true">{initialOf(row.fullName)}</span>
+          )}
+          <div className="min-w-0 leading-snug">
+            <div className="font-semibold [overflow-wrap:anywhere]">{row.fullName ?? t("ยังไม่มีชื่อ")}</div>
+            <div className="text-sm text-cp-muted">{row.studentCode}</div>
+            {!row.faceEnrolled && <div className="text-sm text-cp-warning">{t("ยังไม่ลงทะเบียนใบหน้า")}</div>}
+          </div>
         </div>
       </td>
-      <td className="px-4 py-2">
-        {row.status !== "pending" && (
-          <select
-            disabled={busy}
-            value={editable ?? ""}
-            onChange={(e) => onChange(e.target.value)}
-            className="rounded-lg border bg-white px-2 py-1"
-          >
-            <option value="" disabled>
-              เลือก
-            </option>
-            {EDITABLE.map((status) => (
-              <option key={status} value={status}>
-                {STATUS_LABEL[status].label}
-              </option>
+      <td>{row.firstSeenAt ? formatTime(row.firstSeenAt) : <span className="text-cp-muted">-</span>}</td>
+      <td>
+        <PresenceBar row={row} session={session} now={now} />
+        {row.outOfRoom.trips.length > 0 && (
+          <div className="mt-1.5 -ml-1 flex flex-wrap gap-x-1 gap-y-1.5">
+            {row.outOfRoom.trips.map((trip) => (
+              <TripChip key={trip.id} trip={trip} ended={ended} onClick={() => onOpenTrip(trip.id)} />
             ))}
-          </select>
+          </div>
         )}
+      </td>
+      <td>
+        {row.status === "pending" ? (
+          <span className="flex min-h-10 items-center gap-2"><span className={`size-2.5 rounded-full ${shown.dot}`} aria-hidden="true" />{t(shown.label)}</span>
+        ) : (
+          <span className="relative block">
+            <Select
+              aria-label={t(`สถานะของ ${row.studentCode}`)}
+              disabled={busy}
+              value={editable ?? ""}
+              onChange={(e) => onChange(e.target.value)}
+              className="w-full [&>select]:!min-h-10 [&>select]:!pl-7.5"
+            >
+              {!editable && <option value="" disabled>{t(shown.label)}</option>}
+              {EDITABLE.map((status) => (
+                <option key={status} value={status}>
+                  {t(STATUS[status].label)}
+                </option>
+              ))}
+            </Select>
+            <span className={`pointer-events-none absolute top-1/2 left-3 size-2.5 -translate-y-1/2 rounded-full ${shown.dot}`} aria-hidden="true" />
+          </span>
+        )}
+        {row.outOfRoom.label && (
+          <div className={`mt-0.5 text-sm ${OUT_LABEL[row.outOfRoom.label].className}`}>{t(OUT_LABEL[row.outOfRoom.label].text(row.outOfRoom.minutes))}</div>
+        )}
+        {row.updatedBy && <div className="mt-0.5 text-sm text-cp-muted">{t(`แก้โดย ${row.updatedBy}`)}</div>}
       </td>
     </tr>
   );
 }
 
+// ช่วงที่อยู่ในห้อง เว้นช่วงที่ออกไป คาบที่ยังเรียนอยู่ยาวถึงตอนนี้
+function PresenceBar({ row, session, now }: { row: AttendanceRow; session: SessionAttendance["session"]; now: number }) {
+  const start = Date.parse(session.startsAt);
+  const end = Date.parse(session.endsAt);
+  const until = session.status === "ended" ? end : Math.min(end, Math.max(start, now));
+  const at = (time: number) => ((Math.max(start, Math.min(end, time)) - start) / (end - start)) * 100;
+  const seen = row.firstSeenAt && row.status !== "absent" && row.status !== "leave" ? Date.parse(row.firstSeenAt) : null;
+  return (
+    <div className="relative h-2 overflow-hidden rounded-full bg-cp-track" aria-hidden="true">
+      {seen !== null && (
+        <>
+          <span className="absolute inset-y-0 rounded-full bg-cp-present" style={{ left: `${at(seen)}%`, width: `${Math.max(0, at(until) - at(seen))}%` }} />
+          {row.outOfRoom.trips.filter((trip) => !trip.brief).map((trip) => {
+            const from = at(Date.parse(trip.outAt));
+            return <span key={trip.id} className="absolute inset-y-0 border-y border-cp-present bg-cp-raise" style={{ left: `${from}%`, width: `${Math.max(0.5, at(trip.backAt ? Date.parse(trip.backAt) : until) - from)}%` }} />;
+          })}
+        </>
+      )}
+    </div>
+  );
+}
+
 // รอบที่กล้องไม่รู้ว่าใคร อาจารย์ระบุตัวหรือลบทิ้ง
-function UnknownTripCard({
+function UnknownTrip({
   trip,
   candidates,
   busy,
@@ -413,6 +327,7 @@ function UnknownTripCard({
   backAtFor: (hhmm: string) => string;
   onReview: (action: ReviewAction) => Promise<TripResult>;
 }) {
+  const t = useT();
   const [choosing, setChoosing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -423,47 +338,27 @@ function UnknownTripCard({
   }
 
   async function reject() {
-    if (!(await confirmAction("ลบรอบนี้ใช่ไหม รอบนี้จะหายไปจากการนับเวลานอกห้อง"))) return;
+    if (!(await confirmAction("รอบนี้จะไม่ถูกนับเป็นเวลานอกห้อง", { title: "ลบรอบนี้?", confirmLabel: "ลบรอบนี้", danger: true }))) return;
     void submit({ action: "reject" });
   }
 
   return (
-    <div className="flex flex-wrap gap-4 rounded-lg border p-4">
-      {trip.imageUrl ? (
-        <Photo src={trip.imageUrl} size="h-20 w-20" />
-      ) : (
-        <div className="h-20 w-20" />
-      )}
-      <div className="flex-1 space-y-2">
-        <p className="text-sm">ออกตอน {formatTime(trip.outAt)}</p>
-        {error && <p className="text-sm text-red-600">{error}</p>}
+    <li className="!items-start">
+      {trip.imageUrl ? <Photo src={trip.imageUrl} size="size-16 shrink-0" /> : <div className="size-16 shrink-0 rounded-xl bg-cp-bg-elevated" />}
+      <div className="min-w-0 flex-1">
+        <p className="tabular-nums">{t(`ออกตอน ${formatTime(trip.outAt)}`)}</p>
+        {error && <p role="alert" className="my-2">{t(error)}</p>}
         {choosing ? (
-          <ReassignForm
-            candidates={candidates}
-            busy={busy}
-            backAtFor={backAtFor}
-            onSubmit={(action) => void submit(action)}
-            onCancel={() => setChoosing(false)}
-          />
+          <div className="mt-2">
+            <ReassignForm candidates={candidates} busy={busy} backAtFor={backAtFor} onSubmit={(action) => void submit(action)} onCancel={() => setChoosing(false)} />
+          </div>
         ) : (
-          <div className="flex flex-wrap gap-2">
-            <button
-              disabled={busy || candidates.length === 0}
-              onClick={() => setChoosing(true)}
-              className="rounded-lg action-filled px-4 py-2 disabled:opacity-50"
-            >
-              ระบุตัว
-            </button>
-            <button
-              disabled={busy}
-              onClick={reject}
-              className="rounded-lg border px-4 py-2 text-red-600 disabled:opacity-50"
-            >
-              ลบรอบนี้
-            </button>
+          <div className="-ml-2.5 flex flex-wrap">
+            <button type="button" disabled={busy || candidates.length === 0} onClick={() => setChoosing(true)} className={ui.link}>{t("ระบุตัว")}</button>
+            <button type="button" disabled={busy} onClick={reject} className={ui.link} data-tone="quiet">{t("ลบรอบนี้")}</button>
           </div>
         )}
       </div>
-    </div>
+    </li>
   );
 }

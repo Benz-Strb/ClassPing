@@ -1,98 +1,101 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { RetryButton } from "@/components/retry-button";
 import { useEffect, useState } from "react";
-import { apiFetch } from "@/lib/api";
-import { handleApiError } from "@/lib/auth-error";
+import { DateInput } from "@/components/controls";
+import { RetryButton } from "@/components/retry-button";
 import type { VideoView } from "@/lib/admin";
-import { addDays, bangkokDate, formatBuddhistDate, formatTime } from "@/lib/time";
+import { apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
+import { handleApiError } from "@/lib/auth-error";
+import { addDays, bangkokDate, formatDay, formatTime } from "@/lib/time";
+import { badgeClass, ui } from "@/lib/ui";
+import { TableSkeleton, TextBone, titleWidth } from "@/components/skeleton";
+import { useT } from "@/lib/i18n";
 
 const KINDS = { live: "ดูสด", playback: "ดูย้อนหลัง", download: "ดาวน์โหลด" } as const;
-const dateTime = (iso: string) => `${formatBuddhistDate(bangkokDate(new Date(iso)))} ${formatTime(iso)}`;
+const dateTime = (iso: string) => `${formatDay(bangkokDate(new Date(iso)))} ${formatTime(iso)}`;
 
 export default function AdminVideoViewsPage() {
+  const t = useT();
   const router = useRouter();
   const [today] = useState(() => bangkokDate(new Date()));
   const [from, setFrom] = useState(() => addDays(today, -6));
   const [to, setTo] = useState(today);
-  const [rows, setRows] = useState<VideoView[] | null>(null);
+  const [rows, setRows] = useRemembered<VideoView[]>(`video-views:${from}:${to}`);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    apiFetch<VideoView[]>(`/admin/video-views?from=${from}&to=${to}`)
+    apiGet<VideoView[]>(`/admin/video-views?from=${from}&to=${to}`)
       .then((data) => { if (!cancelled) { setRows(data); setError(null); } })
       .catch(async (value: unknown) => {
         const message = await handleApiError(value, router);
         if (!cancelled) setError(message);
       });
     return () => { cancelled = true; };
-  }, [from, to, router]);
+  }, [from, to, router, setRows]);
 
   function change(setter: (value: string) => void, value: string) {
     if (!value) return;
-    setRows(null);
     setError(null);
     setter(value);
   }
 
   return (
-    <section aria-labelledby="video-views-title" className="space-y-4">
-      <h2 id="video-views-title" className="text-xl font-semibold">ประวัติการดูกล้อง</h2>
-      <div className="flex flex-wrap gap-4">
-        <label className="block text-sm font-medium">
-          ตั้งแต่วันที่
-          <input type="date" value={from} max={to} onChange={(event) => change(setFrom, event.target.value)} className="mt-1 block rounded-md border px-3 py-2" />
-        </label>
-        <label className="block text-sm font-medium">
-          ถึงวันที่
-          <input type="date" value={to} min={from} onChange={(event) => change(setTo, event.target.value)} className="mt-1 block rounded-md border px-3 py-2" />
-        </label>
-      </div>
-      {error && <p className="text-red-700" role="alert">{error}</p>}
-      {rows === null ? (
-        error ? <RetryButton /> : <p role="status">กำลังโหลดประวัติ...</p>
-      ) : rows.length === 0 ? (
-        <p className="text-gray-600">ไม่มีการดูกล้องในช่วงนี้</p>
-      ) : (
-        <div className="overflow-x-auto rounded-lg border bg-white">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b">
-                <th className="px-4 py-3">เวลา</th>
-                <th className="px-4 py-3">ผู้ดู</th>
-                <th className="px-4 py-3">การดู</th>
-                <th className="px-4 py-3">วิชา</th>
-                <th className="px-4 py-3">ห้อง</th>
-                <th className="px-4 py-3">คาบ</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {rows.map((row, index) => (
-                <tr key={`${row.viewedAt}-${index}`} className={row.isTeacherOfCourse ? undefined : "bg-amber-50"}>
-                  <td className="px-4 py-3">
-                    {dateTime(row.viewedAt)}
-                    {formatTime(row.until) !== formatTime(row.viewedAt) && `-${formatTime(row.until)}`}
-                  </td>
-                  <td className="px-4 py-3">
-                    {row.viewerName || row.viewerEmail}
-                    {row.viewerName && <span className="block text-gray-600">{row.viewerEmail}</span>}
-                    {!row.isTeacherOfCourse && <span className="block font-medium text-amber-800">ไม่ใช่ผู้สอนวิชานี้</span>}
-                  </td>
-                  <td className="px-4 py-3">{KINDS[row.kind]}</td>
-                  <td className="px-4 py-3">{row.courseCode} {row.courseName}</td>
-                  <td className="px-4 py-3">{row.roomName}</td>
-                  <td className="px-4 py-3">
-                    {dateTime(row.startsAt)}
-                    {row.sessionKind === "exam" && <span className="block text-gray-600">สอบ{row.sessionTitle ? ` · ${row.sessionTitle}` : ""}</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    <>
+      <header className={ui.pageHeader}><h1>{t("ประวัติการดูกล้อง")}</h1></header>
+      <section className={ui.surface} aria-label={t("รายการดูกล้อง")}>
+        <div className="mb-3 grid grid-cols-2 gap-3.5 sm:max-w-md">
+          <label className={ui.fieldLabel}>{t("ตั้งแต่")}<DateInput value={from} max={to} onChange={(event) => change(setFrom, event.target.value)} /></label>
+          <label className={ui.fieldLabel}>{t("ถึง")}<DateInput value={to} min={from} max={today} onChange={(event) => change(setTo, event.target.value)} /></label>
         </div>
-      )}
-    </section>
+        {error && <p role="alert" className="mb-3">{t(error)}</p>}
+        {rows === null ? (
+          error ? <RetryButton /> : (
+            <TableSkeleton
+              className="!min-w-[720px]"
+              head={[t("เวลา"), t("ผู้ดู"), t("การดู"), t("คาบ")].map((label) => ({ label }))}
+              cells={(index) => (
+                <>
+                  <td><TextBone className="w-36" /></td>
+                  <td><strong className="block"><TextBone className="w-32" /></strong><span className="block text-sm"><TextBone className="w-40" /></span></td>
+                  <td><TextBone className="w-16" /></td>
+                  <td><span className="block"><TextBone className={titleWidth(index)} /></span><span className="block text-sm"><TextBone className="w-44" /></span></td>
+                </>
+              )}
+            />
+          )
+        ) : rows.length === 0 ? (
+          <p className="text-cp-muted">{t("ไม่มีใครดูกล้องในช่วงนี้")}</p>
+        ) : (
+          <div className={ui.tableWrap}>
+            <table className="!min-w-[720px]">
+              <thead><tr><th scope="col">{t("เวลา")}</th><th scope="col">{t("ผู้ดู")}</th><th scope="col">{t("การดู")}</th><th scope="col">{t("คาบ")}</th></tr></thead>
+              <tbody>
+                {rows.map((row, index) => (
+                  <tr key={`${row.viewedAt}-${index}`}>
+                    <td className="whitespace-nowrap">
+                      {t(dateTime(row.viewedAt))}
+                      {formatTime(row.until) !== formatTime(row.viewedAt) && `–${formatTime(row.until)}`}
+                    </td>
+                    <td>
+                      <strong className="block font-semibold">{row.viewerName || row.viewerEmail}</strong>
+                      {row.viewerName && <span className="block text-sm text-cp-muted">{row.viewerEmail}</span>}
+                      {!row.isTeacherOfCourse && <span className={`mt-1 ${badgeClass("warning")}`}>{t("ไม่ใช่ผู้สอนวิชานี้")}</span>}
+                    </td>
+                    <td className="whitespace-nowrap">{t(KINDS[row.kind])}</td>
+                    <td>
+                      <span className="block">{row.courseCode} {row.courseName}</span>
+                      <span className="block text-sm text-cp-muted">{t(dateTime(row.startsAt))}, {row.roomName}{row.sessionKind === "exam" && `, ${row.sessionTitle || t("สอบ")}`}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </>
   );
 }

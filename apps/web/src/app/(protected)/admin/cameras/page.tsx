@@ -1,105 +1,82 @@
 "use client";
 
-import { confirmAction } from "@/components/notifications";
-
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { apiFetch } from "@/lib/api";
+import { cameraState, type Camera, type CameraKind } from "@/lib/admin";
+import { apiFetch, apiGet } from "@/lib/api";
+import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
-import type { Camera, CameraKind, CameraToken, ConvertedCamera } from "@/lib/admin";
+import { roomLabel } from "@/lib/text";
+import { bangkokDate, formatDay, formatTime } from "@/lib/time";
 import type { Room } from "@/lib/types";
+import { badgeClass, ui } from "@/lib/ui";
+import { ListSkeleton, Skeleton, TextBone } from "@/components/skeleton";
+import { useT } from "@/lib/i18n";
 
+const KIND_LABEL: Record<CameraKind, string> = { front: "กล้องหน้าห้อง", door: "กล้องประตู", overview: "กล้องภาพรวม" };
+const REFRESH_MS = 60_000;
+
+function lastSeen(camera: Camera, now: number) {
+  if (!camera.hasToken) return "ส่งแค่ภาพ ดูได้ที่เมนูดูกล้อง";
+  if (!camera.lastSeenAt) return "ยังไม่เคยติดต่อ";
+  const day = bangkokDate(new Date(camera.lastSeenAt));
+  return `ติดต่อล่าสุด ${day === bangkokDate(new Date(now)) ? "" : `${formatDay(day)} `}${formatTime(camera.lastSeenAt)}`;
+}
+
+// ดูอย่างเดียว การติดตั้งหรือเปลี่ยนกล้องทำที่เครื่องด้วย npm run db:seed:camera
 export default function AdminCamerasPage() {
+  const t = useT();
   const router = useRouter();
-  const [data, setData] = useState<{ rooms: Room[]; cameras: Camera[] } | null>(null);
+  const [data, setData] = useRemembered<{ rooms: Room[]; cameras: Camera[]; at: number }>("admin-cameras");
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [secret, setSecret] = useState<CameraToken | null>(null);
-  const [status, setStatus] = useState("");
   useEffect(() => {
     let cancelled = false;
-    Promise.all([apiFetch<Room[]>("/admin/rooms"), apiFetch<Camera[]>("/admin/cameras")])
-      .then(([rooms, cameras]) => { if (!cancelled) setData({ rooms, cameras }); })
+    const load = () => Promise.all([apiGet<Room[]>("/admin/rooms"), apiFetch<Camera[]>("/admin/cameras")])
+      .then(([rooms, cameras]) => { if (!cancelled) { setData({ rooms, cameras, at: Date.now() }); setError(null); } })
       .catch(async (value: unknown) => { const message = await handleApiError(value, router); if (!cancelled) setError(message); });
-    return () => { cancelled = true; };
-  }, [router]);
+    void load();
+    const timer = setInterval(() => { if (document.visibilityState === "visible") void load(); }, REFRESH_MS);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [router, setData]);
 
-  const kindLabel: Record<CameraKind, string> = { front: "หน้าห้อง", door: "ประตู", overview: "ภาพรวม" };
+  const rooms = (data?.rooms ?? []).map((room) => ({ ...room, cameras: data!.cameras.filter((camera) => camera.roomId === room.id) }));
+  const withCameras = rooms.filter((room) => room.cameras.length > 0);
+  const without = rooms.length - withCameras.length;
 
-  async function issue(room: Room, kind: CameraKind) {
-    const label = kindLabel[kind];
-    const existing = data?.cameras.find((camera) => camera.roomId === room.id && camera.kind === kind);
-    if (!(await confirmAction(existing?.hasToken
-      ? `ออก token ใหม่สำหรับกล้อง${label} ${room.name}? token เดิมจะใช้ไม่ได้ ต้องอัปเดตที่กล้องด้วย`
-      : `ออก token กล้อง${label}สำหรับ ${room.name}?`))) return;
-    setBusy(true); setError(null); setStatus(""); setSecret(null);
-    try {
-      const token = await apiFetch<CameraToken>(`/admin/cameras/${room.id}/token`, { method: "POST", body: JSON.stringify({ kind }) });
-      setSecret(token);
-      setData((current) => current && ({ ...current, cameras: [
-        ...current.cameras.filter((camera) => camera.roomId !== room.id || camera.kind !== kind),
-        { id: token.cameraId, roomId: room.id, roomName: room.name, kind, lastSeenAt: existing?.lastSeenAt ?? null, hasToken: true },
-      ] }));
-      setStatus(`ออก token กล้อง${label}สำหรับ ${room.name} แล้ว`);
-    } catch (value) { setError(await handleApiError(value, router)); }
-    finally { setBusy(false); }
-  }
-  async function convert(room: Room) {
-    if (!(await confirmAction(`เปลี่ยนกล้องหน้าห้องของ ${room.name} เป็นกล้องภาพรวม? กล้องเดิมจะส่งแค่ภาพสดและไม่เช็คชื่ออีก ต้องนำ token หน้าห้องใหม่ไปใส่ที่บอร์ด`))) return;
-    setBusy(true); setError(null); setStatus(""); setSecret(null);
-    try {
-      const result = await apiFetch<ConvertedCamera>(`/admin/cameras/${room.id}/convert-to-overview`, { method: "POST" });
-      setSecret(result);
-      setData((current) => current && ({ ...current, cameras: [
-        ...current.cameras.filter((camera) => camera.roomId !== room.id || camera.kind === "door"),
-        { id: result.overviewCameraId, roomId: room.id, roomName: room.name, kind: "overview", lastSeenAt: current.cameras.find((camera) => camera.id === result.overviewCameraId)?.lastSeenAt ?? null, hasToken: true },
-        { id: result.cameraId, roomId: room.id, roomName: room.name, kind: "front", lastSeenAt: null, hasToken: true },
-      ] }));
-      setStatus(`เปลี่ยนกล้องของ ${room.name} เป็นภาพรวมแล้ว นำ token หน้าห้องใหม่ไปใส่ที่บอร์ด`);
-    } catch (value) { setError(await handleApiError(value, router)); }
-    finally { setBusy(false); }
-  }
-  async function copyToken() {
-    if (!secret) return;
-    try { await navigator.clipboard.writeText(secret.token); setStatus("คัดลอก token แล้ว"); }
-    catch { setError("คัดลอกอัตโนมัติไม่ได้ กรุณาเลือกและคัดลอก token เอง"); }
-  }
-
-  return <section className="space-y-4" aria-labelledby="cameras-title">
-    <div><h2 id="cameras-title" className="text-xl font-semibold">กล้องประจำห้อง</h2>
-      <p className="text-sm text-gray-600">ตรวจการติดต่อของกล้องและออก token กล้องหน้าห้อง กล้องประตู และกล้องภาพรวม</p></div>
-    {error && <p role="alert" className="text-red-700">{error}</p>}
-    {status && <p role="status" className="text-green-800">{status}</p>}
-    {secret && <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4" aria-label="token ที่ออกใหม่">
-      <p className="font-medium">เก็บ token นี้ไว้ที่กล้องก่อนปิด แสดงเฉพาะครั้งนี้</p>
-      <p className="text-sm">รหัสห้อง: {secret.roomId}</p>
-      <label htmlFor="camera-token" className="block text-sm">Token</label>
-      <input id="camera-token" readOnly value={secret.token} onFocus={(event) => event.target.select()} className="w-full rounded border bg-white p-2 font-mono text-sm" />
-      <div className="flex gap-3"><button onClick={copyToken} className="rounded border bg-white px-3 py-2">คัดลอก token</button>
-        <button onClick={() => { setSecret(null); setStatus(""); }} className="rounded border bg-white px-3 py-2">ปิดและซ่อน token</button></div>
-    </div>}
-    {!data ? !error && <p role="status">กำลังโหลดกล้อง...</p> : !data.rooms.length ? <p>ยังไม่มีห้องเรียน <Link href="/admin/rooms" className="text-blue-700 underline">เพิ่มห้องเรียน</Link></p> :
-      <ul className="divide-y rounded-lg border bg-white">{data.rooms.map((room) => {
-        const cameras = data.cameras.filter((camera) => camera.roomId === room.id);
-        const front = cameras.find((camera) => camera.kind === "front");
-        const door = cameras.find((camera) => camera.kind === "door");
-        const overview = cameras.find((camera) => camera.kind === "overview");
-        return <li key={room.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
-          <div className="space-y-1"><h3 className="font-medium">{room.name}</h3>
-            {!cameras.length && <p className="text-sm text-gray-600">ยังไม่มีกล้อง</p>}
-            {cameras.map((camera) => <p key={camera.id} className="text-sm text-gray-600">
-              {kindLabel[camera.kind]} · {camera.hasToken ? "มี token" : "ยังไม่มี token"} · ติดต่อครั้งล่าสุด: {camera.lastSeenAt ? new Date(camera.lastSeenAt).toLocaleString("th-TH", { timeZone: "Asia/Bangkok" }) : "ยังไม่เคยติดต่อ"}
-            </p>)}
+  return (
+    <>
+      <header className={ui.pageHeader}><h1>{t("กล้องประจำห้อง")}</h1></header>
+      {error && <p role="alert">{t(error)}</p>}
+      {!data ? !error && ["first", "next"].map((key) => (
+          <div key={key} className={ui.surface}>
+            <Skeleton className="mb-1"><p className="font-display text-xl leading-[1.45]"><TextBone className="w-28" /></p></Skeleton>
+            <ListSkeleton rows={3} />
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button disabled={busy} onClick={() => issue(room, "front")} className="rounded-md border px-3 py-2 text-sm disabled:opacity-50">{busy ? "กำลังออก token..." : front?.hasToken ? "ออก token หน้าห้องใหม่" : "ออก token หน้าห้อง"}</button>
-            <button disabled={busy} onClick={() => issue(room, "door")} className="rounded-md border px-3 py-2 text-sm disabled:opacity-50">{busy ? "กำลังออก token..." : door?.hasToken ? "ออก token ประตูใหม่" : "ออก token ประตู"}</button>
-            <button disabled={busy} onClick={() => issue(room, "overview")} className="rounded-md border px-3 py-2 text-sm disabled:opacity-50">{busy ? "กำลังออก token..." : overview?.hasToken ? "ออก token ภาพรวมใหม่" : "ออก token ภาพรวม"}</button>
-            {front && !overview && <button disabled={busy} onClick={() => convert(room)} className="rounded-md border px-3 py-2 text-sm disabled:opacity-50">เปลี่ยนกล้องหน้าห้องเป็นภาพรวม</button>}
-            {front && overview && <Link href={`/admin/cameras/${front.id}/zones`} className="rounded-md border px-3 py-2 text-sm">ตั้งโซนกล้องเช็คชื่อ</Link>}
-          </div>
-        </li>;
-      })}</ul>}
-  </section>;
+        ))
+        : withCameras.length === 0 ? <p className={ui.feedback}>{rooms.length ? t("ยังไม่มีห้องที่ติดกล้อง") : <>{t("ยังไม่มีห้องเรียน ")}<Link href="/admin/rooms">{t("เพิ่มห้องเรียน")}</Link></>}</p>
+        : withCameras.map((room) => {
+          const front = room.cameras.find((camera) => camera.kind === "front");
+          const zones = front && room.cameras.some((camera) => camera.kind === "overview");
+          return (
+            <section key={room.id} className={ui.surface} aria-label={t(roomLabel(room.name))}>
+              <h2 className="mb-1">{t(roomLabel(room.name))}</h2>
+              <ul className="cp-rows">
+                {room.cameras.map((camera) => (
+                  <li key={camera.id} className="flex-wrap">
+                    <p className="min-w-0 flex-1">
+                      <strong className="block font-semibold">{camera.kind === "front" && zones ? t("กล้องเช็กชื่อ") : t(KIND_LABEL[camera.kind])}</strong>
+                      <span className="text-sm text-cp-muted">{t(lastSeen(camera, data.at))}</span>
+                    </p>
+                    {cameraState(camera, data.at) === "offline" && <span className={badgeClass("warning")}>{t("ไม่ติดต่อ")}</span>}
+                    {camera === front && zones && <Link href={`/admin/cameras/${front.id}/zones`} className={`${ui.link} -mr-2.5`}>{t("ตั้งโซน")}</Link>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+      {data && withCameras.length > 0 && without > 0 && <p className="text-cp-muted">{t(`อีก ${without} ห้องยังไม่ติดกล้อง`)}</p>}
+    </>
+  );
 }

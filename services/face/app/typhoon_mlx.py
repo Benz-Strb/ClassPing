@@ -2,15 +2,22 @@
 import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 
 import cv2
 import numpy as np
 
 # วัดกับใบรับรองแพทย์: ด้านยาว 1280 เร็วกว่า 1705 ราว 1.5 เท่า ช่องในฟอร์มลายังอ่านได้ครบ
 LONG_SIDE = 1280
+# รูปจากกล้องมือถือมักถ่ายไกล กระดาษกินแค่ส่วนหนึ่งของภาพ ต้องเก็บรายละเอียดมากกว่า
+PHOTO_SIDE = 2400
+PHOTO_LONG_SIDE = 1600
+MAX_ENLARGE = 3
 MAX_TOKENS = 4096
 # ค่าที่หน้าโมเดลแนะนำ กันการวนเขียนซ้ำ
 REPETITION_PENALTY = 1.1
+# ภาพที่อ่านไม่ออก โมเดลเขียนบรรทัดเดิมซ้ำจนครบ MAX_TOKENS (ราว 50 วิ) ซ้ำติดกันเท่านี้ให้หยุด
+MAX_SAME_LINES = 20
 
 FIGURE = re.compile(r'<figure>.*?</figure>', re.DOTALL)
 SIGNATURE = re.compile(r'^\(ลายเซ็น\)\s*$')
@@ -34,12 +41,21 @@ def clean_text(text: str) -> str:
     return '\n'.join(lines).strip()
 
 
+def is_looping(text: str) -> bool:
+    lines = [line.strip() for line in text.splitlines()[-MAX_SAME_LINES - 1:-1]]
+    return len(lines) == MAX_SAME_LINES and bool(lines[0]) and len(set(lines)) == 1
+
+
 def resize(image: np.ndarray) -> np.ndarray:
     height, width = image.shape[:2]
-    scale = LONG_SIDE / max(height, width)
-    if scale >= 1:
+    longest = max(height, width)
+    target = PHOTO_LONG_SIDE if longest > PHOTO_SIDE else LONG_SIDE
+    scale = min(target / longest, MAX_ENLARGE)
+    if scale == 1:
         return image
-    return cv2.resize(image, (round(width * scale), round(height * scale)), interpolation=cv2.INTER_AREA)
+    # รูปเล็ก เช่น ที่ส่งต่อกันในแชต ขยายก่อน ไม่งั้นอ่านตัวหนังสือผิด
+    method = cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC
+    return cv2.resize(image, (round(width * scale), round(height * scale)), interpolation=method)
 
 
 class MlxTyphoonReader:
@@ -61,18 +77,25 @@ class MlxTyphoonReader:
             get_prompt('v1.5')(figure_language='Thai'), num_images=1,
         )
 
-    def _generate(self, image: np.ndarray) -> str:
-        from mlx_vlm import generate
+    def _generate(self, image: np.ndarray, cancelled) -> str:
+        from mlx_vlm import stream_generate
         from PIL import Image
 
         rgb = cv2.cvtColor(resize(image), cv2.COLOR_BGR2RGB)
-        result = generate(
+        tokenizer = getattr(self._processor, 'tokenizer', self._processor)
+        tokenizer.stopping_criteria.reset(self._model.config.eos_token_id)
+        text = ''
+        with closing(stream_generate(
             self._model, self._processor, self._prompt, [Image.fromarray(rgb)],
             max_tokens=MAX_TOKENS, temperature=0.0, repetition_penalty=REPETITION_PENALTY,
-            verbose=False,
-        )
-        return result.text
+        )) as parts:
+            for part in parts:
+                text += part.text
+                if (cancelled and cancelled()) or ('\n' in part.text and is_looping(text)):
+                    break
+        return text
 
-    def read(self, image: np.ndarray) -> str:
+    def read(self, image: np.ndarray, cancelled=None) -> str:
+        """cancelled() ตอบ True เมื่อไม่มีใครรอผลแล้ว จะหยุดกลางหน้าและคืนเท่าที่อ่านได้"""
         with self._lock:
-            return clean_text(self._worker.submit(self._generate, image).result())
+            return clean_text(self._worker.submit(self._generate, image, cancelled).result())

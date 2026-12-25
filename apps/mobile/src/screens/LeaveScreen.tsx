@@ -1,40 +1,61 @@
 import { SelectField } from '../ui/SelectField';
-import { colors, typography, workspace } from '../ui/theme';
+import { themed, useTheme } from '../ui/theme';
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, RefreshControl, StyleSheet, View } from 'react-native';
+import { AppIcon, type AppIconName } from '../ui/AppIcon';
+import { Band } from '../ui/Band';
+import { Arrived, Reveal, Scene, useDirection, useWaited } from "../ui/motion";
 import { Pressable, ScrollView, Text, TextInput } from '../ui/primitives';
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
-import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
-import { apiFetch } from "../lib/api";
+import { ApiError, apiGet } from "../lib/api";
+import { discardCached, prepareDocument } from "../lib/face";
+import { expireResponses, recall } from "../lib/memory";
 import { previewErrorMessage } from "../lib/errors";
 import {
-  discardLeaveEvidence,
+  coversSessions,
   formatLeaveSession,
-  LEAVE_STATUS_LABEL,
-  OCR_STATUS_LABEL,
+  normalizeDocumentDates,
   submitLeave,
   previewLeave,
   EMPTY_DOCUMENT_DETAILS,
-  DOCUMENT_FIELDS,
+  fillDetails,
+  sessionDay,
+  sessionHours,
   type DocumentDetails,
 } from "../lib/leave";
 import type { LeaveRequest, LeaveSession } from "../lib/types";
+import { useT } from '../lib/preferences';
+import { roomLabel } from '../lib/timetable-grid';
+import { LeaveDocumentFields } from './LeaveDocumentFields';
+import { LeaveRequests, LeaveRequestsSkeleton } from './LeaveRequests';
 
 const MAX_EVIDENCE_BYTES = 25 * 1024 * 1024;
+const MAX_SESSIONS = 30;
+const SOURCES = [
+  ["camera", "camera", "ถ่ายรูป"],
+  ["photos", "image", "คลังภาพ"],
+  ["files", "file", "ไฟล์"],
+] as const satisfies readonly (readonly [string, AppIconName, string])[];
 
 interface Props {
-  onBack?: () => void;
   // แท็บนี้เปิดอยู่ และเลขที่เพิ่มทุกครั้งที่แอปกลับมาเปิด ใช้โหลดข้อมูลใหม่
-  active?: boolean;
-  focusTick?: number;
+  active: boolean;
+  focusTick: number;
+  // เปิดฟอร์มอยู่ กลับออกไปแล้วที่กรอกไว้ยังอยู่
+  writing: boolean;
+  onWrite: () => void;
+  onClose: () => void;
 }
 
-export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
+export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Props) {
+  const t = useT();
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [refreshing, setRefreshing] = useState(false);
-  const [sessions, setSessions] = useState<LeaveSession[] | null>(null);
-  const [requests, setRequests] = useState<LeaveRequest[] | null>(null);
+  const [sessions, setSessions] = useState<LeaveSession[] | null>(() => recall<LeaveSession[]>("/leave-requests/sessions") ?? null);
+  const [requests, setRequests] = useState<LeaveRequest[] | null>(() => recall<LeaveRequest[]>("/leave-requests/mine") ?? null);
   const [courseId, setCourseId] = useState<string | null>(null);
   const [sessionIds, setSessionIds] = useState<string[]>([]);
   const sessionId = sessionIds[0];
@@ -43,21 +64,34 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
   const [evidence, setEvidence] = useState<{ uri: string; fileName: string } | null>(
     null,
   );
+  // แนบไฟล์แล้วซ่อนวิธีแนบไว้ กดเปลี่ยนไฟล์ค่อยขึ้น
+  const [changing, setChanging] = useState(false);
   const evidenceUri = useRef<string | null>(null);
+  // เหตุผลที่กรอกให้จากไฟล์ล่าสุด เปลี่ยนไฟล์แล้วต้องล้าง แต่ไม่ล้างที่นักศึกษาพิมพ์เอง
+  const autoReason = useRef("");
   const [busy, setBusy] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [sent, setSent] = useState(false);
+  const from = useDirection(writing ? 1 : 0);
+  const drafted = sessionIds.length > 0 || !!evidence || !!reason.trim();
   const [reading, setReading] = useState(false);
   const [ocrError, setOcrError] = useState<string | null>(null);
   const [ocrText, setOcrText] = useState<string | null>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const [wrongName, setWrongName] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // ข้อความโหลดไม่สำเร็จแยกจากข้อความตรวจฟอร์ม ล้างเมื่อโหลดสำเร็จ
   const [loadError, setLoadError] = useState<string | null>(null);
 
+  const loadId = useRef(0);
   async function load() {
+    const id = ++loadId.current;
     const [nextSessions, nextRequests] = await Promise.all([
-      apiFetch<LeaveSession[]>("/leave-requests/sessions"),
-      apiFetch<LeaveRequest[]>("/leave-requests/mine"),
+      apiGet<LeaveSession[]>("/leave-requests/sessions"),
+      apiGet<LeaveRequest[]>("/leave-requests/mine"),
     ]);
+    // มีการโหลดรอบใหม่กว่าแล้ว รอบนี้เก่าไป
+    if (id !== loadId.current) return nextRequests;
     setSessions(nextSessions);
     setRequests(nextRequests);
     const eligibleIds = new Set(nextSessions.map(session => session.id));
@@ -65,6 +99,7 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
       .map(request => request.sessionId));
     setSessionIds(current => current.filter(id => eligibleIds.has(id) && !activeRequests.has(id)));
     setLoadError(null);
+    return nextRequests;
   }
 
   useEffect(() => {
@@ -74,7 +109,7 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
     );
   }, [active, focusTick]);
 
-  useEffect(() => () => discardLeaveEvidence(evidenceUri.current), []);
+  useEffect(() => () => discardCached(evidenceUri.current), []);
 
   const availableSessions = useMemo(() => {
     // คำขอที่ถูกปฏิเสธยื่นคาบเดิมใหม่ได้
@@ -83,7 +118,7 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
         ?.filter((request) => request.status !== "rejected")
         .map((request) => request.sessionId) ?? [],
     );
-    return sessions?.filter((session) => !requested.has(session.id)) ?? [];
+    return (sessions?.filter((session) => !requested.has(session.id)) ?? []).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   }, [requests, sessions]);
 
   const courses = useMemo(() => Array.from(new Map(availableSessions.map(session => [session.courseId, {
@@ -101,10 +136,11 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
     try {
       const draft = await previewLeave(targetSessionId, uri);
       setOcrText(draft.text);
+      setWarnings(draft.warnings ?? []);
+      setWrongName(draft.nameCheck === "mismatch");
       setReason(current => current.trim() ? current : draft.reason);
-      setDocumentDetails(current => Object.fromEntries(
-        DOCUMENT_FIELDS.map(([key]) => [key, current[key] || draft.documentDetails[key] || '']),
-      ) as unknown as DocumentDetails);
+      autoReason.current = draft.reason;
+      setDocumentDetails(current => fillDetails(current, draft.documentDetails));
     } catch (e) {
       setOcrError(previewErrorMessage(e));
     } finally {
@@ -115,7 +151,7 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
   async function pickEvidence(source: "camera" | "photos" | "files") {
     if (busy || reading) return;
     setBusy(true);
-    setError(null);
+    setOcrError(null);
     let candidateUri: string | null = null;
     try {
       let fileName: string;
@@ -130,14 +166,14 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
         candidateUri = asset.uri;
         fileName = asset.name;
         if (!/\.(pdf|jpe?g|png)$/i.test(fileName)) {
-          setError("กรุณาเลือกไฟล์ PDF, JPG หรือ PNG");
+          setOcrError("กรุณาเลือกไฟล์ PDF, JPG หรือ PNG");
           return;
         }
       } else {
         if (source === "camera") {
           const permission = await ImagePicker.requestCameraPermissionsAsync();
           if (!permission.granted) {
-            setError("กรุณาอนุญาตกล้องในการตั้งค่า หรือเลือกหลักฐานจากคลังภาพหรือไฟล์");
+            setOcrError("กรุณาอนุญาตกล้องในการตั้งค่า หรือเลือกหลักฐานจากคลังภาพหรือไฟล์");
             return;
           }
         }
@@ -148,40 +184,46 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
           : await ImagePicker.launchImageLibraryAsync(options);
         if (result.canceled) return;
         const asset = result.assets[0];
-        const image = await ImageManipulator.manipulate(asset.uri).renderAsync();
-        candidateUri = (await image.saveAsync({ format: SaveFormat.JPEG, compress: 1 })).uri;
-        discardLeaveEvidence(asset.uri);
-        fileName = `${(asset.fileName || "หลักฐานการลา").replace(/\.[^.]+$/, "")}.jpg`;
+        try {
+          candidateUri = await prepareDocument(asset);
+        } finally {
+          discardCached(asset.uri);
+        }
+        fileName = `${(asset.fileName || t("หลักฐานการลา")).replace(/\.[^.]+$/, "")}.jpg`;
       }
       if (new File(candidateUri).size > MAX_EVIDENCE_BYTES) {
-        setError("ไฟล์หลักฐานต้องมีขนาดไม่เกิน 25 MB");
+        setOcrError("ไฟล์หลักฐานต้องมีขนาดไม่เกิน 25 MB");
         return;
       }
-      discardLeaveEvidence(evidence?.uri ?? null);
+      discardCached(evidence?.uri ?? null);
       const uri = candidateUri;
       evidenceUri.current = uri;
       setEvidence({ uri, fileName });
+      setChanging(false);
+      setError(null);
+      setWarnings([]);
+      setWrongName(false);
+      const previousReason = autoReason.current;
+      autoReason.current = "";
+      setReason(current => current === previousReason ? "" : current);
       setDocumentDetails({ ...EMPTY_DOCUMENT_DETAILS });
       candidateUri = null;
       setOcrText(null);
       setOcrError(null);
       if (sessionId) await autoReadEvidence(sessionId, uri);
     } catch {
-      setError("เปิดหลักฐานไม่ได้ กรุณาลองใหม่หรือเลือกวิธีแนบไฟล์อื่น");
+      setOcrError("เปิดหลักฐานไม่ได้ กรุณาลองใหม่หรือเลือกวิธีแนบไฟล์อื่น");
     } finally {
-      discardLeaveEvidence(candidateUri);
+      discardCached(candidateUri);
       setBusy(false);
     }
   }
 
   async function readEvidence() {
     if (busy || reading) return;
-    if (!sessionId || !evidence) {
-      setError("กรุณาเลือกคาบและหลักฐานก่อนอ่านร่าง");
-      return;
-    }
+    if (!sessionId || !evidence) return;
     setBusy(true);
-    setError(null);
+    setOcrError(null);
     try {
       await autoReadEvidence(sessionId, evidence.uri);
     } finally {
@@ -189,71 +231,103 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
     }
   }
 
+  function clearForm(uri: string) {
+    discardCached(uri);
+    evidenceUri.current = null;
+    autoReason.current = "";
+    setEvidence(null);
+    setChanging(false);
+    setWarnings([]);
+    setWrongName(false);
+    setOcrText(null);
+    setReason("");
+    setDocumentDetails({ ...EMPTY_DOCUMENT_DETAILS });
+    setSessionIds([]);
+    setCourseId(null);
+    setOcrError(null);
+    setSent(true);
+    onClose();
+  }
+
   async function submit() {
-    if (busy || reading) return;
+    if (busy || reading || wrongName) return;
     if (!sessionId) {
       setError("กรุณาเลือกคาบที่ต้องการลา");
-      return;
-    }
-    if (!reason.trim()) {
-      setError("กรุณาระบุเหตุผลการลา");
       return;
     }
     if (!evidence) {
       setError("กรุณาเลือกหลักฐานการลา");
       return;
     }
+    if (!reason.trim()) {
+      setError("กรุณาระบุเหตุผลการลา");
+      return;
+    }
+    const details = normalizeDocumentDates(documentDetails);
+    if (!details.ok) {
+      setError(details.message);
+      return;
+    }
     setBusy(true);
     setSubmitting(true);
     setError(null);
+    setSent(false);
     try {
-      await submitLeave(sessionIds, reason.trim(), evidence.uri, documentDetails);
-      discardLeaveEvidence(evidence.uri);
-      evidenceUri.current = null;
-      setEvidence(null);
-      setOcrText(null);
-      setReason("");
-      setDocumentDetails({ ...EMPTY_DOCUMENT_DETAILS });
-      setSessionIds([]);
-      setCourseId(null);
-      setOcrError(null);
-      await load();
+      await submitLeave(sessionIds, reason.trim(), evidence.uri, details.value);
+      clearForm(evidence.uri);
+      // ส่งสำเร็จแล้ว โหลดรายการใหม่ไม่ได้ไม่ใช่การส่งล้มเหลว
+      await load().catch((e: unknown) => setLoadError(e instanceof Error ? e.message : "โหลดระบบลาไม่สำเร็จ"));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "ส่งคำขอลาไม่สำเร็จ");
+      // เน็ตหลุดระหว่างรอคำตอบ หรือมีคำขอเดิมอยู่แล้ว ดูจากรายการจริงว่าส่งถึงหรือยัง
+      const lost = e instanceof ApiError && e.code === "NETWORK";
+      const latest = lost || (e instanceof ApiError && e.status === 409) ? await load().catch(() => null) : null;
+      if (lost && latest && coversSessions(latest, sessionIds)) clearForm(evidence.uri);
+      else setError(e instanceof Error ? e.message : "ส่งคำขอลาไม่สำเร็จ");
     } finally {
       setSubmitting(false);
       setBusy(false);
     }
   }
 
+  const waited = useWaited(sessions === null || requests === null);
   if (sessions === null || requests === null) {
     return (
-      <View style={styles.center}>
+      <View style={styles.root}><ScrollView contentContainerStyle={styles.container}>
+        <Band><Text accessibilityRole="header" style={styles.title}>{t("การลา")}</Text></Band>
         {loadError ? <>
-          <Text accessibilityRole="alert" style={styles.error}>{loadError}</Text>
+          <Text accessibilityRole="alert" style={styles.error}>{t(loadError)}</Text>
           <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => {
             setLoadError(null);
             void load().catch((cause: unknown) => setLoadError(cause instanceof Error ? cause.message : "โหลดระบบลาไม่สำเร็จ"));
-          }}><Text>ลองใหม่</Text></Pressable>
-        </> : <ActivityIndicator color={colors.action} />}
-        {onBack && <Pressable style={styles.secondary} onPress={onBack}>
-          <Text>กลับหน้าบัญชี</Text>
-        </Pressable>}
-      </View>
+          }}><Text>{t("ลองใหม่")}</Text></Pressable>
+        </> : <>
+          <View accessible accessibilityRole="button" accessibilityState={{ disabled: true }} style={[styles.primary, styles.disabled]}><Text style={styles.primaryText}>{t("ยื่นคำขอลา")}</Text></View>
+          <LeaveRequestsSkeleton />
+        </>}
+      </ScrollView></View>
     );
   }
 
+  const describeSession = (session: LeaveSession, withCourse = true) => [
+    withCourse && session.courseCode,
+    session.kind === "exam" && t("สอบ"),
+    t(sessionDay(session)),
+    sessionHours(session),
+    session.roomName && t(roomLabel(session.roomName)),
+    session.title,
+  ].filter(Boolean).join(" · ");
+
+  const canRequest = availableSessions.length > 0;
   return (
-    <ScrollView
-      automaticallyAdjustKeyboardInsets
+    <View style={styles.root}><Scene shown={!writing} from={from}><ScrollView
       contentContainerStyle={styles.container}
-      keyboardShouldPersistTaps="handled"
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
           tintColor={colors.action}
           onRefresh={() => {
             setRefreshing(true);
+            expireResponses();
             load()
               .catch((e: unknown) =>
                 setLoadError(e instanceof Error ? e.message : "โหลดระบบลาไม่สำเร็จ"),
@@ -263,215 +337,177 @@ export function LeaveScreen({ onBack, active = true, focusTick = 0 }: Props) {
         />
       }
     >
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.title}>ยื่นคำขอลา</Text>
-          <Text style={styles.help}>เลือกคาบได้หลายวันและแนบหลักฐานครั้งเดียว</Text>
-        </View>
-        {onBack && <Pressable style={styles.secondary} onPress={onBack}>
-          <Text>กลับ</Text>
-        </Pressable>}
-      </View>
-      {loadError && <Text style={styles.error}>{loadError}</Text>}
-      {error && <Text style={styles.error}>{error}</Text>}
+      <Band><Text accessibilityRole="header" style={styles.title}>{t("การลา")}</Text></Band>
+      {loadError && <Text style={styles.error}>{t(loadError)}</Text>}
+      {sent && <Reveal><Text accessibilityLiveRegion="polite" style={styles.sent}>{t("ส่งคำขอลาแล้ว")}</Text></Reveal>}
+      <Pressable style={styles.primary} disabled={!canRequest} onPress={() => { setSent(false); onWrite(); }}>
+        <Text style={styles.primaryText}>{t(drafted ? "กรอกคำขอลาต่อ" : "ยื่นคำขอลา")}</Text>
+      </Pressable>
+      {!canRequest && <Text style={styles.help}>{t("ไม่มีคาบที่ยื่นลาได้")}</Text>}
+
+      <Arrived waited={waited}><LeaveRequests requests={requests} /></Arrived>
+    </ScrollView></Scene>
+    {writing && <Scene shown from={from}><ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <Band><View>
+        <Text accessibilityRole="header" style={styles.title}>{t("ยื่นคำขอลา")}</Text>
+        <Text style={styles.onBand}>{t("เลือกคาบได้หลายวันและแนบหลักฐานครั้งเดียว")}</Text>
+      </View></Band>
+      {loadError && <Text style={styles.error}>{t(loadError)}</Text>}
 
       <View style={styles.card}>
-        {availableSessions.length === 0 ? <Text style={styles.help}>ไม่มีคาบที่ยื่นลาได้</Text> : <>
-          <SelectField label="รายวิชา" placeholder="เลือกรายวิชาที่ต้องการลา" value={courseId}
+        <Text accessibilityRole="header" style={styles.heading}>{t("คาบที่ต้องการลา")}</Text>
+        {selectedSessions.length > 0 && <View style={styles.chosen}>{selectedSessions.map(session => (
+          <Reveal key={session.id} style={styles.session}>
+            <View style={styles.sessionText}>
+              <Text style={styles.sessionName}>{session.courseName}</Text>
+              <Text style={styles.sessionWhen}>{describeSession(session)}</Text>
+            </View>
+            <Pressable
+              bare
+              style={styles.remove}
+              disabled={busy || reading}
+              accessibilityLabel={t(`นำคาบออก ${formatLeaveSession(session)}`)}
+              onPress={() => setSessionIds(current => current.filter(id => id !== session.id))}
+            ><AppIcon name="close" size={18} color={colors.muted} /></Pressable>
+          </Reveal>
+        ))}</View>}
+        {availableSessions.length === 0 ? <Text style={styles.help}>{t("ไม่มีคาบที่ยื่นลาได้")}</Text> : <>
+          <SelectField label={t("รายวิชา")} placeholder={t("เลือกรายวิชาที่ต้องการลา")} value={courseId}
             options={courses} disabled={busy}
             onChange={setCourseId} />
-          <SelectField key={courseId ?? 'no-course'} label="เพิ่มคาบที่ต้องการลา" placeholder={courseId ? 'เลือกวันและคาบเรียน' : 'เลือกรายวิชาก่อน'}
-            value={null} options={courseSessions.map(session => ({ value: session.id,
-              label: `${session.kind === 'exam' ? 'สอบ · ' : ''}${formatLeaveSession(session).split('\n').slice(1).join('\n')}${session.title ? ` · ${session.title}` : ''}`,
-            }))} onChange={(value) => {
-              if (!value || sessionIds.length >= 30 || sessionIds.includes(value)) return;
+          {courseId && <Reveal key={courseId}><SelectField label={t(selectedSessions.length ? "เพิ่มคาบอื่น" : "วันและคาบเรียน")}
+            placeholder={t(sessionIds.length >= MAX_SESSIONS ? `เลือกได้สูงสุด ${MAX_SESSIONS} คาบ` : courseSessions.length ? "เลือกวันและคาบเรียน" : "เลือกครบทุกคาบของวิชานี้แล้ว")}
+            value={null} options={courseSessions.map(session => ({ value: session.id, label: describeSession(session, false) }))}
+            onChange={(value) => {
+              if (sessionIds.length >= MAX_SESSIONS || sessionIds.includes(value)) return;
+              setSent(false);
+              setError(null);
               setSessionIds(current => [...current, value]);
-              if (!sessionId && evidence && !reason.trim() && !reading) {
+              if (!sessionId && evidence && (ocrText === null || !reason.trim()) && !reading) {
                 setBusy(true);
                 void autoReadEvidence(value, evidence.uri).finally(() => setBusy(false));
               }
-            }} disabled={busy || !courseId || !courseSessions.length || sessionIds.length >= 30} />
+            }} disabled={busy || !courseSessions.length || sessionIds.length >= MAX_SESSIONS} /></Reveal>}
         </>}
+      </View>
 
-        {selectedSessions.map(session => (
-          <Pressable
-            key={session.id}
-            style={styles.secondary}
-            disabled={busy || reading}
-            accessibilityRole="button"
-            accessibilityLabel={`นำคาบออก ${formatLeaveSession(session)}`}
-            onPress={() => setSessionIds(current => current.filter(id => id !== session.id))}
-          >
-            <Text>{formatLeaveSession(session)} · นำออก</Text>
+      <View style={styles.card}>
+        <View>
+          <Text accessibilityRole="header" style={styles.heading}>{t("หลักฐานการลา")}</Text>
+          <Text style={styles.help}>{t("PDF, JPG หรือ PNG ไม่เกิน 25 MB")}</Text>
+        </View>
+        {evidence && <Reveal key={evidence.uri} style={styles.file}>
+          <AppIcon name={/\.pdf$/i.test(evidence.fileName) ? "file" : "image"} size={22} />
+          <Text accessibilityLiveRegion="polite" numberOfLines={2} style={styles.fileName}>{evidence.fileName}</Text>
+          <Pressable bare style={styles.change} disabled={busy || reading} onPress={() => setChanging(!changing)}>
+            <Text style={styles.changeText}>{t(changing ? "ยกเลิก" : "เปลี่ยน")}</Text>
           </Pressable>
-        ))}
-
-        <SelectField
-          label="แนบหลักฐานการลา"
-          placeholder="เลือกวิธีแนบหลักฐาน"
-          value={null}
-          options={[
-            { value: "camera", label: "ถ่ายรูป" },
-            { value: "photos", label: "เลือกจากคลังภาพ" },
-            { value: "files", label: "เลือกไฟล์ PDF / รูปภาพ" },
-          ]}
-          onChange={(source) => {
-            if (source === "camera" || source === "photos" || source === "files") {
-              void pickEvidence(source);
-            }
-          }}
-          disabled={busy || reading}
-        />
-        {evidence && <Text accessibilityLiveRegion="polite">ไฟล์ที่เลือก: {evidence.fileName}</Text>}
-        <Text style={styles.help}>รองรับ PDF, JPG และ PNG ขนาดไม่เกิน 25 MB · แนบได้ครั้งละ 1 ไฟล์</Text>
-        {reading ? (
-          <View style={styles.readingStatus}>
-            <ActivityIndicator color={colors.action} />
-            <Text style={styles.readingText}>กำลังอ่านข้อความจากหลักฐานอัตโนมัติ...</Text>
-          </View>
-        ) : (
-          <Pressable
-            style={styles.secondary}
-            onPress={readEvidence}
-            disabled={busy || !sessionId || !evidence}
-          >
-            <Text>{ocrText !== null ? "อ่านหลักฐานช่วยกรอกเหตุผลอีกครั้ง" : "อ่านหลักฐานช่วยกรอกเหตุผล"}</Text>
+        </Reveal>}
+        {(!evidence || changing) && <View style={styles.sources}>{SOURCES.map(([source, icon, label]) => (
+          <Pressable key={source} style={styles.source} disabled={busy || reading} onPress={() => void pickEvidence(source)}>
+            <AppIcon name={icon} size={24} color={busy || reading ? colors.muted : colors.action} />
+            <Text style={styles.sourceText}>{t(label)}</Text>
           </Pressable>
-        )}
-        {ocrError && <Text accessibilityRole="alert" style={styles.error}>{ocrError}</Text>}
-        {ocrText !== null && (
-          <View accessibilityLiveRegion="polite">
-            <Text style={styles.help}>
-              {ocrText ? "ระบบแยกข้อมูลที่อ่านพบลงฟอร์มร่างแล้ว ตรวจสอบและแก้ไขก่อนส่ง" : "ไม่พบข้อความ กรุณากรอกข้อมูลเอง"}
-            </Text>
-          </View>
-        )}
-        <Text style={styles.help}>
-          OCR เป็นข้อมูลร่าง ไม่รับรองความแท้ของหลักฐาน
-          การอ่านร่างยังไม่ส่งคำขอลา
-        </Text>
+        ))}</View>}
+        {reading && <View accessibilityLiveRegion="polite" style={styles.readingStatus}>
+          <ActivityIndicator color={colors.action} />
+          <Text style={styles.readingText}>{t("กำลังอ่านหลักฐาน…")}</Text>
+        </View>}
+        {ocrError && <Text accessibilityRole="alert" style={styles.error}>{t(ocrError)}</Text>}
+        {!reading && warnings.map((warning) => <Text key={warning} accessibilityRole="alert" style={styles.error}>{t(warning)}</Text>)}
+        {evidence && !reading && !wrongName && <>
+          {!sessionId ? <Text style={styles.help}>{t("เลือกคาบที่ต้องการลาก่อน แล้วระบบจะช่วยกรอกข้อมูลจากหลักฐานให้")}</Text>
+            : ocrText !== null && <Text accessibilityLiveRegion="polite" style={styles.help}>{t(ocrText ? "กรอกข้อมูลจากหลักฐานให้แล้ว ตรวจอีกครั้งก่อนส่ง" : "ไม่พบข้อความ กรุณากรอกข้อมูลเอง")}</Text>}
+          {sessionId && !ocrText && <Pressable bare style={styles.again} disabled={busy} onPress={readEvidence}><Text style={styles.changeText}>{t("อ่านหลักฐานอีกครั้ง")}</Text></Pressable>}
+        </>}
+      </View>
 
-
-        <Text style={styles.heading}>ระบุเหตุผล</Text>
+      <View style={styles.card}>
+        <Text accessibilityRole="header" style={styles.heading}>{t("เหตุผลการลา")}</Text>
         <TextInput
-          accessibilityLabel="เหตุผลการลา"
+          accessibilityLabel={t("เหตุผลการลา")}
           multiline
           maxLength={1000}
           value={reason}
-          onChangeText={setReason}
+          onChangeText={(value) => { setReason(value); setError(null); }}
           editable={!busy}
-          placeholder="เช่น มีไข้สูง แพทย์ให้พักรักษาตัว"
+          placeholder={t("เช่น มีไข้สูง แพทย์ให้พักรักษาตัว")}
           style={styles.input}
         />
+      </View>
 
-        <Text style={styles.heading}>ข้อมูลร่างจากหลักฐาน</Text>
-        <Text style={styles.help}>ตรวจแก้ก่อนส่ง ช่องที่อ่านไม่พบเว้นว่างได้ วันที่เหล่านี้ไม่เปลี่ยนคาบเรียนที่เลือก</Text>
-        {DOCUMENT_FIELDS.map(([key, label]) => (
-          <View key={key}>
-            <Text>{label}</Text>
-            <TextInput accessibilityLabel={label} value={documentDetails[key]}
-              maxLength={key === 'facility' ? 200 : 10} editable={!busy && !reading}
-              placeholder={key === 'facility' ? 'ชื่อสถานพยาบาล (ถ้ามี)' : 'YYYY-MM-DD เช่น 2026-11-08'}
-              onChangeText={value => setDocumentDetails(current => ({ ...current, [key]: value }))}
-              style={styles.input} />
-          </View>
-        ))}
+      {/* ยังไม่ได้อ่านหลักฐานก็ยังไม่ต้องกรอก */}
+      {evidence && sessionId && !reading && !wrongName && <Reveal key={`${evidence.uri}-details`} style={styles.card}>
+        <View>
+          <Text accessibilityRole="header" style={styles.heading}>{t("ข้อมูลในหลักฐาน")}</Text>
+          <Text style={styles.help}>{t("ไม่มีในหลักฐาน เว้นว่างได้")}</Text>
+        </View>
+        <LeaveDocumentFields value={documentDetails} disabled={busy} onChange={setDocumentDetails} />
+      </Reveal>}
 
+      <View style={styles.finish}>
+        {error && <Reveal key={error}><Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text></Reveal>}
+        {wrongName && !reading && <Text style={styles.help}>{t("ส่งไม่ได้ เพราะชื่อในหลักฐานไม่ตรงกับบัญชี กรุณาแนบไฟล์ใหม่")}</Text>}
         <Pressable
-          style={[styles.primary, (busy || reading) && styles.disabled]}
+          style={[styles.primary, (busy || reading || wrongName) && styles.disabled]}
           onPress={submit}
-          disabled={busy || reading || availableSessions.length === 0}
+          disabled={busy || reading || wrongName || availableSessions.length === 0}
         >
           {submitting ? (
             <ActivityIndicator color={colors.ink} />
           ) : (
-            <Text style={styles.primaryText}>ส่งคำขอลา</Text>
+            <Text style={styles.primaryText}>{t("ส่งคำขอลา")}</Text>
           )}
         </Pressable>
       </View>
 
-      <Text style={styles.heading}>คำขอลาของฉัน</Text>
-      {requests.length === 0 ? (
-        <Text style={styles.help}>ยังไม่มีคำขอลา</Text>
-      ) : (
-        requests.map((request) => (
-          <View key={request.id} style={styles.card}>
-            <View style={styles.requestHeader}>
-              <Text style={styles.requestTitle}>
-                {request.session.courseCode}
-              </Text>
-              <Text style={styles.status}>
-                {LEAVE_STATUS_LABEL[request.status]}
-              </Text>
-            </View>
-            <Text>{formatLeaveSession(request.session)}</Text>
-            <Text>เหตุผล: {request.reason}</Text>
-            {DOCUMENT_FIELDS.map(([key, label]) => request.documentDetails?.[key] ? (
-              <Text key={key}>{label}: {request.documentDetails[key]}</Text>
-            ) : null)}
-            <Text style={styles.help}>
-              OCR: {OCR_STATUS_LABEL[request.ocrStatus]}
-            </Text>
-            {request.reviewNote && (
-              <Text>หมายเหตุจากอาจารย์: {request.reviewNote}</Text>
-            )}
-          </View>
-        ))
-      )}
-    </ScrollView>
+    </ScrollView></Scene>}</View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flexGrow: 1, width: "100%", maxWidth: 800, alignSelf: "center", padding: 24, gap: 16, backgroundColor: workspace.background },
-  center: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 24,
-    gap: 12,
-  },
-  header: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-  },
+const useStyles = themed(({ workspace, typography, colors, cardSurface }) => StyleSheet.create({
+  root: { flex: 1 },
+  container: { flexGrow: 1, width: "100%", maxWidth: 800, alignSelf: "center", paddingTop: 18, paddingBottom: 24, gap: 16, backgroundColor: workspace.background },
   title: { ...typography.pageTitle },
-  heading: { fontSize: 17, fontWeight: "500", marginTop: 12, color: colors.identity },
-  help: { color: colors.muted, lineHeight: 20 },
+  heading: { fontSize: 17, lineHeight: 27, fontWeight: "600" },
+  onBand: { fontSize: 14, lineHeight: 22, color: workspace.onBand },
+  help: { fontSize: 14, lineHeight: 22, color: colors.muted },
   error: {
     color: colors.danger,
     backgroundColor: colors.dangerBg,
     padding: 12,
     borderRadius: 12,
   },
+  sent: { color: colors.success, backgroundColor: colors.successBg, padding: 12, borderRadius: 12 },
   card: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 16,
-    padding: 20,
+    ...cardSurface,
+    padding: 16,
     gap: 14,
   },
-  input: {
-    color: colors.ink, backgroundColor: colors.surface,
-    minHeight: 90,
-    borderWidth: 1,
-    borderColor: colors.outline,
-    borderRadius: 12,
-    padding: 12,
-    textAlignVertical: "top",
-  },
+  finish: { gap: 12 },
+  chosen: { gap: 8 },
+  session: { flexDirection: "row", alignItems: "center", paddingLeft: 14, borderRadius: 12, backgroundColor: colors.selected },
+  sessionText: { flex: 1, minWidth: 0, paddingVertical: 10 },
+  sessionName: { fontSize: 15, lineHeight: 24, fontWeight: "500", color: colors.onSelected },
+  sessionWhen: { fontSize: 14, lineHeight: 22, color: colors.muted },
+  remove: { width: 48, minHeight: 48, alignItems: "center", justifyContent: "center" },
+  sources: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  source: { flexGrow: 1, flexBasis: 80, minHeight: 80, alignItems: "center", justifyContent: "center", gap: 6, padding: 8, borderWidth: 1, borderColor: colors.outline, borderRadius: 12, backgroundColor: colors.surface },
+  sourceText: { fontSize: 14, lineHeight: 22, fontWeight: "500", textAlign: "center" },
+  file: { flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 14, borderRadius: 12, backgroundColor: colors.selected },
+  fileName: { flex: 1, minWidth: 0, paddingVertical: 10, fontSize: 15, lineHeight: 24 },
+  change: { minHeight: 48, justifyContent: "center", paddingHorizontal: 14 },
+  changeText: { fontSize: 14, lineHeight: 22, fontWeight: "500", color: colors.action },
+  again: { alignSelf: "flex-start", justifyContent: "center" },
+  input: { minHeight: 96, borderWidth: 1, borderColor: colors.outline, padding: 12, textAlignVertical: "top" },
   primary: {
     minHeight: 48, justifyContent: "center",
-    backgroundColor: colors.actionFill,
+    backgroundColor: colors.fill,
     borderRadius: 12,
     padding: 14,
     alignItems: "center",
   },
-  primaryText: { color: colors.ink, fontSize: 16, fontWeight: "500" },
+  primaryText: { color: colors.onAction, fontSize: 16, fontWeight: "500" },
   secondary: {
     minHeight: 48, justifyContent: "center",
     borderWidth: 1,
@@ -482,30 +518,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   disabled: { opacity: 0.5 },
-  requestHeader: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 8,
-  },
-  requestTitle: { fontSize: 16, fontWeight: "600" },
-  status: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 999,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-  },
   readingStatus: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
     gap: 8,
-    paddingVertical: 12,
   },
   readingText: {
     color: colors.action,
     fontWeight: "500",
   },
-});
+}));

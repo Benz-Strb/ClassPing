@@ -23,13 +23,15 @@ import {
 import type { CameraKind, Recording } from "@/lib/types";
 import { CameraFeed } from "./camera-feed";
 import { CctvTimeline } from "./cctv-timeline";
+import { Select } from "./controls";
+import { useT } from "@/lib/i18n";
 
 const LABEL: Record<CameraKind, string> = {
   front: "กล้องหน้าห้อง",
   door: "กล้องประตู",
 };
 const SHORT: Record<CameraKind, string> = { front: "หน้าห้อง", door: "ประตู" };
-const COLOR: Record<CameraKind, string> = { front: "#3b82f6", door: "#14b8a6" };
+const COLOR: Record<CameraKind, string> = { front: "#7fb2e0", door: "#dfab5c" };
 const SPEEDS = [1, 2, 4, 8, 16];
 const TICK_MS = 250;
 // ระหว่างคาบไฟล์อัดยาวขึ้นเรื่อย ๆ ดึงรายการช่วงใหม่ทุกเท่านี้
@@ -66,6 +68,7 @@ export function CctvPlayer({
   // วางทับภาพกล้องหน้าห้องตอนดูสด เช่นกรอบหน้า
   frontOverlay?: ReactNode;
 }) {
+  const tr = useT();
   const router = useRouter();
   const [now, setNow] = useState(() => Date.now());
   const ended = now >= endsAt;
@@ -84,6 +87,8 @@ export function CctvPlayer({
   const [stalls, setStalls] = useState<CameraKind[]>([]);
   const [seekId, setSeekId] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
+  // แยกจาก message โหลดรอบถัดไปสำเร็จแล้วต้องหายเอง
+  const [spansError, setSpansError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const shown = single && cameras.includes(single) ? [single] : cameras;
@@ -105,8 +110,9 @@ export function CctvPlayer({
         ),
       );
       setSpans(Object.fromEntries(lists));
+      setSpansError(null);
     } catch (e) {
-      setMessage(await handleApiError(e, router));
+      setSpansError(await handleApiError(e, router));
     }
   }, [cameras, sessionId, router]);
 
@@ -263,12 +269,10 @@ export function CctvPlayer({
         link.href = `${API_URL}${url}`;
         link.click();
       }
-      setMessage(
-        `กำลังดาวน์โหลด ${targets.map(({ camera, span }) => `${LABEL[camera]} ${spanText(span)}`).join(", ")}` +
-          (targets.length > 1
-            ? " · ถ้าเบราว์เซอร์ถามว่าให้ดาวน์โหลดหลายไฟล์ไหม กดอนุญาต"
-            : ""),
-      );
+      const list = targets.map(({ camera, span }) => `${LABEL[camera]} ${spanText(span)}`).join(", ");
+      setMessage(targets.length > 1
+        ? `กำลังดาวน์โหลด ${list} ถ้าเบราว์เซอร์ถามว่าให้ดาวน์โหลดหลายไฟล์ไหม กดอนุญาต`
+        : `กำลังดาวน์โหลด ${list}`);
     } catch (e) {
       setMessage(await handleApiError(e, router));
     } finally {
@@ -293,18 +297,18 @@ export function CctvPlayer({
   const live = mode === "live" && drag === null;
   const showing = drag ?? at;
   const badge =
-    drag !== null
+    tr(drag !== null
       ? "กำลังกรอ"
       : playing
         ? `ย้อนหลัง ${speed}x`
-        : "หยุดชั่วคราว";
+        : "หยุดชั่วคราว");
   const button =
-    "inline-flex min-h-8 items-center gap-1.5 rounded-md border border-[#2c3446] bg-[#1b2130] px-2.5 text-sm text-gray-100 hover:border-[#4a556d] disabled:cursor-not-allowed disabled:opacity-45";
+    "inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#2b4056] bg-[#182838] px-2.5 text-sm text-gray-100 hover:border-[#54708c] disabled:cursor-not-allowed disabled:opacity-45";
 
   return (
     <section
-      className="cctv-player overflow-hidden rounded-xl bg-[#11151c] text-gray-100 outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-      aria-label="ตัวเล่นกล้อง"
+      className="cctv-player overflow-hidden rounded-[18px] bg-[#101b27] text-gray-100 outline-none focus-visible:ring-2 focus-visible:ring-cp-present"
+      aria-label={tr("ตัวเล่นกล้อง")}
       tabIndex={0}
       onKeyDown={onKey}
     >
@@ -319,7 +323,7 @@ export function CctvPlayer({
               key={camera}
               sessionId={sessionId}
               camera={camera}
-              label={LABEL[camera]}
+              label={tr(LABEL[camera])}
               // ระหว่างลากแถบ ภาพเปลี่ยนตามตำแหน่งที่ลากแบบ YouTube ปล่อยแล้วค่อยเล่นต่อ
               live={live}
               t={showing}
@@ -361,11 +365,10 @@ export function CctvPlayer({
               <path d="M3 1.5v11l9-5.5z" />
             </svg>
           )}
-          {live || playing ? "หยุด" : "เล่น"}
+          {tr(live || playing ? "หยุด" : "เล่น")}
         </button>
-        <select
-          aria-label="ความเร็ว"
-          className={button}
+        <Select
+          aria-label={tr("ความเร็ว")}
           value={live ? 1 : speed}
           disabled={live}
           onChange={(e) => setSpeed(Number(e.target.value))}
@@ -375,21 +378,21 @@ export function CctvPlayer({
               {s}x
             </option>
           ))}
-        </select>
-        <span className="font-mono text-[15px] font-semibold tabular-nums">
+        </Select>
+        <span className="text-[15px] font-semibold tabular-nums">
           {clock(showing)}
         </span>
         {!live && !ended && (
           <span className="text-sm text-gray-400">
-            {behindText(Math.max(0, now - showing))}
+            {tr(behindText(Math.max(0, now - showing)))}
           </span>
         )}
         <span className="flex-1" />
         {cameras.length > 1 && (
           <span
-            className="inline-flex overflow-hidden rounded-md border border-[#2c3446]"
+            className="inline-flex overflow-hidden rounded-xl border border-[#2b4056]"
             role="group"
-            aria-label="รูปแบบหน้าจอ"
+            aria-label={tr("รูปแบบหน้าจอ")}
           >
             {[null, ...cameras].map((c) => (
               <button
@@ -397,17 +400,16 @@ export function CctvPlayer({
                 type="button"
                 aria-pressed={single === c}
                 onClick={() => setSingle(c)}
-                className={`min-h-8 px-2.5 text-sm ${single === c ? "bg-[#2c3446] text-gray-100" : "bg-[#1b2130] text-gray-400"}`}
+                className={`min-h-10 rounded-none px-3 text-sm ${single === c ? "bg-[#2b4056] text-gray-100" : "bg-[#182838] text-gray-400"}`}
               >
-                {c ? SHORT[c] : `${cameras.length} จอ`}
+                {c ? tr(SHORT[c]) : tr(`${cameras.length} จอ`)}
               </button>
             ))}
           </span>
         )}
         {canDownload && (
-          <select
-            aria-label="ดาวน์โหลดวิดีโอ เลือกกล้อง"
-            className={button}
+          <Select
+            aria-label={tr("ดาวน์โหลดวิดีโอ เลือกกล้อง")}
             value=""
             disabled={busy}
             onChange={(e) =>
@@ -415,13 +417,13 @@ export function CctvPlayer({
             }
           >
             <option value="" disabled hidden>
-              ดาวน์โหลด
+              {tr("ดาวน์โหลด")}
             </option>
             {cameras.map((camera) => {
               const span = downloadSpan(camera);
               return (
                 <option key={camera} value={camera} disabled={!span}>
-                  {LABEL[camera]} {span ? spanText(span) : "(ไม่มีภาพตรงนี้)"}
+                  {tr(LABEL[camera])} {span ? spanText(span) : tr("(ไม่มีภาพตรงนี้)")}
                 </option>
               );
             })}
@@ -430,10 +432,10 @@ export function CctvPlayer({
                 value="all"
                 disabled={!cameras.some((c) => downloadSpan(c))}
               >
-                ทั้ง {cameras.length} กล้อง (แยกไฟล์)
+                {tr(`ทั้ง ${cameras.length} กล้อง (แยกไฟล์)`)}
               </option>
             )}
-          </select>
+          </Select>
         )}
         <button
           type="button"
@@ -443,7 +445,7 @@ export function CctvPlayer({
           className={`${button} ${live ? "!border-red-600 !bg-red-600 !text-white !opacity-100" : ""}`}
         >
           <span className="h-2 w-2 rounded-full bg-current" />
-          {ended ? "คาบจบแล้ว" : live ? "สด" : "กลับไปสด"}
+          {tr(ended ? "คาบจบแล้ว" : live ? "สด" : "กลับไปสด")}
         </button>
       </div>
 
@@ -451,7 +453,7 @@ export function CctvPlayer({
         range={range}
         tracks={cameras.map((c) => ({
           key: c,
-          label: SHORT[c],
+          label: tr(SHORT[c]),
           spans: spans[c] ?? [],
           color: COLOR[c],
         }))}
@@ -466,7 +468,7 @@ export function CctvPlayer({
         className="m-0 min-h-5 px-3 pb-2.5 text-sm text-gray-400"
         aria-live="polite"
       >
-        {message}
+        {tr(message ?? spansError ?? "")}
       </p>
     </section>
   );

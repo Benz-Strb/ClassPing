@@ -1,7 +1,8 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { checkLeaveDocument, checkLeaveName, NAME_MISSING, nameMismatchMessage, readDocumentName } from './leave-check.js';
 import { documentDetailsSchema, extractLeaveDraft } from './leave-draft.js';
 import { parseBody } from '../common/validate.js';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { AppError } from '../common/app-error.js';
 import { looksLike } from '../common/image-type.js';
 import { LeaveOcrClient } from './leave-ocr.client.js';
@@ -48,8 +49,20 @@ export function extractLeaveReason(text: string): string {
   return extractLeaveDraft(text).reason;
 }
 
+// PDF หลายหน้าใช้เวลานาน และ fetch ของ Node รอหัวคำตอบได้ไม่เกิน 5 นาที
+const BACKGROUND_OCR_MS = 290_000;
+// แอปรอผลส่งไม่เกิน 120 วิ เผื่อเวลาอัปโหลดไฟล์ไว้
+const SUBMIT_OCR_MS = 90_000;
+// ข้อความที่อ่านจากไฟล์เดิมตอนอ่านร่าง ใช้ตรวจชื่อตอนส่งโดยไม่ต้องอ่านซ้ำ
+const READ_KEEP_MS = 60 * 60_000;
+const READ_KEEP_MAX = 200;
+
 @Injectable()
 export class LeaveService {
+  private ocrQueue: Promise<void> = Promise.resolve();
+  private readonly logger = new Logger(LeaveService.name);
+  private readonly reads = new Map<string, { text: string; at: number }>();
+
   constructor(
     @Inject(LEAVE_REPO) private readonly repo: LeaveRepo,
     private readonly ocr: LeaveOcrClient,
@@ -98,12 +111,47 @@ export class LeaveService {
       evidence.buffer,
       evidence.mimetype,
     );
-    const text = ocr.lines
-      .map((line) => line.text)
-      .join('\n')
-      .trim();
-    await writeOcrTextLog(user, 'ใบลา', ocr.lines.map((line) => line.text).join('\n'));
-    return { text, ...extractLeaveDraft(text) };
+    const raw = ocr.lines.map((line) => line.text).join('\n');
+    const text = raw.trim();
+    this.keepRead(user, evidence, raw);
+    await writeOcrTextLog(user, 'ใบลา', raw);
+    const nameCheck = checkLeaveName(text, user);
+    return {
+      text,
+      ...extractLeaveDraft(text),
+      nameCheck,
+      documentName: readDocumentName(text),
+      warnings: checkLeaveDocument(text, user)
+        .map((warning) => (warning === NAME_MISSING ? nameMismatchMessage(text, user) : warning)),
+    };
+  }
+
+  private readKey(user: AppUser, evidence: LeaveEvidence) {
+    return `${user.id}:${createHash('sha256').update(evidence.buffer).digest('hex')}`;
+  }
+
+  private keepRead(user: AppUser, evidence: LeaveEvidence, text: string) {
+    const now = Date.now();
+    for (const [key, read] of this.reads) if (now - read.at > READ_KEEP_MS) this.reads.delete(key);
+    const key = this.readKey(user, evidence);
+    this.reads.delete(key);
+    this.reads.set(key, { text, at: now });
+    if (this.reads.size > READ_KEEP_MAX) this.reads.delete(this.reads.keys().next().value!);
+  }
+
+  // ข้อความในหลักฐานที่จะส่ง อ่านไม่ได้ตอนนี้คืน null
+  private async evidenceText(user: AppUser, evidence: LeaveEvidence): Promise<string | null> {
+    const kept = this.reads.get(this.readKey(user, evidence));
+    if (kept && Date.now() - kept.at <= READ_KEEP_MS) return kept.text;
+    try {
+      const ocr = await this.ocr.readLeaveDocument(evidence.buffer, evidence.mimetype, '/leave/ocr', SUBMIT_OCR_MS);
+      const text = ocr.lines.map((line) => line.text).join('\n');
+      this.keepRead(user, evidence, text);
+      await writeOcrTextLog(user, 'ใบลา', text);
+      return text;
+    } catch {
+      return null;
+    }
   }
 
   async submit(
@@ -140,6 +188,12 @@ export class LeaveService {
       }
     }
 
+    // ชื่อไม่ตรงส่งไม่ได้ ถ้าตัวอ่านล่มยังให้ส่งได้ แล้วอ่านต่อเบื้องหลังให้อาจารย์เห็นคำเตือน
+    const text = await this.evidenceText(user, evidence);
+    if (text !== null && checkLeaveName(text, user) === 'mismatch')
+      throw new AppError(403, 'LEAVE_NAME_MISMATCH', nameMismatchMessage(text, user));
+    const ocrResult = { ocrText: text ?? '', ocrStatus: text === null ? 'pending' as const : 'completed' as const };
+
     if (sessionIds.length > 1) {
       const path = `${user.id}/${randomUUID()}.${EXTENSIONS[evidence.mimetype]}`;
       await this.repo.uploadEvidence(path, evidence.buffer, evidence.mimetype);
@@ -150,8 +204,6 @@ export class LeaveService {
           sessionIds,
           reason: cleanReason,
           documentDetails: details,
-          ocrText: '',
-          ocrStatus: 'pending',
           path,
           fileName: evidence.originalname,
           mime: evidence.mimetype,
@@ -165,36 +217,25 @@ export class LeaveService {
         throw error;
       }
       const requestIds = requests.map(({ id }) => id);
-      void this.readOcrLater(requestIds, evidence, user);
-      return { id: requestIds[0], requestIds, status: 'pending', ocrStatus: 'pending' };
+      // ฟังก์ชันในฐานสร้างทุกคำขอเป็นรออ่าน ข้อความที่อ่านแล้วต้องเขียนตาม เขียนไม่ได้ให้อ่านใหม่เบื้องหลัง
+      const saved = text !== null && await Promise.all(requestIds.map(id => this.repo.saveOcrResult(id, text, 'completed')))
+        .then(() => true, () => false);
+      this.finishRead(requestIds, evidence, user, saved ? text : null);
+      return { id: requestIds[0], requestIds, status: 'pending', ocrStatus: saved ? 'completed' : 'pending' };
     }
 
+    // อัปโหลดก่อนบันทึก ถ้าเซิร์ฟเวอร์ดับกลางทางจะไม่เหลือคำขอที่ไม่มีหลักฐาน ไฟล์ค้างถูกเก็บกวาดเอง
+    const path = `${user.id}/${randomUUID()}.${EXTENSIONS[evidence.mimetype]}`;
     let request;
     try {
+      await this.repo.uploadEvidence(path, evidence.buffer, evidence.mimetype);
       request = await this.repo.createRequest({
         studentId: user.id,
         sessionId,
         reason: cleanReason,
         documentDetails: details,
-        ocrText: '',
-        ocrStatus: 'pending',
+        ...ocrResult,
       });
-    } catch (error) {
-      if (
-        error instanceof Error &&
-        error.message === 'LEAVE_REQUEST_DUPLICATE'
-      ) {
-        throw new AppError(
-          409,
-          'LEAVE_REQUEST_DUPLICATE',
-          'ส่งคำขอลาสำหรับคาบนี้แล้ว',
-        );
-      }
-      throw error;
-    }
-    const path = `${user.id}/${request.id}-${randomUUID()}.${EXTENSIONS[evidence.mimetype]}`;
-    try {
-      await this.repo.uploadEvidence(path, evidence.buffer, evidence.mimetype);
       await this.repo.createAttachment({
         requestId: request.id,
         path,
@@ -204,18 +245,37 @@ export class LeaveService {
       });
     } catch (error) {
       await this.repo.deleteEvidence(path).catch(() => undefined);
-      await this.repo.deleteRequest(request.id).catch(() => undefined);
+      if (request) await this.repo.deleteRequest(request.id).catch(() => undefined);
+      if (error instanceof Error && error.message === 'LEAVE_REQUEST_DUPLICATE') {
+        throw new AppError(409, 'LEAVE_REQUEST_DUPLICATE', 'ส่งคำขอลาสำหรับคาบนี้แล้ว');
+      }
       throw error;
     }
 
-    // OCR อ่านทั้งใบใช้เวลานาน ไม่ให้นักศึกษารอ อ่านต่อเบื้องหลังแล้วเก็บไว้ให้อาจารย์ดู
-    void this.readOcrLater([request.id], evidence, user);
-    return { id: request.id, status: 'pending', ocrStatus: 'pending' };
+    this.finishRead([request.id], evidence, user, text);
+    return { id: request.id, status: 'pending', ocrStatus: ocrResult.ocrStatus };
   }
 
-  private async readOcrLater(requestIds: string[], evidence: LeaveEvidence, user: AppUser) {
+  // ส่งแล้วไม่ต้องเก็บข้อความไว้อีก ที่ยังอ่านไม่ได้ให้อ่านต่อเบื้องหลัง
+  private finishRead(requestIds: string[], evidence: LeaveEvidence, user: AppUser, text: string | null) {
+    if (text === null) void this.readOcrLater(requestIds, evidence, user);
+    else this.reads.delete(this.readKey(user, evidence));
+  }
+
+  // Typhoon อ่านได้ทีละใบ จึงต่อคิวไว้ที่นี่ เวลารอคิวจะได้ไม่กินเวลาอ่านของใบถัดไป
+  private readOcrLater(requestIds: string[], evidence: LeaveEvidence, user: AppUser) {
+    this.ocrQueue = this.ocrQueue.then(() => this.readOcr(requestIds, evidence, user));
+    return this.ocrQueue;
+  }
+
+  private async readOcr(requestIds: string[], evidence: LeaveEvidence, user: AppUser) {
     try {
-      const ocr = await this.ocr.readLeaveDocument(evidence.buffer, evidence.mimetype);
+      const ocr = await this.ocr.readLeaveDocument(
+        evidence.buffer,
+        evidence.mimetype,
+        '/leave/ocr',
+        BACKGROUND_OCR_MS,
+      );
       await writeOcrTextLog(user, 'ใบลา', ocr.lines.map((line) => line.text).join('\n'));
       const text = ocr.lines.map((line) => line.text).join('\n');
       await Promise.all(requestIds.map(id => this.repo.saveOcrResult(id, text, 'completed')));
@@ -223,6 +283,14 @@ export class LeaveService {
       // OCR เป็นข้อมูลช่วยตรวจ อาจารย์ยังดูรูปหลักฐานเองได้เมื่อบริการล่ม
       await Promise.allSettled(requestIds.map(id => this.repo.saveOcrResult(id, '', 'failed')));
     }
+  }
+
+  // งานอ่านอยู่ในหน่วยความจำ ปิดเซิร์ฟเวอร์กลางคันแล้วจะไม่มีใครมาอ่านต่อ
+  // เรียกตอนเปิดเซิร์ฟเวอร์จาก main.ts อาจารย์จะได้ไม่เห็นว่ากำลังอ่านค้างอยู่ตลอด
+  async failStaleOcr(): Promise<void> {
+    await this.repo.failStaleOcr(new Date()).catch((error: unknown) => {
+      this.logger.warn(`ปรับสถานะใบลาที่อ่านค้างไม่สำเร็จ: ${String(error)}`);
+    });
   }
 
   listSessions(user: AppUser): Promise<LeaveSessionOption[]> {
@@ -282,30 +350,23 @@ export class LeaveService {
     return { id: requestId, status: decision };
   }
 
-  async listStatuses(user: AppUser) {
-    if (user.role !== 'admin') {
-      throw new AppError(403, 'FORBIDDEN', 'ดูภาพรวมสถานะได้เฉพาะผู้ดูแลระบบ');
-    }
-    const statuses = await this.repo.listStatuses();
-    return statuses.map(({ id, status, createdAt, reviewedAt }) => ({ id, status, createdAt, reviewedAt }));
-  }
-
   listMine(user: AppUser): Promise<LeaveRequestView[]> {
     if (user.role !== 'student' || !user.studentId)
       throw new AppError(403, 'STUDENT_ONLY', 'ดูคำขอลาได้เฉพาะบัญชีนักศึกษา');
     return this.repo.listByStudent(user.id);
   }
 
-  listForTeacher(user: AppUser): Promise<LeaveRequestView[]> {
+  async listForTeacher(user: AppUser, status?: 'pending'): Promise<LeaveRequestView[]> {
     if (user.role !== 'teacher') {
       throw new AppError(403, 'FORBIDDEN', 'ดูคิวตรวจคำขอลาได้เฉพาะอาจารย์');
     }
-    return this.repo.listForTeacher(user.id);
+    const requests = await this.repo.listForTeacher(user.id, status);
+    return requests.map((request) => ({ ...request, warnings: checkLeaveDocument(request.ocrText, request.student) }));
   }
 
-  async listPending(user: AppUser): Promise<LeaveRequestView[]> {
-    const requests = await this.listForTeacher(user);
-    return requests.filter((request) => request.status === 'pending');
+  // เว็บถามซ้ำทุกไม่กี่วินาที จึงให้ฐานส่งมาเฉพาะใบที่รอตรวจ
+  listPending(user: AppUser): Promise<LeaveRequestView[]> {
+    return this.listForTeacher(user, 'pending');
   }
 
   async evidenceUrl(

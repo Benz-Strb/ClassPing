@@ -256,3 +256,35 @@ it('hasActiveRequest นับเฉพาะคำขอที่ยังไ�
   expect(calls).toContainEqual(['eq', 'student_id', 'student-user']);
   expect(calls).toContainEqual(['eq', 'session_id', 'session-1']);
 });
+
+it('ใบลาของอาจารย์กรองผ่านวิชาในคำสั่งเดียว และดึงครบเมื่อเกิน 1000 แถว', async () => {
+  const all = Array.from({ length: 1003 }, (_, i) => ({
+    id: `r${i}`,
+    session_id: 's1',
+    student_id: 'u1',
+    reason: 'ป่วย',
+    status: 'pending',
+    created_at: '2026-12-01T00:00:00Z',
+    sessions: { id: 's1', course_id: 'c1', courses: { id: 'c1' }, rooms: null },
+  }));
+  const filters: unknown[][] = [];
+  const q = {
+    select: () => q,
+    eq: (...args: unknown[]) => (filters.push(args), q),
+    order: () => q,
+    range: async (from: number, to: number) => ({ data: all.slice(from, to + 1), error: null }),
+  };
+  const tables: string[] = [];
+  const db = { from: (table: string) => (tables.push(table), q) } as unknown as SupabaseClient;
+
+  const rows = await new SupabaseLeaveRepo(db).listForTeacher('teacher-1');
+  expect(rows).toHaveLength(1003);
+  expect(new Set(rows.map((r) => r.id)).size).toBe(1003);
+  expect(new Set(tables)).toEqual(new Set(['leave_requests']));
+  expect(filters).toContainEqual(['sessions.courses.teacher_id', 'teacher-1']);
+  expect(filters).not.toContainEqual(['status', 'pending']);
+
+  // เว็บถามใบที่รอตรวจบ่อย ต้องกรองตั้งแต่ในฐาน
+  await new SupabaseLeaveRepo(db).listForTeacher('teacher-1', 'pending');
+  expect(filters).toContainEqual(['status', 'pending']);
+});

@@ -136,7 +136,7 @@ export interface LiveTicket {
   session: LiveSession;
 }
 
-// กรอบหน้าล่าสุดจากกล้องเช็คชื่อ box เป็นสัดส่วนของภาพ [ซ้าย, บน, ขวา, ล่าง]
+// กรอบหน้าล่าสุดจากกล้องเช็กชื่อ box เป็นสัดส่วนของภาพ [ซ้าย, บน, ขวา, ล่าง]
 export interface LiveFaces {
   // list = ห้องมีกล้องภาพรวม ไม่มีกรอบ ใช้รายชื่อ recent แทน API เก่าไม่ส่งมา ถือว่า boxes
   mode?: "boxes" | "list";
@@ -150,7 +150,7 @@ export interface LiveFaces {
     name: string | null;
     studentCode: string | null;
   }[];
-  // คนที่กล้องเช็คชื่อเห็นใน 60 วินาทีล่าสุด ล่าสุดก่อน (เฉพาะ mode list)
+  // คนที่กล้องเช็กชื่อเห็นใน 60 วินาทีล่าสุด ล่าสุดก่อน (เฉพาะ mode list)
   recent?: {
     kind: "match" | "review";
     at: string;

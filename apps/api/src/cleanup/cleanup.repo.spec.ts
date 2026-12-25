@@ -69,6 +69,16 @@ describe('SupabaseCleanupRepo.referenced', () => {
     expect([...found]).toEqual([`${SID}/door/x.jpg`]);
   });
 
+  it('หลักฐานใบลาเช็กจาก storage_path ของไฟล์แนบ', async () => {
+    const { db, tables } = recordingDb({}, { leave_attachments: [{ storage_path: 'u/a.jpg' }] });
+    const found = await new SupabaseCleanupRepo(db).referenced('leave-evidence', [
+      'u/a.jpg',
+      'u/b.jpg',
+    ]);
+    expect(tables).toEqual(['leave_attachments']);
+    expect([...found]).toEqual(['u/a.jpg']);
+  });
+
   it('faces ไม่ถาม door_trips', async () => {
     const { db, tables } = recordingDb({});
     await new SupabaseCleanupRepo(db).referenced('faces', ['u/x.jpg']);

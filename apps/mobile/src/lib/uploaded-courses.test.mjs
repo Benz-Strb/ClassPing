@@ -1,6 +1,6 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { uploadedCourses } from './uploaded-courses.ts';
+import { courseKey, joinedCourse, uploadedCourses } from './uploaded-courses.ts';
 
 const row = { courseCode: 'CE360', courseName: 'Software', section: '001', teacherName: 'อาจารย์', weekday: 1, startTime: '09:00', endTime: '12:00', roomName: '101' };
 
@@ -20,4 +20,9 @@ test('ignores rows without course codes and preserves incomplete OCR for review'
   const result = uploadedCourses([{ ...row, courseCode: '' }, { ...row, weekday: null, teacherName: '' }], []);
   assert.equal(result.length, 1);
   assert.equal(result[0].rows[0].weekday, null);
+});
+test('finds the registered course that an opened timetable course became', () => {
+  const registered = [{ id: 'a', code: 'CE360', section: '2' }, { id: 'b', code: 'ce 360', section: '1' }];
+  assert.equal(joinedCourse(courseKey('CE360', '001'), registered)?.id, 'b');
+  assert.equal(joinedCourse(courseKey('CE360', '003'), registered), undefined);
 });

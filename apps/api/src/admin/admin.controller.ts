@@ -28,6 +28,11 @@ export class AdminController {
     return this.admin.createRoom(body);
   }
 
+  @Post('rooms/import')
+  importRooms(@Body() body: unknown) {
+    return this.admin.importRooms(body);
+  }
+
   @Get('video-views')
   listVideoViews(@Query() query: unknown): Promise<VideoViewRow[]> {
     return this.admin.listVideoViews(query);
@@ -36,23 +41,5 @@ export class AdminController {
   @Get('cameras')
   listCameras(): Promise<CameraView[]> {
     return this.admin.listCameras();
-  }
-
-  @Post('cameras/:roomId/token')
-  createCameraToken(
-    @Param('roomId') roomId: string,
-    @Body() body: unknown,
-  ): Promise<{ cameraId: string; roomId: string; token: string }> {
-    return this.admin.createCameraToken(roomId, body);
-  }
-
-  @Post('cameras/:roomId/convert-to-overview')
-  convertToOverview(@Param('roomId') roomId: string): Promise<{
-    cameraId: string;
-    roomId: string;
-    token: string;
-    overviewCameraId: string;
-  }> {
-    return this.admin.convertFrontToOverview(roomId);
   }
 }

@@ -1,14 +1,3 @@
-export type CatalogKind = "curricula" | "reference";
-export interface CatalogEntry {
-  id: string;
-  kind: CatalogKind;
-  code: string | null;
-  name: string;
-  year: number | null;
-  category: string | null;
-  content: string;
-  active: boolean;
-}
 export type CameraKind = "front" | "door" | "overview";
 export interface Camera {
   id: string;
@@ -18,8 +7,15 @@ export interface Camera {
   lastSeenAt: string | null;
   hasToken: boolean;
 }
-export interface CameraToken { cameraId: string; roomId: string; token: string }
-export interface ConvertedCamera extends CameraToken { overviewCameraId: string }
+
+// กล้องที่ทำงานอยู่ถาม API ตลอด เวลาติดต่อล่าสุดบันทึกนาทีละครั้ง
+const CAMERA_ONLINE_MS = 5 * 60_000;
+
+// กล้องภาพรวมส่งแค่ภาพ ไม่ได้ติดต่อ API จึงบอกสถานะไม่ได้
+export function cameraState(camera: Camera, now: number): "online" | "offline" | "unknown" {
+  if (!camera.hasToken) return "unknown";
+  return camera.lastSeenAt && now - Date.parse(camera.lastSeenAt) < CAMERA_ONLINE_MS ? "online" : "offline";
+}
 
 export async function readAdminText(file: File): Promise<string> {
   if (file.size > 200_000) throw new Error("ไฟล์ต้องไม่เกิน 200 KB");

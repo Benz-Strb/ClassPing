@@ -1,11 +1,12 @@
-import { colors } from '../ui/theme';
+import { themed, useTheme } from '../ui/theme';
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Pressable, Text } from '../ui/primitives';
 import { decideScreen, canEnrollFace } from "../lib/access";
-import { ApiError, apiFetch } from "../lib/api";
-import { discardCard } from "../lib/face";
-import { supabase } from "../lib/supabase";
+import { ApiError, apiFetch, apiGet } from "../lib/api";
+import { discardCached } from "../lib/face";
+import { endSession } from "../lib/session";
+import type { Tab } from "../lib/places";
 import type { FaceStatus, Me } from "../lib/types";
 import { ConsentScreen } from "./ConsentScreen";
 import { StudentNavigator } from "./StudentNavigator";
@@ -13,17 +14,17 @@ import { EnrollScreen } from "./EnrollScreen";
 import { IdentityScreen } from "./IdentityScreen";
 import { WebOnlyScreen } from "./WebOnlyScreen";
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useT } from '../lib/preferences';
 
 interface Props {
-  // เด้งกลับหน้า login พร้อมข้อความ
-  onRejected: (message: string) => void;
-  // ออกจากระบบตามปกติ ให้ล้างข้อความเก่าที่หน้า login
-  onSignedOut?: () => void;
   onReady?: (success: boolean) => void;
 }
 
 // นักศึกษาต้องยินยอมก่อน ยืนยันบัตร แล้วถ่ายรูปให้ครบ ถึงจะเห็นข้อมูลบัญชี
-export function MeScreen({ onRejected, onSignedOut, onReady }: Props) {
+export function MeScreen({ onReady }: Props) {
+  const t = useT();
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [me, setMe] = useState<Me | null>(null);
   const [face, setFace] = useState<FaceStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -40,19 +41,18 @@ export function MeScreen({ onRejected, onSignedOut, onReady }: Props) {
   cardRef.current = card;
 
   // ภาพบัตรที่ค้างอยู่ต้องไม่ติดเครื่องเมื่อออกจากระบบกลางทาง
-  useEffect(() => () => discardCard(cardRef.current), []);
+  useEffect(() => () => discardCached(cardRef.current), []);
 
   const signOut = () => {
-    discardCard(cardRef.current);
-    onSignedOut?.();
-    return supabase.auth.signOut();
+    discardCached(cardRef.current);
+    return endSession();
   };
 
   // ดึงสถานะใหม่ เช่นแอดมินรีเซ็ตใบหน้าหรือถอนความยินยอม
   const refresh = useCallback(async () => {
     try {
-      const user = await apiFetch<Me>("/me");
-      const status = user.studentId ? await apiFetch<FaceStatus>("/me/face") : null;
+      const user = await apiGet<Me>("/me");
+      const status = user.studentId ? await apiGet<FaceStatus>("/me/face") : null;
       setMe(user);
       setFace(status);
     } catch {
@@ -60,7 +60,10 @@ export function MeScreen({ onRejected, onSignedOut, onReady }: Props) {
     }
   }, []);
 
-  const startEnroll = () => {
+  // ลงทะเบียนใบหน้าเสร็จแล้วกลับไปแท็บที่กดมา
+  const [startTab, setStartTab] = useState<Tab>("home");
+  const startEnroll = (from: Tab = "home") => {
+    setStartTab(from);
     setConsentDeclined(false);
   };
 
@@ -75,8 +78,9 @@ export function MeScreen({ onRejected, onSignedOut, onReady }: Props) {
       setFace(status);
     })().catch(async (e: unknown) => {
       if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
-        await supabase.auth.signOut();
-        onRejected(
+        // 401 ออกจากระบบให้แล้วตอนเรียก API
+        if (e.status === 401) return;
+        await endSession(
           e.code === "DOMAIN_NOT_ALLOWED"
             ? "ใช้ได้เฉพาะเมล @dpu.ac.th"
             : e.message,
@@ -85,12 +89,12 @@ export function MeScreen({ onRejected, onSignedOut, onReady }: Props) {
       }
       setError(e instanceof Error ? e.message : "เรียกระบบไม่สำเร็จ");
     });
-  }, [onRejected, attempt]);
+  }, [attempt]);
 
   if (error) {
     return (
       <SafeAreaView edges={['bottom']} style={styles.container}>
-        <Text style={styles.error}>{error}</Text>
+        <Text style={styles.error}>{t(error)}</Text>
         <Pressable
           accessibilityRole="button"
           style={styles.button}
@@ -99,10 +103,10 @@ export function MeScreen({ onRejected, onSignedOut, onReady }: Props) {
             setAttempt((value) => value + 1);
           }}
         >
-          <Text>ลองใหม่</Text>
+          <Text>{t("ลองใหม่")}</Text>
         </Pressable>
         <Pressable style={styles.button} onPress={signOut}>
-          <Text>ออกจากระบบ</Text>
+          <Text>{t("ออกจากระบบ")}</Text>
         </Pressable>
       </SafeAreaView>
     );
@@ -151,7 +155,7 @@ export function MeScreen({ onRejected, onSignedOut, onReady }: Props) {
         done={face.verified ? face.done : []}
         card={face.verified ? null : card}
         onCardRejected={(message) => {
-          discardCard(card);
+          discardCached(card);
           setFace({ ...face, verified: false });
           setCard(null);
           setCardError(message);
@@ -160,10 +164,6 @@ export function MeScreen({ onRejected, onSignedOut, onReady }: Props) {
           setFace(status);
           // ยืนยันบัตรแล้วชื่อไทย คณะ สาขาเปลี่ยน ดึงข้อมูลบัญชีใหม่
           void refresh();
-        }}
-        onUnauthorized={async (message) => {
-          await supabase.auth.signOut();
-          onRejected(message);
         }}
         onSignOut={signOut}
       /></SafeAreaView>
@@ -175,6 +175,7 @@ export function MeScreen({ onRejected, onSignedOut, onReady }: Props) {
       <StudentNavigator
         me={me}
         face={face}
+        startTab={startTab}
         onEnroll={startEnroll}
         onRefresh={refresh}
         onSignOut={signOut}
@@ -186,13 +187,13 @@ export function MeScreen({ onRejected, onSignedOut, onReady }: Props) {
     <SafeAreaView edges={['bottom']} style={styles.screen}><WebOnlyScreen
       me={me}
       face={face}
-      onEnroll={canEnrollFace(me) ? startEnroll : undefined}
+      onEnroll={canEnrollFace(me) ? () => startEnroll() : undefined}
       onSignOut={signOut}
     /></SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(({ colors }) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
   content: { flexGrow: 1, padding: 24, gap: 10 },
   container: {
@@ -200,10 +201,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: 24,
     gap: 10,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.background,
   },
   title: { fontSize: 20, fontWeight: "600" },
-  error: { color: colors.danger },
+  error: { color: colors.danger, backgroundColor: colors.dangerBg, padding: 16, borderRadius: 12 },
   ok: { color: colors.action, marginTop: 8 },
   pending: { color: colors.muted, marginTop: 8 },
   primary: {
@@ -215,10 +216,12 @@ const styles = StyleSheet.create({
   },
   primaryText: { color: colors.ink, fontSize: 16 },
   button: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
     borderWidth: 1,
     borderRadius: 12,
     padding: 12,
     alignItems: "center",
     marginTop: 8,
   },
-});
+}));

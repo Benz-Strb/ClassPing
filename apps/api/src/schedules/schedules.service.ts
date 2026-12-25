@@ -283,7 +283,7 @@ export class SchedulesService {
   }
 
   // บันทึกไปแล้ว ถ้าสร้างคาบไม่สำเร็จ รอบทุกชั่วโมงจะสร้างให้เอง
-  private async sync(courseId: string) {
+  async sync(courseId: string) {
     try {
       await this.syncer.syncCourse(courseId);
     } catch (error) {

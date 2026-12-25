@@ -21,6 +21,18 @@ export function formatDate(date: string): string {
   });
 }
 
+// เช่น อังคาร 22 ธ.ค.
+export function formatDay(date: string): string {
+  const [, month, day] = date.split("-").map(Number);
+  return `${WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]} ${day} ${MONTHS[month - 1]}`;
+}
+
+// เช่น อังคารที่ 22 ธันวาคม
+export function formatLongDay(date: string): string {
+  const at = new Date(`${date}T00:00:00Z`);
+  return `${WEEKDAYS[at.getUTCDay()]}ที่ ${at.getUTCDate()} ${at.toLocaleDateString("th-TH", { month: "long", timeZone: "UTC" })}`;
+}
+
 const MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 
 // YYYY-MM-DD (ค.ศ. จาก API) แสดงเป็น พ.ศ. เช่น 7 พ.ย. 2569

@@ -1,5 +1,7 @@
 import Constants from "expo-constants";
 import { defaultErrorText } from "./errors";
+import { expireResponses, forgetAll, FRESH_MS, reuse } from "./memory";
+import { endSession } from "./session";
 import { supabase } from "./supabase";
 
 export class ApiError extends Error {
@@ -31,7 +33,30 @@ export async function apiFetch<T>(
   init: RequestInit = {},
   timeoutMs = TIMEOUT_MS,
 ): Promise<T> {
-  const { data } = await supabase.auth.getSession();
+  const method = init.method?.toUpperCase() ?? "GET";
+  if (method === "GET") return request<T>(path, init, timeoutMs);
+  try {
+    const result = await request<T>(path, init, timeoutMs);
+    // ลบแล้วไม่ให้ของที่ลบยังโผล่ในหน้าอื่น
+    if (method === "DELETE") forgetAll();
+    return result;
+  } finally {
+    // ไม่สำเร็จก็ล้าง เพราะเซิร์ฟเวอร์อาจบันทึกไปแล้วแต่คำตอบมาไม่ถึง
+    expireResponses();
+  }
+}
+
+// โหลดข้อมูลมาแสดง ถ้าเพิ่งโหลดไปไม่เกิน freshMs ใช้ของเดิม ไม่เรียก API ซ้ำ
+export function apiGet<T>(path: string, freshMs = FRESH_MS): Promise<T> {
+  return reuse(path, freshMs, () => apiFetch<T>(path));
+}
+
+async function request<T>(path: string, init: RequestInit, timeoutMs: number): Promise<T> {
+  const { data, error } = await supabase.auth.getSession();
+  // ต่ออายุ token ไม่ได้เพราะเน็ตหลุด ยังเข้าสู่ระบบอยู่ ไม่ใช่หมดสิทธิ์
+  if (error?.name === "AuthRetryableFetchError") {
+    throw new ApiError(0, "NETWORK", "ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง");
+  }
   const token = data.session?.access_token;
 
   const headers = new Headers(init.headers);
@@ -49,25 +74,33 @@ export async function apiFetch<T>(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   let res: Response;
+  let body;
   try {
     res = await fetch(`${API_URL}${path}`, {
       ...init,
       headers,
       signal: controller.signal,
     });
+    // เนื้อหาคำตอบก็ค้างหรือขาดกลางทางได้ มีแต่คำตอบที่ไม่ใช่ JSON เท่านั้นที่ถือว่าเซิร์ฟเวอร์ตอบผิด
+    body = await res.json().catch((cause: unknown) => {
+      if (cause instanceof SyntaxError) return null;
+      throw cause;
+    });
   } catch {
     throw new ApiError(0, "NETWORK", "ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง");
   } finally {
     clearTimeout(timer);
   }
-  const body = await res.json().catch(() => null);
 
   if (!res.ok) {
-    throw new ApiError(
+    const failure = new ApiError(
       res.status,
       body?.error?.code ?? "HTTP_ERROR",
       body?.error?.message ?? defaultErrorText(res.status),
     );
+    // หมดสิทธิ์ใช้งานแล้ว ทุกหน้าต้องกลับไปเข้าสู่ระบบใหม่
+    if (res.status === 401 && failure.code === "UNAUTHORIZED") await endSession(failure.message);
+    throw failure;
   }
   if (!body || typeof body !== "object" || !("data" in body)) {
     throw new ApiError(res.status, "INVALID_RESPONSE", "เซิร์ฟเวอร์ตอบข้อมูลไม่ถูกต้อง ลองใหม่อีกครั้ง");

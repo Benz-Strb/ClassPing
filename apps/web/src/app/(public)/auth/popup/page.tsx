@@ -4,8 +4,10 @@ import { Suspense, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { popupChannel } from '@/lib/oauth-popup';
+import { useT } from "@/lib/i18n";
 
 function PopupResult() {
+  const t = useT();
   const params = useSearchParams();
   const attempt = params.get('attempt');
   const error = params.get('error');
@@ -21,11 +23,12 @@ function PopupResult() {
   }, [attempt, error, waiting]);
   return <main className="login-layout"><section className="login-panel space-y-3">
     <h1>ClassPing</h1>
-    <p role="status">{waiting ? 'กำลังเปิด Google...' : error ? 'เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่' : 'ยืนยันบัญชีแล้ว กลับไปที่หน้าหลักได้เลย'}</p>
-    {!waiting && <Link href="/">กลับหน้าหลัก</Link>}
+    <p role="status">{t(waiting ? 'กำลังเปิด Google...' : error ? 'เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่' : 'ยืนยันบัญชีแล้ว กลับไปที่หน้าหลักได้เลย')}</p>
+    {!waiting && <Link href="/">{t("กลับหน้าหลัก")}</Link>}
   </section></main>;
 }
 
 export default function PopupPage() {
-  return <Suspense fallback={<p role="status">กำลังตรวจสอบบัญชี...</p>}><PopupResult /></Suspense>;
+  const t = useT();
+  return <Suspense fallback={<p role="status">{t("กำลังตรวจสอบบัญชี...")}</p>}><PopupResult /></Suspense>;
 }

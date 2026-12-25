@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Icon } from "./icon";
+import { useT } from "@/lib/i18n";
 
 type Confirmation = { id: number; message: string; title: string; confirmLabel: string; danger: boolean; resolve: (value: boolean) => void };
 type Notice = { id: number; message: string; kind: 'success' | 'error' };
@@ -30,21 +32,42 @@ export function notify(message: string, kind: Notice['kind'] = 'success') {
   emit();
 }
 function dismiss(id: number) { notices = notices.filter(notice => notice.id !== id); emit(); }
+
 function NoticeItem({ notice }: { notice: Notice }) {
+  const t = useT();
   useEffect(() => {
     if (notice.kind === 'error') return;
     const timer = setTimeout(() => dismiss(notice.id), 6000);
     return () => clearTimeout(timer);
   }, [notice]);
-  return <div className="notification-toast" data-kind={notice.kind} role={notice.kind === 'error' ? 'alert' : 'status'}>
-    <span className="notification-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="12" r="9" />{notice.kind === 'success' ? <path d="m8 12 3 3 5-6" /> : <path d="M12 7v6m0 3v1" />}</svg></span>
-    <div><strong>{notice.kind === 'success' ? 'สำเร็จแล้ว' : 'ดำเนินการไม่สำเร็จ'}</strong><p>{notice.message}</p></div>
-    <button type="button" aria-label="ปิดการแจ้งเตือน" onClick={() => dismiss(notice.id)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m6 6 12 12M6 18 18 6" /></svg></button>
-  </div>;
+  const isError = notice.kind === 'error';
+  return (
+    <div
+      className="notification-toast pointer-events-auto flex items-start gap-3 rounded-[14px] bg-cp-surface py-3 pr-3 pl-4 text-cp-ink shadow-cp-float"
+      data-kind={notice.kind}
+      role={isError ? 'alert' : 'status'}
+    >
+      <Icon name={isError ? "close" : "check"} className={`mt-1 size-5 shrink-0 ${isError ? "text-cp-danger" : "text-cp-link"}`} />
+      <p className="min-w-0 flex-1 py-0.5 [overflow-wrap:anywhere]">{t(notice.message)}</p>
+      <button
+        type="button"
+        aria-label={t("ปิดการแจ้งเตือน")}
+        onClick={() => dismiss(notice.id)}
+        className="-my-1 grid size-9 min-h-0 shrink-0 place-items-center text-cp-muted hover:bg-cp-selected hover:text-cp-ink"
+      >
+        <Icon name="close" className="size-4.5" />
+      </button>
+    </div>
+  );
 }
+
 export function Notifications() {
+  const t = useT();
   const request = useSyncExternalStore(subscribe, getConfirmation, () => null);
   const items = useSyncExternalStore(subscribe, getNotices, () => emptyNotices);
+  // เก็บข้อความเดิมไว้ระหว่างกล่องกำลังปิด
+  const [shown, setShown] = useState<Confirmation | null>(null);
+  if (request && request !== shown) setShown(request);
   const dialog = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -54,15 +77,50 @@ export function Notifications() {
     cancel.current?.focus();
     return () => element?.close();
   }, [request]);
-  return <>
-    <div className="notification-stack" aria-label="การแจ้งเตือน">{items.map(item => <NoticeItem key={item.id} notice={item} />)}</div>
-    <dialog ref={dialog} className="confirmation-dialog" aria-labelledby="confirmation-title" aria-describedby="confirmation-message" onCancel={event => { event.preventDefault(); if (request) settle(request.id, false); }}>
-      {request && <>
-        <div className="confirmation-icon" data-danger={request.danger} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="12" r="9" /><path d="M12 7v6m0 3v1" /></svg></div>
-        <h2 id="confirmation-title">{request.title}</h2>
-        <p id="confirmation-message">{request.message}</p>
-        <div className="confirmation-actions"><button ref={cancel} type="button" className="confirmation-cancel" onClick={() => settle(request.id, false)}>ยกเลิก</button><button type="button" className="confirmation-submit" data-danger={request.danger} onClick={() => settle(request.id, true)}>{request.confirmLabel}</button></div>
-      </>}
-    </dialog>
-  </>;
+  return (
+    <>
+      <div
+        className="pointer-events-none fixed right-4 bottom-[max(16px,env(safe-area-inset-bottom))] z-90 grid max-h-[calc(100dvh-48px)] w-[min(400px,calc(100vw-32px))] gap-3 overflow-y-auto sm:right-6 sm:bottom-6"
+        aria-label={t("การแจ้งเตือน")}
+      >
+        {items.map(item => <NoticeItem key={item.id} notice={item} />)}
+      </div>
+      <dialog
+        ref={dialog}
+        className="confirmation-dialog inset-0 m-auto w-[min(440px,calc(100vw-32px))] rounded-[18px] bg-cp-surface p-5.5 text-cp-ink shadow-cp-float sm:p-6.5"
+        aria-labelledby="confirmation-title"
+        aria-describedby="confirmation-message"
+        onCancel={event => { event.preventDefault(); if (request) settle(request.id, false); }}
+      >
+        {shown && (
+          <>
+            <h2 id="confirmation-title" className="mb-2">{t(shown.title)}</h2>
+            <p id="confirmation-message" className="whitespace-pre-line text-cp-muted [overflow-wrap:anywhere]">
+              {t(shown.message)}
+            </p>
+            <div className="mt-6 flex flex-wrap justify-end gap-2.5 max-sm:[&>button]:flex-1">
+              <button
+                ref={cancel}
+                type="button"
+                className="min-h-11 rounded-xl border border-cp-border-strong bg-cp-surface px-4.5 py-2 font-medium text-cp-ink hover:bg-cp-bg"
+                onClick={() => settle(shown.id, false)}
+              >
+                {t("ยกเลิก")}
+              </button>
+              <button
+                type="button"
+                data-danger={shown.danger}
+                className={`min-h-11 rounded-xl border border-transparent px-4.5 py-2 font-medium ${
+                  shown.danger ? 'bg-cp-danger text-cp-on-danger hover:bg-cp-danger/85' : 'bg-cp-action text-cp-on-action hover:bg-cp-action-hover'
+                }`}
+                onClick={() => settle(shown.id, true)}
+              >
+                {t(shown.confirmLabel)}
+              </button>
+            </div>
+          </>
+        )}
+      </dialog>
+    </>
+  );
 }

@@ -1,37 +1,22 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { apiFetch } from "@/lib/api";
-import { handleApiError } from "@/lib/auth-error";
-import type { Me } from "@/lib/types";
+import { redirect } from "next/navigation";
+import { RowLink } from "@/components/teacher-home";
+import { useWebUser } from "@/components/web-access";
+import { ui } from "@/lib/ui";
+import { useT } from "@/lib/i18n";
 
 export default function DocumentsPage() {
-  const router = useRouter();
-  const [me, setMe] = useState<Me | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    apiFetch<Me>("/me").then(setMe).catch(async (value: unknown) => {
-      setError(await handleApiError(value, router));
-    });
-  }, [router]);
-
-  if (error) return <p className="p-6 text-red-700" role="alert">{error}</p>;
-  if (!me) return <p className="p-6" role="status">กำลังโหลดเอกสาร...</p>;
-
+  const t = useT();
+  // ใบลาเป็นเรื่องของอาจารย์ผู้สอนกับนักศึกษา
+  if (useWebUser()?.role === "admin") redirect("/admin");
   return (
-    <main className="mx-auto space-y-6 p-4 sm:p-6">
-      <header className="space-y-2">
-        <h1 className="text-2xl font-semibold">เอกสาร</h1>
-        <p className="tool-note">จัดการคำขอลา</p>
-      </header>
-      <section className="work-surface" aria-label="ประเภทเอกสาร">
-        <Link href={me.role === "admin" ? "/admin/leave-statuses" : "/leave/review"} className="tool-link">
-          <span>การลา<small className="tool-note block mt-1">{me.role === "admin" ? "ติดตามสถานะการพิจารณาคำขอลา" : "ตรวจเอกสารและพิจารณาคำขอลา"}</small></span>
-          <span aria-hidden="true">&rsaquo;</span>
-        </Link>
+    <main>
+      <header className={ui.pageHeader}><h1>{t("เอกสาร")}</h1></header>
+      <section className={ui.surface} aria-label={t("ประเภทเอกสาร")}>
+        <ul className="cp-rows">
+          <RowLink href="/leave/review" title={t("ใบลา")} detail={t("ตรวจใบลาของนักศึกษา")} />
+        </ul>
       </section>
     </main>
   );

@@ -12,9 +12,10 @@ from camera.door_main import (
     DoorLoop,
     DoorSender,
     SessionPoller,
+    parse_fps,
     parse_quad,
 )
-from camera.loop import RETRY_SECONDS
+from camera.loop import POLL_SECONDS, RETRY_SECONDS
 
 START = datetime(2026, 10, 23, 5, 0, tzinfo=UTC)
 
@@ -265,9 +266,11 @@ class DoorApi:
         self.outcomes = list(outcomes)
         self.calls = []
         self.ats = []
+        self.ids = []
 
-    def door(self, direction, images, at=None):
+    def door(self, direction, images, at=None, crossing_id=None):
         self.calls.append((direction, images))
+        self.ids.append(crossing_id)
         self.ats.append(at)
         outcome = self.outcomes.pop(0)
         if isinstance(outcome, Exception):
@@ -293,6 +296,8 @@ def test_sender_keeps_retrying_with_backoff_until_sent():
     assert len(api.calls) == 7
     assert waits == [2, 4, 8, 16, 30, 30]
     assert api.ats == [START] * 7
+    # เลขเดิมทุกครั้งที่ส่งซ้ำ API จะได้ไม่จดซ้ำ
+    assert api.ids[0] and len(set(api.ids)) == 1
 
 
 def test_sender_drops_crossing_older_than_10_minutes():
@@ -327,6 +332,31 @@ def test_sender_retry_succeeds():
     api = DoorApi(ApiDown("ล่ม"), "matched")
     DoorSender(api, sleep=lambda s: None).send(Crossing("out", []))
     assert len(api.calls) == 2
+
+
+def test_each_crossing_has_its_own_id():
+    api = DoorApi("matched", "matched")
+    sender = DoorSender(api, sleep=lambda s: None)
+    # สองคนข้ามในเฟรมเดียวกัน เวลาเท่ากัน
+    sender.send(Crossing("in", [], at=START))
+    sender.send(Crossing("in", [], at=START))
+    assert len(set(api.ids)) == 2
+
+
+def test_poller_asks_again_right_when_session_ends():
+    api, clock = FakeApi(), Clock()
+    poller = SessionPoller(api, clock)
+    poller.poll_once()
+    assert poller.wait_seconds(True) == POLL_SECONDS
+    api.current = session(minutes=1)
+    poller.poll_once()
+    assert poller.wait_seconds(True) == POLL_SECONDS
+    clock.advance(50)
+    assert poller.wait_seconds(True) == 10
+    # นาฬิกาบอร์ดเร็วกว่าเซิร์ฟเวอร์ ไม่ถามรัว
+    clock.advance(60)
+    assert poller.wait_seconds(True) == 1
+    assert poller.wait_seconds(False) == RETRY_SECONDS
 
 
 def test_sender_bad_token_sets_flag():
@@ -476,3 +506,33 @@ def test_run_loop_exits_when_sigterm_swallowed_by_npu():
     loop = SwallowingLoop()
     run_loop(loop, stop, preview=False)
     assert loop.ticks == 1
+
+
+def test_door_fps_defaults_to_30_and_rejects_bad_values():
+    assert parse_fps("") == 30
+    assert parse_fps("15") == 15
+    for bad in ("0", "4", "31", "-15", "abc", "15.5"):
+        with pytest.raises(ValueError):
+            parse_fps(bad)
+
+
+@pytest.mark.parametrize(("fps", "expected"), [(30, 1 / 30), (15, 1 / 15)])
+def test_run_loop_waits_out_the_frame_interval(monkeypatch, fps, expected):
+    from camera import door_main
+    from camera.loop import StopSignal
+
+    stop = StopSignal()
+    waits = []
+    monkeypatch.setattr(door_main.time, "monotonic", lambda: 100.0)
+
+    class OneFrame:
+        def tick(self) -> float:
+            return 0
+
+    def wait(seconds, preview):
+        waits.append(seconds)
+        stop.requested = True
+
+    monkeypatch.setattr(door_main, "_wait", wait)
+    door_main.run_loop(OneFrame(), stop, False, fps)
+    assert waits == [pytest.approx(expected)]

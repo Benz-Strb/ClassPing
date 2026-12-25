@@ -13,7 +13,7 @@ class TyphoonTextReader:
         if not self.api_key:
             raise ValueError('ต้องตั้ง TYPHOON_OCR_API_KEY ก่อนเรียก Typhoon OCR')
 
-    def read(self, image: np.ndarray) -> str:
+    def read(self, image: np.ndarray, cancelled=None) -> str:
         from typhoon_ocr import ocr_document
 
         # SDK รับ path; ไฟล์นี้อยู่ชั่วคราวและถูกลบทั้งกรณีสำเร็จและเกิด error
