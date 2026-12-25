@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Animated, StyleSheet, View } from 'react-native';
 import { dayOf, longDate, monthTitle, monthWeeks, WEEKDAYS_SHORT } from '../lib/agenda';
 import { useT } from '../lib/preferences';
 import { AppIcon } from './AppIcon';
 import { Pressable, Text } from './primitives';
+import { useTurn } from './swipe';
 import { themed, useTheme } from './theme';
 
 const shift = (month: string, by: number) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)) - 1 + by, 1)).toISOString().slice(0, 7);
@@ -27,14 +28,16 @@ export function MonthCalendar({ value, marks, countLabel, min, onChange }: Props
   const wanted = turned ?? value?.slice(0, 7) ?? (marks ? last : min?.slice(0, 7) || dayOf(Date.now()).slice(0, 7));
   // ตัวกรองอื่นเปลี่ยนแล้วช่วงเดือนอาจแคบลง
   const month = wanted < first ? first : wanted > last ? last : wanted;
+  const can = (by: -1 | 1) => by < 0 ? month > first : month < last;
+  const { x, handlers } = useTurn({ can, onTurn: by => setTurned(shift(month, by)) });
   if (!month) return null;
-  const step = (by: -1 | 1, label: string) => (by < 0 ? month > first : month < last)
+  const step = (by: -1 | 1, label: string) => can(by)
     ? <Pressable accessibilityLabel={t(label)} onPress={() => setTurned(shift(month, by))} style={styles.step}><View style={by < 0 && styles.flipped}><AppIcon name="chevron" size={20} color={colors.ink} /></View></Pressable>
     : <View style={styles.step} />;
-  return <View>
+  return <View collapsable={false} {...handlers}>
     <View style={styles.head}>{step(-1, 'เดือนก่อน')}<Text accessibilityLiveRegion="polite" style={styles.title}>{t(monthTitle(month))}</Text>{step(1, 'เดือนถัดไป')}</View>
     <View style={styles.week}>{WEEKDAYS_SHORT.map(name => <Text key={name} maxFontSizeMultiplier={1.15} style={styles.weekday}>{t(name)}</Text>)}</View>
-    {monthWeeks(month).map((week, index) => <View key={index} style={styles.week}>{week.map((day, at) => {
+    <Animated.View style={{ transform: [{ translateX: x }] }}>{monthWeeks(month).map((week, index) => <View key={index} style={styles.week}>{week.map((day, at) => {
       if (!day) return <View key={at} style={styles.cell} />;
       const count = marks?.get(day) ?? 0;
       const open = marks ? count > 0 : !min || day >= min;
@@ -44,7 +47,7 @@ export function MonthCalendar({ value, marks, countLabel, min, onChange }: Props
       return <Pressable key={at} accessibilityLabel={countLabel ? `${t(longDate(day))}, ${t(countLabel(count))}` : t(longDate(day))} accessibilityState={{ selected }} onPress={() => onChange(selected ? null : day)} style={styles.cell}>
         <View style={[styles.day, count > 0 && styles.busy, selected && styles.selected]}><Text maxFontSizeMultiplier={1.2} style={[styles.number, count > 0 && styles.marked, selected && styles.selectedText]}>{number}</Text></View>
       </Pressable>;
-    })}</View>)}
+    })}</View>)}</Animated.View>
   </View>;
 }
 

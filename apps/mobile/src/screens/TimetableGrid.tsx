@@ -7,6 +7,7 @@ import * as Sharing from 'expo-sharing';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { AppIcon } from '../ui/AppIcon';
 import { Pressable, Text } from '../ui/primitives';
+import { useCover } from '../ui/swipe';
 import { themed, useTheme } from '../ui/theme';
 import { dayOf, WEEKDAYS, WEEKDAYS_SHORT, weekdayOf } from '../lib/agenda';
 import { buildTimetableGrid, roomLabel, weekDays, type TimetableEntry } from '../lib/timetable-grid';
@@ -22,6 +23,7 @@ export function TimetableGrid({ rows, identity }: { rows: TimetableEntry[]; iden
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  useCover(open);
   const [previewBounds, setPreviewBounds] = useState({ width: 1, height: 1 });
   const insets = useSafeAreaInsets();
   const today = weekdayOf(dayOf(Date.now()));

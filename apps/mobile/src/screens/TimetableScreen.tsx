@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Animated, RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { buildAgenda, clock, dayOf, duration, featuredItem, longDate, weekOf, type AgendaItem } from '../lib/agenda';
 import { ApiError, apiGet } from '../lib/api';
 import { formatRate } from '../lib/attendance';
@@ -14,6 +14,7 @@ import { Arrived, Reveal, useWaited } from '../ui/motion';
 import { Pressable, ScrollView, Text } from '../ui/primitives';
 import { Bone, BoneTone, Skeleton, TextBone } from '../ui/Skeleton';
 import { AttendanceMeter } from '../ui/StudyFeedback';
+import { useTurn } from '../ui/swipe';
 import { themed, useTheme } from '../ui/theme';
 import { TimetableGrid } from './TimetableGrid';
 
@@ -87,6 +88,9 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
   const waited = useWaited(!ready);
   const summaryWaited = useWaited(!summary);
   const isToday = day === today;
+  // ปัดบนแถบวันที่เพื่อดูวันถัดไปหรือวันก่อนในสัปดาห์ ที่อื่นในหน้าเป็นการเปลี่ยนแท็บ
+  const at = week.indexOf(day);
+  const turn = useTurn({ behind: true, can: by => !!ready && !noCourses && !!week[at + by], onTurn: by => setPicked(week[at + by]) });
   const featured = featuredItem(agenda, now);
   const items = agenda.filter(item => item.onDate === day);
   const upcoming = isToday ? items.filter(item => item.end > now && item !== featured) : items;
@@ -137,8 +141,8 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
             <Text accessibilityRole="alert" style={styles.muted}>{t(error === 403 ? 'บัญชีนี้ยังไม่มีสิทธิ์ดูตารางเรียน' : 'ยังโหลดตารางเรียนไม่ได้ กรุณาลองอีกครั้ง')}</Text>
             <Pressable onPress={error === 403 ? onOpenAccount : () => setReload(value => value + 1)} style={styles.retry}><Text style={styles.link}>{t(error === 403 ? 'ตรวจสอบบัญชี' : 'ลองใหม่')}</Text></Pressable>
           </View>}
-          {!(ready && noCourses) && (studies || error === null) && <DayStrip key={week[0]} days={week} today={today} value={day} counts={counts} onChange={setPicked} />}
-          {ready ? <Arrived waited={waited}>{schedule()}</Arrived> : error === null && <ScheduleSkeleton />}
+          {!(ready && noCourses) && (studies || error === null) && <View collapsable={false} {...turn.handlers}><DayStrip key={week[0]} days={week} today={today} value={day} counts={counts} onChange={setPicked} /></View>}
+          {ready ? <Arrived waited={waited}><Animated.View style={{ transform: [{ translateX: turn.x }] }}>{schedule()}</Animated.View></Arrived> : error === null && <ScheduleSkeleton />}
         </View>
         {/* คาบแต่ละวันสูงไม่เท่ากัน ส่วนที่อยู่ใต้คาบรอให้คาบขึ้นก่อน จะได้ไม่ถูกดันลง */}
         {(wide || ready || error !== null) && <View style={[styles.group, wide && styles.side]}>

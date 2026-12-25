@@ -1,12 +1,12 @@
-import { Children, cloneElement, isValidElement, forwardRef, createContext, useContext, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Children, cloneElement, isValidElement, forwardRef, createContext, useContext, useEffect, useImperativeHandle, useRef, useState, type ComponentRef } from 'react';
 import {
   Text as NativeText, TextInput as NativeTextInput, ScrollView as NativeScrollView, Pressable as NativePressable,
-  ActivityIndicator, Animated, StyleSheet, useWindowDimensions, type ActivityIndicatorProps, type TextProps, type TextInputProps, type ScrollViewProps, type PressableProps, type NativeScrollEvent, type NativeSyntheticEvent,
+  ActivityIndicator, Animated, Platform, StyleSheet, useWindowDimensions, type ActivityIndicatorProps, type TextProps, type TextInputProps, type ScrollViewProps, type PressableProps, type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
 import { isLoaded } from 'expo-font';
 import { TOP, trackScroll, type BarScroll } from '../lib/scroll-hide';
 import { useBars } from './Bars';
-import { MOTION, SETTLE, useReducedMotion } from './motion';
+import { MOTION, prefersStill, SETTLE, useReducedMotion, useShown } from './motion';
 import { layout, pageGutter, themed, useTheme } from './theme';
 
 const InactiveControl = createContext(false);
@@ -107,17 +107,30 @@ function useBarScroll(bars: ReturnType<typeof useBars>) {
   };
 }
 
+// ลากหน้าลงแล้วแป้นพิมพ์หุบตามนิ้ว Android ไม่มีแบบตามนิ้ว จึงหุบทันทีที่เลื่อน
+const DISMISS = Platform.select({ ios: 'interactive', android: 'on-drag', default: 'none' } as const);
+
 export const ScrollView = forwardRef<ComponentRef<typeof NativeScrollView>, ScrollViewProps>(function ScrollView({ contentContainerStyle, style, horizontal, refreshControl, ...props }, ref) {
   const styles = useStyles();
   const { width } = useWindowDimensions();
   const context = useBars();
   const bars = horizontal ? null : context;
   const barScroll = useBarScroll(bars);
+  const shown = useShown();
+  const own = useRef<ComponentRef<typeof NativeScrollView>>(null);
+  useImperativeHandle(ref, () => own.current!);
+  const toTop = bars?.toTop ?? 0;
+  const topped = useRef(toTop);
+  useEffect(() => {
+    if (topped.current === toTop) return;
+    topped.current = toTop;
+    if (shown) own.current?.scrollTo({ y: 0, animated: !prefersStill() });
+  }, [shown, toTop]);
   const gutter = pageGutter(width);
-  if (horizontal) return <NativeScrollView ref={ref} keyboardShouldPersistTaps="handled" {...props} horizontal style={[styles.scroll, style]} contentContainerStyle={contentContainerStyle} />;
+  if (horizontal) return <NativeScrollView ref={own} scrollsToTop={false} keyboardShouldPersistTaps="handled" {...props} horizontal style={[styles.scroll, style]} contentContainerStyle={contentContainerStyle} />;
   const flat = StyleSheet.flatten(contentContainerStyle);
   const space = (edge: 'paddingTop' | 'paddingBottom') => Number(flat?.[edge] ?? flat?.paddingVertical ?? flat?.padding ?? 0);
-  return <NativeScrollView ref={ref} keyboardShouldPersistTaps="handled" {...props} style={[styles.scroll, style]}
+  return <NativeScrollView ref={own} scrollsToTop={shown} keyboardDismissMode={DISMISS} keyboardShouldPersistTaps="handled" {...props} style={[styles.scroll, style]}
     refreshControl={refreshControl && bars ? cloneElement(refreshControl, { progressViewOffset: bars.top }) : refreshControl}
     {...barScroll}
     contentContainerStyle={[styles.content, contentContainerStyle, { paddingHorizontal: gutter }, bars && { paddingTop: space('paddingTop') + bars.top, paddingBottom: space('paddingBottom') + bars.bottom }]} />;

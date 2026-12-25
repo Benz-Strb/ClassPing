@@ -31,7 +31,7 @@ export function SelectField({ label, placeholder, value, options, onChange, disa
         <Path d="m6 9 6 6 6-6" stroke={colors.action} strokeWidth={2} fill="none" strokeLinecap="round" strokeLinejoin="round" />
       </Svg></Animated.View>
     </Pressable>
-    {open && !disabled && <Reveal rise={-8}><ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={styles.options}>
+    {open && !disabled && <Reveal rise={-8}><ScrollView nestedScrollEnabled scrollsToTop={false} keyboardShouldPersistTaps="handled" style={styles.options}>
       {options.map(option => <Pressable still key={option.value} accessibilityRole="radio"
         accessibilityState={{ checked: option.value === value }}
         style={[styles.option, option.value === value && styles.selected]}

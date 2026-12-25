@@ -235,7 +235,7 @@ export function StudentTabBar({me, tab, wide, bottom, shrink, onGrow, onNavigate
     }}
   />);
   if (wide) return <View accessibilityRole="tablist" style={[styles.rail, {paddingBottom: Math.max(8, bottom)}]}>
-    <ScrollView ref={scroll} style={styles.scroll} contentContainerStyle={styles.railContent} onLayout={revealSelected} onContentSizeChange={revealSelected}>{items}</ScrollView>
+    <ScrollView ref={scroll} scrollsToTop={false} style={styles.scroll} contentContainerStyle={styles.railContent} onLayout={revealSelected} onContentSizeChange={revealSelected}>{items}</ScrollView>
   </View>;
   return <View pointerEvents="box-none" style={[styles.floating, {paddingBottom: gapBelow(bottom)}]}>
     <Animated.View style={[styles.shrink, compact.frame]} onLayout={event => setCapsuleLeft(event.nativeEvent.layout.x)}>

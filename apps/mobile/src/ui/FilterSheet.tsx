@@ -5,6 +5,7 @@ import { useT } from '../lib/preferences';
 import { AppIcon } from './AppIcon';
 import { MOTION, SETTLE, useReducedMotion } from './motion';
 import { Pressable, Text } from './primitives';
+import { useCover } from './swipe';
 import { themed, useTheme } from './theme';
 
 // key คือช่องของตัวกรอง ค่า null คือไม่กรอง
@@ -65,6 +66,7 @@ export function Filterable<F extends object>({ title, value, cleared, groups, co
 
 // ลากหัวแผ่นลงเกินระยะนี้หรือปัดเร็วๆ คือปิด
 const DRAG_CLOSE = 90;
+const PULL_CLOSE = 56;
 
 function Sheet({ open, title, footer, onClose, children }: { open: boolean; title: string; footer: ReactNode; onClose: () => void; children: ReactNode }) {
   const t = useT();
@@ -90,6 +92,7 @@ function Sheet({ open, title, footer, onClose, children }: { open: boolean; titl
 
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; });
+  useCover(mounted);
   const [drag] = useState(() => {
     const back = () => Animated.timing(y, { toValue: 0, duration: MOTION.release, easing: SETTLE, useNativeDriver: true }).start();
     return PanResponder.create({
@@ -118,7 +121,8 @@ function Sheet({ open, title, footer, onClose, children }: { open: boolean; titl
             <Pressable accessibilityLabel={t('ปิด')} onPress={onClose} style={styles.close}><AppIcon name="close" size={20} color={colors.ink} /></Pressable>
           </View>
         </View>
-        <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>{children}</ScrollView>
+        {/* เนื้อหาอยู่บนสุดแล้วยังดึงลงต่อ คือจะปิดแผ่น */}
+        <ScrollView onScrollEndDrag={({ nativeEvent }) => { if (nativeEvent.contentOffset.y < -PULL_CLOSE) onClose(); }} style={styles.body} contentContainerStyle={styles.bodyContent}>{children}</ScrollView>
         <View style={styles.footer}>{footer}</View>
       </Animated.View>
     </View>

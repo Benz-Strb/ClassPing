@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { useTheme } from './theme';
 
 // จังหวะเดียวกันทั้งแอป เข้าเร็วแล้วค่อยๆ หยุด
 export const SETTLE = Easing.bezier(0.2, 0.9, 0.3, 1);
@@ -86,20 +87,60 @@ export function Page({ from, children }: { from: From; children: ReactNode }) {
 }
 
 // หน้าที่ค้างไว้ข้างหลังเพื่อเก็บสิ่งที่กรอกและตำแหน่งที่เลื่อนอยู่ ขยับเมื่อกลับมาแสดง
-export function Scene({ shown, from, children }: { shown: boolean; from: From; children: ReactNode }) {
+export interface SceneDrag { drag: Animated.Value; arrived: { current: boolean }; pan: Animated.Value }
+// หน้าข้างหลังเลื่อนตามช้ากว่าและมืดกว่าเล็กน้อย จนสว่างเต็มเมื่อกลับมาถึง
+export const trailing = (drag: Animated.Value, width: number) => drag.interpolate({ inputRange: [0, width], outputRange: [-width / 4, 0], extrapolate: 'clamp' });
+export const dimming = (drag: Animated.Value, width: number) => drag.interpolate({ inputRange: [0, width], outputRange: [0.12, 0], extrapolate: 'clamp' });
+export const SceneDragContext = createContext<SceneDrag | null>(null);
+// หน้าที่ค้างไว้ข้างหลังเลื่อนไม่ได้ และไม่นับเป็นหน้าที่แตะแถบเวลาแล้วเลื่อนขึ้นบนสุด
+const ShownContext = createContext(true);
+export const useShown = () => useContext(ShownContext);
+
+// side คือหน้าของแท็บข้างๆ ตอนปัดเปลี่ยนแท็บ -1 อยู่ซ้าย 1 อยู่ขวา 0 คือไม่ได้อยู่ข้าง
+// layer ใช้ตอนปัดย้อนกลับ over คือหน้าที่เลื่อนตามนิ้ว under คือหน้าที่โผล่มาข้างหลัง
+export function Scene({ shown, from, side, layer, children }: { shown: boolean; from: From; side?: From; layer?: 'over' | 'under' | false; children: ReactNode }) {
+  const swipe = useContext(SceneDragContext);
+  const visible = useShown() && shown;
+  const { width } = useWindowDimensions();
+  const { workspace } = useTheme();
   const still = useReducedMotion();
   const [enter] = useState(() => new Animated.Value(shown && (reduced || from === 0) ? 1 : 0));
+  // 1 ระหว่างที่มีหน้าอื่นเปิดทับอยู่ ปัดหน้านั้นออกแล้วหน้านี้โผล่ตาม
+  const [beneath] = useState(() => new Animated.Value(0));
+  const [unmoved] = useState(() => new Animated.Value(0));
+  const drag = swipe?.drag ?? unmoved;
+  const pan = side === undefined ? unmoved : swipe?.pan ?? unmoved;
+  const [near] = useState(() => new Animated.Value(0));
+  const [seat] = useState(() => new Animated.Value(0));
+  const [onstage] = useState(() => new Animated.Value(shown ? 1 : 0));
+  const under = layer === 'under' && !shown;
   useLayoutEffect(() => {
     // ซ่อนแล้วตั้งค่าเริ่มต้นไว้เลย ตอนกลับมาจะไม่กะพริบ
     if (!shown) { enter.setValue(0); return; }
-    if (still) { enter.setValue(1); return; }
+    // ปัดกลับมาจนเห็นหน้านี้เต็มแล้ว ไม่ต้องเลื่อนเข้ามาซ้ำ
+    if (still || swipe?.arrived.current) { enter.setValue(1); return; }
     const animation = Animated.timing(enter, { toValue: 1, duration: MOTION.slide, easing: SETTLE, useNativeDriver: true });
     animation.start();
     return () => animation.stop();
-  }, [enter, shown, still]);
-  return <Animated.View pointerEvents={shown ? 'auto' : 'none'} accessibilityElementsHidden={!shown} importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'} style={[styles.scene, !shown && styles.hidden, {
-    opacity: enter, transform: [{ translateX: enter.interpolate({ inputRange: [0, 1], outputRange: [from * DISTANCE, 0] }) }],
-  }]}>{children}</Animated.View>;
+  }, [enter, shown, still, swipe]);
+  useLayoutEffect(() => { beneath.setValue(under ? 1 : 0); }, [beneath, under]);
+  useLayoutEffect(() => {
+    near.setValue(!shown && side ? 1 : 0);
+    seat.setValue(!shown && side ? side * width : 0);
+    onstage.setValue(shown || side ? 1 : 0);
+  }, [near, onstage, seat, shown, side, width]);
+  // ใช้ค่าชุดเดิมตลอดทั้งตอนซ่อนและแสดง สลับชุดกลางทางแล้วในเครื่องจริงหน้าจะค้างว่าง
+  const slide = enter.interpolate({ inputRange: [0, 1], outputRange: [under || side ? 0 : from * DISTANCE, 0] });
+  const peek = Animated.multiply(beneath, drag.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }));
+  const passing = Animated.multiply(near, pan.interpolate({ inputRange: [-1, 0, 1], outputRange: [1, 0, 1], extrapolate: 'clamp' }));
+  const paged = Animated.multiply(onstage, Animated.add(pan, seat));
+  const follow = layer === 'over' ? drag : Animated.multiply(beneath, trailing(drag, width));
+  return <Animated.View pointerEvents={shown ? 'auto' : 'none'} accessibilityElementsHidden={!shown} importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'} style={[styles.scene, !shown && !side && styles.hidden,
+    layer === 'over' && { backgroundColor: workspace.background },
+    { opacity: Animated.add(Animated.add(enter, peek), passing), transform: [{ translateX: Animated.add(Animated.add(slide, follow), paged) }] }]}>
+    <ShownContext.Provider value={visible}>{children}</ShownContext.Provider>
+    {layer !== 'over' && <Animated.View pointerEvents="none" style={[styles.scene, styles.shade, { opacity: Animated.multiply(beneath, dimming(drag, width)) }]} />}
+  </Animated.View>;
 }
 
 // ทิศที่หน้าใหม่ควรเลื่อนเข้ามา เทียบลำดับกับหน้าก่อน
@@ -114,6 +155,7 @@ export function useDirection(at: number): From {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   scene: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
+  shade: { backgroundColor: '#000' },
   // ในเครื่องจริงถ้าใช้ display none หน้าจะเหลือขนาด 0 แล้วตำแหน่งที่เลื่อนไว้หาย จึงซ่อนด้วยความโปร่งใสแทน
   hidden: Platform.OS === 'web' ? { display: 'none' } : {},
 });

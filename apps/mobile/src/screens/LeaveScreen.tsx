@@ -328,7 +328,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Pr
 
   const canRequest = availableSessions.length > 0;
   return (
-    <View style={styles.root}><Scene shown={!writing} from={from}><ScrollView
+    <View style={styles.root}><Scene shown={!writing} from={from} layer="under"><ScrollView
       contentContainerStyle={styles.container}
       refreshControl={
         <RefreshControl
@@ -352,7 +352,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Pr
 
       <Arrived waited={waited}><LeaveRequests requests={requests} /></Arrived>
     </ScrollView></Scene>
-    {writing && <Scene shown from={from}><ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+    {writing && <Scene shown from={from} layer="over"><ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
       <Band><View>
         <Text accessibilityRole="header" style={styles.title}>{t("ยื่นคำขอลา")}</Text>
         <Text style={styles.onBand}>{t("เลือกคาบได้หลายวันและแนบหลักฐานครั้งเดียว")}</Text>

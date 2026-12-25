@@ -70,6 +70,8 @@ interface Bars {
   top: number;
   bottom: number;
   motion: BarMotion;
+  // เพิ่มทุกครั้งที่กดแท็บเดิมซ้ำ ให้หน้าที่เห็นอยู่เลื่อนขึ้นบนสุด
+  toTop: number;
 }
 const BarsContext = createContext<Bars | null>(null);
 export const useBars = () => useContext(BarsContext);
@@ -91,7 +93,7 @@ export function useHidingBars() {
   return motion;
 }
 
-export function BarsProvider({ top, bottom, motion, children }: Bars & { children: ReactNode }) {
-  const value = useMemo(() => ({ top, bottom, motion }), [top, bottom, motion]);
+export function BarsProvider({ top, bottom, motion, toTop, children }: Bars & { children: ReactNode }) {
+  const value = useMemo(() => ({ top, bottom, motion, toTop }), [top, bottom, motion, toTop]);
   return <BarsContext.Provider value={value}>{children}</BarsContext.Provider>;
 }

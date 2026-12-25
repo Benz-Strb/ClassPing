@@ -87,7 +87,7 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onReplace, 
   const filteredImported = imported.filter(matchesSearch);
   const from = useDirection(opened ? 1 : 0);
 
-  return <View style={styles.root}><Scene shown={!opened} from={from}><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={pulled && loading} onRefresh={() => { expireResponses(); setPulled(true); setReload((value) => value + 1); }} tintColor={colors.ink} />}>
+  return <View style={styles.root}><Scene shown={!opened} from={from} layer="under"><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={pulled && loading} onRefresh={() => { expireResponses(); setPulled(true); setReload((value) => value + 1); }} tintColor={colors.ink} />}>
     <Band><Text accessibilityRole="header" style={styles.title}>{t('รายวิชาของฉัน')}</Text></Band>
     {error && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text><Pressable accessibilityRole="button" style={styles.back} onPress={() => setReload((value) => value + 1)}><Text style={styles.link}>{t("ลองใหม่")}</Text></Pressable></View>}
     {(data || !error) && <>
@@ -120,7 +120,7 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onReplace, 
     </>}
     {uploadError && !error && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.error}>{t("โหลดรายวิชาจากตารางที่บันทึกไม่สำเร็จ")}</Text><Pressable style={styles.back} onPress={() => setReload(value => value + 1)}><Text style={styles.link}>{t("ลองใหม่")}</Text></Pressable></View>}
   </ScrollView></Scene>
-    {opened && <Scene key={JSON.stringify(opened)} shown from={from}><CourseDetail course={opened} active={active} refreshTick={refreshTick} onReplace={onReplace} onEnrollmentChanged={onEnrollmentChanged} /></Scene>}
+    {opened && <Scene key={JSON.stringify(opened)} shown from={from} layer="over"><CourseDetail course={opened} active={active} refreshTick={refreshTick} onReplace={onReplace} onEnrollmentChanged={onEnrollmentChanged} /></Scene>}
   </View>;
 }
 
