@@ -450,7 +450,7 @@ export const MESSAGES: Record<string, [en: string, zh: string]> = {
   "ข้อความที่อ่านได้": ["Text read from the file", "识别出的文字"],
   "หมายเหตุที่ส่งไป": ["Note sent", "已发送的备注"],
   "ใบลาอื่นของนักศึกษาคนนี้ {0} ใบ": ["{0} other {0:request|requests} from this student", "该学生的其他请假申请（{0} 份）"],
-  "ใบลารอตรวจ": ["Leave requests to review", "待审核的请假申请"],
+  "ใบลารอตรวจ": ["Pending leave", "待审核的请假申请"],
   "สถานพยาบาล": ["Medical facility", "医疗机构"],
   "วันที่ออกเอกสาร": ["Issue date", "开具日期"],
   "วันเริ่มลา": ["Leave starts", "请假开始日"],
