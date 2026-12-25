@@ -361,7 +361,10 @@ describe('EnrollmentService.verifyIdentity', () => {
           'Issue Card: 27/05/2023',
         ].map((text) => ({ text, score: null })),
       };
-      await service.verifyIdentity(me, png(), jpeg());
+      expect(await rejection(service.verifyIdentity(me, png(), jpeg()))).toMatchObject({ code: 'CARD_DATE_MISSING' });
+      expect(await rejection(service.verifyIdentity(me, png(), jpeg(), '2026-10-22'))).toMatchObject({ code: 'CARD_NOT_TODAY' });
+      expect(studyInfos).toEqual([]);
+      await service.verifyIdentity(me, png(), jpeg(), '2026-10-23');
       return studyInfos;
     };
     const study = { faculty: 'College of Engineering and Technology', major: 'Program in Computer Engineering' };

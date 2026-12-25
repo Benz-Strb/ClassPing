@@ -286,7 +286,7 @@ describe('บัตรจริงที่ Typhoon อ่าน', () => {
 });
 
 // ข้อความตามหน้าตาบัตรที่กดปุ่ม EN ชื่อกับรหัสเป็นข้อมูลสมมติ ไม่มี OFFICIAL STUDENT VIRTUAL ID และไม่มีวันที่เปิดบัตร
-const expectEn = { studentCode: '66000001', today: new Date('2026-10-23T03:00:00Z') };
+const expectEn = { studentCode: '66000001', today: new Date('2026-10-23T03:00:00Z'), takenOn: '2026-10-23' };
 const ENGLISH_CARD: CardLine[] = [
   'TH EN',
   '66000001',
@@ -312,6 +312,25 @@ describe('บัตรภาษาอังกฤษ', () => {
   it('รหัสคนอื่น หรือไม่มีรหัส ไม่ผ่าน', () => {
     expect(checkCard(ENGLISH_CARD, { ...expectEn, studentCode: '66000002' })).toMatchObject({ code: 'CARD_NOT_YOURS' });
     expect(checkCard(swap('66000001'), expectEn)).toMatchObject({ code: 'CARD_UNREADABLE' });
+  });
+
+  it('ภาพที่ไม่ได้จับวันนี้ไม่ผ่าน ไม่รู้วันก็ไม่ผ่าน', () => {
+    for (const takenOn of ['2026-10-22', '2026-10-24', '2025-10-23', 'today']) {
+      expect(checkCard(ENGLISH_CARD, { ...expectEn, takenOn })).toMatchObject({ code: 'CARD_NOT_TODAY' });
+    }
+    for (const takenOn of [undefined, null, '', ['2026-10-23']]) {
+      expect(checkCard(ENGLISH_CARD, { ...expectEn, takenOn })).toMatchObject({ code: 'CARD_DATE_MISSING' });
+    }
+  });
+
+  it('นับวันตามเวลาไทย', () => {
+    const today = new Date('2026-10-22T17:30:00Z');
+    expect(checkCard(ENGLISH_CARD, { ...expectEn, today })).toEqual({ ok: true });
+    expect(checkCard(ENGLISH_CARD, { ...expectEn, today, takenOn: '2026-10-22' })).toMatchObject({ code: 'CARD_NOT_TODAY' });
+  });
+
+  it('บัตรไทยเก่า แต่ภาพจับวันนี้ ก็ยังไม่ผ่าน', () => {
+    expect(checkCard(TYPHOON_CARD, { ...expect106, takenOn: '2026-10-23' })).toMatchObject({ code: 'CARD_NOT_TODAY' });
   });
 
   it('ภาพอื่นที่มีแค่รหัสไม่ผ่าน', () => {

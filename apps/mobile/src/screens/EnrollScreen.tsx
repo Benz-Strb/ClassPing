@@ -7,7 +7,7 @@ import { Pressable, Text } from '../ui/primitives';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { ApiError, apiFetch } from '../lib/api';
-import { discardCached, uploadPose, verifyIdentity } from '../lib/face';
+import { discardCached, uploadPose, verifyIdentity, type CardImage } from '../lib/face';
 import { nextShotDelay } from '../lib/enroll-pace';
 import type { FaceStatus, Pose } from '../lib/types';
 import { useT } from '../lib/preferences';
@@ -21,6 +21,7 @@ const CARD_ERRORS = new Set([
   'CARD_UNREADABLE',
   'CARD_NOT_YOURS',
   'CARD_NOT_TODAY',
+  'CARD_DATE_MISSING',
   'CARD_NO_FACE',
   'CARD_MULTIPLE_FACES',
   'FACE_ALREADY_ENROLLED',
@@ -57,7 +58,7 @@ function arcPath(c: number, r: number, from: number, to: number) {
 interface Props {
   done: Pose[];
   // ภาพบัตรที่เลือกไว้ ใช้ตอนสแกนหน้าตรง
-  card: string | null;
+  card: CardImage | null;
   onCardRejected: (message: string) => void;
   onComplete: (status: FaceStatus) => void;
   onSignOut: () => void;
@@ -123,16 +124,16 @@ export function EnrollScreen({
           const photo = await camera.current.takePictureAsync({ quality: 0.7, shutterSound: false });
           shot = photo.uri;
           if (cancelled) return;
-          const { card: cardUri } = callbacks.current;
-          if (pose === 'front' && !cardUri) {
+          const { card: picked } = callbacks.current;
+          if (pose === 'front' && !picked) {
             callbacks.current.onCardRejected('ยืนยันตัวตนด้วยบัตรนักศึกษาก่อน');
             return;
           }
           const status =
-            pose === 'front' && cardUri
-              ? await verifyIdentity(cardUri, photo)
+            pose === 'front' && picked
+              ? await verifyIdentity(picked, photo)
               : await uploadPose(pose, photo);
-          if (pose === 'front') discardCached(cardUri);
+          if (pose === 'front') discardCached(picked?.uri ?? null);
           doneRef.current = status.done;
           setDone(status.done);
           setMessage(null);

@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Pressable, Text } from '../ui/primitives';
 import * as ImagePicker from 'expo-image-picker';
-import { discardCached, prepareCard } from '../lib/face';
+import { discardCached, prepareCard, takenOn, type CardImage } from '../lib/face';
 import { useT } from '../lib/preferences';
 
 const STEPS = [
@@ -17,7 +17,7 @@ const STEPS = [
 interface Props {
   // ข้อความจากรอบก่อน เช่น บัตรไม่ใช่ของวันนี้
   error: string | null;
-  onPicked: (cardUri: string) => void;
+  onPicked: (card: CardImage) => void;
   onSignOut: () => void;
 }
 
@@ -33,13 +33,13 @@ export function IdentityScreen({ error, onPicked, onSignOut }: Props) {
     setBusy(true);
     setProblem(null);
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1, exif: true });
       const asset = result.canceled ? null : result.assets[0];
       if (!asset) return;
-      const card = await prepareCard(asset);
+      const uri = await prepareCard(asset);
       // สำเนาที่ตัวเลือกรูปคัดลอกมาไม่ใช้แล้ว
       discardCached(asset.uri);
-      onPicked(card);
+      onPicked({ uri, takenOn: takenOn(asset) });
     } catch {
       setProblem('เปิดภาพไม่สำเร็จ ลองเลือกใหม่อีกครั้ง');
     } finally {

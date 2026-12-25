@@ -10,7 +10,7 @@ export type CardCheck =
   | { ok: true }
   | {
       ok: false;
-      code: 'CARD_UNREADABLE' | 'CARD_NOT_YOURS' | 'CARD_NOT_TODAY';
+      code: 'CARD_UNREADABLE' | 'CARD_NOT_YOURS' | 'CARD_NOT_TODAY' | 'CARD_DATE_MISSING';
       message: string;
     };
 
@@ -44,6 +44,12 @@ const unreadable: CardCheck = {
   message: 'อ่านบัตรไม่ออก ใช้ภาพหน้าจอบัตรนักศึกษาออนไลน์ทั้งใบ ไม่ต้องครอป',
 };
 
+const notToday: CardCheck = {
+  ok: false,
+  code: 'CARD_NOT_TODAY',
+  message: 'ต้องเป็นภาพบัตรของวันนี้ เปิดบัตรใหม่แล้วจับภาพหน้าจออีกครั้ง',
+};
+
 const FACULTY_EN = /\b(college|faculty|school|institute)\b/i;
 const MAJOR_EN = /\b(program(me)?|department|major) (in|of)\b/i;
 
@@ -60,10 +66,10 @@ function isEnglishCard(sure: string[]): boolean {
 }
 
 // ตรวจข้อความจากภาพหน้าจอบัตรนักศึกษาออนไลน์ของ DPU: เป็นบัตรของเจ้าของบัญชี และเปิดบัตรวันนี้
-// บัตรอังกฤษไม่มีวันที่เปิดบัตร จึงตรวจได้แค่รหัส ส่วนเจ้าตัวตรวจจากหน้าสดเทียบรูปในบัตร
+// บัตรอังกฤษไม่มีวันที่เปิดบัตร (QR ก็มีแค่รหัส) ใช้วันที่จับภาพหน้าจอที่แอปอ่านจากไฟล์รูปแทน
 export function checkCard(
   lines: CardLine[],
-  expected: { studentCode: string; today: Date },
+  expected: { studentCode: string; today: Date; takenOn?: unknown },
 ): CardCheck {
   const sure = sureLines(lines);
   // OCR อาจตัดบรรทัดนี้ตรงช่องว่าง (เช่น "... VIRTUAL" กับ "ID") ต่อบรรทัดที่ติดกันก่อนค้น
@@ -82,7 +88,17 @@ export function checkCard(
     return { ok: false, code: 'CARD_NOT_YOURS', message: 'รหัสบนบัตรไม่ตรงกับบัญชีที่เข้าสู่ระบบ' };
   }
 
-  if (english) return { ok: true };
+  const today = bangkokDate(expected.today);
+  if (english) {
+    if (typeof expected.takenOn !== 'string' || !expected.takenOn) {
+      return {
+        ok: false,
+        code: 'CARD_DATE_MISSING',
+        message: 'จับภาพหน้าจอบัตรใหม่วันนี้ แล้วเลือกภาพนั้นโดยตรง หรือเปลี่ยนบัตรเป็นภาษาไทย (ไม่พบวันที่ถ่ายของภาพนี้)',
+      };
+    }
+    return expected.takenOn === today ? { ok: true } : notToday;
+  }
 
   // OCR อาจแยก "System Generate Date :" กับวันที่เป็นคนละบรรทัด
   const at = sure.findIndex((t) => /generate/i.test(t));
@@ -90,14 +106,7 @@ export function checkCard(
   if (!date) return unreadable;
   const [, day, month, beYear] = date;
   const onCard = `${Number(beYear) - BE_OFFSET}-${month}-${day}`;
-  if (onCard !== bangkokDate(expected.today)) {
-    return {
-      ok: false,
-      code: 'CARD_NOT_TODAY',
-      message: 'ต้องเป็นภาพบัตรของวันนี้ เปิดบัตรใหม่แล้วจับภาพหน้าจออีกครั้ง',
-    };
-  }
-  return { ok: true };
+  return onCard === today ? { ok: true } : notToday;
 }
 
 export interface StudyInfo {

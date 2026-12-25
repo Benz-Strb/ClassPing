@@ -345,6 +345,7 @@ export const MESSAGES: Messages = {
   "ก้มมากไป": ["Tilted down too far", "头低得太低了"],
   "อ่านบัตรไม่ออก ใช้ภาพหน้าจอบัตรนักศึกษาออนไลน์ทั้งใบ ไม่ต้องครอป": ["Couldn't read the card. Use a full screenshot of your online student card, without cropping.", "无法读取学生证，请使用电子学生证的完整截图，不要裁剪"],
   "รหัสบนบัตรไม่ตรงกับบัญชีที่เข้าสู่ระบบ": ["The ID on the card doesn't match this account", "学生证上的学号与登录账号不符"],
+  "จับภาพหน้าจอบัตรใหม่วันนี้ แล้วเลือกภาพนั้นโดยตรง หรือเปลี่ยนบัตรเป็นภาษาไทย (ไม่พบวันที่ถ่ายของภาพนี้)": ["Take a new card screenshot today and choose it directly, or switch the card to Thai. (This image has no capture date.)", "请今天重新截图学生证并直接选择该图片，或将学生证切换为泰语（此图片没有拍摄日期）"],
   "ต้องเป็นภาพบัตรของวันนี้ เปิดบัตรใหม่แล้วจับภาพหน้าจออีกครั้ง": ["The card image must be from today. Open the card again and take a new screenshot.", "必须使用今天的学生证图片，请重新打开学生证并截图"],
   "รูปหน้าใหญ่เกิน 5 MB": ["The face photo is larger than 5 MB", "人脸照片超过 5 MB"],
   "ลงทะเบียนใบหน้าไปแล้ว ถ้าต้องการลงใหม่ติดต่อผู้ดูแลระบบ": ["Your face is already registered. To register again, contact an administrator.", "人脸已录入，如需重新录入请联系管理员"],
