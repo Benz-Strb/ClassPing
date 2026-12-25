@@ -133,8 +133,9 @@ it('กรองใบลาตามสถานะ วิชา และว�
   expect(ids({})).toBe('abc');
   expect(ids({ status: 'approved' })).toBe('bc');
   expect(ids({ courseId: 'c1' })).toBe('ac');
-  expect(ids({ onDate: '2026-12-24' })).toBe('ab');
-  expect(ids({ courseId: 'c1', onDate: '2026-12-24' })).toBe('a');
+  expect(ids({ days: { from: '2026-12-24', to: '2026-12-24' } })).toBe('ab');
+  expect(ids({ days: { from: '2026-12-20', to: '2026-12-24' } })).toBe('abc');
+  expect(ids({ courseId: 'c1', days: { from: '2026-12-24', to: '2026-12-24' } })).toBe('a');
   expect(ids({ status: 'rejected' })).toBe('');
 });
 

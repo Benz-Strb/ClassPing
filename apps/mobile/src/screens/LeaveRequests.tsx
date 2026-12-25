@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Animated, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { clock } from '../lib/agenda';
-import { formatBuddhistDate } from '../lib/attendance';
+import { formatBuddhistDate, formatDays } from '../lib/attendance';
 import { filterLeaves, LEAVE_STATUS_LABEL, NO_LEAVE_FILTER, OCR_STATUS_LABEL, sentOn, type LeaveFilter } from '../lib/leave';
 import { useT } from '../lib/preferences';
 import type { LeaveRequest } from '../lib/types';
@@ -33,9 +33,9 @@ export function LeaveRequests({ requests }: { requests: LeaveRequest[] }) {
   const shown = filterLeaves(requests, filter);
   const inStatus = filterLeaves(requests, { ...filter, status: 'all' });
   const groups = (draft: LeaveFilter, pick: (next: Partial<LeaveFilter>) => void): FilterGroup<LeaveFilter>[] => {
-    // วันที่กดได้คือวันที่มีใบลาตามสถานะและวิชาที่เลือกอยู่
+    // วันที่มีวงกลมคือวันที่มีใบลาตามสถานะและวิชาที่เลือกอยู่
     const marks = new Map<string, number>();
-    for (const { session } of filterLeaves(requests, { ...draft, onDate: null })) marks.set(session.onDate, (marks.get(session.onDate) ?? 0) + 1);
+    for (const { session } of filterLeaves(requests, { ...draft, days: null })) marks.set(session.onDate, (marks.get(session.onDate) ?? 0) + 1);
     return [
       {
         key: 'courseId', label: t('รายวิชา'), empty: t('ทุกวิชา'),
@@ -43,9 +43,9 @@ export function LeaveRequests({ requests }: { requests: LeaveRequest[] }) {
         options: courses.map(item => ({ value: item.courseId, label: courses.some(other => other !== item && other.courseName === item.courseName) ? `${item.courseName} · ${item.courseCode}${item.section ? t(` · กลุ่ม ${item.section}`) : ''}` : item.courseName })),
       },
       {
-        key: 'onDate', label: t('วันที่ของคาบ'), text: draft.onDate ? t(formatBuddhistDate(draft.onDate)) : '',
-        calendar: marks.size > 0 || draft.onDate
-          ? <MonthCalendar countLabel={count => `${count} ใบ`} value={draft.onDate} marks={marks} onChange={onDate => pick({ onDate })} />
+        key: 'days', label: t('วันที่ของคาบ'), text: draft.days ? t(formatDays(draft.days)) : '',
+        calendar: marks.size > 0 || draft.days
+          ? <MonthCalendar countLabel={count => `${count} ใบ`} value={draft.days} marks={marks} onChange={days => pick({ days })} />
           : <Text style={styles.muted}>{t('ไม่มีใบลาตามที่เลือก')}</Text>,
       },
     ];
@@ -141,7 +141,8 @@ const useStyles = themed(({ colors, cardSurface }) => StyleSheet.create({
   tabs: { ...cardSurface, flexDirection: 'row', flexWrap: 'wrap', borderWidth: 0, padding: TABS_PAD },
   pill: { position: 'absolute', top: TABS_PAD, bottom: TABS_PAD, left: TABS_PAD, borderRadius: 14, backgroundColor: colors.selected },
   tab: { flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', paddingVertical: 4, borderRadius: 14 },
-  wideTab: { flexBasis: '50%' },
+  // มีสีพื้นไว้ก่อน Android เติมสีทีหลังแล้วมุมโค้งหาย
+  wideTab: { backgroundColor: colors.surface, flexBasis: '50%' },
   tabOn: { backgroundColor: colors.selected },
   tabCount: { fontSize: 17, lineHeight: 26, fontWeight: '600', color: colors.ink, fontVariant: ['tabular-nums'] },
   tabText: { fontSize: 13, lineHeight: 21, color: colors.muted, textAlign: 'center' },

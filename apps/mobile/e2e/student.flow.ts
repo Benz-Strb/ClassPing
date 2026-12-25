@@ -207,6 +207,15 @@ test('ประวัติเข้าเรียน ไม่มีคาบ�
   await button(page, 'ล้างตัวกรอง').click();
   await button(page, 'ดู 3 คาบ').click();
   await expect(rows).toHaveCount(history.length);
+  // แตะสองวันได้ทั้งช่วง แตะวันหลังก่อนก็ได้
+  await button(page, 'ตัวกรอง').click();
+  await button(page, /12 ธันวาคม.*1 คาบ/).click();
+  await expect(text(page, '12 ธ.ค. 2569 · แตะอีกวันเพื่อเลือกเป็นช่วง')).toBeVisible();
+  await button(page, /11 ธันวาคม.*1 คาบ/).click();
+  await button(page, 'ดู 2 คาบ').click();
+  await expect(rows).toHaveCount(2);
+  await button(page, 'เลิกกรอง 11–12 ธ.ค. 2569').click();
+  await expect(rows).toHaveCount(history.length);
 });
 
 test('กรองใบลาตามวิชาและสถานะ แล้วล้างได้', async ({ page }) => {

@@ -173,7 +173,7 @@ const useStyles = themed(({ colors, workspace, typography }) => StyleSheet.creat
   group: { gap: 8 },
   label: { fontSize: 14, lineHeight: 22, fontWeight: '500', color: colors.muted },
   // เผื่อเดือนที่มี 6 แถว เปลี่ยนเดือนแล้วปุ่มลูกศรอยู่ที่เดิม
-  calendar: { minHeight: 348 },
+  calendar: { minHeight: 370 },
   footer: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 1, borderColor: colors.border },
   clear: { minHeight: 52, justifyContent: 'center', paddingHorizontal: 8 },
   clearText: { fontSize: 15, lineHeight: 23, fontWeight: '500', color: colors.action },

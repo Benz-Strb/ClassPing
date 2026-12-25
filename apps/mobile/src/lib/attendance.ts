@@ -17,6 +17,26 @@ export function formatBuddhistDate(date: string): string {
   return `${Number(match[3])} ${MONTHS_SHORT[Number(match[2]) - 1] ?? match[2]} ${Number(match[1]) + 543}`;
 }
 
+// วันเดียวคือ from กับ to เท่ากัน
+export interface DayRange { from: string; to: string }
+
+// แตะวันแรกได้วันเดียว แตะอีกวันได้ทั้งช่วง แตะต่อจากนั้นคือเริ่มเลือกใหม่ แตะวันเดียวซ้ำคือเลิกเลือก
+export function pickDay(current: DayRange | null, day: string): DayRange | null {
+  if (!current || current.from !== current.to) return { from: day, to: day };
+  if (day === current.from) return null;
+  return day < current.from ? { from: day, to: current.to } : { from: current.from, to: day };
+}
+
+export const inDays = (day: string, range: DayRange | null) => !range || (day >= range.from && day <= range.to);
+
+// ส่วนที่ซ้ำกันเขียนครั้งเดียว เช่น 21–27 ธ.ค. 2569
+export function formatDays({ from, to }: DayRange): string {
+  const [start, end] = [formatBuddhistDate(from), formatBuddhistDate(to)];
+  if (from === to) return end;
+  if (from.slice(0, 7) === to.slice(0, 7)) return `${start.split(" ")[0]}–${end}`;
+  return `${from.slice(0, 4) === to.slice(0, 4) ? start.slice(0, start.lastIndexOf(" ")) : start} – ${end}`;
+}
+
 export type FilterDate = { ok: true; value: string | null } | { ok: false; message: string };
 
 // ช่องกรองวันที่: รับ ค.ศ. หรือ พ.ศ. (ปี 2400 ขึ้นไปแปลงเป็น ค.ศ.) ส่งให้ API เป็น ค.ศ. เสมอ
@@ -80,9 +100,9 @@ export const HISTORY_STATUS: Record<AttendedSession["status"], string> = {
 export interface HistoryFilter {
   status: AttendedSession["status"] | null;
   kind: AttendedSession["kind"] | null;
-  onDate: string | null;
+  days: DayRange | null;
 }
-export const NO_HISTORY_FILTER: HistoryFilter = { status: null, kind: null, onDate: null };
+export const NO_HISTORY_FILTER: HistoryFilter = { status: null, kind: null, days: null };
 
 // API ส่งคาบทั้งเทอมมา คาบที่ยังไม่เริ่มไม่ใช่ประวัติ
 export const startedSessions = (sessions: AttendedSession[], now: number) =>
@@ -91,7 +111,7 @@ export const startedSessions = (sessions: AttendedSession[], now: number) =>
 // API ส่งมาจากเก่าไปใหม่ แต่หน้าจอให้คาบล่าสุดขึ้นก่อน
 export const filterHistory = (sessions: AttendedSession[], filter: HistoryFilter) =>
   sessions
-    .filter((session) => (!filter.status || session.status === filter.status) && (!filter.kind || session.kind === filter.kind) && (!filter.onDate || session.onDate === filter.onDate))
+    .filter((session) => (!filter.status || session.status === filter.status) && (!filter.kind || session.kind === filter.kind) && inDays(session.onDate, filter.days))
     .sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt));
 
 // sessions ต้องเรียงตามเวลามาแล้ว

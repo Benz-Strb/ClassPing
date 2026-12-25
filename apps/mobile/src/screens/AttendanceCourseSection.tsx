@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, Image, StyleSheet, View } from 'react-native';
 import { clock, monthTitle, shortDate } from '../lib/agenda';
 import { apiGet } from '../lib/api';
-import { byMonth, filterHistory, formatBuddhistDate, formatOutOfRoom, HISTORY_STATUS, NO_HISTORY_FILTER, startedSessions, type AttendedSession, type HistoryFilter } from '../lib/attendance';
+import { byMonth, filterHistory, formatDays, formatOutOfRoom, HISTORY_STATUS, NO_HISTORY_FILTER, startedSessions, type AttendedSession, type HistoryFilter } from '../lib/attendance';
 import { expireResponses, recall } from '../lib/memory';
 import { useT } from '../lib/preferences';
 import type { AttendanceCounts } from '../lib/types';
@@ -73,9 +73,9 @@ function History({ sessions: term, onRefresh }: { sessions: AttendedSession[]; o
   const found = useMemo(() => filterHistory(sessions, filter), [filter, sessions]);
   const kinds = new Set(sessions.map(({ kind }) => kind));
   const groups = (draft: HistoryFilter, pick: (next: Partial<HistoryFilter>) => void): FilterGroup<HistoryFilter>[] => {
-    // วันที่กดได้คือวันที่มีคาบตามผลและประเภทที่เลือกอยู่
+    // วันที่มีวงกลมคือวันที่มีคาบตามผลและประเภทที่เลือกอยู่
     const marks = new Map<string, number>();
-    for (const { onDate } of filterHistory(sessions, { ...draft, onDate: null })) marks.set(onDate, (marks.get(onDate) ?? 0) + 1);
+    for (const { onDate } of filterHistory(sessions, { ...draft, days: null })) marks.set(onDate, (marks.get(onDate) ?? 0) + 1);
     return [
       {
         key: 'status', label: t('ผลเข้าเรียน'), empty: t('ทุกผล'),
@@ -87,9 +87,9 @@ function History({ sessions: term, onRefresh }: { sessions: AttendedSession[]; o
         options: [{ value: 'class', label: t('คาบเรียน') }, { value: 'exam', label: t('คาบสอบ') }],
       }] : []),
       {
-        key: 'onDate', label: t('วันที่ของคาบ'), text: draft.onDate ? t(formatBuddhistDate(draft.onDate)) : '',
-        calendar: marks.size > 0 || draft.onDate
-          ? <MonthCalendar countLabel={count => `${count} คาบ`} value={draft.onDate} marks={marks} onChange={onDate => pick({ onDate })} />
+        key: 'days', label: t('วันที่ของคาบ'), text: draft.days ? t(formatDays(draft.days)) : '',
+        calendar: marks.size > 0 || draft.days
+          ? <MonthCalendar countLabel={count => `${count} คาบ`} value={draft.days} marks={marks} onChange={days => pick({ days })} />
           : <Text style={styles.muted}>{t('ไม่มีคาบตามที่เลือก')}</Text>,
       },
     ];

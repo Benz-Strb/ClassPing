@@ -24,7 +24,7 @@ export const DOCUMENT_FIELDS = [
 ] as const;
 
 import { shortDate } from "./agenda";
-import { parseFilterDate } from "./attendance";
+import { inDays, parseFilterDate, type DayRange } from "./attendance";
 import { File } from "expo-file-system";
 import { apiFetch } from "./api";
 import type { LeaveRequest, LeaveSession } from "./types";
@@ -47,13 +47,13 @@ export interface LeaveFilter {
   status: LeaveRequest["status"] | "all";
   courseId: string | null;
   // วันที่ของคาบที่ลา ไม่ใช่วันที่ส่งคำขอ
-  onDate: string | null;
+  days: DayRange | null;
 }
-export const NO_LEAVE_FILTER: LeaveFilter = { status: "all", courseId: null, onDate: null };
+export const NO_LEAVE_FILTER: LeaveFilter = { status: "all", courseId: null, days: null };
 
-export const filterLeaves = (requests: LeaveRequest[], { status, courseId, onDate }: LeaveFilter) =>
+export const filterLeaves = (requests: LeaveRequest[], { status, courseId, days }: LeaveFilter) =>
   requests.filter(({ status: is, session }) =>
-    (status === "all" || is === status) && (!courseId || session.courseId === courseId) && (!onDate || session.onDate === onDate));
+    (status === "all" || is === status) && (!courseId || session.courseId === courseId) && inDays(session.onDate, days));
 
 // วันที่ส่งตามเวลาไทย
 export const sentOn = (createdAt: string) => new Date(Date.parse(createdAt) + 7 * 3_600_000).toISOString().slice(0, 10);

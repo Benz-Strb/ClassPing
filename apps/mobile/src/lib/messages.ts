@@ -120,6 +120,8 @@ export const MESSAGES: Messages = {
   "ทุกประเภท": ["All types", "全部类型"],
   "ทุกวิชา": ["All courses", "全部课程"],
   "วันที่ของคาบ": ["Session date", "课次日期"],
+  "แตะหนึ่งวัน หรือสองวันเพื่อเลือกเป็นช่วง": ["Tap one day, or two days for a range", "点选一天，或点选两天选择范围"],
+  "แตะอีกวันเพื่อเลือกเป็นช่วง": ["Tap another day for a range", "再点一天可选择范围"],
   "เดือนก่อน": ["Previous month", "上个月"],
   "เดือนถัดไป": ["Next month", "下个月"],
   "{0} ใบ": ["{0} {0:request|requests}", "{0} 份"],

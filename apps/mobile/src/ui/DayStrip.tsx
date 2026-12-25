@@ -20,7 +20,7 @@ export function DayStrip({ days, today, value, counts, onChange }: { days: strin
       return <Pressable key={day} still accessibilityRole="tab" accessibilityState={{ selected: day === value }} accessibilityLabel={`${t(longDate(day))}, ${t(count ? `${count} คาบ` : 'ไม่มีคาบ')}`} onPress={() => press(index)} style={styles.day}>
         <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={[styles.weekday, day === today && styles.today, selected && styles.selected]}>{t(day === today ? 'วันนี้' : WEEKDAYS_SHORT[weekdayOf(day)])}</Text>
         <Text maxFontSizeMultiplier={1.3} style={[styles.date, day < today && styles.past, day === today && styles.today, selected && styles.selected]}>{Number(day.slice(8))}</Text>
-        <View style={[styles.dot, count > 0 && styles.busy, count > 0 && selected && styles.busySelected]} />
+        <View key={String(count > 0)} style={[styles.dot, count > 0 && styles.busy, count > 0 && selected && styles.busySelected]} />
       </Pressable>;
     })}
   </View>;
