@@ -355,7 +355,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
 
       <Arrived waited={waited}><LeaveRequests requests={requests} /></Arrived>
     </ScrollView></Scene>
-    {writing && <Scene shown from={from} layer="over"><StackedPage title={t("ยื่นคำขอลา")} onBack={onBack}><ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+    {writing && <Scene shown from={from} layer="over"><StackedPage title={t("ยื่นคำขอลา")} onBack={onBack}><ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
       <Band><Text style={styles.onBand}>{t("เลือกคาบได้หลายวันและแนบหลักฐานครั้งเดียว")}</Text></Band>
       {loadError && <Text style={styles.error}>{t(loadError)}</Text>}
 

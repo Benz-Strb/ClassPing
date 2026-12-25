@@ -8,6 +8,7 @@ import { TOP, trackScroll, type BarScroll } from '../lib/scroll-hide';
 import { BACK_ROW, useBars } from './Bars';
 import { MOTION, prefersStill, SETTLE, useReducedMotion, useShown } from './motion';
 import { layout, pageGutter, themed, useTheme } from './theme';
+import { TypingContext, useReveal, useTyping } from './typing';
 
 const InactiveControl = createContext(false);
 
@@ -65,13 +66,19 @@ export const Pressable = forwardRef<ComponentRef<typeof NativePressable>, Pressa
   </AnimatedPressable>;
 });
 
-export const TextInput = forwardRef<ComponentRef<typeof NativeTextInput>, TextInputProps>(function TextInput({ style, onFocus, onBlur, placeholderTextColor, ...props }, ref) {
+export const TextInput = forwardRef<ComponentRef<typeof NativeTextInput>, TextInputProps>(function TextInput({ style, onFocus, onBlur, onSelectionChange, onContentSizeChange, placeholderTextColor, ...props }, ref) {
   const styles = useStyles();
   const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
-  return <NativeTextInput ref={ref}
-    onFocus={event => { setFocused(true); onFocus?.(event); }}
-    onBlur={event => { setFocused(false); onBlur?.(event); }} {...props} placeholderTextColor={placeholderTextColor ?? colors.muted} selectionColor={colors.action} style={[styles.input, style, focused && styles.focused, fontStyle(style)]} />;
+  const own = useRef<ComponentRef<typeof NativeTextInput>>(null);
+  useImperativeHandle(ref, () => own.current!);
+  const typing = useTyping();
+  const caret = useRef(0);
+  return <NativeTextInput ref={own}
+    onFocus={event => { setFocused(true); if (own.current) typing?.focus(own.current); onFocus?.(event); }}
+    onBlur={event => { setFocused(false); if (own.current) typing?.blur(own.current); onBlur?.(event); }}
+    onSelectionChange={event => { caret.current = event.nativeEvent.selection.end; onSelectionChange?.(event); }}
+    onContentSizeChange={event => { if (props.multiline && own.current && caret.current >= (props.value?.length ?? 0) - 1) typing?.grow(own.current); onContentSizeChange?.(event); }} {...props} placeholderTextColor={placeholderTextColor ?? colors.muted} selectionColor={colors.action} style={[styles.input, style, focused && styles.focused, fontStyle(style)]} />;
 });
 
 // เลื่อนหน้าแล้วให้เมนูล่างขยับตาม
@@ -133,14 +140,18 @@ export const ScrollView = forwardRef<ComponentRef<typeof NativeScrollView>, Scro
     topped.current = toTop;
     if (shown) own.current?.scrollTo({ y: 0, animated: !prefersStill() });
   }, [shown, toTop]);
+  const { typing, covered, offset } = useReveal(own, bars?.top ?? 0);
   const gutter = pageGutter(width);
   if (horizontal) return <NativeScrollView ref={own} scrollsToTop={false} keyboardShouldPersistTaps="handled" {...props} horizontal style={[styles.scroll, style]} contentContainerStyle={contentContainerStyle} />;
   const flat = StyleSheet.flatten(contentContainerStyle);
   const space = (edge: 'paddingTop' | 'paddingBottom') => Number(flat?.[edge] ?? flat?.paddingVertical ?? flat?.padding ?? 0);
-  return <NativeScrollView ref={own} scrollsToTop={shown} keyboardDismissMode={DISMISS} keyboardShouldPersistTaps="handled" {...props} style={[styles.scroll, style]}
+  // หน้าที่ซ่อนอยู่ต้องรับรู้ตอนแป้นพิมพ์หุบด้วย ไม่งั้นที่ว่างที่เผื่อไว้จะค้าง
+  return <TypingContext.Provider value={typing}><NativeScrollView ref={own} scrollsToTop={shown} automaticallyAdjustKeyboardInsets keyboardDismissMode={DISMISS} keyboardShouldPersistTaps="handled" {...props} style={[styles.scroll, style]}
     refreshControl={refreshControl && bars ? cloneElement(refreshControl, { progressViewOffset: bars.top }) : refreshControl}
+    scrollEventThrottle={16}
     {...barScroll}
-    contentContainerStyle={[styles.content, contentContainerStyle, { paddingHorizontal: gutter }, bars && { paddingTop: space('paddingTop') + bars.top, paddingBottom: space('paddingBottom') + bars.bottom }]} />;
+    onScroll={event => { offset.current = event.nativeEvent.contentOffset.y; (barScroll && 'onScroll' in barScroll ? barScroll : props).onScroll?.(event); }}
+    contentContainerStyle={[styles.content, contentContainerStyle, { paddingHorizontal: gutter }, bars && { paddingTop: space('paddingTop') + bars.top, paddingBottom: space('paddingBottom') + bars.bottom }, covered > 0 && { paddingBottom: space('paddingBottom') + covered }]} /></TypingContext.Provider>;
 });
 
 const useStyles = themed(({ colors }) => StyleSheet.create({
