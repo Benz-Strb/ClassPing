@@ -290,9 +290,9 @@ test.describe('เข้าและออกจากระบบ', () => {
 
 test('เปลี่ยนภาษาแล้วเปิดใหม่ยังเป็นภาษาเดิม', async ({ page }) => {
   await start(page, { lang: 'en' });
-  await expect(tab(page, 'Timetable')).toBeVisible();
+  await expect(tab(page, 'Schedule')).toBeVisible();
   await page.reload();
-  await expect(tab(page, 'Timetable')).toBeVisible();
+  await expect(tab(page, 'Schedule')).toBeVisible();
 });
 
 test('จัดการตาราง ลบแล้ววิชาจากตารางหายจากทุกหน้า', async ({ page }) => {

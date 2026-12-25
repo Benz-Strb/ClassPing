@@ -1140,9 +1140,9 @@ test('language switch translates the page, dates and API errors, and is kept aft
   await expect(heading).toHaveText('Courses');
   // ชื่อวิชาเป็นข้อมูลของผู้ใช้ ไม่แปล
   await expect(page.getByText(course.name).first()).toBeVisible();
-  await page.getByRole('button', { name: 'Clear teaching schedule' }).click();
-  await page.getByRole('button', { name: 'Clear schedule', exact: true }).click();
-  await expect(page.getByText('Could not reach the database. Please try again.')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear teaching schedules' }).click();
+  await page.getByRole('button', { name: 'Clear schedules', exact: true }).click();
+  await expect(page.getByText("Couldn't reach the database. Please try again.")).toBeVisible();
 
   await page.getByRole('button', { name: /Teacher/ }).click();
   await page.getByRole('button', { name: '中文' }).click();
