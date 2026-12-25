@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "./icon";
+import { reducedMotion } from "./popover";
 import { useT } from "@/lib/i18n";
 
 type Confirmation = { id: number; message: string; title: string; confirmLabel: string; danger: boolean; resolve: (value: boolean) => void };
-type Notice = { id: number; message: string; kind: 'success' | 'error' };
+type Notice = { id: number; message: string; kind: 'success' | 'error'; leaving?: boolean };
 const listeners = new Set<() => void>();
 const pending: Confirmation[] = [];
 let notices: Notice[] = [];
@@ -31,12 +32,18 @@ export function notify(message: string, kind: Notice['kind'] = 'success') {
   notices = [...notices, { id: ++nextId, message, kind }];
   emit();
 }
-function dismiss(id: number) { notices = notices.filter(notice => notice.id !== id); emit(); }
+// เลือนหายก่อนแล้วค่อยเอาออก
+function dismiss(id: number) {
+  if (!notices.some(notice => notice.id === id && !notice.leaving)) return;
+  notices = notices.map(notice => notice.id === id ? { ...notice, leaving: true } : notice);
+  emit();
+  setTimeout(() => { notices = notices.filter(notice => notice.id !== id); emit(); }, reducedMotion() ? 0 : 220);
+}
 
 function NoticeItem({ notice }: { notice: Notice }) {
   const t = useT();
   useEffect(() => {
-    if (notice.kind === 'error') return;
+    if (notice.kind === 'error' || notice.leaving) return;
     const timer = setTimeout(() => dismiss(notice.id), 6000);
     return () => clearTimeout(timer);
   }, [notice]);
@@ -45,6 +52,7 @@ function NoticeItem({ notice }: { notice: Notice }) {
     <div
       className="notification-toast pointer-events-auto flex items-start gap-3 rounded-[14px] bg-cp-surface py-3 pr-3 pl-4 text-cp-ink shadow-cp-float"
       data-kind={notice.kind}
+      data-leaving={notice.leaving}
       role={isError ? 'alert' : 'status'}
     >
       <Icon name={isError ? "close" : "check"} className={`mt-1 size-5 shrink-0 ${isError ? "text-cp-danger" : "text-cp-link"}`} />

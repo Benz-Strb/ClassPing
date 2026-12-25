@@ -570,7 +570,12 @@ a.cp-block:hover { box-shadow: inset 0 0 0 1.5px rgb(from var(--color-cp-ink) r 
   .cp-dialog, .confirmation-dialog { transition: opacity 180ms var(--ease-out-soft), transform 180ms var(--ease-out-soft), display 180ms allow-discrete, overlay 180ms allow-discrete; opacity: 0; transform: translateY(6px) scale(.985); }
   .cp-dialog[open], .confirmation-dialog[open] { opacity: 1; transform: none; transition-duration: 260ms; }
   @starting-style { .cp-dialog[open], .confirmation-dialog[open] { opacity: 0; transform: translateY(8px) scale(.98); } }
-  .notification-toast { animation: notification-enter 260ms var(--ease-out-soft); }
+  /* หัวข้อที่กางพับได้ ปิดนุ่มเท่าตอนเปิด */
+  details { interpolate-size: allow-keywords; }
+  details::details-content { height: 0; overflow: clip; opacity: 0; transition: height 260ms var(--ease-out-soft), opacity 200ms ease, content-visibility 260ms allow-discrete; }
+  details[open]::details-content { height: auto; opacity: 1; }
+  .notification-toast { animation: notification-enter 260ms var(--ease-out-soft); interpolate-size: allow-keywords; }
+  .notification-toast[data-leaving=true] { pointer-events: none; overflow: clip; animation: notification-leave 220ms var(--ease-out-soft) forwards; }
   .cp-fade { animation: cp-fade 320ms ease-out backwards; }
   /* แสงกวาดผ่านทุกชิ้นพร้อมกันเพราะพื้นหลังอ้างอิงจากจอ โครงขึ้นช้านิดหนึ่ง โหลดเร็วจะไม่เห็นแวบ */
   .cp-bone {
@@ -583,6 +588,7 @@ a.cp-block:hover { box-shadow: inset 0 0 0 1.5px rgb(from var(--color-cp-ink) r 
   @keyframes cp-fade { from { opacity: 0; } }
   @keyframes cp-shine { from { background-position: 0 0; } to { background-position: 100vw 0; } }
   @keyframes cp-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(.82); } }
+  @keyframes notification-leave { to { opacity: 0; transform: translateY(8px); height: 0; padding-block: 0; margin-top: -12px; } }
   @keyframes notification-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 }
 

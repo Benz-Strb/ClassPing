@@ -342,7 +342,9 @@ test('export preview closed twice stays on the page and shows download errors on
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'ดาวน์โหลด Excel' }).click();
   // กดได้จริง แปลว่าไม่ได้อยู่ใต้กล่อง
-  await dialog.getByRole('alert').getByRole('button', { name: 'ปิดการแจ้งเตือน' }).click();
+  const toast = dialog.getByRole('alert');
+  await page.waitForTimeout(300);
+  expect(steps(await heights(page, toast, () => toast.getByRole('button', { name: 'ปิดการแจ้งเตือน' }).click()))).toBeGreaterThan(2);
   await expect(dialog.getByRole('alert')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'ปิดตัวอย่าง' }).evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
   await expect(dialog).toHaveCount(0);
@@ -842,6 +844,8 @@ test('English shows the academic year like its other dates and Chinese dates fit
   await setSession(context, 'admin');
   const cookie = (value: string) => context.addCookies([{ name: 'classping-lang', value, domain: '127.0.0.1', path: '/' }]);
   await page.route(`${backend}/admin/**`, (route) => route.fulfill({ json: { data: [] } }));
+  // ไม่มีผู้ใช้เลยจะไม่มีตัวเลือกปี
+  await page.route(`${backend}/admin/users`, (route) => route.fulfill({ json: { data: [{ id: 'u1', email: 'teacher@example.test', fullName: 'อาจารย์', role: 'teacher', studentId: null, hasFace: false }] } }));
   await cookie('en');
   await page.goto('/admin/users');
   await expect(page.getByLabel('Academic year').locator('option:checked')).toHaveText('Academic year 2026');
@@ -851,6 +855,7 @@ test('English shows the academic year like its other dates and Chinese dates fit
   const fields = page.locator('.cp-field');
   await expect(fields).toHaveCount(2);
   for (const field of await fields.all()) {
+    await expect(field).toBeVisible();
     const gap = await field.evaluate((el) => el.parentElement!.querySelector(':scope > svg')!.getBoundingClientRect().left - el.querySelector('span')!.getBoundingClientRect().right);
     expect(gap).toBeGreaterThan(0);
   }
@@ -1498,4 +1503,112 @@ test('teacher clears the timetable from the courses page after confirming', asyn
   await page.getByRole('button', { name: 'ล้างตาราง', exact: true }).click();
   await expect(page.getByText('ล้างตารางสอนแล้ว')).toBeVisible();
   expect(cleared).toBe(1);
+});
+
+// ความสูงของกล่องทุกเฟรมหลังกด
+async function heights(page: Page, box: Locator, act: () => Promise<unknown>) {
+  await box.evaluate((element) => {
+    const seen: number[] = [];
+    (window as unknown as { seen: number[] }).seen = seen;
+    const until = performance.now() + 800;
+    const look = () => { seen.push(element.getBoundingClientRect().height); if (performance.now() < until) requestAnimationFrame(look); else seen.push(-1); };
+    look();
+  });
+  await act();
+  await page.waitForFunction(() => (window as unknown as { seen: number[] }).seen.at(-1) === -1);
+  return page.evaluate(() => (window as unknown as { seen: number[] }).seen.slice(0, -1));
+}
+const steps = (seen: number[]) => new Set(seen.map(Math.round).filter((height) => Math.abs(height - seen[0]) > 2 && Math.abs(height - seen.at(-1)!) > 2)).size;
+
+test('sections fold as smoothly as they open', async ({ page, context }) => {
+  await setSession(context, 'admin');
+  await page.route(backend + '/admin/rooms', route => route.fulfill({ json: { data: ['141', '3102', '351', '213A'].map(name => ({ id: name, name })) } }));
+  await page.goto('/admin/rooms');
+  const section = page.locator('details').filter({ hasText: 'ตึก 3' }).first();
+  const title = section.locator('summary').first();
+  await expect(title).toBeVisible();
+  await page.waitForTimeout(400);
+  const opening = await heights(page, section, () => title.click());
+  expect(opening.at(-1)! - opening[0]).toBeGreaterThan(40);
+  const closing = await heights(page, section, () => title.click());
+  expect(steps(closing), `${closing.map(Math.round)}`).toBeGreaterThan(4);
+  expect(Math.abs(closing.at(-1)! - opening[0])).toBeLessThan(1);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await title.click();
+  expect(steps(await heights(page, section, () => title.click()))).toBeLessThan(2);
+});
+
+test('long overview lists open and fold smoothly, even when clicked quickly', async ({ page, context }) => {
+  await setSession(context, 'admin');
+  const courses = Array.from({ length: 12 }, (_, index) => ({ id: `c${index}`, code: `CS${100 + index}`, name: `วิชา ${index}`, section: null, teacherId: 't1' }));
+  const counts = { present: 1, late: 0, absent: 3, leave: 0, pending: 0, total: 4 };
+  await page.route(`${backend}/admin/**`, (route) => route.fulfill({ json: { data: [] } }));
+  await page.route(`${backend}/live/**`, (route) => route.fulfill({ json: { data: [] } }));
+  await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: courses } }));
+  await page.route(`${backend}/courses/*/schedules`, (route) => route.fulfill({ json: { data: [] } }));
+  await page.route(`${backend}/courses/*/reports/attendance*`, (route) => route.fulfill({ json: { data: {
+    course: courses[0], summary: { totalSessions: 1, totalStudents: 1, counts, attendanceRate: 25 },
+    sessions: [{ sessionId: 's', onDate: '2026-12-11', startsAt, endsAt, kind: 'class', title: null, roomName: '1', counts }],
+    students: [{ studentCode: '66000001', fullName: 'คนที่ขาด', userId: null, counts, totalSessions: 4, attendanceRate: 25, outOfRoomSeconds: 0, sessions: [] }],
+  } } }));
+  await page.goto('/admin');
+  for (const [name, few] of [['รายวิชา', 8], [/ขาดเรียนบ่อย/, 5]] as const) {
+    const section = page.getByRole('region', { name, exact: typeof name === 'string' });
+    const rows = section.locator('tbody tr, li');
+    await expect(rows).toHaveCount(few);
+    await section.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(1200);
+    const more = section.getByRole('button', { name: /^(ดูทั้งหมด|ย่อ)/ });
+    const opening = await heights(page, section, () => more.click());
+    await expect(rows).toHaveCount(12);
+    expect(steps(opening), `${opening.map(Math.round)}`).toBeGreaterThan(4);
+    const closing = await heights(page, section, () => more.click());
+    await expect(rows).toHaveCount(few);
+    expect(steps(closing), `${closing.map(Math.round)}`).toBeGreaterThan(4);
+    expect(Math.abs(closing.at(-1)! - opening[0])).toBeLessThan(1);
+    // ความสูงลดลงอย่างเดียว ไม่กระตุกตอนจบ
+    expect(closing.every((height, index) => !index || height <= closing[index - 1] + 0.5), `${closing.map(Math.round)}`).toBe(true);
+    await more.evaluate((button: HTMLButtonElement) => button.click());
+    await page.waitForTimeout(80);
+    await more.evaluate((button: HTMLButtonElement) => button.click());
+    await page.waitForTimeout(80);
+    await more.evaluate((button: HTMLButtonElement) => button.click());
+    await page.waitForTimeout(500);
+    await expect(rows).toHaveCount(12);
+    await expect(more).toHaveText('ย่อ');
+    expect(Math.abs((await section.boundingBox())!.height - opening.at(-1)!)).toBeLessThan(1);
+  }
+});
+
+test('the exit window keeps its content while closing and forgets typed times', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  const trip = { id: 'trip-1', outAt: '2026-12-11T03:00:00Z', backAt: '2026-12-11T03:10:00Z', backBy: 'camera', seconds: 600, brief: false, imageUrl: null, suggestedBackAt: null };
+  const row = { ...attendanceRow, outOfRoom: { ...attendanceRow.outOfRoom, trips: [trip] } };
+  await page.route(`${backend}/sessions/session-1/attendance`, (route) => route.fulfill({ json: { data: { ...attendance, rows: [row] } } }));
+  await page.goto(`/courses/${course.id}/checkin/session-1`);
+  const chip = page.getByRole('row').getByRole('button', { name: /10:00/ });
+  await chip.click();
+  const dialog = page.getByRole('dialog');
+  const time = dialog.locator('input[type=time]');
+  await expect(time).toHaveValue('10:10');
+  await time.fill('10:20', { force: true });
+  await page.waitForTimeout(400);
+  const closing = await page.evaluate(async () => {
+    const element = document.querySelector<HTMLDialogElement>('dialog.cp-dialog[open]')!;
+    const seen: { opacity: number; height: number }[] = [];
+    element.querySelector<HTMLButtonElement>('button[aria-label=ปิด]')!.click();
+    const until = performance.now() + 160;
+    while (performance.now() < until) {
+      await new Promise(requestAnimationFrame);
+      if (performance.now() > until) break;
+      seen.push({ opacity: Number(getComputedStyle(element).opacity), height: element.offsetHeight });
+    }
+    return seen;
+  });
+  expect(closing.some(({ opacity }) => opacity > 0.05 && opacity < 0.95), JSON.stringify(closing)).toBe(true);
+  expect(new Set(closing.map(({ height }) => height)).size, JSON.stringify(closing)).toBe(1);
+  await expect(dialog).toHaveCount(0);
+  await chip.click();
+  await expect(time).toHaveValue('10:10');
 });

@@ -7,7 +7,7 @@ import { countAttendance, initialOf, matchesCount, needsAttention, type CountKey
 import { roomLabel } from "@/lib/text";
 import { bangkokTimeToIso, formatDay, formatTime } from "@/lib/time";
 import { badgeClass, ui } from "@/lib/ui";
-import type { AttendanceRow, AttendanceStatus, SessionAttendance } from "@/lib/types";
+import type { AttendanceRow, AttendanceStatus, SessionAttendance, TripView } from "@/lib/types";
 import { AttendanceStrip, countLabel } from "./attendance-strip";
 import { SessionPicker } from "./checkin-sessions";
 import { Select, SearchInput } from "./controls";
@@ -75,6 +75,10 @@ function Loaded({ courseId, attendance, data, error }: { courseId: string; atten
   const [query, setQuery] = useState("");
   const search = useDeferredValue(query.trim().toLowerCase());
   const [openTrip, setOpenTrip] = useState<{ code: string; tripId: string } | null>(null);
+  // เปิดใหม่ทุกครั้งเริ่มจากเวลาที่บันทึกไว้ ไม่ใช่ที่พิมพ์ค้าง
+  const [opened, setOpened] = useState(0);
+  // รอบที่เปิดดูล่าสุด เก็บไว้ให้หน้าต่างแสดงต่อจนปิดเสร็จ
+  const [shownTrip, setShownTrip] = useState<{ of: object; trip: TripView; code: string; fullName: string | null } | null>(null);
   const { session, rows, unknown, unknownTrips } = data;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -99,6 +103,9 @@ function Loaded({ courseId, attendance, data, error }: { courseId: string; atten
 
   const selectedRow = openTrip ? rows.find((row) => row.studentCode === openTrip.code) : undefined;
   const selected = selectedRow?.outOfRoom.trips.find((trip) => trip.id === openTrip?.tripId);
+  if (openTrip && selected && selectedRow && (shownTrip?.of !== openTrip || shownTrip.trip !== selected)) {
+    setShownTrip({ of: openTrip, trip: selected, code: selectedRow.studentCode, fullName: selectedRow.fullName });
+  }
 
   const table = (list: AttendanceRow[], label: string) => (
     <div className={ui.tableWrap}>
@@ -120,7 +127,7 @@ function Loaded({ courseId, attendance, data, error }: { courseId: string; atten
               now={now}
               busy={attendance.busy}
               onChange={(status) => attendance.setStatus(row.studentCode, status)}
-              onOpenTrip={(tripId) => setOpenTrip({ code: row.studentCode, tripId })}
+              onOpenTrip={(tripId) => { setOpened((times) => times + 1); setOpenTrip({ code: row.studentCode, tripId }); }}
             />
           ))}
         </tbody>
@@ -205,16 +212,17 @@ function Loaded({ courseId, attendance, data, error }: { courseId: string; atten
         )}
       </div>
 
-      {openTrip && selected && selectedRow && (
+      {shownTrip && (
         <TripDialog
-          key={openTrip.tripId}
-          studentCode={selectedRow.studentCode}
-          fullName={selectedRow.fullName}
-          trip={selected}
+          key={opened}
+          open={!!selected}
+          studentCode={shownTrip.code}
+          fullName={shownTrip.fullName}
+          trip={shownTrip.trip}
           session={session}
           busy={attendance.busy}
-          onSave={(backAt) => attendance.saveTrip(openTrip.tripId, backAt)}
-          onDelete={() => attendance.deleteTrip(openTrip.tripId)}
+          onSave={(backAt) => attendance.saveTrip(shownTrip.trip.id, backAt)}
+          onDelete={() => attendance.deleteTrip(shownTrip.trip.id)}
           onClose={() => setOpenTrip(null)}
         />
       )}
