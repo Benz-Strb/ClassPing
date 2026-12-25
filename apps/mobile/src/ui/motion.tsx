@@ -27,6 +27,7 @@ const subscribe = (listener: () => void) => {
 };
 
 // ถ้าเครื่องเปิดลดการเคลื่อนไหวไว้ ทุกอย่างเปลี่ยนทันที
+export const prefersStill = () => reduced;
 export const useReducedMotion = () => useSyncExternalStore(subscribe, () => reduced, () => true);
 
 // ค่าที่เลื่อนตามตัวเลขที่ส่งมา ใช้กับแถบเลือกและสวิตช์

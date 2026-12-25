@@ -319,6 +319,29 @@ test('เปลี่ยนภาษาแล้วเปิดใหม่ย�
   await expect(tab(page, 'Schedule')).toBeVisible();
 });
 
+test('เปลี่ยนโหมดและภาษาแบบมีการเคลื่อนไหว กดรัวแล้วได้ค่าสุดท้ายที่กด', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await start(page);
+  await tab(page, 'บัญชี').click();
+  const mode = page.getByRole('switch', { name: /โหมดมืด|Dark mode|深色模式/ });
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('classping-preferences') ?? '{}'));
+  await mode.click();
+  await expect.poll(saved).toMatchObject({ scheme: 'dark' });
+  await expect(text(page, 'โหมดมืด')).toHaveCSS('color', 'rgb(238, 243, 251)');
+  await page.waitForTimeout(500);
+  // กดกลับไปกลับมาก่อนวงแผ่เต็มจอ
+  await mode.click();
+  await mode.click();
+  await page.waitForTimeout(1000);
+  expect(await saved()).toMatchObject({ scheme: 'dark' });
+  await mode.click();
+  await expect.poll(saved).toMatchObject({ scheme: 'light' });
+  await page.getByRole('radio', { name: 'English' }).click();
+  await page.getByRole('radio', { name: '中文' }).click();
+  await expect.poll(saved).toMatchObject({ lang: 'zh' });
+  await expect(tab(page, '账号')).toBeVisible();
+});
+
 test('ชื่อ คณะ และสาขาในหน้าบัญชีเปลี่ยนตามภาษา', async ({ page }) => {
   await start(page, { api: replies({ 'GET /me': {
     id: 'u1', email: 'student@example.test', fullName: 'นักศึกษา ตัวอย่าง', googleName: 'Student Example', role: 'student', studentId: '60000001',
