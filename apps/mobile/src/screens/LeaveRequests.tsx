@@ -30,22 +30,23 @@ export function LeaveRequests({ requests }: { requests: LeaveRequest[] }) {
     const marks = new Map<string, number>();
     for (const { session } of filterLeaves(requests, { ...draft, onDate: null })) marks.set(session.onDate, (marks.get(session.onDate) ?? 0) + 1);
     return [
-      // มีวิชาเดียวไม่ต้องกรอง
-      ...(courses.length > 1 ? [{
-        key: 'courseId' as const, label: t('รายวิชา'), empty: t('ทุกวิชา'),
+      {
+        key: 'courseId', label: t('รายวิชา'), empty: t('ทุกวิชา'),
         // ชื่อซ้ำกันได้ เช่นคนละกลุ่ม ต้องบอกรหัสด้วย
         options: courses.map(item => ({ value: item.courseId, label: courses.some(other => other !== item && other.courseName === item.courseName) ? `${item.courseName} · ${item.courseCode}${item.section ? t(` · กลุ่ม ${item.section}`) : ''}` : item.courseName })),
-      }] : []),
+      },
       {
         key: 'onDate', label: t('วันที่ของคาบ'), text: draft.onDate ? t(formatBuddhistDate(draft.onDate)) : '',
-        calendar: <MonthCalendar countLabel={count => `${count} ใบ`} value={draft.onDate} marks={marks} onChange={onDate => pick({ onDate })} />,
+        calendar: marks.size > 0 || draft.onDate
+          ? <MonthCalendar countLabel={count => `${count} ใบ`} value={draft.onDate} marks={marks} onChange={onDate => pick({ onDate })} />
+          : <Text style={styles.muted}>{t('ไม่มีใบลาตามที่เลือก')}</Text>,
       },
     ];
   };
 
   return <View style={styles.root}>
     {requests.length === 0 ? <><Text accessibilityRole="header" style={styles.heading}>{t('คำขอลาของฉัน')}</Text><Text style={styles.muted}>{t('ยังไม่มีคำขอลา')}</Text></> : <>
-      <Filterable title={t('คำขอลาของฉัน')} value={filter} cleared={{ ...NO_LEAVE_FILTER, status: filter.status }} groups={groups} onApply={setFilter}
+      <Filterable title={t('คำขอลาของฉัน')} value={filter} cleared={NO_LEAVE_FILTER} groups={groups} onApply={setFilter}
         count={draft => filterLeaves(requests, draft).length} show={count => t(`ดู ${count} ใบ`)} none={t('ไม่มีใบลาตามที่เลือก')} />
       <View accessibilityRole="radiogroup" style={styles.tabs}>
         {STATUSES.map(status => {

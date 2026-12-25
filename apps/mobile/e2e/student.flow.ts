@@ -165,6 +165,30 @@ test('กรองใบลาตามวิชาและสถานะ แ�
   await expect(cards).toHaveCount(1);
 });
 
+test('มีใบลาวิชาเดียวก็เลือกรายวิชาได้ สถานะที่ไม่มีใบลาก็ล้างตัวกรองได้', async ({ page }) => {
+  await start(page, { api: replies({ 'GET /leave-requests/mine': [leaveRequest('l1', 'pending')] }) });
+  await tab(page, 'การลา').click();
+  const cards = page.getByRole('button', { name: /CE360,/ }).filter({ visible: true });
+  await button(page, 'ตัวกรอง').click();
+  await page.getByRole('radio', { name: 'วิศวกรรมซอฟต์แวร์' }).click();
+  await button(page, 'ดู 1 ใบ').click();
+  await expect(button(page, 'เลิกกรอง วิศวกรรมซอฟต์แวร์')).toBeVisible();
+  await expect(cards).toHaveCount(1);
+  await page.getByRole('radio', { name: /^อนุมัติแล้ว 0/ }).click();
+  await expect(cards).toHaveCount(0);
+  await button(page, 'ตัวกรอง 1').click();
+  await expect(button(page, 'ไม่มีใบลาตามที่เลือก')).toBeDisabled();
+  await expect(page.getByText('ไม่มีใบลาตามที่เลือก').filter({ visible: true })).toHaveCount(3);
+  await button(page, 'ล้างตัวกรอง').click();
+  // กดได้เฉพาะวันที่มีใบลา
+  await expect(page.getByRole('button', { name: /25 ธันวาคม/ })).toHaveCount(0);
+  await button(page, /26 ธันวาคม.*1 ใบ/).click();
+  await button(page, 'ดู 1 ใบ').click();
+  await expect(cards).toHaveCount(1);
+  await button(page, 'เลิกกรอง 26 ธ.ค. 2569').click();
+  await expect(cards).toHaveCount(1);
+});
+
 test.describe('ยื่นใบลา', () => {
   const read = { text: 'ใบรับรองแพทย์', reason: 'มีไข้สูง', documentDetails: { facility: 'คลินิกตัวอย่าง', documentDate: '2026-12-24', leaveStartDate: '2026-12-24', leaveEndDate: '2026-12-26' }, missingFields: [], nameCheck: 'match' };
   const fill = async (page: Parameters<typeof tab>[0]) => {

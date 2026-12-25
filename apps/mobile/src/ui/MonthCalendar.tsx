@@ -60,7 +60,8 @@ const useStyles = themed(({ colors }) => StyleSheet.create({
   busy: { backgroundColor: colors.selected },
   selected: { backgroundColor: colors.fill },
   number: { fontSize: 15, lineHeight: 23, fontVariant: ['tabular-nums'] },
-  quiet: { color: colors.muted },
+  // กดไม่ได้ ต้องจางกว่าวันที่กดได้ชัดเจน
+  quiet: { color: colors.muted, opacity: 0.45 },
   marked: { fontWeight: '600', color: colors.onSelected },
   selectedText: { color: colors.onAction },
 }));
