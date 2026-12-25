@@ -4,17 +4,25 @@ import {
   Param,
   ParseUUIDPipe,
   Query,
+  Req,
   Res,
 } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { CurrentUser, Roles } from '../auth/auth.decorators.js';
 import type { AppUser } from '../users/users.service.js';
 import { parseBody } from '../common/validate.js';
+import { exportOptionsSchema, FORMATS, previewOptionsSchema, type ExportFormat } from './export-options.js';
 import { ReportsService } from './reports.service.js';
 import {
   attendanceFilterSchema,
   type AttendanceReportResponse,
 } from './reports.types.js';
+
+const CONTENT_TYPES: Record<ExportFormat, string> = {
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pdf: 'application/pdf',
+  csv: 'text/csv; charset=utf-8',
+};
 
 @Controller('courses/:courseId/reports')
 @Roles('teacher', 'admin')
@@ -31,49 +39,36 @@ export class ReportsController {
     return this.reportsService.getAttendanceReport(user, courseId, filter);
   }
 
-  @Get('attendance/csv')
-  async exportCsv(
+  // ข้อมูลชุดเดียวกับไฟล์จริง ใช้แสดงตัวอย่างบนเว็บ
+  @Get('attendance/preview')
+  preview(
     @CurrentUser() user: AppUser,
     @Param('courseId') courseId: string,
     @Query() query: Record<string, unknown>,
-    @Res() res: Response,
-  ): Promise<void> {
-    const filter = parseBody(attendanceFilterSchema, query);
-    const { filename, content } = await this.reportsService.exportCsv(
-      user,
-      courseId,
-      filter,
-    );
-
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename="${encodeURIComponent(filename)}"`,
-    );
-    res.send(content);
+  ) {
+    const options = parseBody(previewOptionsSchema, query);
+    return this.reportsService.previewExport(user, courseId, options, options.format);
   }
 
-  @Get('attendance/pdf')
-  async exportPdf(
+  @Get(FORMATS.map((format) => `attendance/${format}`))
+  async exportFile(
     @CurrentUser() user: AppUser,
     @Param('courseId') courseId: string,
     @Query() query: Record<string, unknown>,
+    @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
-    const filter = parseBody(attendanceFilterSchema, query);
-    const { filename, buffer } = await this.reportsService.exportPdf(
-      user,
-      courseId,
-      filter,
-    );
+    const options = parseBody(exportOptionsSchema, query);
+    const format = FORMATS.find((name) => req.path.toLowerCase().replace(/\/$/, '').endsWith(`/${name}`))!;
+    const { fileName, body } = await this.reportsService.exportFile(user, courseId, options, format);
 
-    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Type', CONTENT_TYPES[format]);
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename="${encodeURIComponent(filename)}"`,
+      `attachment; filename="report.${format}"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
     );
-    res.setHeader('Content-Length', buffer.length);
-    res.end(buffer);
+    res.setHeader('Content-Length', body.length);
+    res.end(body);
   }
 }
 

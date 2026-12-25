@@ -20,6 +20,7 @@ import {
 } from '../src/reports/reports.controller.js';
 import { REPORTS_REPO } from '../src/reports/reports.repo.js';
 import { ReportsService } from '../src/reports/reports.service.js';
+import { sampleSource } from './export-sample.js';
 
 const courseId = '11111111-1111-4111-8111-111111111111';
 const counts = {
@@ -68,6 +69,7 @@ class FakeAuth implements CanActivate {
 describe('Student reports (e2e)', () => {
   let app: INestApplication;
   const getAttendanceReport = vi.fn();
+  const getExportSource = vi.fn();
   const courseTrips = vi.fn();
 
   beforeEach(async () => {
@@ -100,6 +102,8 @@ describe('Student reports (e2e)', () => {
         { ...student, studentCode: 'other', fullName: 'ข้อมูลคนอื่น' },
       ],
     });
+    const source = sampleSource([['present'], ['pending']]);
+    getExportSource.mockReset().mockResolvedValue({ ...source, report: { ...source.report, course: { ...source.report.course, id: courseId } } });
     const moduleRef = await Test.createTestingModule({
       controllers: [StudentReportsController, ReportsController],
       providers: [
@@ -112,7 +116,7 @@ describe('Student reports (e2e)', () => {
               id === courseId ? { id, teacherId: 'owner' } : null,
           },
         },
-        { provide: REPORTS_REPO, useValue: { getAttendanceReport } },
+        { provide: REPORTS_REPO, useValue: { getAttendanceReport, getExportSource } },
         { provide: DOOR_REPO, useValue: { courseTrips } },
         { provide: CLOCK, useValue: () => new Date('2026-11-01T06:00:00Z') },
         { provide: APP_GUARD, useClass: FakeAuth },
@@ -182,7 +186,7 @@ describe('Student reports (e2e)', () => {
       .expect(404);
   });
 
-  describe.each(['attendance', 'attendance/csv', 'attendance/pdf'])(
+  describe.each(['attendance', 'attendance/preview', 'attendance/csv', 'attendance/pdf', 'attendance/xlsx'])(
     'สิทธิ์ %s',
     (path) => {
       it.each([
@@ -196,7 +200,10 @@ describe('Student reports (e2e)', () => {
           .set('x-role', role)
           .set('x-user', id)
           .expect(status);
-        if (status !== 200) expect(getAttendanceReport).not.toHaveBeenCalled();
+        if (status !== 200) {
+          expect(getAttendanceReport).not.toHaveBeenCalled();
+          expect(getExportSource).not.toHaveBeenCalled();
+        }
         else if (path.endsWith('/csv')) {
           expect(response.headers['content-type']).toContain('text/csv');
           expect(response.headers['content-disposition']).toContain('.csv');
@@ -204,8 +211,21 @@ describe('Student reports (e2e)', () => {
         } else if (path.endsWith('/pdf')) {
           expect(response.headers['content-type']).toContain('application/pdf');
           expect(response.headers['content-disposition']).toContain('.pdf');
+        } else if (path.endsWith('/xlsx')) {
+          expect(response.headers['content-type']).toContain('spreadsheetml');
+          expect(response.headers['content-disposition']).toContain(`filename*=UTF-8''CS101-`);
         } else expect(response.body.data.course.id).toBe(courseId);
       });
     },
   );
+
+  it('ตัวกรองจาก URL มีผลกับตัวอย่าง และค่าที่ผิดตอบ 400', async () => {
+    const get = (query: string) =>
+      request(app.getHttpServer()).get(`/courses/${courseId}/reports/attendance/${query}`).set('x-role', 'teacher').set('x-user', 'owner');
+    const ok = await get(`preview?format=csv&parts=grid&students=66000001&rooms=${encodeURIComponent('ห้อง 1')}&rooms=x`).expect(200);
+    expect(ok.body.data).toMatchObject({ fileName: 'CS101-ตารางเช็กชื่อ-2026-11-01.csv', students: 1, sessions: 1, parts: ['grid'] });
+    await get('preview?format=doc').expect(400);
+    await get('xlsx?startDate=2026-11-30&endDate=2026-11-01').expect(400);
+    await get('docx').expect(404);
+  });
 });

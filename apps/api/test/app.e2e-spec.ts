@@ -89,6 +89,8 @@ describe('API (e2e)', () => {
     ['post', '/sessions/x/trips/y/review'],
     ['get', '/courses/x/out-of-room'],
     ['get', '/courses/x/reports/attendance'],
+    ['get', '/courses/x/reports/attendance/preview'],
+    ['get', '/courses/x/reports/attendance/xlsx'],
     ['get', '/courses/x/reports/attendance/csv'],
     ['get', '/courses/x/reports/attendance/pdf'],
     ['get', '/me/reports/attendance'],

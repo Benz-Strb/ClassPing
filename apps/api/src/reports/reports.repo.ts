@@ -5,6 +5,7 @@ import { SUPABASE_ADMIN } from '../supabase/supabase.module.js';
 import type { AttendanceStatus } from '../attendance/decide.js';
 import type { Rules } from '../courses/courses.repo.js';
 import { DEFAULT_RULES } from '../courses/courses.service.js';
+import type { ExportSource } from './export-tables.js';
 import { attendanceRate, statusForReport } from './report-status.js';
 import type {
   AttendanceCounts,
@@ -25,6 +26,8 @@ export interface ReportsRepo {
     now: Date,
     includeImages?: boolean,
   ): Promise<AttendanceReportResponse | null>;
+  // ข้อมูลทั้งวิชาสำหรับไฟล์ส่งออก มีเหตุผลการลา ใช้กับอาจารย์และผู้ดูแลเท่านั้น
+  getExportSource(courseId: string, now: Date): Promise<ExportSource | null>;
   getStudentAttendanceSummary(
     studentCode: string,
     now: Date,
@@ -164,6 +167,49 @@ export class SupabaseReportsRepo implements ReportsRepo {
     now: Date,
     includeImages = false,
   ): Promise<AttendanceReportResponse | null> {
+    return (await this.load(courseId, filter, now, includeImages))?.report ?? null;
+  }
+
+  async getExportSource(courseId: string, now: Date): Promise<ExportSource | null> {
+    const loaded = await this.load(courseId, { kind: 'all' }, now, false);
+    if (!loaded) return null;
+    const { report, rules, attendance, codeByUser } = loaded;
+    const key = (row: { session_id: string; student_id: string }) => {
+      const code = codeByUser.get(row.student_id);
+      return code ? `${row.session_id}|${code}` : null;
+    };
+
+    const edited = new Set<string>();
+    for (const row of attendance) {
+      const at = row.updated_by ? key(row) : null;
+      if (at) edited.add(at);
+    }
+
+    const leaveReasons = new Map<string, string>();
+    const sessionIds = report.sessions.map((session) => session.sessionId);
+    for (let start = 0; start < sessionIds.length; start += 200) {
+      const rows = await allRows<{ session_id: string; student_id: string; reason: string }>(
+        this.db
+          .from('leave_requests')
+          .select('session_id, student_id, reason')
+          .eq('status', 'approved')
+          .in('session_id', sessionIds.slice(start, start + 200))
+          .order('id', { ascending: true }),
+      );
+      for (const row of rows) {
+        const at = key(row);
+        if (at) leaveReasons.set(at, row.reason);
+      }
+    }
+    return { report, rules, edited, leaveReasons };
+  }
+
+  private async load(
+    courseId: string,
+    filter: AttendanceFilterDto,
+    now: Date,
+    includeImages: boolean,
+  ) {
     // 1. ดึงข้อมูลคอร์ส
     const { data: courseData, error: courseError } = await this.db
       .from('courses')
@@ -451,7 +497,7 @@ export class SupabaseReportsRepo implements ReportsRepo {
       section: course.section,
     };
 
-    return {
+    const report: AttendanceReportResponse = {
       course: courseInfo,
       filter,
       summary: {
@@ -462,6 +508,12 @@ export class SupabaseReportsRepo implements ReportsRepo {
       },
       sessions: sessionReports,
       students: studentReports,
+    };
+    return {
+      report,
+      rules: courseRules,
+      attendance: [...attendanceMap.values()],
+      codeByUser: new Map([...usersByCode.values()].map((user) => [user.id, user.student_id])),
     };
   }
 }

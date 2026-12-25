@@ -678,4 +678,47 @@ describe('คาบล่วงหน้าที่อนุมัติลา�
     const { students } = await report('2026-12-30T02:00:00Z');
     expect(students[0]).toMatchObject({ attendanceRate: 50, totalSessions: 2, counts: { absent: 1, leave: 1, total: 2 } });
   });
+
+  it('ข้อมูลไฟล์ส่งออกบอกว่าใครแก้และเหตุผลของใบลาที่อนุมัติ', async () => {
+    const session = { id: 's1', course_id: 'c', on_date: '2026-11-01', kind: 'class', starts_at: '2026-11-01T02:00:00Z', ends_at: '2026-11-01T05:00:00Z' };
+    const rows: Record<string, Record<string, unknown>[]> = {
+      courses: [{ id: 'c', code: 'CS101', name: 'ทดสอบ', section: null }],
+      attendance_rules: [{ course_id: 'c', late_after_min: 10, absent_after_min: 30, out_of_room_limit_min: 5 }],
+      sessions: [session],
+      enrollments: [{ course_id: 'c', student_code: '66000001' }, { course_id: 'c', student_code: '66000002' }],
+      users: [{ id: 'u1', student_id: '66000001' }, { id: 'u2', student_id: '66000002' }],
+      attendance: [
+        { session_id: 's1', student_id: 'u1', status: 'present', updated_by: null },
+        { session_id: 's1', student_id: 'u2', status: 'leave', updated_by: 'teacher' },
+      ],
+      leave_requests: [
+        { session_id: 's1', student_id: 'u2', reason: 'ป่วย', status: 'approved' },
+        { session_id: 's1', student_id: 'u1', reason: 'ไม่ผ่าน', status: 'rejected' },
+      ],
+    };
+    const db = {
+      from: (table: string) => {
+        let data = rows[table];
+        const query = {
+          select: () => query,
+          order: () => query,
+          eq: (key: string, value: unknown) => { data = data.filter((row) => row[key] === value); return query; },
+          in: (key: string, values: unknown[]) => { data = data.filter((row) => values.includes(row[key])); return query; },
+          maybeSingle: async () => ({ data: data[0] ?? null, error: null }),
+          range: async (from: number, to: number) => ({ data: data.slice(from, to + 1), error: null }),
+        };
+        return query;
+      },
+    } as unknown as SupabaseClient;
+    const repo = new SupabaseReportsRepo(db);
+
+    const source = (await repo.getExportSource('c', new Date('2026-11-02T00:00:00Z')))!;
+    expect([...source.edited]).toEqual(['s1|66000002']);
+    expect([...source.leaveReasons]).toEqual([['s1|66000002', 'ป่วย']]);
+    expect(source.rules).toEqual({ lateAfterMin: 10, absentAfterMin: 30, outOfRoomLimitMin: 5 });
+    expect(await repo.getExportSource('none', new Date())).toBeNull();
+    // รายงานปกติที่นักศึกษาก็ใช้ ต้องไม่มีสองอย่างนี้
+    const report = await repo.getAttendanceReport('c', { kind: 'all' }, new Date('2026-11-02T00:00:00Z'));
+    expect(JSON.stringify(report)).not.toMatch(/ป่วย|updated|edited/);
+  });
 });
