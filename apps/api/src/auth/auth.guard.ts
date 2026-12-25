@@ -58,11 +58,13 @@ export class AuthGuard implements CanActivate {
     const authUser = await this.verify(token);
     const google = this.googleIdentity(authUser);
 
-    req.user = await this.users.ensureUser({
+    const googleName = google.full_name ?? google.name ?? null;
+    const user = await this.users.ensureUser({
       id: authUser.id,
       email: google.email,
-      fullName: google.full_name ?? google.name ?? null,
+      fullName: googleName,
     });
+    req.user = { ...user, googleName };
     const picture = google.avatar_url ?? google.picture;
     if (typeof picture === 'string') {
       try {

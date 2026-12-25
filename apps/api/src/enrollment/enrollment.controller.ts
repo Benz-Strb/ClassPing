@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Delete,
   Get,
@@ -52,11 +53,12 @@ export class EnrollmentController {
   verifyIdentity(
     @CurrentUser() user: AppUser,
     @UploadedFiles() files: { card?: UploadedImage[]; face?: UploadedImage[] } | undefined,
+    @Body('cardTakenOn') cardTakenOn?: unknown,
   ): Promise<FaceStatus> {
     if ((files?.face?.[0]?.buffer.length ?? 0) > MAX_IMAGE_BYTES) {
       throw new AppError(413, 'IMAGE_TOO_LARGE', 'รูปหน้าใหญ่เกิน 5 MB');
     }
-    return this.enrollment.verifyIdentity(user, files?.card?.[0], files?.face?.[0]);
+    return this.enrollment.verifyIdentity(user, files?.card?.[0], files?.face?.[0], cardTakenOn);
   }
 
   @Put('me/face/:pose')

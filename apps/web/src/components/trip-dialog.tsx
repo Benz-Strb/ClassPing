@@ -18,6 +18,7 @@ export interface TripResult {
 
 // ดูรูปตอนออกและแก้เวลากลับหรือลบรอบ ค่าที่พิมพ์ค้างไม่หายตอนหน้าดึงข้อมูลใหม่
 export function TripDialog({
+  open,
   studentCode,
   fullName,
   trip,
@@ -27,6 +28,7 @@ export function TripDialog({
   onDelete,
   onClose,
 }: {
+  open: boolean;
   studentCode: string;
   fullName: string | null;
   trip: TripView;
@@ -60,7 +62,7 @@ export function TripDialog({
   }
 
   return (
-    <Dialog open title={fullName ?? studentCode} onClose={onClose} className="!w-[min(440px,calc(100vw-32px))]">
+    <Dialog open={open} title={fullName ?? studentCode} onClose={onClose} className="!w-[min(440px,calc(100vw-32px))]">
       <div className="grid gap-4">
         {trip.imageUrl && <Photo src={trip.imageUrl} alt={t("รูปตอนออก")} size="aspect-[4/3] w-full" />}
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1">

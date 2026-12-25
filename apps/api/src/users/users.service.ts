@@ -9,6 +9,8 @@ export interface AppUser {
   id: string;
   email: string;
   fullName: string | null;
+  // ชื่อในบัญชี Google ชื่อจากบัตรเขียนทับแค่ fullName แอปใช้เลือกแสดงตามภาษา
+  googleName?: string | null;
   avatarUrl?: string | null;
   role: Role;
   studentId: string | null;
@@ -127,11 +129,11 @@ export class UsersService {
   }
 
   // score = คะแนนหน้าในบัตรเทียบหน้าสด, null = ล้างการยืนยัน (รีเซ็ตใบหน้า) ล้างคณะ สาขาด้วย
-  // ชื่อไทยจากบัตรเขียนทับชื่อจาก Google ทุกหน้าจะได้แสดงชื่อไทย รีเซ็ตแล้วชื่อยังอยู่ อ่านไม่ได้คงชื่อเดิม
+  // ชื่อจากบัตรเขียนทับชื่อจาก Google รีเซ็ตแล้วชื่อยังอยู่ อ่านไม่ได้คงชื่อเดิม
   async setIdentity(
     userId: string,
     score: number | null,
-    study: { fullNameTh?: string | null; faculty: string | null; major: string | null } = {
+    study: { fullName?: string | null; faculty: string | null; major: string | null } = {
       faculty: null,
       major: null,
     },
@@ -143,7 +145,7 @@ export class UsersService {
         identity_score: score,
         faculty: study.faculty,
         major: study.major,
-        ...(study.fullNameTh ? { full_name: study.fullNameTh } : {}),
+        ...(study.fullName ? { full_name: study.fullName } : {}),
       })
       .eq('id', userId)
       .select('id')

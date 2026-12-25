@@ -135,7 +135,8 @@ describe('AuthGuard', () => {
     const req: Record<string, unknown> = { headers: { authorization: 'Bearer t' } };
     const guard = new AuthGuard(reflector(), db(okUser('66112106@dpu.ac.th')), config, users);
     expect(await guard.canActivate(context(req))).toBe(true);
-    expect(req.user).toEqual(student);
+    expect(req.user).toMatchObject(student);
+    expect(req.user).toHaveProperty('googleName');
   });
 
   it('bearer ตัวพิมพ์เล็กก็ผ่าน', async () => {

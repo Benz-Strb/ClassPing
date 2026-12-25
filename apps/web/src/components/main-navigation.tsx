@@ -8,6 +8,7 @@ import { AccountMenu, ROLE_NAME } from "@/components/account-menu";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { useWebUser } from "@/components/web-access";
 import { apiFetch, apiGet } from "@/lib/api";
+import { recordPage } from "@/lib/back";
 import { isActiveLink, navigationFor } from "@/lib/navigation";
 import type { LeaveRequest } from "@/lib/leave";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
@@ -98,6 +99,8 @@ export function MainNavigation() {
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
 
+  useEffect(() => recordPage(pathname), [pathname]);
+
   if (pathname === "/login" || pathname.startsWith("/auth/")) return null;
   const home = role === "admin" ? "/admin" : "/";
   const close = () => setOpen(false);
@@ -111,7 +114,7 @@ export function MainNavigation() {
         <Logo href={home} compact />
         {me && (
           <AccountMenu user={me} label={t("บัญชี")} className="ml-auto grid size-11 place-items-center">
-            <ProfileAvatar user={me} className="grid size-9 place-items-center rounded-full bg-cp-raise font-semibold text-cp-ink" />
+            <ProfileAvatar loginTarget user={me} className="grid size-9 place-items-center rounded-full bg-cp-raise font-semibold text-cp-ink" />
           </AccountMenu>
         )}
       </div>
@@ -138,7 +141,7 @@ export function MainNavigation() {
         <div className="mt-3 flex">
           {me && (
             <AccountMenu user={me} className="cp-account flex-1 !gap-3 !px-1.5 py-1.5 text-left">
-              <ProfileAvatar user={me} className="grid size-[34px] shrink-0 place-items-center rounded-full bg-cp-selected-strong/60 font-semibold text-cp-ink" />
+              <ProfileAvatar loginTarget user={me} className="grid size-[34px] shrink-0 place-items-center rounded-full bg-cp-selected-strong/60 font-semibold text-cp-ink" />
               <span className="label min-w-0 text-[13px] leading-snug font-normal">
                 <span className="block truncate text-cp-ink">{me.fullName ?? t("บัญชีของฉัน")}</span>
                 <span className="text-cp-muted">{ROLE_NAME[lang][me.role]}</span>

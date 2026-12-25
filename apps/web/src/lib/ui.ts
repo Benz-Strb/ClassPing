@@ -23,6 +23,7 @@ export const ui = {
   pageHeader: "cp-band flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-3",
   sectionHeader: "mb-2.5 flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2",
   btnPrimary: `${button} min-h-11 border-transparent bg-cp-action px-4.5 py-2 text-cp-on-action hover:bg-cp-action-hover`,
+  btnApprove: `${button} min-h-11 border-transparent bg-cp-approve px-4.5 py-2 text-white hover:bg-cp-approve-hover`,
   btnSecondary: `${button} min-h-11 border-cp-border-strong bg-cp-surface px-4.5 py-2 text-cp-ink hover:border-cp-hint hover:bg-cp-surface-subtle`,
   btnSecondarySm: `${button} min-h-10 border-cp-border-strong bg-cp-surface px-3.5 py-1.5 text-cp-ink hover:border-cp-hint hover:bg-cp-surface-subtle`,
   btnDanger: `${button} min-h-11 border-cp-danger-border bg-cp-surface px-4.5 py-2 text-cp-danger hover:border-cp-danger hover:bg-cp-danger-bg`,

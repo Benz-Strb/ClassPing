@@ -3,7 +3,6 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
   extractTimetable,
-  normalizeName,
   type TimetableRow,
 } from './timetable-draft.js';
 import { matchTimetableRow, TimetablesService } from './timetables.service.js';
@@ -153,12 +152,6 @@ describe('timetable extraction', () => {
     expect(extractTimetable([{ text: 'ตารางเรียน ภาคการศึกษา' }]).rows).toEqual(
       [],
     );
-  });
-  it('removes titles only from the beginning of instructor names', () => {
-    expect(normalizeName('ผศ. ดร. สมชาย ใจดี')).toBe(
-      normalizeName('สมชาย ใจดี'),
-    );
-    expect(normalizeName('Andrew Smith')).toBe('andrewsmith');
   });
 });
 

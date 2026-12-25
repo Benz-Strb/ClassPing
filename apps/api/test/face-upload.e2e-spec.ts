@@ -13,7 +13,7 @@ import { HttpExceptionFilter } from './../src/common/http-exception.filter.js';
 describe('PUT /me/face/:pose (อัปโหลด)', () => {
   let app: INestApplication<App>;
   let received: UploadedImage | undefined;
-  let identity: { card?: UploadedImage; face?: UploadedImage } | undefined;
+  let identity: { card?: UploadedImage; face?: UploadedImage; takenOn?: unknown } | undefined;
 
   beforeEach(async () => {
     received = undefined;
@@ -34,8 +34,9 @@ describe('PUT /me/face/:pose (อัปโหลด)', () => {
               _user: unknown,
               card: UploadedImage | undefined,
               face: UploadedImage | undefined,
+              takenOn: unknown,
             ) => {
-              identity = { card, face };
+              identity = { card, face, takenOn };
               return { done: ['front'], complete: false, verified: true };
             },
           },
@@ -85,6 +86,7 @@ describe('PUT /me/face/:pose (อัปโหลด)', () => {
   it('POST /me/identity ส่งทั้งบัตรและรูปหน้าถึง service', async () => {
     await request(app.getHttpServer())
       .post('/me/identity')
+      .field('cardTakenOn', '2026-10-23')
       .attach('card', Buffer.alloc(2000, 1), { filename: 'card.png', contentType: 'image/png' })
       .attach('face', Buffer.alloc(1000, 1), { filename: 'face.jpg', contentType: 'image/jpeg' })
       .expect(200)
@@ -92,6 +94,7 @@ describe('PUT /me/face/:pose (อัปโหลด)', () => {
     expect(identity?.card?.mimetype).toBe('image/png');
     expect(identity?.card?.size).toBe(2000);
     expect(identity?.face?.mimetype).toBe('image/jpeg');
+    expect(identity?.takenOn).toBe('2026-10-23');
   });
 
   it('POST /me/identity ไม่แนบไฟล์ service ได้ undefined ทั้งคู่', async () => {

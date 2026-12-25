@@ -1,10 +1,10 @@
 import { themed, useTheme } from '../ui/theme';
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet } from 'react-native';
 import { Pressable, Text } from '../ui/primitives';
 import { decideScreen, canEnrollFace } from "../lib/access";
 import { ApiError, apiFetch, apiGet } from "../lib/api";
-import { discardCached } from "../lib/face";
+import { discardCached, type CardImage } from "../lib/face";
 import { endSession } from "../lib/session";
 import type { Tab } from "../lib/places";
 import type { FaceStatus, Me } from "../lib/types";
@@ -28,7 +28,7 @@ export function MeScreen({ onReady }: Props) {
   const [me, setMe] = useState<Me | null>(null);
   const [face, setFace] = useState<FaceStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [card, setCard] = useState<string | null>(null);
+  const [card, setCard] = useState<CardImage | null>(null);
   const [cardError, setCardError] = useState<string | null>(null);
   // เก็บการปฏิเสธความยินยอมเฉพาะรอบนี้
   const [consentDeclined, setConsentDeclined] = useState(false);
@@ -38,7 +38,7 @@ export function MeScreen({ onReady }: Props) {
   }, [me, error, onReady]);
 
   const cardRef = useRef<string | null>(null);
-  cardRef.current = card;
+  cardRef.current = card?.uri ?? null;
 
   // ภาพบัตรที่ค้างอยู่ต้องไม่ติดเครื่องเมื่อออกจากระบบกลางทาง
   useEffect(() => () => discardCached(cardRef.current), []);
@@ -93,7 +93,7 @@ export function MeScreen({ onReady }: Props) {
 
   if (error) {
     return (
-      <SafeAreaView edges={['bottom']} style={styles.container}>
+      <SafeAreaView edges={['top', 'bottom']} style={styles.container}>
         <Text style={styles.error}>{t(error)}</Text>
         <Pressable
           accessibilityRole="button"
@@ -113,7 +113,7 @@ export function MeScreen({ onReady }: Props) {
   }
   if (!me) {
     return (
-      <SafeAreaView edges={['bottom']} style={styles.container}>
+      <SafeAreaView edges={['top', 'bottom']} style={styles.container}>
         <ActivityIndicator color={colors.action} />
       </SafeAreaView>
     );
@@ -139,8 +139,8 @@ export function MeScreen({ onReady }: Props) {
     return (
       <SafeAreaView edges={['bottom']} style={styles.screen}><IdentityScreen
         error={cardError}
-        onPicked={(uri) => {
-          setCard(uri);
+        onPicked={(picked) => {
+          setCard(picked);
           setCardError(null);
         }}
         onSignOut={signOut}
@@ -155,7 +155,7 @@ export function MeScreen({ onReady }: Props) {
         done={face.verified ? face.done : []}
         card={face.verified ? null : card}
         onCardRejected={(message) => {
-          discardCached(card);
+          discardCached(card?.uri ?? null);
           setFace({ ...face, verified: false });
           setCard(null);
           setCardError(message);

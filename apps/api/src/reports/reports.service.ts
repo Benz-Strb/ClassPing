@@ -4,10 +4,13 @@ import { CLOCK, type Clock } from '../common/clock.js';
 import { CoursesService } from '../courses/courses.service.js';
 import { DOOR_REPO, type DoorRepo } from '../door/door.repo.js';
 import { outOfRoom } from '../door/out-of-room.js';
-import { bangkokDate } from '../sessions/plan-day.js';
 import type { AppUser } from '../users/users.service.js';
-import { generateAttendanceCsv } from './export-csv.js';
-import { generateAttendancePdf } from './export-pdf.js';
+import { renderCsv } from './export-csv.js';
+import type { ExportFormat, ExportOptions } from './export-options.js';
+import { renderPdf } from './export-pdf.js';
+import { toPreview, type ExportPreview } from './export-preview.js';
+import { buildExport, type ExportSource } from './export-tables.js';
+import { renderXlsx } from './export-xlsx.js';
 import { REPORTS_REPO, type ReportsRepo } from './reports.repo.js';
 import type {
   AttendanceFilterDto,
@@ -15,8 +18,16 @@ import type {
   StudentAttendanceSummaryResponse,
 } from './reports.types.js';
 
+const PREVIEW_FRESH_MS = 30_000;
+
+// เหตุผลการลาเห็นได้เฉพาะอาจารย์ประจำวิชา เหมือนหน้าใบลา
+const allowed = (user: AppUser, options: ExportOptions): ExportOptions =>
+  user.role === 'teacher' ? options : { ...options, extra: options.extra?.filter((key) => key !== 'reason') };
+
 @Injectable()
 export class ReportsService {
+  private readonly recent = new Map<string, { at: number; source: Promise<ExportSource> }>();
+
   constructor(
     private readonly courses: CoursesService,
     @Inject(REPORTS_REPO) private readonly repo: ReportsRepo,
@@ -115,28 +126,46 @@ export class ReportsService {
     };
   }
 
-  async exportCsv(
+  // กดตัวกรองรัว ๆ ใช้ข้อมูลที่เพิ่งโหลด ไม่ถามฐานข้อมูลทุกครั้ง
+  async previewExport(
     user: AppUser,
     courseId: string,
-    filter: AttendanceFilterDto,
-  ): Promise<{ filename: string; content: string }> {
-    const report = await this.getAttendanceReport(user, courseId, filter);
-    const dateStr = bangkokDate(this.now());
-    const filename = `attendance-report-${report.course.code}-${dateStr}.csv`;
-    const content = generateAttendanceCsv(report);
-    return { filename, content };
+    options: ExportOptions,
+    format: ExportFormat,
+  ): Promise<ExportPreview> {
+    await this.verifyAccess(user, courseId);
+    const now = this.now();
+    for (const [key, entry] of this.recent) if (now.getTime() - entry.at >= PREVIEW_FRESH_MS) this.recent.delete(key);
+    let entry = this.recent.get(courseId);
+    if (!entry) {
+      entry = { at: now.getTime(), source: this.loadExport(courseId) };
+      this.recent.set(courseId, entry);
+      const own = entry;
+      own.source.catch(() => { if (this.recent.get(courseId) === own) this.recent.delete(courseId); });
+    }
+    return toPreview(buildExport(await entry.source, allowed(user, options), format, now), format);
   }
 
-  async exportPdf(
+  // ไฟล์จริงอ่านข้อมูลล่าสุดเสมอ
+  async exportFile(
     user: AppUser,
     courseId: string,
-    filter: AttendanceFilterDto,
-  ): Promise<{ filename: string; buffer: Buffer }> {
-    const report = await this.getAttendanceReport(user, courseId, filter);
-    const dateStr = bangkokDate(this.now());
-    const filename = `attendance-report-${report.course.code}-${dateStr}.pdf`;
-    const buffer = await generateAttendancePdf(report);
-    return { filename, buffer };
+    options: ExportOptions,
+    format: ExportFormat,
+  ): Promise<{ fileName: string; body: Buffer }> {
+    await this.verifyAccess(user, courseId);
+    const document = buildExport(await this.loadExport(courseId), allowed(user, options), format, this.now());
+    const body =
+      format === 'xlsx' ? await renderXlsx(document)
+      : format === 'pdf' ? await renderPdf(document)
+      : Buffer.from(renderCsv(document));
+    return { fileName: document.fileName, body };
+  }
+
+  private async loadExport(courseId: string): Promise<ExportSource> {
+    const source = await this.repo.getExportSource(courseId, this.now());
+    if (!source) throw new AppError(404, 'COURSE_NOT_FOUND', 'ไม่พบรายวิชานี้');
+    return { ...source, report: await this.withOutOfRoom(courseId, source.report) };
   }
 
   private async verifyAccess(user: AppUser, courseId: string): Promise<void> {

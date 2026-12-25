@@ -83,6 +83,7 @@ export class EnrollmentService {
     user: AppUser,
     card: UploadedImage | undefined,
     file: UploadedImage | undefined,
+    cardTakenOn?: unknown,
   ): Promise<FaceStatus> {
     this.checkAccount(user);
     if (!card || !file) throw new AppError(400, 'IMAGE_REQUIRED', 'ต้องแนบทั้งภาพบัตรและรูปหน้า');
@@ -103,7 +104,7 @@ export class EnrollmentService {
       this.face.readCard(card.buffer, card.mimetype).catch(cardError),
       this.ocr.readCard(card.buffer, card.mimetype).catch(cardError),
     ]);
-    const verdict = checkCard(text.lines, { studentCode: user.studentId!, today: this.now() });
+    const verdict = checkCard(text.lines, { studentCode: user.studentId!, today: this.now(), takenOn: cardTakenOn });
     if (!verdict.ok) throw new AppError(422, verdict.code, verdict.message);
     const [cardFace, ...others] = read.faces;
     if (!cardFace) {
@@ -138,7 +139,13 @@ export class EnrollmentService {
       rows.find((r) => r.pose === 'front'),
     );
     await this.removeQuietly(await this.repo.deleteByUser(user.id, 'front'));
-    await this.users.setIdentity(user.id, score, readStudyInfo(text.lines, user.studentId!));
+    const { fullNameTh, faculty, major } = readStudyInfo(text.lines, user.studentId!);
+    // ภาพบัตรแต่งได้ บัตรอังกฤษจึงไม่เอาชื่อมา ใช้ชื่อจากบัญชี Google ที่มีอยู่แล้วเทียบใบลา
+    await this.users.setIdentity(user.id, score, {
+      fullName: fullNameTh,
+      faculty,
+      major,
+    });
     return { done: ['front'], complete: false, verified: true };
   }
 

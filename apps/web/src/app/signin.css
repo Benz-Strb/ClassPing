@@ -26,7 +26,28 @@
   pointer-events: none;
 }
 
-.auth-transition-cover[data-phase="fold"] { visibility: hidden; }
+/* หยดน้ำตอนเข้าและออกจากระบบ สีเดียวกับในแอป */
+@property --burst { syntax: '<length>'; inherits: false; initial-value: 0px; }
+.login-drop-water { background: #a9cceb; }
+.auth-stage[data-leaving="true"] .signin-logo { visibility: hidden; }
+/* หน้าเพิ่งโหลดใหม่หลังออกจากระบบ วาดหยดน้ำไว้ที่เดิมก่อนที่ฉากจะเริ่ม */
+[data-returning="wait"] body::after {
+  content: '';
+  position: fixed;
+  z-index: 90;
+  left: calc(var(--drop-x) - 26px);
+  top: calc(var(--drop-y) - 26px);
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #a9cceb;
+}
+:is([data-returning="wait"], [data-returning="fly"]) .signin-card-motion { opacity: 0; }
+[data-returning]:not([data-returning="done"]) .signin-logo { visibility: hidden; }
+.login-drop[data-scene="enter"][data-burst="true"] { pointer-events: none; }
+.login-drop[data-burst="true"] {
+  mask: radial-gradient(circle at var(--burst-x) var(--burst-y), transparent var(--burst), #000 calc(var(--burst) + 1px));
+}
 .signin-clock-intro { display: none; }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -36,14 +57,14 @@
   .signin-spinner { animation: signin-spin 750ms linear infinite; }
   .app-content { animation: signin-content 350ms ease-out; }
 
-  .auth-stage[data-phase="fold"] .signin-card-motion { animation: auth-fold 420ms cubic-bezier(.4, 0, .6, 1) both; transform-origin: center bottom; pointer-events: none; }
-  .auth-stage[data-phase="cover"] .signin-card-motion { opacity: 0; pointer-events: none; }
-  .auth-transition-cover[data-phase="cover"] { animation: auth-expand 500ms cubic-bezier(.16, 1, .3, 1) both; }
-  .auth-transition-cover[data-phase="reveal"] { animation: auth-uncover 650ms ease-out both; pointer-events: none; }
-  .auth-stage[data-phase="reveal"] .app-shell { animation: auth-home 700ms cubic-bezier(.16, 1, .3, 1) both; }
+  .auth-stage[data-leaving="true"] .signin-card-motion { animation: auth-fold 420ms cubic-bezier(.4, 0, .6, 1) both; transform-origin: center bottom; pointer-events: none; }
 
   .signin-clock-intro { display: grid; animation: signin-clock-reveal 1850ms ease-in both; }
-  .signin-page:focus-within .signin-clock-intro { display: none; }
+  /* ซ่อนด้วย visibility ถ้าใช้ display นาฬิกาจะเริ่มเล่นใหม่ทุกครั้งที่ปุ่มเสียโฟกัส รวมถึงตอนเข้าสู่ระบบเสร็จ */
+  :is(.signin-page:focus-within, .auth-stage[data-leaving="true"]) .signin-clock-intro { visibility: hidden !important; }
+  [data-returning] .signin-clock-intro { display: none; }
+  [data-returning] .signin-form { animation: none; }
+  [data-returning="land"] .signin-card-motion { animation: auth-fold 420ms cubic-bezier(.4, 0, .6, 1) reverse both; transform-origin: center bottom; }
   .signin-clock-face { transform-origin: 50% 52.45%; animation: signin-clock-zoom 1850ms both; }
   .signin-clock-hand { animation: signin-clock-spin 1850ms both; }
   .signin-clock-hour { --hand-length: 19%; --hand-start: -60deg; --hand-stop: 360deg; }
@@ -55,9 +76,6 @@
   @keyframes signin-spin { to { transform: rotate(360deg); } }
   @keyframes signin-content { from { opacity: .6; } to { opacity: 1; } }
   @keyframes auth-fold { to { opacity: 0; transform: perspective(1000px) rotateX(80deg) scale(.75); filter: blur(3px); } }
-  @keyframes auth-expand { from { clip-path: circle(0% at 50% 50%); } to { clip-path: circle(150% at 50% 50%); } }
-  @keyframes auth-uncover { from { opacity: 1; } to { opacity: 0; } }
-  @keyframes auth-home { from { opacity: .25; transform: scale(.94); clip-path: inset(8% 10% round 16px); } to { opacity: 1; transform: none; clip-path: none; } }
   @keyframes signin-clock-spin {
     0%, 6% { transform: rotate(var(--hand-start)); animation-timing-function: cubic-bezier(.35, 0, .24, 1); }
     55%, 100% { transform: rotate(var(--hand-stop)); }
@@ -72,8 +90,4 @@
     100% { transform: scale(6); }
   }
   @keyframes signin-clock-reveal { 0%, 83% { opacity: 1; visibility: visible; } 100% { opacity: 0; visibility: hidden; } }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .auth-transition-cover[data-phase="reveal"] { display: none; }
 }

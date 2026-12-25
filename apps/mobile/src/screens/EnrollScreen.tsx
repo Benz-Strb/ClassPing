@@ -3,11 +3,13 @@ import { AppIcon } from '../ui/AppIcon';
 import { themed, useTheme, themes } from '../ui/theme';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Linking, ScrollView as NativeScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable, Text } from '../ui/primitives';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { ApiError, apiFetch } from '../lib/api';
-import { discardCached, uploadPose, verifyIdentity } from '../lib/face';
+import { discardCached, uploadPose, verifyIdentity, type CardImage } from '../lib/face';
 import { nextShotDelay } from '../lib/enroll-pace';
 import type { FaceStatus, Pose } from '../lib/types';
 import { useT } from '../lib/preferences';
@@ -21,6 +23,7 @@ const CARD_ERRORS = new Set([
   'CARD_UNREADABLE',
   'CARD_NOT_YOURS',
   'CARD_NOT_TODAY',
+  'CARD_DATE_MISSING',
   'CARD_NO_FACE',
   'CARD_MULTIPLE_FACES',
   'FACE_ALREADY_ENROLLED',
@@ -57,7 +60,7 @@ function arcPath(c: number, r: number, from: number, to: number) {
 interface Props {
   done: Pose[];
   // ภาพบัตรที่เลือกไว้ ใช้ตอนสแกนหน้าตรง
-  card: string | null;
+  card: CardImage | null;
   onCardRejected: (message: string) => void;
   onComplete: (status: FaceStatus) => void;
   onSignOut: () => void;
@@ -73,6 +76,7 @@ export function EnrollScreen({
   const t = useT();
   const styles = useStyles();
   const { colors, workspace } = useTheme();
+  const { top } = useSafeAreaInsets();
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
   const window = useWindowDimensions();
@@ -123,16 +127,16 @@ export function EnrollScreen({
           const photo = await camera.current.takePictureAsync({ quality: 0.7, shutterSound: false });
           shot = photo.uri;
           if (cancelled) return;
-          const { card: cardUri } = callbacks.current;
-          if (pose === 'front' && !cardUri) {
+          const { card: picked } = callbacks.current;
+          if (pose === 'front' && !picked) {
             callbacks.current.onCardRejected('ยืนยันตัวตนด้วยบัตรนักศึกษาก่อน');
             return;
           }
           const status =
-            pose === 'front' && cardUri
-              ? await verifyIdentity(cardUri, photo)
+            pose === 'front' && picked
+              ? await verifyIdentity(picked, photo)
               : await uploadPose(pose, photo);
-          if (pose === 'front') discardCached(cardUri);
+          if (pose === 'front') discardCached(picked?.uri ?? null);
           doneRef.current = status.done;
           setDone(status.done);
           setMessage(null);
@@ -224,13 +228,14 @@ export function EnrollScreen({
   const landscape = width > height;
   const hole = Math.max(96, Math.min(width * (landscape ? 0.4 : 0.7), height * (landscape ? 0.6 : 0.35), 320));
   const cx = landscape ? width * 0.28 : width / 2;
-  const cy = landscape ? height / 2 : Math.max(headerHeight + 56 + hole / 2, height * 0.36);
+  const cy = landscape ? height / 2 : Math.max(top + headerHeight + 56 + hole / 2, height * 0.36);
   const edge = Math.max(width, height);
   const ring = hole + 80;
   const r = hole / 2 + 12;
 
   return (
     <View style={styles.root} onLayout={event => setBounds({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })}>
+      <StatusBar style="light" />
       <CameraView
         ref={camera}
         style={StyleSheet.absoluteFill}
@@ -281,9 +286,9 @@ export function EnrollScreen({
         </Svg>
       </View>
 
-      {!landscape && <View style={styles.header} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>{progress}</View>}
+      {!landscape && <View style={[styles.header, { top: top + 10 }]} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>{progress}</View>}
       <NativeScrollView
-        style={[styles.bottom, landscape ? { top: 8, left: width * 0.56 } : { top: cy + ring / 2 + 6 }]}
+        style={[styles.bottom, landscape ? { top: top + 8, left: width * 0.56 } : { top: cy + ring / 2 + 6 }]}
         contentContainerStyle={styles.captureActions}
       >
         {landscape && progress}
@@ -332,7 +337,7 @@ export function EnrollScreen({
 const useStyles = themed(({ workspace, typography, colors }) => StyleSheet.create({
   root: { flex: 1, backgroundColor: workspace.camera },
   clip: { overflow: 'hidden' },
-  header: { position: 'absolute', top: 10, left: 12, right: 12 },
+  header: { position: 'absolute', left: 12, right: 12 },
   top: { alignItems: 'center', gap: 4 },
   title: { color: colors.onAction, fontSize: 24, lineHeight: 34, fontWeight: '600', textAlign: 'center' },
   progressText: { color: '#D5E6F7', fontSize: 14, lineHeight: 22, paddingHorizontal: 14, paddingVertical: 3, borderRadius: 18, backgroundColor: '#243E58' },

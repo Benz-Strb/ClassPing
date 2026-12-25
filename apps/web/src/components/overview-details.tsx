@@ -10,6 +10,7 @@ import { WEEKDAYS } from "@/lib/time";
 import type { AdminUser } from "@/lib/types";
 import { ui } from "@/lib/ui";
 import { ChartReveal } from "./chart-reveal";
+import { useFoldList } from "./fold-list";
 import { Icon } from "./icon";
 import { Bone, ListSkeleton, Skeleton, TableSkeleton, TextBone, times, titleWidth } from "./skeleton";
 import { RowLink } from "./teacher-home";
@@ -142,7 +143,7 @@ function valueOf(row: CourseSummary, key: SortKey): number | string {
 export function CourseTable({ overview, users, waiting, total }: { overview: Overview | null; users: AdminUser[]; waiting: number; total: number }) {
   const t = useT();
   const [sort, setSort] = useState<{ key: SortKey; up: boolean }>({ key: "rate", up: true });
-  const [all, setAll] = useState(false);
+  const { box, open, limit, toggle } = useFoldList<HTMLDivElement>(LIST_MAX);
   const names = new Map(users.map((user) => [user.id, user.fullName ?? user.email]));
   const rows = [...(overview?.courses ?? [])].sort((a, b) => {
     const [x, y] = [valueOf(a, sort.key), valueOf(b, sort.key)];
@@ -175,7 +176,7 @@ export function CourseTable({ overview, users, waiting, total }: { overview: Ove
         />
       ) : rows.length === 0 ? <NoResults /> : (
         <ChartReveal>
-          <div className={ui.tableWrap}>
+          <div ref={box} className={ui.tableWrap}>
             <table className="!min-w-[980px]">
               <thead>
                 <tr>
@@ -184,8 +185,8 @@ export function CourseTable({ overview, users, waiting, total }: { overview: Ove
                   <th scope="col" className="w-44">{t("สัดส่วน")}</th>
                 </tr>
               </thead>
-              <tbody>
-                {rows.slice(0, all ? undefined : LIST_MAX).map((row, index) => (
+              <tbody data-rows>
+                {rows.slice(0, limit).map((row, index) => (
                   <tr key={row.course.id} style={order(index)}>
                     <td className="max-w-80 max-sm:w-44 max-sm:max-w-44">
                       <Link href={`/courses/${row.course.id}/reports`} className="font-semibold text-cp-ink no-underline hover:underline">{t(courseLabel(row.course))}</Link>
@@ -207,7 +208,7 @@ export function CourseTable({ overview, users, waiting, total }: { overview: Ove
       )}
       {overview && (rows.length > LIST_MAX || without > 0) && (
         <div className="mt-2 flex flex-wrap items-center gap-x-4 text-sm text-cp-muted">
-          {rows.length > LIST_MAX && <button type="button" className={`${ui.link} -ml-2.5`} onClick={() => setAll((value) => !value)}>{t(all ? "ย่อ" : `ดูทั้งหมด ${rows.length} วิชา`)}</button>}
+          {rows.length > LIST_MAX && <button type="button" className={`${ui.link} -ml-2.5`} onClick={toggle}>{t(open ? "ย่อ" : `ดูทั้งหมด ${rows.length} วิชา`)}</button>}
           {without > 0 && <p>{t(`อีก ${without} วิชายังไม่มีผลเช็กชื่อ`)}</p>}
         </div>
       )}
@@ -218,14 +219,14 @@ export function CourseTable({ overview, users, waiting, total }: { overview: Ove
 export function FrequentAbsences({ overview }: { overview: Overview | null }) {
   const t = useT();
   const list = overview?.absences ?? [];
-  const [all, setAll] = useState(false);
+  const { box, open, limit, toggle } = useFoldList<HTMLUListElement>(5);
   return (
     <section className={ui.surface} aria-labelledby="absence-title">
       <h2 id="absence-title" className="mb-1.5 flex items-center gap-3">{t("ขาดเรียนบ่อย ")}{list.length > 0 && <span className={ui.count}>{list.length}</span>}</h2>
       {!overview ? <ListSkeleton rows={4} link /> : list.length === 0 ? <p className="text-cp-muted">{t("ไม่มีคนขาดติดกันหรือขาดหลายครั้ง")}</p> : (
         <>
-          <ul className="cp-rows">
-            {list.slice(0, all ? undefined : 5).map((student) => (
+          <ul ref={box} className="cp-rows">
+            {list.slice(0, limit).map((student) => (
               <RowLink
                 key={`${student.course.id}-${student.studentCode}`}
                 href={`/courses/${student.course.id}/reports?studentCode=${student.studentCode}`}
@@ -234,7 +235,7 @@ export function FrequentAbsences({ overview }: { overview: Overview | null }) {
               />
             ))}
           </ul>
-          {list.length > 5 && <button type="button" className={`${ui.link} mt-1 -ml-2.5`} onClick={() => setAll((value) => !value)}>{t(all ? "ย่อ" : `ดูทั้งหมด ${list.length} รายการ`)}</button>}
+          {list.length > 5 && <button type="button" className={`${ui.link} mt-1 -ml-2.5`} onClick={toggle}>{t(open ? "ย่อ" : `ดูทั้งหมด ${list.length} รายการ`)}</button>}
         </>
       )}
     </section>

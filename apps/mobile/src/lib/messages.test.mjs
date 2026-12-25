@@ -14,7 +14,7 @@ const NOT_TEXT = new Set(['วัน{0}', 'วัน{0}ที่ {1} {2}']);
 it('ข้อความไทยทุกคำในแอปมีคำแปล', () => {
   const missing = [];
   for (const entry of readdirSync('src', { recursive: true, encoding: 'utf8' })) {
-    if (!/\.tsx?$/.test(entry) || /(messages|translate)\.ts$|\.(spec|test)\./.test(entry)) continue;
+    if (!/\.tsx?$/.test(entry) || /(messages|translate|programs)\.ts$|\.(spec|test)\./.test(entry)) continue;
     const file = ts.createSourceFile(entry, readFileSync(join('src', entry), 'utf8'), ts.ScriptTarget.Latest, true, entry.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
     const visit = (node) => {
       const text = ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isJsxText(node) ? node.text

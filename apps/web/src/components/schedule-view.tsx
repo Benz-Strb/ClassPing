@@ -13,10 +13,7 @@ import { badgeClass, ui } from "@/lib/ui";
 import { Select, TimeInput } from "./controls";
 import { Dialog } from "./dialog";
 import { ExamBadge } from "./exam-badge";
-import { TimetableImport } from "./timetable-import";
-import { useWebUser } from "./web-access";
-import { WeeklyTimetable } from "./weekly-timetable";
-import { Bone, ListSkeleton, Skeleton, TextBone, times } from "./skeleton";
+import { ListSkeleton, TextBone } from "./skeleton";
 import { useT } from "@/lib/i18n";
 
 interface Data {
@@ -50,7 +47,6 @@ export function ScheduleView() {
   const t = useT();
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const user = useWebUser();
   const [data, setData] = useRemembered<Data>(`schedule:${id}`);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -127,7 +123,7 @@ export function ScheduleView() {
     const time = `${formatDay(session.onDate)} ${formatTime(session.startsAt)}–${formatTime(session.endsAt)}`;
     const started = session.status !== "upcoming";
     const question = started ? `${time}\nคาบนี้เริ่มแล้ว ถ้างด คาบนี้จะถูกลบ กล้องหยุดเช็กชื่อ และรายงานไม่นับคาบนี้` : time;
-    if (!(await confirmAction(question, { title: "งดสอนคาบนี้?", confirmLabel: "งดสอน", danger: true }))) return;
+    if (!(await confirmAction(question, { title: "งดสอนคาบนี้?", confirmLabel: "งดคาบนี้", danger: true }))) return;
     void run(() => apiFetch(`/schedules/${session.scheduleId}/overrides/${session.onDate}`, { method: "PUT", body: JSON.stringify({ cancelled: true }) }), "งดสอนแล้ว");
   }
 
@@ -180,7 +176,7 @@ export function ScheduleView() {
                               form: { weekday: 0, startTime: formatTime(row.session.startsAt), endTime: formatTime(row.session.endsAt), roomId: row.session.roomId },
                             })}>{t("เปลี่ยน")}</button>
                           )}
-                          <button type="button" disabled={busy} className={ui.link} data-tone="quiet" onClick={() => void cancelDay(row.session)}>{t("งดสอน")}</button>
+                          <button type="button" disabled={busy} className={ui.link} data-tone="quiet" onClick={() => void cancelDay(row.session)}>{t("งดคาบนี้")}</button>
                         </div>
                       )}
                     </>
@@ -201,10 +197,7 @@ export function ScheduleView() {
         <section className={ui.surface} aria-labelledby="slots-title">
           <div className={ui.sectionHeader}>
             <h2 id="slots-title">{t("ตารางประจำ")}</h2>
-            <div className="flex flex-wrap gap-2.5">
-              <TimetableImport into={data.course} label={t("นำเข้าจากไฟล์")} onImported={() => setVersion((v) => v + 1)} />
-              <button type="button" className={ui.btnPrimary} onClick={() => edit({ kind: "slot", id: null, form: { weekday: 1, startTime: "09:00", endTime: "12:00", roomId: data.rooms[0]?.id ?? "" } })}>{t("เพิ่มคาบ")}</button>
-            </div>
+            <button type="button" className={ui.btnPrimary} onClick={() => edit({ kind: "slot", id: null, form: { weekday: 1, startTime: "09:00", endTime: "12:00", roomId: data.rooms[0]?.id ?? "" } })}>{t("เพิ่มคาบ")}</button>
           </div>
           {schedules.length === 0 ? <p className="text-cp-muted">{t("ยังไม่มีตารางประจำ")}</p> : (
             <ul className="cp-rows">
@@ -228,18 +221,6 @@ export function ScheduleView() {
           )}
         </section>
       </div>
-
-      {data.schedules.length > 0 && (
-        <div className={ui.surface}>
-          <WeeklyTimetable title={t("ตารางเรียนรายสัปดาห์")} rows={data.schedules.map((slot) => ({
-            ...slot,
-            courseCode: data.course.code,
-            courseName: data.course.name,
-            section: data.course.section ?? "",
-            teacherName: user?.role === "teacher" ? user.fullName ?? "" : "",
-          }))} />
-        </div>
-      )}
 
       <Dialog
         open={open}
@@ -275,27 +256,11 @@ function ScheduleSkeleton() {
         <section className={ui.surface} aria-label={t("ตารางประจำ")}>
           <div className={ui.sectionHeader}>
             <h2>{t("ตารางประจำ")}</h2>
-            <div className="flex flex-wrap gap-2.5">
-              <button type="button" disabled className={ui.btnSecondary}>{t("นำเข้าจากไฟล์")}</button>
-              <button type="button" disabled className={ui.btnPrimary}>{t("เพิ่มคาบ")}</button>
-            </div>
+            <button type="button" disabled className={ui.btnPrimary}>{t("เพิ่มคาบ")}</button>
           </div>
           <ListSkeleton rows={2} tail={LINKS} />
         </section>
       </div>
-      <section className={ui.surface} aria-label={t("ตารางเรียนรายสัปดาห์")}>
-        <div className={ui.sectionHeader}><h2>{t("ตารางเรียนรายสัปดาห์")}</h2></div>
-        {/* สัดส่วนเดียวกับภาพตารางจริง */}
-        <Skeleton className="flex aspect-[1900/764] flex-col overflow-hidden rounded-xl border border-cp-border text-[clamp(7px,1vw,13px)]">
-          {times(8, (row) => (
-            <div key={row} className={`grid min-h-0 grid-cols-[1fr_repeat(5,minmax(0,3fr))] items-center border-cp-border ${row ? "border-t" : ""} ${row === 1 ? "flex-[2.2]" : "flex-1"}`}>
-              <span className="px-[20%]">{row > 0 && <TextBone className="w-full" />}</span>
-              {row === 0 && times(5, (hour) => <span key={hour} className="text-center"><TextBone className="w-1/2" /></span>)}
-              {row === 1 && <Bone className="col-start-3 h-4/5" />}
-            </div>
-          ))}
-        </Skeleton>
-      </section>
     </>
   );
 }

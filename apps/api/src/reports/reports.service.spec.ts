@@ -3,6 +3,8 @@ import { AppError } from '../common/app-error.js';
 import type { CoursesService } from '../courses/courses.service.js';
 import type { AppUser } from '../users/users.service.js';
 import type { CourseTrip, DoorRepo } from '../door/door.repo.js';
+import { sampleSource } from '../../test/export-sample.js';
+import { exportOptionsSchema } from './export-options.js';
 import type { ReportsRepo } from './reports.repo.js';
 import { ReportsService } from './reports.service.js';
 import type {
@@ -219,43 +221,69 @@ describe('ReportsService', () => {
     });
   });
 
-  it('ส่งออก CSV พร้อมตั้งชื่อไฟล์ตามรหัสวิชาและวันที่', async () => {
-    const { filename, content } = await service.exportCsv(
-      teacherUser,
-      'course-1',
-      { kind: 'all' },
-    );
+  describe('ส่งออกไฟล์', () => {
+    const options = exportOptionsSchema.parse({});
+    let getExportSource: ReturnType<typeof vi.fn>;
+    const make = (clock: () => Date) =>
+      new ReportsService(mockCourses as CoursesService, { ...mockRepo, getExportSource } as unknown as ReportsRepo, clock, { courseTrips } as unknown as DoorRepo);
 
-    expect(filename).toContain('attendance-report-CS101-2026-10-28.csv');
-    expect(content.startsWith('\uFEFF')).toBe(true);
-  });
+    beforeEach(() => {
+      getExportSource = vi.fn().mockImplementation(async () => sampleSource([['present'], ['absent']]));
+    });
 
-  it('ส่งออก PDF พร้อมคืน Buffer และชื่อไฟล์', async () => {
-    const { filename, buffer } = await service.exportPdf(
-      teacherUser,
-      'course-1',
-      { kind: 'all' },
-    );
+    it('ชื่อไฟล์มีรหัสวิชาและวันที่เวลาไทย ไม่ใช่ UTC', async () => {
+      // 29 ต.ค. 02:00 เวลาไทย = 28 ต.ค. 19:00 UTC
+      const late = make(() => new Date('2026-10-28T19:00:00Z'));
+      const files = await Promise.all((['xlsx', 'pdf', 'csv'] as const).map((format) => late.exportFile(teacherUser, 'course-1', options, format)));
 
-    expect(filename).toContain('attendance-report-CS101-2026-10-28.pdf');
-    expect(Buffer.isBuffer(buffer)).toBe(true);
-    expect(buffer.toString('latin1').startsWith('%PDF-')).toBe(true);
-  });
+      expect(files.map((file) => file.fileName)).toEqual([
+        'CS101-รายงานการเข้าเรียน-2026-10-29.xlsx',
+        'CS101-รายงานการเข้าเรียน-2026-10-29.pdf',
+        'CS101-รายคน-2026-10-29.csv',
+      ]);
+      expect(files[0].body.subarray(0, 2).toString()).toBe('PK');
+      expect(files[1].body.subarray(0, 5).toString()).toBe('%PDF-');
+    });
 
-  it('ชื่อไฟล์ใช้วันที่เวลาไทย ไม่ใช่ UTC', async () => {
-    // 29 ต.ค. 02:00 เวลาไทย = 28 ต.ค. 19:00 UTC
-    const late = new ReportsService(
-      mockCourses as CoursesService,
-      mockRepo as ReportsRepo,
-      () => new Date('2026-10-28T19:00:00Z'),
-      { courseTrips } as unknown as DoorRepo,
-    );
+    it('ตัวอย่างใช้ข้อมูลที่เพิ่งโหลดซ้ำได้ แต่ไฟล์จริงโหลดใหม่ทุกครั้ง', async () => {
+      let time = mockNow.getTime();
+      const own = make(() => new Date(time));
+      await Promise.all([own.previewExport(teacherUser, 'course-1', options, 'xlsx'), own.previewExport(teacherUser, 'course-1', options, 'pdf')]);
+      expect(getExportSource).toHaveBeenCalledTimes(1);
+      await own.exportFile(teacherUser, 'course-1', options, 'csv');
+      expect(getExportSource).toHaveBeenCalledTimes(2);
+      time += 30_000;
+      await own.previewExport(teacherUser, 'course-1', options, 'xlsx');
+      expect(getExportSource).toHaveBeenCalledTimes(3);
+      expect(mockCourses.getOwned).toHaveBeenCalledTimes(4);
+    });
 
-    const csv = await late.exportCsv(teacherUser, 'course-1', { kind: 'all' });
-    const pdf = await late.exportPdf(teacherUser, 'course-1', { kind: 'all' });
+    it('ตัวอย่างที่โหลดอยู่ในความจำยังตรวจสิทธิ์ทุกครั้ง', async () => {
+      const own = make(() => mockNow);
+      await own.previewExport(teacherUser, 'course-1', options, 'xlsx');
+      vi.mocked(mockCourses.getOwned!).mockRejectedValue(new AppError(404, 'COURSE_NOT_FOUND', 'ไม่พบรายวิชา'));
+      await expect(own.previewExport({ ...teacherUser, id: 'other' }, 'course-1', options, 'xlsx')).rejects.toMatchObject({ status: 404 });
+    });
 
-    expect(csv.filename).toBe('attendance-report-CS101-2026-10-29.csv');
-    expect(pdf.filename).toBe('attendance-report-CS101-2026-10-29.pdf');
+    it('ผู้ดูแลระบบไม่เห็นเหตุผลการลา แม้ขอมาตรง ๆ', async () => {
+      const own = make(() => mockNow);
+      const asked = exportOptionsSchema.parse({ parts: 'log', extra: 'source,reason' });
+      const admin = { ...teacherUser, id: 'admin-1', role: 'admin' as const };
+      const columns = async (user: typeof teacherUser) => (await own.previewExport(user, 'course-1', asked, 'xlsx')).tables[0].columns.map(({ label }) => label);
+      expect(await columns(teacherUser)).toContain('เหตุผลการลา');
+      expect(await columns(admin)).not.toContain('เหตุผลการลา');
+      expect(await columns(admin)).toContain('ที่มาของผล');
+      const read = async (user: typeof teacherUser) => (await own.exportFile(user, 'course-1', asked, 'csv')).body.toString();
+      expect(await read(teacherUser)).toContain('เหตุผลการลา');
+      expect(await read(admin)).not.toContain('เหตุผลการลา');
+    });
+
+    it('โหลดไม่สำเร็จแล้วลองใหม่ได้ทันที', async () => {
+      const own = make(() => mockNow);
+      getExportSource.mockRejectedValueOnce(new Error('ฐานข้อมูลไม่ตอบ'));
+      await expect(own.previewExport(teacherUser, 'course-1', options, 'xlsx')).rejects.toThrow();
+      await expect(own.previewExport(teacherUser, 'course-1', options, 'xlsx')).resolves.toMatchObject({ students: 2 });
+    });
   });
 
   describe('เวลานอกห้อง', () => {

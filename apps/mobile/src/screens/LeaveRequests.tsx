@@ -6,11 +6,12 @@ import { filterLeaves, LEAVE_STATUS_LABEL, NO_LEAVE_FILTER, OCR_STATUS_LABEL, se
 import { useT } from '../lib/preferences';
 import type { LeaveRequest } from '../lib/types';
 import { AppIcon } from '../ui/AppIcon';
+import { Filterable, FilterableSkeleton, type FilterGroup } from '../ui/FilterSheet';
 import { MonthCalendar } from '../ui/MonthCalendar';
+import { Fold } from '../ui/Fold';
 import { Reveal, useSlide } from '../ui/motion';
 import { Pressable, Text } from '../ui/primitives';
 import { Bone, rowFade, Skeleton, TextBone, times, titleWidth } from '../ui/Skeleton';
-import { SelectField } from '../ui/SelectField';
 import { themed, useTheme } from '../ui/theme';
 
 const STATUSES = ['all', 'pending', 'approved', 'rejected'] as const;
@@ -18,34 +19,36 @@ const STATUSES = ['all', 'pending', 'approved', 'rejected'] as const;
 export function LeaveRequests({ requests }: { requests: LeaveRequest[] }) {
   const t = useT();
   const styles = useStyles();
-  const { colors } = useTheme();
   const [filter, setFilter] = useState<LeaveFilter>(NO_LEAVE_FILTER);
-  const [choosing, setChoosing] = useState(false);
   const { fontScale } = useWindowDimensions();
   const change = (next: Partial<LeaveFilter>) => setFilter(current => ({ ...current, ...next }));
 
   const courses = useMemo(() => [...new Map(requests.map(({ session }) => [session.courseId, session])).values()], [requests]);
   const shown = filterLeaves(requests, filter);
   const inStatus = filterLeaves(requests, { ...filter, status: 'all' });
-  // วันที่กดได้คือวันที่มีใบลาตามสถานะและวิชาที่เลือกอยู่
-  const marks = new Map<string, number>();
-  for (const { session } of filterLeaves(requests, { ...filter, onDate: null })) marks.set(session.onDate, (marks.get(session.onDate) ?? 0) + 1);
-  const course = courses.find(({ courseId }) => courseId === filter.courseId);
-  const picked = [
-    course && { key: 'course', label: course.courseCode, clear: () => change({ courseId: null }) },
-    filter.onDate && { key: 'day', label: t(formatBuddhistDate(filter.onDate)), clear: () => change({ onDate: null }) },
-  ].filter(item => !!item);
-  const filtered = picked.length > 0 || filter.status !== 'all';
+  const groups = (draft: LeaveFilter, pick: (next: Partial<LeaveFilter>) => void): FilterGroup<LeaveFilter>[] => {
+    // วันที่กดได้คือวันที่มีใบลาตามสถานะและวิชาที่เลือกอยู่
+    const marks = new Map<string, number>();
+    for (const { session } of filterLeaves(requests, { ...draft, onDate: null })) marks.set(session.onDate, (marks.get(session.onDate) ?? 0) + 1);
+    return [
+      {
+        key: 'courseId', label: t('รายวิชา'), empty: t('ทุกวิชา'),
+        // ชื่อซ้ำกันได้ เช่นคนละกลุ่ม ต้องบอกรหัสด้วย
+        options: courses.map(item => ({ value: item.courseId, label: courses.some(other => other !== item && other.courseName === item.courseName) ? `${item.courseName} · ${item.courseCode}${item.section ? t(` · กลุ่ม ${item.section}`) : ''}` : item.courseName })),
+      },
+      {
+        key: 'onDate', label: t('วันที่ของคาบ'), text: draft.onDate ? t(formatBuddhistDate(draft.onDate)) : '',
+        calendar: marks.size > 0 || draft.onDate
+          ? <MonthCalendar countLabel={count => `${count} ใบ`} value={draft.onDate} marks={marks} onChange={onDate => pick({ onDate })} />
+          : <Text style={styles.muted}>{t('ไม่มีใบลาตามที่เลือก')}</Text>,
+      },
+    ];
+  };
 
   return <View style={styles.root}>
-    <View style={styles.top}>
-      <Text accessibilityRole="header" style={styles.heading}>{t('คำขอลาของฉัน')}</Text>
-      {requests.length > 0 && <Pressable accessibilityState={{ expanded: choosing }} onPress={() => setChoosing(!choosing)} style={[styles.toggle, choosing && styles.toggleOn]}>
-        <AppIcon name="filter" size={18} color={choosing ? colors.action : colors.ink} /><Text style={[styles.toggleText, choosing && styles.toggleTextOn]}>{t('ตัวกรอง')}</Text>
-        {picked.length > 0 && <Text maxFontSizeMultiplier={1.2} style={styles.badge}>{picked.length}</Text>}
-      </Pressable>}
-    </View>
-    {requests.length === 0 ? <Text style={styles.muted}>{t('ยังไม่มีคำขอลา')}</Text> : <>
+    {requests.length === 0 ? <><Text accessibilityRole="header" style={styles.heading}>{t('คำขอลาของฉัน')}</Text><Text style={styles.muted}>{t('ยังไม่มีคำขอลา')}</Text></> : <>
+      <Filterable title={t('คำขอลาของฉัน')} value={filter} cleared={NO_LEAVE_FILTER} groups={groups} onApply={setFilter}
+        count={draft => filterLeaves(requests, draft).length} show={count => t(`ดู ${count} ใบ`)} none={t('ไม่มีใบลาตามที่เลือก')} />
       <View accessibilityRole="radiogroup" style={styles.tabs}>
         {STATUSES.map(status => {
           const selected = filter.status === status;
@@ -56,18 +59,8 @@ export function LeaveRequests({ requests }: { requests: LeaveRequest[] }) {
           </Pressable>;
         })}
       </View>
-      {choosing && <Reveal rise={-8} style={styles.panel}>
-        <SelectField label={t('รายวิชา')} placeholder={t('ทุกวิชา')} value={filter.courseId ?? ''}
-          options={[{ value: '', label: t('ทุกวิชา') }, ...courses.map(item => ({ value: item.courseId, label: `${item.courseCode} · ${item.courseName}` }))]}
-          onChange={value => change({ courseId: value || null })} />
-        <View style={styles.dates}><Text style={styles.label}>{t('วันที่ของคาบ')}</Text><MonthCalendar countLabel={count => `${count} ใบ`} value={filter.onDate} marks={marks} onChange={onDate => change({ onDate })} /></View>
-      </Reveal>}
-      {picked.length > 0 && <View style={styles.picked}>
-        {picked.map(item => <Pressable key={item.key} accessibilityLabel={t(`เลิกกรอง ${item.label}`)} onPress={item.clear} style={styles.pick}><Text style={styles.pickText}>{item.label}</Text><AppIcon name="close" size={16} color={colors.onSelected} /></Pressable>)}
-      </View>}
       {shown.length === 0 && <View style={styles.none}><Text style={styles.muted}>{t('ไม่มีใบลาตามที่เลือก')}</Text></View>}
       {shown.map((request, index) => <Reveal key={request.id} order={index}><LeaveCard request={request} /></Reveal>)}
-      {filtered && <Pressable onPress={() => setFilter(NO_LEAVE_FILTER)} style={styles.clear}><Text style={styles.clearText}>{t('ล้างตัวกรอง')}</Text></Pressable>}
     </>}
   </View>;
 }
@@ -75,9 +68,8 @@ export function LeaveRequests({ requests }: { requests: LeaveRequest[] }) {
 export function LeaveRequestsSkeleton() {
   const t = useT();
   const styles = useStyles();
-  const { colors } = useTheme();
   return <View style={styles.root}>
-    <View style={styles.top}><Text accessibilityRole="header" style={styles.heading}>{t('คำขอลาของฉัน')}</Text><View style={[styles.toggle, styles.toggleWaiting]}><AppIcon name="filter" size={18} color={colors.muted} /><Text style={[styles.toggleText, styles.muted]}>{t('ตัวกรอง')}</Text></View></View>
+    <FilterableSkeleton title={t('คำขอลาของฉัน')} />
     <Skeleton label={t('กำลังโหลดคำขอลา')} style={styles.root}>
       <View style={styles.tabs}>{STATUSES.map(status => <View key={status} style={styles.tab}><TextBone like={styles.tabCount} width={16} /><Text style={styles.tabText}>{t(status === 'all' ? 'ทั้งหมด' : LEAVE_STATUS_LABEL[status])}</Text></View>)}</View>
       {times(4, index => <View key={index} style={[styles.card, styles.summary, rowFade(index)]}>
@@ -122,12 +114,12 @@ function LeaveCard({ request }: { request: LeaveRequest }) {
         <Animated.View style={{ transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ['90deg', '270deg'] }) }] }}><AppIcon name="chevron" size={18} color={colors.muted} /></Animated.View>
       </View>
     </Pressable>
-    {open && <Reveal rise={-8} style={styles.details}>
+    <Fold open={open} style={styles.details}>
       {request.reviewNote && <View style={[styles.reply, request.status === 'rejected' && styles.replyRejected]}><Detail label={t('หมายเหตุจากอาจารย์')} value={request.reviewNote} /></View>}
       <Detail label={t('เหตุผลการลา')} value={request.reason} />
       {rows.map(row => <View key={row[0][0]} style={[styles.pair, fontScale > 1.4 && styles.stacked]}>{row.map(([label, value]) => <View key={label} style={fontScale <= 1.4 && styles.half}><Detail label={label} value={value} /></View>)}</View>)}
       {reading && <Detail label={t('หลักฐานการลา')} value={t(OCR_STATUS_LABEL[request.ocrStatus])} />}
-    </Reveal>}
+    </Fold>
   </View>;
 }
 
@@ -138,16 +130,7 @@ function Detail({ label, value }: { label: string; value: string }) {
 
 const useStyles = themed(({ colors, cardSurface }) => StyleSheet.create({
   root: { gap: 12 },
-  top: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 8 },
-  heading: { fontSize: 18, lineHeight: 28, fontWeight: '600' },
-  toggle: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  toggleOn: { borderColor: colors.action },
-  toggleTextOn: { color: colors.action },
-  toggleText: { fontSize: 14, lineHeight: 22, fontWeight: '500' },
-  badge: { minWidth: 20, height: 20, borderRadius: 10, overflow: 'hidden', paddingHorizontal: 5, fontSize: 12, lineHeight: 20, fontWeight: '600', textAlign: 'center', color: colors.onAction, backgroundColor: colors.fill },
-  panel: { ...cardSurface, padding: 16, gap: 16 },
-  dates: { gap: 4 },
-  label: { fontSize: 14, lineHeight: 22, fontWeight: '500' },
+  heading: { marginTop: 8, fontSize: 18, lineHeight: 28, fontWeight: '600' },
   tabs: { ...cardSurface, flexDirection: 'row', flexWrap: 'wrap', padding: 4 },
   tab: { flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', paddingVertical: 4, borderRadius: 14 },
   wideTab: { flexBasis: '50%' },
@@ -155,12 +138,7 @@ const useStyles = themed(({ colors, cardSurface }) => StyleSheet.create({
   tabCount: { fontSize: 17, lineHeight: 26, fontWeight: '600', color: colors.ink, fontVariant: ['tabular-nums'] },
   tabText: { fontSize: 13, lineHeight: 21, color: colors.muted, textAlign: 'center' },
   tabTextOn: { color: colors.onSelected, fontWeight: '500' },
-  picked: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  pick: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 14, paddingRight: 12, borderRadius: 12, backgroundColor: colors.selected },
-  pickText: { fontSize: 14, lineHeight: 22, fontWeight: '500', color: colors.onSelected },
   none: { ...cardSurface, padding: 20, alignItems: 'center' },
-  clear: { alignSelf: 'center', justifyContent: 'center', paddingHorizontal: 16 },
-  clearText: { fontSize: 14, lineHeight: 22, fontWeight: '500', color: colors.action },
   card: { ...cardSurface },
   summary: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
   summaryText: { flex: 1, minWidth: 0 },
@@ -172,7 +150,6 @@ const useStyles = themed(({ colors, cardSurface }) => StyleSheet.create({
   approved: { color: colors.success, backgroundColor: colors.successBg },
   pending: { color: colors.warning, backgroundColor: colors.warningBg },
   rejected: { color: colors.danger, backgroundColor: colors.dangerBg },
-  toggleWaiting: { minHeight: 48 },
   statusBone: { width: 72, height: 27, borderRadius: 14 },
   details: { gap: 12, marginHorizontal: 16, paddingVertical: 14, borderTopWidth: 1, borderColor: colors.border },
   pair: { flexDirection: 'row', gap: 12 },

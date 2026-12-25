@@ -9,7 +9,7 @@ import { CameraGuard } from './../src/camera/camera.guard.js';
 import { CAMERA_REPO, type CameraRepo, type CameraZones } from './../src/camera/camera.repo.js';
 import { CameraService } from './../src/camera/camera.service.js';
 import { SetupCommands } from './../src/camera/setup-commands.js';
-import { noZoneVisits, ZONE_VISITS } from './../src/attendance/zone-visits.js';
+import { ZONE_VISITS, type ZoneVisitSource } from './../src/attendance/zone-visits.js';
 import { hashToken } from './../src/camera/camera-token.js';
 import { DoorEntries } from './../src/door/door-entries.js';
 import { DoorProcessor } from './../src/door/door.processor.js';
@@ -76,7 +76,7 @@ describe('กล้องหน้าห้อง (e2e)', () => {
         SetupCommands,
         DoorEntries,
         FaceResults,
-        { provide: ZONE_VISITS, useValue: noZoneVisits },
+        { provide: ZONE_VISITS, useValue: { due: async () => [], requestFromEntry: () => undefined } satisfies ZoneVisitSource },
         { provide: OpenTrips, useValue: { list: async () => [] } },
         {
           provide: DoorProcessor,

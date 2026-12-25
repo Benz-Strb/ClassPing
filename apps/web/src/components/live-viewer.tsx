@@ -5,6 +5,7 @@ import Script from "next/script";
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api";
+import { useBack } from "@/lib/back";
 import { handleApiError } from "@/lib/auth-error";
 import { roomLabel } from "@/lib/text";
 import { bangkokDate, formatDay, formatTime } from "@/lib/time";
@@ -15,6 +16,7 @@ import { CctvPlayer } from "./cctv-player";
 import { ExamBadge } from "./exam-badge";
 import { Icon } from "./icon";
 import { Bone, Skeleton, TextBone, times, titleWidth } from "./skeleton";
+import { useWebUser } from "./web-access";
 import { useT } from "@/lib/i18n";
 
 // กล้องตรวจหน้าวินาทีละครั้ง
@@ -28,6 +30,7 @@ const KIND = {
 
 // หน้ากล้องวงจรปิดของคาบ: ดูสดระหว่างคาบ ดูย้อนหลังได้ทั้งระหว่างและหลังจบคาบในตัวเล่นเดียวกัน
 export function LiveViewer() {
+  const back = useBack("live", useWebUser()?.role ?? null, { href: "/live", label: "กล้อง" });
   const t = useT();
   const { sessionId } = useParams<{ sessionId: string }>();
   const router = useRouter();
@@ -122,9 +125,9 @@ export function LiveViewer() {
     <>
       <Script src="/mediamtx/reader.js" strategy="afterInteractive" onReady={() => setReady(true)} />
       <header className="cp-band">
-        <Link href="/live" className={ui.backLink}>
+        <Link href={back.href} className={ui.backLink}>
           <Icon name="left" className="size-4" />
-          {t("กล้อง")}
+          {t(back.label)}
         </Link>
         <div className="flex flex-wrap items-baseline gap-x-4">
           <h1>{info ? info.session.courseName : t("กล้องวงจรปิด")}</h1>

@@ -20,11 +20,15 @@ import { useT } from '../lib/preferences';
 // วิชาน้อยกว่านี้มองเห็นครบอยู่แล้ว ไม่ต้องมีช่องค้นหา
 const SEARCH_FROM = 9;
 
-export function CoursesScreen({ active, refreshTick, opened, onOpen, onReplace, onOpenAccount, onEnrollmentChanged }: {
+interface SavedRows { rows: TimetableEntry[]; expiresAt: string }
+const validRows = (saved: SavedRows | null | undefined) => saved && Date.parse(saved.expiresAt) > Date.now() ? saved.rows : [];
+
+export function CoursesScreen({ active, refreshTick, opened, onOpen, onBack, onReplace, onOpenAccount, onEnrollmentChanged }: {
   active: boolean;
   refreshTick: number;
   opened: CourseRef | null;
   onOpen: (course: CourseRef) => void;
+  onBack: () => void;
   onReplace: (course: CourseRef) => void;
   onOpenAccount: () => void;
   onEnrollmentChanged: () => void;
@@ -32,8 +36,8 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onReplace, 
   const t = useT();
   const styles = useStyles();
   const { colors } = useTheme();
-  const [uploadedRows, setUploadedRows] = useState<TimetableEntry[]>([]);
-  const [uploadedLoading, setUploadedLoading] = useState(true);
+  const [uploadedRows, setUploadedRows] = useState(() => validRows(recall<SavedRows | null>('/me/timetable')));
+  const [uploadedLoading, setUploadedLoading] = useState(() => recall('/me/timetable') === undefined);
   const [uploadError, setUploadError] = useState(false);
   const [data, setData] = useState<StudentStudies | null>(() => recall<StudentStudies>('/me/studies') ?? null);
   const [error, setError] = useState<string | null>(null);
@@ -51,8 +55,8 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onReplace, 
     let current = true;
     setUploadError(false);
     setUploadedLoading(recall('/me/timetable') === undefined);
-    apiGet<{ rows: TimetableEntry[]; expiresAt: string } | null>('/me/timetable')
-      .then(value => { if (current) { const valid = value && Date.parse(value.expiresAt) > Date.now(); setUploadedRows(valid ? value.rows : []); } })
+    apiGet<SavedRows | null>('/me/timetable')
+      .then(value => { if (current) setUploadedRows(validRows(value)); })
       .catch(() => { if (current) setUploadError(true); })
       .finally(() => { if (current) setUploadedLoading(false); });
     return () => { current = false; };
@@ -87,11 +91,11 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onReplace, 
   const filteredImported = imported.filter(matchesSearch);
   const from = useDirection(opened ? 1 : 0);
 
-  return <View style={styles.root}><Scene shown={!opened} from={from}><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={pulled && loading} onRefresh={() => { expireResponses(); setPulled(true); setReload((value) => value + 1); }} tintColor={colors.ink} />}>
+  return <View style={styles.root}><Scene shown={!opened} from={from} layer="under"><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={pulled && loading} onRefresh={() => { expireResponses(); setPulled(true); setReload((value) => value + 1); }} tintColor={colors.ink} />}>
     <Band><Text accessibilityRole="header" style={styles.title}>{t('รายวิชาของฉัน')}</Text></Band>
     {error && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text><Pressable accessibilityRole="button" style={styles.back} onPress={() => setReload((value) => value + 1)}><Text style={styles.link}>{t("ลองใหม่")}</Text></Pressable></View>}
     {(data || !error) && <>
-      <AttendanceSummarySection active={active} refreshTick={refreshTick + reload} onOpenAccount={onOpenAccount} />
+      <AttendanceSummarySection active={active} refreshTick={refreshTick + reload} quiet={!!error} onOpenAccount={onOpenAccount} />
       {(!data || data.courses.length > 0) && <Text accessibilityRole="header" style={styles.heading}>{t("รายวิชาทั้งหมด")}</Text>}
     </>}
     {!data ? !error && <Skeleton label={t("กำลังโหลดรายวิชา")} style={styles.list}>{times(4, index => <View key={index} style={[styles.course, index > 0 && styles.divided, rowFade(index)]}>
@@ -99,7 +103,7 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onReplace, 
       <View style={styles.result}><TextBone like={styles.rate} width={50} /><TextBone like={styles.muted} width={36} /></View>
       <AppIcon name="chevron" size={18} color={colors.muted} />
     </View>)}</Skeleton> : <Arrived waited={waited}>
-      {searchable && <View style={styles.searchField}><TextInput accessibilityLabel={t("ค้นหารายวิชา")} placeholder={t("ค้นหารหัสหรือชื่อวิชา")} placeholderTextColor={colors.muted} value={search} onChangeText={setSearch} style={styles.search} autoCapitalize="none" /><View pointerEvents="none" style={styles.searchIcon}><AppIcon name="search" color={colors.muted} size={20} /></View></View>}
+      {searchable && <View style={styles.searchField}><TextInput accessibilityLabel={t("ค้นหารายวิชา")} placeholder={t("ค้นหารหัสหรือชื่อวิชา")} placeholderTextColor={colors.muted} value={search} onChangeText={setSearch} style={styles.search} autoCapitalize="none" /><View pointerEvents="none" style={styles.searchIcon}><AppIcon name="search" color={colors.muted} size={20} /></View>{search !== '' && <Pressable accessibilityLabel={t("ล้างคำค้น")} onPress={() => setSearch('')} style={styles.searchClear}><AppIcon name="close" color={colors.muted} size={18} /></Pressable>}</View>}
       {found.length > 0 && <Reveal order={1} style={styles.list}>{found.map((item, index) => {
         const result = report?.courses.find(({ course: { id } }) => id === item.id);
         return <Pressable still key={item.id} onPress={() => onOpen({ id: item.id })} style={[styles.course, index > 0 && styles.divided]}>
@@ -118,9 +122,9 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onReplace, 
         <AppIcon name="chevron" size={18} color={colors.muted} />
       </Pressable>)}</Reveal>
     </>}
-    {uploadError && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.error}>{t("โหลดรายวิชาจากตารางที่บันทึกไม่สำเร็จ")}</Text><Pressable style={styles.back} onPress={() => setReload(value => value + 1)}><Text style={styles.link}>{t("ลองใหม่")}</Text></Pressable></View>}
+    {uploadError && !error && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.error}>{t("โหลดรายวิชาจากตารางที่บันทึกไม่สำเร็จ")}</Text><Pressable style={styles.back} onPress={() => setReload(value => value + 1)}><Text style={styles.link}>{t("ลองใหม่")}</Text></Pressable></View>}
   </ScrollView></Scene>
-    {opened && <Scene key={JSON.stringify(opened)} shown from={from}><CourseDetail course={opened} active={active} refreshTick={refreshTick} onReplace={onReplace} onEnrollmentChanged={onEnrollmentChanged} /></Scene>}
+    {opened && <Scene key={JSON.stringify(opened)} shown from={from} layer="over"><CourseDetail onBack={onBack} course={opened} active={active} refreshTick={refreshTick} onReplace={onReplace} onEnrollmentChanged={onEnrollmentChanged} /></Scene>}
   </View>;
 }
 
@@ -132,7 +136,8 @@ const useStyles = themed(({ colors, typography, cardSurface }) => StyleSheet.cre
   muted: { fontSize: 14, lineHeight: 22, color: colors.muted },
   searchField: { justifyContent: 'center' },
   searchIcon: { position: 'absolute', left: 14 },
-  search: { minHeight: 52, paddingLeft: 42, paddingRight: 14, borderWidth: 1, borderColor: colors.outline, borderRadius: 14 },
+  searchClear: { position: 'absolute', right: 2, width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  search: { minHeight: 52, paddingLeft: 42, paddingRight: 50, borderWidth: 1, borderColor: colors.outline, borderRadius: 14 },
   courseName: { fontSize: 17, lineHeight: 27, fontWeight: '500', color: colors.ink },
   list: { ...cardSurface },
   divided: { borderTopWidth: 1, borderColor: colors.border },

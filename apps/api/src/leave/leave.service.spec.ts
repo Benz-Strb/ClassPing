@@ -6,7 +6,7 @@ import { LeaveController } from './leave.controller.js';
 import type { LeaveRepo, LeaveSessionOption } from './leave.repo.js';
 import { nameMismatchMessage, NOT_LEAVE } from './leave-check.js';
 import { extractLeaveDraft, documentDetailsSchema } from './leave-draft.js';
-import { LeaveService, extractLeaveReason } from './leave.service.js';
+import { LeaveService } from './leave.service.js';
 import { PreviewLimitGuard, SubmitLimitGuard } from './preview-limit.guard.js';
 
 const student: AppUser = {
@@ -489,7 +489,7 @@ describe('LeaveController', () => {
   });
 });
 
-describe('extractLeaveReason', () => {
+describe('เหตุผลจากเอกสาร', () => {
   it('ดึงเหตุผลจากเอกสารลาป่วยแบบฟอร์ม', () => {
     const text = `ข้อมูลสมมติสำหรับทดสอบระบบเท่านั้น
 หลักฐานลาป่วยสมมติ
@@ -500,7 +500,7 @@ describe('extractLeaveReason', () => {
 วันที่ลา 9 พฤศจิกายน 2026
 เหตุผล มีไข้และเจ็บคอ ขอพักรักษาตัว 1 วัน
 ClassPing • หน้า 1 / 1`;
-    expect(extractLeaveReason(text)).toBe('มีไข้และเจ็บคอ ขอพักรักษาตัว 1 วัน');
+    expect(extractLeaveDraft(text).reason).toBe('มีไข้และเจ็บคอ ขอพักรักษาตัว 1 วัน');
   });
 
   it('ดึงเหตุผลจากเอกสารลากิจแบบฟอร์ม', () => {
@@ -513,7 +513,7 @@ ClassPing • หน้า 1 / 1`;
 วันที่ลา 11–13 พฤศจิกายน 2026
 เหตุผล ต้องดูแลสมาชิกในครอบครัวต่างจังหวัด
 ClassPing • หน้า 1 / 1`;
-    expect(extractLeaveReason(text)).toBe('ต้องดูแลสมาชิกในครอบครัวต่างจังหวัด');
+    expect(extractLeaveDraft(text).reason).toBe('ต้องดูแลสมาชิกในครอบครัวต่างจังหวัด');
   });
 
   it('ดึงการวินิจฉัยจากใบรับรองแพทย์', () => {
@@ -522,6 +522,6 @@ ClassPing • หน้า 1 / 1`;
 ตรวจร่างกาย นายสมชาย ใจดี
 การวินิจฉัยโรค: อาหารเป็นพิษเฉียบพลัน (Acute Gastroenteritis)
 เห็นควรให้พักรักษาตัว 2 วัน`;
-    expect(extractLeaveReason(text)).toBe('อาหารเป็นพิษเฉียบพลัน (Acute Gastroenteritis)');
+    expect(extractLeaveDraft(text).reason).toBe('อาหารเป็นพิษเฉียบพลัน (Acute Gastroenteritis)');
   });
 });

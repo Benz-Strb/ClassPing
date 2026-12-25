@@ -7,10 +7,11 @@ import { countAttendance, initialOf, matchesCount, needsAttention, type CountKey
 import { roomLabel } from "@/lib/text";
 import { bangkokTimeToIso, formatDay, formatTime } from "@/lib/time";
 import { badgeClass, ui } from "@/lib/ui";
-import type { AttendanceRow, AttendanceStatus, SessionAttendance } from "@/lib/types";
-import { AttendanceStrip } from "./attendance-strip";
+import type { AttendanceRow, AttendanceStatus, SessionAttendance, TripView } from "@/lib/types";
+import { AttendanceStrip, countLabel } from "./attendance-strip";
 import { SessionPicker } from "./checkin-sessions";
-import { Select } from "./controls";
+import { Select, SearchInput } from "./controls";
+import { Icon } from "./icon";
 import { confirmAction } from "./notifications";
 import { Photo } from "./photo";
 import { FaceReview, ReassignForm, reviewItems, type ReviewAction } from "./review-card";
@@ -74,6 +75,10 @@ function Loaded({ courseId, attendance, data, error }: { courseId: string; atten
   const [query, setQuery] = useState("");
   const search = useDeferredValue(query.trim().toLowerCase());
   const [openTrip, setOpenTrip] = useState<{ code: string; tripId: string } | null>(null);
+  // เปิดใหม่ทุกครั้งเริ่มจากเวลาที่บันทึกไว้ ไม่ใช่ที่พิมพ์ค้าง
+  const [opened, setOpened] = useState(0);
+  // รอบที่เปิดดูล่าสุด เก็บไว้ให้หน้าต่างแสดงต่อจนปิดเสร็จ
+  const [shownTrip, setShownTrip] = useState<{ of: object; trip: TripView; code: string; fullName: string | null } | null>(null);
   const { session, rows, unknown, unknownTrips } = data;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -98,6 +103,9 @@ function Loaded({ courseId, attendance, data, error }: { courseId: string; atten
 
   const selectedRow = openTrip ? rows.find((row) => row.studentCode === openTrip.code) : undefined;
   const selected = selectedRow?.outOfRoom.trips.find((trip) => trip.id === openTrip?.tripId);
+  if (openTrip && selected && selectedRow && (shownTrip?.of !== openTrip || shownTrip.trip !== selected)) {
+    setShownTrip({ of: openTrip, trip: selected, code: selectedRow.studentCode, fullName: selectedRow.fullName });
+  }
 
   const table = (list: AttendanceRow[], label: string) => (
     <div className={ui.tableWrap}>
@@ -119,7 +127,7 @@ function Loaded({ courseId, attendance, data, error }: { courseId: string; atten
               now={now}
               busy={attendance.busy}
               onChange={(status) => attendance.setStatus(row.studentCode, status)}
-              onOpenTrip={(tripId) => setOpenTrip({ code: row.studentCode, tripId })}
+              onOpenTrip={(tripId) => { setOpened((times) => times + 1); setOpenTrip({ code: row.studentCode, tripId }); }}
             />
           ))}
         </tbody>
@@ -146,8 +154,15 @@ function Loaded({ courseId, attendance, data, error }: { courseId: string; atten
       <div className={`grid min-w-0 items-start gap-5 ${hasSide ? "lg:grid-cols-[minmax(0,1fr)_minmax(300px,352px)]" : ""}`}>
         <section className={ui.surface} aria-labelledby="roster-title">
           <div className={ui.sectionHeader}>
-            <h2 id="roster-title">{t("รายชื่อ")}</h2>
-            <input type="search" aria-label={t("ค้นชื่อหรือรหัส")} placeholder={t("ค้นชื่อหรือรหัส")} value={query} onChange={(event) => setQuery(event.target.value)} className="w-full sm:w-52" />
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h2 id="roster-title">{t("รายชื่อ")}</h2>
+              {filter !== "total" && (
+                <button type="button" className="cp-chip" aria-label={t(`เลิกกรอง ${t(countLabel(filter))}`)} onClick={() => setFilter("total")}>
+                  {t(countLabel(filter))} <Icon name="close" />
+                </button>
+              )}
+            </div>
+            <SearchInput label={t("ค้นชื่อหรือรหัส")} value={query} onChange={setQuery} />
           </div>
           {rows.length === 0 ? (
             <p className="text-cp-muted">{t("วิชานี้ยังไม่มีนักศึกษา ")}<Link href={`/courses/${courseId}/students`} className="text-cp-link">{t("เพิ่มนักศึกษา")}</Link></p>
@@ -197,16 +212,17 @@ function Loaded({ courseId, attendance, data, error }: { courseId: string; atten
         )}
       </div>
 
-      {openTrip && selected && selectedRow && (
+      {shownTrip && (
         <TripDialog
-          key={openTrip.tripId}
-          studentCode={selectedRow.studentCode}
-          fullName={selectedRow.fullName}
-          trip={selected}
+          key={opened}
+          open={!!selected}
+          studentCode={shownTrip.code}
+          fullName={shownTrip.fullName}
+          trip={shownTrip.trip}
           session={session}
           busy={attendance.busy}
-          onSave={(backAt) => attendance.saveTrip(openTrip.tripId, backAt)}
-          onDelete={() => attendance.deleteTrip(openTrip.tripId)}
+          onSave={(backAt) => attendance.saveTrip(shownTrip.trip.id, backAt)}
+          onDelete={() => attendance.deleteTrip(shownTrip.trip.id)}
           onClose={() => setOpenTrip(null)}
         />
       )}

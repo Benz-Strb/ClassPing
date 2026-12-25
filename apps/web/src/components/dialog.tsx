@@ -5,7 +5,7 @@ import { Icon } from "./icon";
 import { useT } from "@/lib/i18n";
 
 // หน้าต่างกลางจอสำหรับฟอร์ม ปิดแล้วเก็บเนื้อหาไว้จนเล่น effect จบ
-export function Dialog({ open, title, onClose, className = "", wide = false, children }: { open: boolean; title: string; onClose: () => void; className?: string; wide?: boolean; children: ReactNode }) {
+export function Dialog({ open, title, onClose, className = "", wide = false, actions, children }: { open: boolean; title: string; onClose: () => void; className?: string; wide?: boolean; actions?: ReactNode; children: ReactNode }) {
   const t = useT();
   const dialog = useRef<HTMLDialogElement>(null);
   const [mounted, setMounted] = useState(open);
@@ -37,9 +37,12 @@ export function Dialog({ open, title, onClose, className = "", wide = false, chi
         <div className="p-5 sm:p-6.5">
           <div className="mb-4 flex items-center justify-between gap-4">
             <h2 id={titleId}>{title}</h2>
+            <div className="flex items-center gap-2">
+            {actions}
             <button type="button" aria-label={t("ปิด")} className="-mr-2 grid size-10 min-h-0 shrink-0 place-items-center text-cp-muted hover:bg-cp-selected hover:text-cp-ink" onClick={onClose}>
               <Icon name="close" />
             </button>
+            </div>
           </div>
           {children}
         </div>

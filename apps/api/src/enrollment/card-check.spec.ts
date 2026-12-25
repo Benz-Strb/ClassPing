@@ -284,3 +284,78 @@ describe('บัตรจริงที่ Typhoon อ่าน', () => {
     expect(readStudyInfo(TYPHOON_CARD, '66112126').fullNameTh).toBeNull();
   });
 });
+
+// ข้อความตามหน้าตาบัตรที่กดปุ่ม EN ชื่อกับรหัสเป็นข้อมูลสมมติ ไม่มี OFFICIAL STUDENT VIRTUAL ID และไม่มีวันที่เปิดบัตร
+const expectEn = { studentCode: '66000001', today: new Date('2026-10-23T03:00:00Z'), takenOn: '2026-10-23' };
+const ENGLISH_CARD: CardLine[] = [
+  'TH EN',
+  '66000001',
+  'DPU DHURAKIJ PUNDIT UNIVERSITY',
+  'Somchai Jaidee',
+  'Undergraduate Studying 1/2026',
+  'College of Engineering and Technology',
+  'Program in Computer Engineering',
+  'Issue Card: 27/05/2023',
+  'Generate QR CODE',
+].map((text) => ({ text, score: null }));
+
+describe('บัตรภาษาอังกฤษ', () => {
+  const swap = (from: string, ...to: string[]) =>
+    ENGLISH_CARD.flatMap((l) => (l.text === from ? to.map((text) => ({ text, score: null })) : [l]));
+
+  it('รหัสตรงกับบัญชี ผ่าน', () => {
+    expect(checkCard(ENGLISH_CARD, expectEn)).toEqual({ ok: true });
+    // วันออกบัตรที่ขีดหายไม่ถูกนับเป็นรหัสอีกชุด
+    expect(checkCard(swap('Issue Card: 27/05/2023', 'Issue Card: 27052023'), expectEn)).toEqual({ ok: true });
+  });
+
+  it('รหัสคนอื่น หรือไม่มีรหัส ไม่ผ่าน', () => {
+    expect(checkCard(ENGLISH_CARD, { ...expectEn, studentCode: '66000002' })).toMatchObject({ code: 'CARD_NOT_YOURS' });
+    expect(checkCard(swap('66000001'), expectEn)).toMatchObject({ code: 'CARD_UNREADABLE' });
+  });
+
+  it('ภาพที่ไม่ได้จับวันนี้ไม่ผ่าน ไม่รู้วันก็ไม่ผ่าน', () => {
+    for (const takenOn of ['2026-10-22', '2026-10-24', '2025-10-23', 'today']) {
+      expect(checkCard(ENGLISH_CARD, { ...expectEn, takenOn })).toMatchObject({ code: 'CARD_NOT_TODAY' });
+    }
+    for (const takenOn of [undefined, null, '', ['2026-10-23']]) {
+      expect(checkCard(ENGLISH_CARD, { ...expectEn, takenOn })).toMatchObject({ code: 'CARD_DATE_MISSING' });
+    }
+  });
+
+  it('นับวันตามเวลาไทย', () => {
+    const today = new Date('2026-10-22T17:30:00Z');
+    expect(checkCard(ENGLISH_CARD, { ...expectEn, today })).toEqual({ ok: true });
+    expect(checkCard(ENGLISH_CARD, { ...expectEn, today, takenOn: '2026-10-22' })).toMatchObject({ code: 'CARD_NOT_TODAY' });
+  });
+
+  it('บัตรไทยเก่า แต่ภาพจับวันนี้ ก็ยังไม่ผ่าน', () => {
+    expect(checkCard(TYPHOON_CARD, { ...expect106, takenOn: '2026-10-23' })).toMatchObject({ code: 'CARD_NOT_TODAY' });
+  });
+
+  it('ภาพอื่นที่มีแค่รหัสไม่ผ่าน', () => {
+    expect(checkCard(swap('Issue Card: 27/05/2023'), expectEn)).toMatchObject({ code: 'CARD_UNREADABLE' });
+    expect(checkCard([{ text: '66000001', score: null }, { text: 'Issue Card', score: null }], expectEn)).toMatchObject({
+      code: 'CARD_UNREADABLE',
+    });
+  });
+
+  it('บัตรไทยของวันอื่นไม่ผ่าน ถึงจะมีข้อความอังกฤษปน', () => {
+    const old = [...TYPHOON_CARD, ...ENGLISH_CARD.filter((l) => /^(College|Issue)/.test(l.text))];
+    expect(checkCard(old, expect106)).toMatchObject({ code: 'CARD_NOT_TODAY' });
+    expect(checkCard(old.filter((l) => !l.text.startsWith('OFFICIAL')), expect106)).toMatchObject({ code: 'CARD_UNREADABLE' });
+  });
+
+  it('อ่านคณะและสาขา ทั้งแยกบรรทัดและรวมบรรทัด ไม่เอาชื่อ', () => {
+    const info = {
+      fullNameTh: null,
+      faculty: 'College of Engineering and Technology',
+      major: 'Program in Computer Engineering',
+    };
+    expect(readStudyInfo(ENGLISH_CARD, '66000001')).toEqual(info);
+    const joined = swap('Program in Computer Engineering').map((l) =>
+      l.text.startsWith('College') ? { ...l, text: `${l.text} Program in Computer Engineering` } : l,
+    );
+    expect(readStudyInfo(joined, '66000001')).toEqual(info);
+  });
+});

@@ -1,6 +1,5 @@
 const OFFSET_MS = 7 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const TZ = "Asia/Bangkok";
 
 export const WEEKDAYS = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"];
 
@@ -10,15 +9,6 @@ export function bangkokDate(now: Date): string {
 
 export function addDays(date: string, n: number): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
-}
-
-export function formatDate(date: string): string {
-  return new Date(`${date}T12:00:00+07:00`).toLocaleDateString("th-TH", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    timeZone: TZ,
-  });
 }
 
 // เช่น อังคาร 22 ธ.ค.
@@ -40,6 +30,15 @@ export function formatBuddhistDate(date: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   if (!match) return date;
   return `${Number(match[3])} ${MONTHS[Number(match[2]) - 1] ?? match[2]} ${Number(match[1]) + 543}`;
+}
+
+// เช่น 7–12 พ.ย. 2569 หรือ 28 พ.ย. – 3 ธ.ค. 2569
+export function formatDateRange(from: string, to: string): string {
+  if (from === to) return formatBuddhistDate(to);
+  const day = Number(from.slice(8));
+  if (from.slice(0, 7) === to.slice(0, 7)) return `${day}–${formatBuddhistDate(to)}`;
+  const start = from.slice(0, 4) === to.slice(0, 4) ? `${day} ${MONTHS[Number(from.slice(5, 7)) - 1]}` : formatBuddhistDate(from);
+  return `${start} – ${formatBuddhistDate(to)}`;
 }
 
 export function formatTime(iso: string): string {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { bangkokDate, formatBuddhistDate, bangkokTimeToIso, chooseBackAt, formatTime } from "./time.ts";
+import { bangkokDate, formatBuddhistDate, formatDateRange, bangkokTimeToIso, chooseBackAt, formatTime } from "./time.ts";
 
 test("เวลาในคาบปกติเป็นวันเดียวกันตามเวลาไทย", () => {
   const iso = bangkokTimeToIso(
@@ -62,4 +62,11 @@ test("วันที่ไทยหลัง 07:00 UTC ของวันก่
 test("แสดงวันที่เป็น พ.ศ.", () => {
   assert.equal(formatBuddhistDate("2026-11-07"), "7 พ.ย. 2569");
   assert.equal(formatBuddhistDate("ไม่ใช่วันที่"), "ไม่ใช่วันที่");
+});
+
+test("ช่วงวันที่ไม่บอกเดือนหรือปีซ้ำ", () => {
+  assert.equal(formatDateRange("2026-12-11", "2026-12-11"), "11 ธ.ค. 2569");
+  assert.equal(formatDateRange("2026-12-14", "2026-12-18"), "14–18 ธ.ค. 2569");
+  assert.equal(formatDateRange("2026-11-28", "2026-12-03"), "28 พ.ย. – 3 ธ.ค. 2569");
+  assert.equal(formatDateRange("2026-12-30", "2027-01-02"), "30 ธ.ค. 2569 – 2 ม.ค. 2570");
 });

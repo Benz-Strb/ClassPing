@@ -10,7 +10,7 @@ export type CardCheck =
   | { ok: true }
   | {
       ok: false;
-      code: 'CARD_UNREADABLE' | 'CARD_NOT_YOURS' | 'CARD_NOT_TODAY';
+      code: 'CARD_UNREADABLE' | 'CARD_NOT_YOURS' | 'CARD_NOT_TODAY' | 'CARD_DATE_MISSING';
       message: string;
     };
 
@@ -25,8 +25,8 @@ const DASHES = /[\u2010-\u2015\u2212]/g;
 const MARKER = 'OFFICIAL STUDENT VIRTUAL ID';
 const CODE = /\b\d{8}\b/g;
 const DATE = /(\d{2})-(\d{2})-(\d{4})/;
-// วันที่ พ.ศ. ที่ OCR อ่านขีดหาย (เช่น 27052566) ไม่ใช่รหัสนักศึกษา รหัสขึ้นต้นด้วยปีเข้า (6x) เป็นวันที่ไม่ได้
-const DASHLESS_DATE = /^(0[1-9]|[12]\d|3[01])(0[1-9]|1[0-2])25\d\d$/;
+// วันที่ที่ OCR อ่านขีดหาย (เช่น 27052566 หรือ 27052023) ไม่ใช่รหัสนักศึกษา รหัสขึ้นต้นด้วยปีเข้า (6x) เป็นวันที่ไม่ได้
+const DASHLESS_DATE = /^(0[1-9]|[12]\d|3[01])(0[1-9]|1[0-2])2[05]\d\d$/;
 // ปีบนบัตรเป็น พ.ศ.
 const BE_OFFSET = 543;
 
@@ -44,14 +44,37 @@ const unreadable: CardCheck = {
   message: 'อ่านบัตรไม่ออก ใช้ภาพหน้าจอบัตรนักศึกษาออนไลน์ทั้งใบ ไม่ต้องครอป',
 };
 
+const notToday: CardCheck = {
+  ok: false,
+  code: 'CARD_NOT_TODAY',
+  message: 'ต้องเป็นภาพบัตรของวันนี้ เปิดบัตรใหม่แล้วจับภาพหน้าจออีกครั้ง',
+};
+
+const FACULTY_EN = /\b(college|faculty|school|institute)\b/i;
+const MAJOR_EN = /\b(program(me)?|department|major) (in|of)\b/i;
+
+// บัตรที่กดปุ่ม EN ไม่มีบรรทัด OFFICIAL STUDENT VIRTUAL ID กับ System Generate Date เหมือนบัตรไทย
+// ดูจาก "Issue Card" กับบรรทัดคณะหรือสาขาแทน บัตรไทยเก่าที่มีวันสร้างภาพไม่เข้าทางนี้
+function isEnglishCard(sure: string[]): boolean {
+  const all = sure.join(' ').replace(/\s+/g, ' ');
+  return (
+    !all.toUpperCase().includes(MARKER) &&
+    !/generate date/i.test(all) &&
+    /issue card/i.test(all) &&
+    sure.some((t) => FACULTY_EN.test(t) || MAJOR_EN.test(t))
+  );
+}
+
 // ตรวจข้อความจากภาพหน้าจอบัตรนักศึกษาออนไลน์ของ DPU: เป็นบัตรของเจ้าของบัญชี และเปิดบัตรวันนี้
+// บัตรอังกฤษไม่มีวันที่เปิดบัตร (QR ก็มีแค่รหัส) ใช้วันที่จับภาพหน้าจอที่แอปอ่านจากไฟล์รูปแทน
 export function checkCard(
   lines: CardLine[],
-  expected: { studentCode: string; today: Date },
+  expected: { studentCode: string; today: Date; takenOn?: unknown },
 ): CardCheck {
   const sure = sureLines(lines);
   // OCR อาจตัดบรรทัดนี้ตรงช่องว่าง (เช่น "... VIRTUAL" กับ "ID") ต่อบรรทัดที่ติดกันก่อนค้น
-  if (!sure.join(' ').toUpperCase().replace(/\s+/g, ' ').includes(MARKER)) return unreadable;
+  const english = isEnglishCard(sure);
+  if (!english && !sure.join(' ').toUpperCase().replace(/\s+/g, ' ').includes(MARKER)) return unreadable;
 
   // บัตรมีวันที่สองที่ (วันสร้างภาพ วันออกบัตร) ถ้า OCR อ่านขีดหายจะกลายเป็นเลข 8 หลัก
   const codes = new Set(
@@ -65,20 +88,25 @@ export function checkCard(
     return { ok: false, code: 'CARD_NOT_YOURS', message: 'รหัสบนบัตรไม่ตรงกับบัญชีที่เข้าสู่ระบบ' };
   }
 
+  const today = bangkokDate(expected.today);
+  if (english) {
+    if (typeof expected.takenOn !== 'string' || !expected.takenOn) {
+      return {
+        ok: false,
+        code: 'CARD_DATE_MISSING',
+        message: 'จับภาพหน้าจอบัตรใหม่วันนี้ แล้วเลือกภาพนั้นโดยตรง หรือเปลี่ยนบัตรเป็นภาษาไทย (ไม่พบวันที่ถ่ายของภาพนี้)',
+      };
+    }
+    return expected.takenOn === today ? { ok: true } : notToday;
+  }
+
   // OCR อาจแยก "System Generate Date :" กับวันที่เป็นคนละบรรทัด
   const at = sure.findIndex((t) => /generate/i.test(t));
   const date = at < 0 ? null : (sure[at].match(DATE) ?? sure[at + 1]?.match(DATE));
   if (!date) return unreadable;
   const [, day, month, beYear] = date;
   const onCard = `${Number(beYear) - BE_OFFSET}-${month}-${day}`;
-  if (onCard !== bangkokDate(expected.today)) {
-    return {
-      ok: false,
-      code: 'CARD_NOT_TODAY',
-      message: 'ต้องเป็นภาพบัตรของวันนี้ เปิดบัตรใหม่แล้วจับภาพหน้าจออีกครั้ง',
-    };
-  }
-  return { ok: true };
+  return onCard === today ? { ok: true } : notToday;
 }
 
 export interface StudyInfo {
@@ -112,9 +140,22 @@ function readThaiName(sure: string[], studentCode: string): string | null {
   return count >= 2 && count <= MAX_NAME_WORDS && name.length <= MAX_NAME_LENGTH ? name : null;
 }
 
+function readEnglishStudy(sure: string[]): StudyInfo {
+  let faculty: string | null = null;
+  let major: string | null = null;
+  for (const line of sure) {
+    const split = line.search(MAJOR_EN);
+    const before = (split < 0 ? line : line.slice(0, split)).trim();
+    if (!faculty && FACULTY_EN.test(before)) faculty = before;
+    if (!major && split >= 0) major = line.slice(split).trim();
+  }
+  return { fullNameTh: null, faculty, major };
+}
+
 // อ่านไม่ได้ไม่ใช่เหตุให้ยืนยันบัตรไม่ผ่าน เก็บเป็นค่าว่างไว้
 export function readStudyInfo(lines: CardLine[], studentCode = ''): StudyInfo {
   const sure = sureLines(lines);
+  if (isEnglishCard(sure)) return readEnglishStudy(sure);
   let faculty: string | null = null;
   let major: string | null = null;
   for (const line of sure) {

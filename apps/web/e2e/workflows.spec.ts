@@ -56,6 +56,94 @@ test('shows an actionable error when the login popup is blocked', async ({ page 
   await expect(page.getByText(/เบราว์เซอร์บล็อกหน้าต่างเลือกบัญชี/)).toBeVisible();
 });
 
+// เลือกบัญชีในป๊อปอัปสำเร็จ โดยไม่ต้องเปิด Google จริง
+async function signInByPopup(context: BrowserContext, page: Page) {
+  await page.addInitScript(() => {
+    window.open = () => ({ resizeTo() {}, moveTo() {}, focus() {}, close() {}, location: { replace() {} } }) as unknown as Window;
+  });
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'เข้าสู่ระบบด้วย Google' }).click();
+  await expect(page.getByRole('button', { name: 'กำลังเลือกบัญชี...' })).toBeVisible();
+  await setSession(context, 'teacher');
+  const attempt = (await context.cookies('http://127.0.0.1:3210/auth')).find(({ name }) => name === 'classping-oauth-popup')!.value;
+  await page.evaluate((id) => new BroadcastChannel(`classping-login-${id}`).postMessage({ type: 'classping:oauth', attempt: id }), attempt);
+}
+
+for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]] as const) {
+  test(`the login drop lands on the profile picture and opens the site: ${device}`, async ({ context, page }) => {
+    await page.setViewportSize(viewport);
+    await signInByPopup(context, page);
+    const drop = page.locator('.login-drop');
+    await expect(drop).toHaveAttribute('data-burst', 'true', { timeout: 14_000 });
+    const landed = await drop.evaluate((cover) => {
+      const style = getComputedStyle(cover);
+      return { x: parseFloat(style.getPropertyValue('--burst-x')), y: parseFloat(style.getPropertyValue('--burst-y')) };
+    });
+    await expect(drop).toHaveCount(0);
+    await expect(page).toHaveURL('/');
+    const avatar = (await page.locator(device === 'desktop' ? '.cp-side [data-login-target]' : '.cp-topbar [data-login-target]').boundingBox())!;
+    expect(Math.abs(landed.x - avatar.x - avatar.width / 2)).toBeLessThan(2);
+    expect(Math.abs(landed.y - avatar.y - avatar.height / 2)).toBeLessThan(2);
+    await page.mouse.click(landed.x, landed.y);
+    await expect(page.getByRole('button', { name: 'ออกจากระบบ' })).toBeVisible();
+  });
+}
+
+for (const [device, viewport] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]] as const) {
+  test(`signing out plays the drop backwards into the login logo, without the clock: ${device}`, async ({ context, page }) => {
+    await page.setViewportSize(viewport);
+    await setSession(context, 'teacher');
+    await page.goto('/');
+    const avatar = page.locator(device === 'desktop' ? '.cp-side [data-login-target]' : '.cp-topbar [data-login-target]');
+    await avatar.click();
+    await page.getByRole('button', { name: 'ออกจากระบบ' }).click();
+    await expect(page.locator('.login-drop[data-scene="leave"]')).toBeVisible();
+    const html = page.locator('html');
+    await expect(html).toHaveAttribute('data-returning', 'done');
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.locator('.login-drop')).toHaveCount(0);
+    await expect(page.locator('.signin-clock-intro')).toBeHidden({ timeout: 1 });
+    await expect(page.getByRole('heading', { name: 'ClassPing' }).getByRole('img')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'เข้าสู่ระบบด้วย Google' })).toBeEnabled();
+    expect((await context.cookies()).some(({ name }) => name.startsWith('sb-'))).toBe(false);
+
+    // เปิดหน้าใหม่ตามปกติ ไม่เล่นฉากค้างจากรอบก่อน
+    await page.reload();
+    await expect(html).not.toHaveAttribute('data-returning');
+    await expect(page.locator('.signin-clock-intro')).toBeVisible();
+  });
+}
+
+test('signing out with reduced motion goes straight to login', async ({ context, page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await setSession(context, 'teacher');
+  await page.goto('/');
+  await page.locator('.cp-side [data-login-target]').click();
+  await page.getByRole('button', { name: 'ออกจากระบบ' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.locator('html')).not.toHaveAttribute('data-returning');
+  await expect(page.getByRole('button', { name: 'เข้าสู่ระบบด้วย Google' })).toBeEnabled();
+});
+
+test('the opening clock does not play again when the login button loses focus', async ({ page }) => {
+  await page.goto('/login');
+  const clock = page.locator('.signin-clock-intro');
+  await expect(clock).toBeHidden();
+  const button = page.getByRole('button', { name: 'เข้าสู่ระบบด้วย Google' });
+  await button.focus();
+  await button.blur();
+  await page.waitForTimeout(100);
+  await expect(clock).toBeHidden({ timeout: 1 });
+});
+
+test('signing in with reduced motion opens the site without the drop', async ({ context, page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await signInByPopup(context, page);
+  await expect(page).toHaveURL('/');
+  await expect(page.locator('.login-drop')).toHaveCount(0);
+  await expect(page.locator('.cp-side')).toBeVisible();
+});
+
 test('student web sessions are redirected to login with the app message', async ({ context, page }) => {
   await setSession(context, 'student');
   await page.goto('/leave');
@@ -129,36 +217,232 @@ const emptyReport = {
   },
 };
 
-for (const format of ['csv', 'pdf'] as const) {
-  test(`teacher downloads an attendance report as ${format}`, async ({ context, page }) => {
-    await setSession(context, 'teacher');
-    await mockCourse(page);
-    const path = `${backend}/courses/${course.id}/reports/attendance`;
-    const content = format === 'csv' ? 'studentCode,status\n66000001,present\n' : '%PDF-1.4\n';
-    const filter = `?studentCode=${student.studentCode}`;
-    const report = { json: { data: emptyReport } };
-    await page.route(path, (route) => route.fulfill(report));
-    await page.route(path + filter, (route) => route.fulfill(report));
-    await page.route(`${path}/${format}${filter}`, (route) => {
-      expect(route.request().headers().authorization).toMatch(/^Bearer /);
-      return route.fulfill({ body: content, contentType: format === 'csv' ? 'text/csv' : 'application/pdf' });
-    });
+const exportPath = `${backend}/courses/${course.id}/reports/attendance`;
+const exportColumn = (label: string, width = 60, align = 'left') => ({ label, width, align });
+const exportCode = [exportColumn('รหัสนักศึกษา', 80), exportColumn('ชื่อ-นามสกุล', 140)];
+const gridTable = {
+  part: 'grid', title: 'ตารางเช็กชื่อ', note: 'อัตรานับใบลาที่อนุมัติด้วย', total: 1,
+  columns: [...exportCode, exportColumn('11/12', 40, 'center'), exportColumn('เข้า (ครั้ง)', 60, 'right'), exportColumn('อัตรา', 50, 'right')],
+  rows: [[student.studentCode, student.fullName, ['มา', 'present', ''], '30/32', ['93.8%', '', 'strong', 93.8]]],
+  foot: [['นักศึกษาที่มา (คน)', '', '1', '30/32', ''], ['อัตราของวัน', '', '100%', '', '93.8%']],
+};
+const logTable = { ...gridTable, part: 'log', title: 'รายครั้ง', columns: [...exportCode, exportColumn('ผล')], rows: [[student.studentCode, student.fullName, ['มา', 'present', '']]], foot: [], note: '', total: 900 };
 
-    await page.goto(`/courses/${course.id}/reports`);
-    await expect(page.getByRole('button', { name: 'ส่งออก CSV' })).toBeEnabled();
-    await page.getByPlaceholder('เช่น 66000001').fill(student.studentCode);
-    await Promise.all([
-      page.waitForResponse(path + filter),
-      page.getByRole('button', { name: 'ค้นหา' }).click(),
-    ]);
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      page.getByRole('button', { name: `ส่งออก ${format.toUpperCase()}` }).click(),
-    ]);
-    expect(download.suggestedFilename()).toMatch(new RegExp(`^attendance-report-CS101-.*\\.${format}$`));
-    expect(await readFile(await download.path(), 'utf8')).toBe(content);
+function exportPreview(format: string, parts: string[], change: object = {}) {
+  const tables = [gridTable, logTable].filter((table) => parts.includes(table.part));
+  return {
+    fileName: `CS101-รายงานการเข้าเรียน-2026-12-25.${format}`, exportedAt: '25 ธ.ค. 2569 09:40', course,
+    students: 1, sessions: 33, rows: tables[0]?.total ?? 1, parts,
+    summary: {
+      kpis: [{ label: 'อัตราเข้าเรียน', value: '93.8%', ink: 'strong' }, { label: 'มา', value: '30', ink: '' }],
+      counts: { present: 30, late: 0, absent: 2, leave: 0, pending: 0, total: 32 },
+      info: [['นักศึกษา', '1 คน']], rules: [['สาย', 'มาหลังเริ่มคาบเกิน 15 นาที']], lowest: [],
+    },
+    tables: format === 'pdf' ? [] : tables,
+    pages: format === 'pdf' ? [{ part: 'summary' }, gridTable, gridTable] : [],
+    pageCount: format === 'pdf' ? 3 : 0,
+    ...change,
+  };
+}
+
+async function mockExport(page: Page, change: object = {}) {
+  await mockCourse(page);
+  const counts = { ...emptyReport.summary.counts, present: 1, total: 1 };
+  const session = { sessionId: 'session-1', kind: 'class', title: null, roomName: 'ห้อง 1', onDate: '2025-12-11', startsAt: '2025-12-11T02:00:00Z', endsAt: '2025-12-11T04:00:00Z', source: 'schedule', counts, attendanceRate: 100, records: [] };
+  const report = { ...emptyReport, sessions: [session], students: [{ ...student, userId: null, counts, totalSessions: 1, attendanceRate: 100, outOfRoomSeconds: 0, sessions: [] }] };
+  await page.route((url) => url.href.split('?')[0] === exportPath, (route) => route.fulfill({ json: { data: report } }));
+  await page.route(`${exportPath}/preview*`, (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    return route.fulfill({ json: { data: exportPreview(query.get('format')!, query.get('parts')!.split(',').filter((part) => query.get('format') !== 'pdf' || part !== 'log'), change) } });
   });
 }
+
+for (const [format, name] of [['xlsx', 'Excel'], ['pdf', 'PDF'], ['csv', 'CSV']] as const) {
+  test(`teacher downloads an attendance report as ${format}`, async ({ context, page }) => {
+    await setSession(context, 'teacher');
+    await mockExport(page);
+    await page.route(`${exportPath}/${format}?*`, (route) => {
+      expect(route.request().headers().authorization).toMatch(/^Bearer /);
+      expect(new URL(route.request().url()).searchParams.get('students')).toBe(student.studentCode);
+      return route.fulfill({ body: `file-${format}`, contentType: 'application/octet-stream' });
+    });
+
+    // ตัวกรองที่เลือกในหน้ารายงานตามมาด้วย
+    await page.goto(`/courses/${course.id}/reports`);
+    await page.getByRole('combobox', { name: 'นักศึกษา' }).selectOption(student.studentCode);
+    await page.getByRole('link', { name: 'ส่งออก' }).click();
+    await expect(page.getByRole('button', { name: /^รายชื่อ/ })).toContainText(student.fullName);
+    await page.getByRole('button', { name: new RegExp(`^${name}`) }).click();
+    await expect(page.getByRole('complementary', { name: 'ไฟล์ที่จะได้' })).toContainText(`.${format}`);
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: `ดาวน์โหลด ${name}` }).click()]);
+    expect(download.suggestedFilename()).toBe(`CS101-รายงานการเข้าเรียน-2026-12-25.${format}`);
+    expect(await readFile(await download.path(), 'utf8')).toBe(`file-${format}`);
+  });
+}
+
+test('export filters reach the server and can be cleared', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockExport(page);
+  await page.goto(`/courses/${course.id}/reports/export`);
+  const card = page.getByRole('complementary', { name: 'ไฟล์ที่จะได้' });
+  await expect(card).toContainText('ไม่ได้กรอง');
+  await page.getByRole('group', { name: 'อัตราเข้าเรียน' }).getByRole('button', { name: 'ต่ำกว่า' }).click();
+  await page.getByLabel('ขาดตั้งแต่ (ครั้ง)').fill('2');
+  await page.getByRole('button', { name: /^รายชื่อ/ }).click();
+  await page.getByRole('checkbox', { name: new RegExp(student.fullName) }).check();
+  await page.keyboard.press('Escape');
+  const asked = page.waitForRequest((request) => request.url().includes('/preview?') && request.url().includes('results=late'));
+  await page.getByRole('group', { name: 'ผล', exact: true }).getByRole('button', { name: 'สาย' }).click();
+  expect(Object.fromEntries(new URL((await asked).url()).searchParams)).toMatchObject({ rateBelow: '80', minAbsent: '2', students: student.studentCode, results: 'late', format: 'xlsx' });
+  await expect(card).toContainText('อัตราต่ำกว่า 80%');
+  await page.getByRole('button', { name: 'ล้างตัวกรอง' }).click();
+  await expect(card).toContainText('ไม่ได้กรอง');
+});
+
+test('export preview opens as a pop-up with daily totals and closes every way', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockExport(page);
+  await page.goto(`/courses/${course.id}/reports/export`);
+  const open = page.getByRole('button', { name: 'ดูตัวอย่าง' });
+  const dialog = page.getByRole('dialog');
+  await open.click();
+  await expect(dialog.getByRole('heading', { name: /xlsx$/ })).toBeFocused();
+  await dialog.getByRole('button', { name: 'ตารางเช็กชื่อ' }).click();
+  await expect(dialog.getByRole('row', { name: /นักศึกษาที่มา \(คน\)/ })).toContainText('1');
+  await expect(dialog.getByRole('row', { name: /อัตราของวัน/ })).toContainText('100%');
+  // จำนวนครั้งมาก่อนอัตรา
+  await expect(dialog.getByRole('columnheader').filter({ hasText: /เข้า|อัตรา/ })).toHaveText(['เข้า (ครั้ง)', 'อัตรา']);
+  await dialog.getByRole('button', { name: 'รายครั้ง' }).click();
+  await expect(dialog.getByText('ตัวอย่างแสดง 1 แถวแรก ไฟล์จริงมีครบ 900 แถว')).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(open).toBeFocused();
+  await open.click();
+  await dialog.getByRole('button', { name: 'ปิดตัวอย่าง' }).click();
+  await expect(dialog).toHaveCount(0);
+  await open.click();
+  await expect(dialog).toBeVisible();
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  await open.click();
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(5, 5);
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/reports\/export/);
+});
+
+test('export preview closed twice stays on the page and shows download errors on top', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockExport(page);
+  await page.route(`${exportPath}/xlsx?*`, (route) => route.fulfill({ status: 500 }));
+  await page.goto(`/courses/${course.id}/reports`);
+  await page.getByRole('link', { name: 'ส่งออก' }).click();
+  await page.getByRole('button', { name: 'ดูตัวอย่าง' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'ดาวน์โหลด Excel' }).click();
+  // กดได้จริง แปลว่าไม่ได้อยู่ใต้กล่อง
+  const toast = dialog.getByRole('alert');
+  await page.waitForTimeout(300);
+  expect(steps(await heights(page, toast, () => toast.getByRole('button', { name: 'ปิดการแจ้งเตือน' }).click()))).toBeGreaterThan(2);
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'ปิดตัวอย่าง' }).evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
+  await expect(dialog).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL(/reports\/export/);
+});
+
+test('PDF preview fits a phone screen', async ({ context, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setSession(context, 'teacher');
+  await mockExport(page);
+  await page.goto(`/courses/${course.id}/reports/export`);
+  await page.getByRole('button', { name: /^PDF/ }).click();
+  await expect(page.getByRole('complementary', { name: 'ไฟล์ที่จะได้' })).toContainText('3 หน้า');
+  await page.getByRole('button', { name: 'ดูตัวอย่าง' }).click();
+  const paper = page.getByRole('article', { name: 'หน้า 1' });
+  await expect(paper).toBeVisible();
+  expect((await paper.boundingBox())!.width).toBeLessThanOrEqual(390);
+  await page.getByRole('dialog').getByRole('button', { name: 'ตารางเช็กชื่อ' }).click();
+  await expect(page.getByRole('article', { name: 'หน้า 2' })).toBeInViewport();
+});
+
+for (const role of ['teacher', 'admin'] as const) {
+  test(`leave reasons are ${role === 'teacher' ? 'offered to' : 'hidden from'} the ${role} when exporting`, async ({ context, page }) => {
+    await setSession(context, role);
+    await mockExport(page);
+    await page.goto(`/courses/${course.id}/reports/export`);
+    await expect(page.getByRole('checkbox', { name: 'นาทีที่มาสาย' })).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: 'เหตุผลการลา' })).toHaveCount(role === 'teacher' ? 1 : 0);
+  });
+}
+
+test('export explains why there is no file', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockExport(page, { students: 0 });
+  await page.goto(`/courses/${course.id}/reports/export`);
+  await expect(page.getByText('ไม่พบข้อมูลตามตัวกรองนี้')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ดูตัวอย่าง' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'ดาวน์โหลด Excel' })).toBeDisabled();
+});
+
+test('teacher filters a report by date range and clears every filter', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  const asked: string[] = [];
+  await page.route(`${backend}/courses/${course.id}/reports/attendance*`, (route) => {
+    asked.push(new URL(route.request().url()).search);
+    return route.fulfill({ json: { data: emptyReport } });
+  });
+  await page.goto(`/courses/${course.id}/reports?kind=exam&startDate=2026-12-11&endDate=2026-12-11&studentCode=66000009`);
+  const range = page.getByRole('button', { name: /^ช่วงวันที่/ });
+  await expect(range).toHaveText('11 ธ.ค. 2569');
+  await expect(page.getByRole('combobox', { name: 'นักศึกษา' })).toHaveValue('66000009');
+
+  // กดวันหลังก่อนวันแรกก็ได้ช่วงที่ถูก และยังไม่โหลดจนกว่าจะเลือกครบ
+  await range.click();
+  await page.getByRole('button', { name: '18 ธ.ค. 2569', exact: true }).click();
+  await expect(page.getByText('เลือกวันสุดท้าย')).toBeVisible();
+  expect(asked.some((query) => query.includes('2026-12-18'))).toBe(false);
+  await page.getByRole('button', { name: '14 ธ.ค. 2569', exact: true }).click();
+  await expect(range).toHaveText('14–18 ธ.ค. 2569');
+  await expect.poll(() => asked.at(-1)).toBe('?kind=exam&startDate=2026-12-14&endDate=2026-12-18&studentCode=66000009');
+
+  await page.getByRole('button', { name: 'ล้างตัวกรอง' }).click();
+  await expect(range).toHaveText('ทุกวัน');
+  await expect(page.getByRole('combobox', { name: 'ประเภท', exact: true })).toHaveValue('all');
+  await expect(page.getByRole('button', { name: 'ล้างตัวกรอง' })).toHaveCount(0);
+});
+
+test('report minutes out of the room match the attendance page', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  const counts = { ...emptyReport.summary.counts, present: 1, total: 1 };
+  const report = { ...emptyReport, students: [{ ...student, userId: null, counts, totalSessions: 1, attendanceRate: 100, outOfRoomSeconds: 119, sessions: [] }] };
+  await page.route(`${backend}/courses/${course.id}/reports/attendance*`, (route) => route.fulfill({ json: { data: report } }));
+  await page.goto(`/courses/${course.id}/reports`);
+  // 1 นาที 59 วินาที นับเป็น 1 นาทีเหมือนหน้าเช็กชื่อ แอป และไฟล์ส่งออก
+  await expect(page.getByRole('row', { name: new RegExp(student.fullName) }).getByRole('cell').nth(6)).toHaveText('1');
+});
+
+test('teacher narrows the roster by status and search, then clears both', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  const late = { ...attendanceRow, studentCode: '66000002', fullName: 'คนมาสาย', status: 'late' };
+  await page.route(`${backend}/sessions/session-1/attendance`, (route) => route.fulfill({ json: { data: { ...attendance, rows: [attendanceRow, late] } } }));
+  await page.goto(`/courses/${course.id}/checkin/session-1`);
+  const first = page.getByText(student.fullName, { exact: true });
+  await expect(first).toBeVisible();
+  await page.getByRole('button', { name: '1 สาย' }).click();
+  await expect(first).toHaveCount(0);
+  await page.getByRole('button', { name: 'เลิกกรอง สาย' }).click();
+  await expect(first).toBeVisible();
+  await page.getByRole('searchbox').fill('66000002');
+  await expect(first).toHaveCount(0);
+  await page.getByRole('button', { name: 'ล้างคำค้น' }).click();
+  await expect(first).toBeVisible();
+  await expect(page.getByRole('searchbox')).toBeFocused();
+});
 
 test('admin changes a user role', async ({ context, page }) => {
   await setSession(context, 'admin');
@@ -232,16 +516,13 @@ test('attendance refreshes when a change conflicts with a new pending review', a
 
 test('report export shows the server failure and allows another attempt', async ({ context, page }) => {
   await setSession(context, 'teacher');
-  await mockCourse(page);
-  const url = `${backend}/courses/${course.id}/reports/attendance`;
-  await page.route(url, (route) => route.fulfill({ json: { data: emptyReport } }));
-  await page.route(`${url}/pdf`, (route) =>
-    route.fulfill({ body: '%PDF-1.4\n', contentType: 'application/pdf' }),
-  );
-  await page.route(`${url}/pdf`, (route) => route.fulfill({ status: 500 }), { times: 1 });
+  await mockExport(page);
+  await page.route(`${exportPath}/pdf?*`, (route) => route.fulfill({ body: '%PDF-1.4\n', contentType: 'application/pdf' }));
+  await page.route(`${exportPath}/pdf?*`, (route) => route.fulfill({ status: 500 }), { times: 1 });
 
-  await page.goto(`/courses/${course.id}/reports`);
-  const exportPdf = page.getByRole('button', { name: 'ส่งออก PDF' });
+  await page.goto(`/courses/${course.id}/reports/export`);
+  await page.getByRole('button', { name: /^PDF/ }).click();
+  const exportPdf = page.getByRole('button', { name: 'ดาวน์โหลด PDF' });
   await exportPdf.click();
   await expect(page.getByRole('alert').filter({ hasText: 'ดาวน์โหลดไฟล์ไม่สำเร็จ' })).toBeVisible();
   await expect(exportPdf).toBeEnabled();
@@ -352,31 +633,171 @@ test('teacher reviews OCR on the courses page, then edits an imported course', a
   await expect(page.getByRole('button', { name: 'สร้างวิชา', exact: true })).toBeVisible();
 });
 
-test('teacher weekly timetable displays saved slots and opens a larger image', async ({ page, context }) => {
+test('an unknown link says so in the chosen language and leads home', async ({ page, context }) => {
   await setSession(context, 'teacher');
-  await mockCourse(page);
-  const base = backend + '/courses/' + course.id;
-  for (const url of [backend + '/rooms', base + '/sessions?*', base + '/overrides?*']) {
-    await page.route(url, route => route.fulfill({ json: { data: [] } }));
-  }
-  await page.route(base + '/schedules', route => route.fulfill({ json: { data: [
-    { id: 's1', weekday: 3, startTime: '09:00', endTime: '12:00', roomName: '51103', courseId: course.id },
-  ] } }));
-  await page.goto('/courses/' + course.id + '/schedule');
-  const img = page.getByRole('img', { name: 'ตารางเรียนรายสัปดาห์' });
-  await expect(img).toBeVisible();
-  await expect.poll(() => img.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-  const xml = decodeURIComponent(await img.getAttribute('src') ?? '');
-  for (const text of [course.code, course.name, '51103', '09:00 – 12:00']) expect(xml).toContain(text);
+  await page.goto('/nope');
+  await expect(page.getByRole('heading', { name: 'ไม่พบหน้านี้' })).toBeVisible();
+  await page.getByRole('link', { name: 'กลับหน้าแรก' }).click();
+  await expect(page).toHaveURL(/3210\/$/);
+});
+
+test('the home page shows and downloads one teaching timetable for every course', async ({ page, context }) => {
+  await setSession(context, 'teacher');
+  const courses = [course, { ...course, id: 'course-2', code: 'CS202', name: 'อีกวิชา', section: '002' }];
+  const slot = (id: string, weekday: number, startTime: string, endTime: string, roomName: string) => ({ id, weekday, startTime, endTime, roomName, roomId: 'r', courseId: 'x' });
+  let broken = false;
+  await page.route(`${backend}/**`, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/courses') return route.fulfill({ json: { data: courses } });
+    if (path === '/courses/course-1/schedules') return route.fulfill({ json: { data: [slot('s1', 3, '09:00', '12:00', '51103')] } });
+    if (path === '/courses/course-2/schedules') return broken ? route.fulfill({ status: 500, json: { error: { code: 'X', message: 'x' } } }) : route.fulfill({ json: { data: [slot('s2', 6, '18:00', '21:00', '593')] } });
+    return route.fulfill({ json: { data: [] } });
+  });
+  await page.goto('/');
   const downloading = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'ดาวน์โหลด PNG' }).click();
+  await page.getByRole('button', { name: 'ดาวน์โหลดรูป' }).click();
   const download = await downloading;
-  expect(download.suggestedFilename()).toBe('ClassPing-timetable.png');
-  expect((await readFile(await download.path())).subarray(1, 4).toString()).toBe('PNG');
-  await page.getByRole('button', { name: 'ขยายตาราง' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  expect(download.suggestedFilename()).toBe('ตารางสอน.png');
+  const png = await readFile(await download.path());
+  expect(png.subarray(1, 4).toString()).toBe('PNG');
+  expect(png.readUInt32BE(16)).toBeGreaterThan(3600);
+  // เปิดเต็มจอแล้วเห็นครบทุกวิชาทั้งสัปดาห์โดยไม่ต้องเลื่อน
+  await page.getByRole('button', { name: 'ดูเต็มจอ' }).click();
+  const viewer = page.getByRole('dialog');
+  const box = viewer.getByRole('region');
+  const picture = viewer.getByRole('img');
+  await expect(picture).toBeVisible();
+  const xml = decodeURIComponent(await picture.getAttribute('src') ?? '');
+  for (const text of ['CS101', '51103', '09:00 – 12:00', 'CS202', 'อีกวิชา', '18:00 – 21:00']) expect(xml).toContain(text);
+  const overflow = () => box.evaluate((el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight);
+  expect(await overflow()).toBe(false);
+  await expect(viewer.getByRole('button', { name: 'ย่อรูป' })).toBeDisabled();
+  const small = (await picture.boundingBox())!.width;
+  await viewer.getByRole('button', { name: 'ขยายรูป' }).click();
+  await expect.poll(async () => (await picture.boundingBox())!.width).toBeGreaterThan(small * 1.2);
+  expect(await overflow()).toBe(true);
+  const area = (await box.boundingBox())!;
+  const before = await box.evaluate((el) => el.scrollLeft);
+  await page.mouse.move(area.x + 400, area.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(area.x + 340, area.y + 200);
+  await page.mouse.up();
+  expect(await box.evaluate((el) => el.scrollLeft)).toBe(before + 60);
+  await viewer.getByRole('button', { name: 'พอดีจอ' }).click();
+  await expect.poll(overflow).toBe(false);
+  await expect(viewer.getByRole('button', { name: 'ดาวน์โหลดรูป' })).toBeEnabled();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).not.toBeVisible();
+  // ปิดแบบไหนก็อยู่หน้าเดิม รวมทั้งกดย้อนกลับของเบราว์เซอร์
+  const steps = await page.evaluate(() => window.history.length);
+  for (const close of [
+    () => page.goBack(),
+    () => page.getByRole('dialog').getByRole('button', { name: 'ปิด', exact: true }).dblclick(),
+  ]) {
+    await page.getByRole('button', { name: 'ดูเต็มจอ' }).click();
+    await expect(viewer.getByRole('img')).toBeVisible();
+    await close();
+    await expect(page.getByRole('dialog')).not.toBeVisible();
+    await expect(page).toHaveURL(/3210\/$/);
+  }
+  expect(await page.evaluate(() => window.history.length)).toBe(steps);
+  // วิชาหนึ่งโหลดไม่ได้ ไม่ให้ตารางที่ขาดวิชาไป
+  broken = true;
+  await page.getByRole('button', { name: 'ดูเต็มจอ' }).click();
+  await expect(page.getByText('โหลดตารางไม่สำเร็จ ลองอีกครั้ง')).toBeVisible();
+  await expect(page.getByRole('dialog')).not.toBeVisible();
+  // หน้ารายวิชาไม่มีภาพตารางแยกแล้ว
+  await page.goto('/courses/course-1/schedule');
+  await expect(page.getByText('ทุกวันพุธ')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ดาวน์โหลดรูป' })).toHaveCount(0);
+});
+
+test('the home timetable places classes by hour, gives neighbours different colours and opens the course', async ({ page, context }) => {
+  await setSession(context, 'teacher');
+  // พฤหัสบดี 17 ธ.ค. 2026 เวลา 10:30
+  await page.clock.install({ time: new Date('2026-12-17T03:30:00Z') });
+  const courses = [course, { ...course, id: 'course-2', code: 'CS202', name: 'อีกวิชา' }];
+  const at = (id: string, courseId: string, onDate: string, start: string, end: string, status: string, more = {}) => ({
+    id, courseId, scheduleId: null, kind: 'class', title: null, onDate, roomId: 'r1', roomName: '593', status, cancelled: false,
+    startsAt: `${onDate}T${start}:00+07:00`, endsAt: `${onDate}T${end}:00+07:00`, ...more,
+  });
+  const sessions = [
+    at('mon', 'course-1', '2026-12-14', '09:00', '12:00', 'ended', { cancelled: true }),
+    at('now', 'course-1', '2026-12-17', '10:00', '12:00', 'live'),
+    at('later', 'course-2', '2026-12-17', '13:00', '16:00', 'upcoming'),
+    at('sat', 'course-2', '2026-12-19', '18:00', '21:00', 'upcoming'),
+  ];
+  await page.route(`${backend}/**`, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/me') return route.continue();
+    if (path === '/courses') return route.fulfill({ json: { data: courses } });
+    const of = /^\/courses\/([^/]+)\/sessions$/.exec(path)?.[1];
+    if (of) return route.fulfill({ json: { data: sessions.filter((item) => item.courseId === of) } });
+    const one = courses.find((item) => path === `/courses/${item.id}`);
+    if (one) return route.fulfill({ json: { data: one } });
+    if (path.endsWith('/attendance')) {
+      const session = sessions.find((item) => path.includes(`/${item.id}/`))!;
+      return route.fulfill({ json: { data: { session: { ...session, recorded: true, outOfRoomLimitMin: 15 }, rows: [], unknown: [], tripReviews: [], unknownTrips: [] } } });
+    }
+    if (path.endsWith('/recording')) return route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: 'ไม่พบ' } } });
+    return route.fulfill({ json: { data: [] } });
+  });
+  await page.goto('/');
+  const block = (name: RegExp) => page.locator('.cp-block').filter({ hasText: name });
+  const now = page.getByRole('link', { name: /CS101.*10:00–12:00/ });
+  const later = page.getByRole('link', { name: /CS202.*13:00–16:00/ });
+  // ไม่มีปุ่มเลือกวันหรือเลือกคาบ
+  await expect(page.locator('main').getByRole('button')).toHaveText(['ดูเต็มจอ', 'ดาวน์โหลดรูป']);
+  await expect(now).toHaveAttribute('data-state', 'live');
+  await expect(block(/09:00–12:00/)).toHaveAttribute('data-state', 'cancelled');
+  await expect(page.getByRole('heading', { name: 'เสาร์', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'อาทิตย์', exact: true })).toBeVisible();
+  await expect(page.locator('.cp-week-hours')).toContainText('08:00 – 09:00');
+  const [a, b] = [(await now.boundingBox())!, (await later.boundingBox())!];
+  expect((b.x - a.x) / (b.width + 5)).toBeCloseTo(1, 1);
+
+  // กดวิชาเข้ารายละเอียด เปลี่ยนแท็บและรีเฟรชแล้วปุ่มกลับยังพากลับหน้าแรก
+  await later.click();
+  await expect(page).toHaveURL('/courses/course-2/checkin/later');
+  const home = page.locator('main').getByRole('link', { name: 'หน้าหลัก', exact: true });
+  await page.getByRole('navigation', { name: 'เมนูรายวิชา' }).getByRole('link', { name: 'นักศึกษา' }).click();
+  await expect(page).toHaveURL('/courses/course-2/students');
+  await page.reload();
+  await home.click();
+  await expect(page).toHaveURL('/');
+  await expect(now).toBeVisible();
+  // เข้ากล้องจากหน้าแรกก็กลับหน้าแรก
+  await page.getByRole('link', { name: 'ดูกล้อง', exact: true }).click();
+  await expect(page).toHaveURL('/live/now');
+  await home.click();
+  await expect(page).toHaveURL('/');
+  // เข้าจากหน้ารายวิชา กลับไปหน้ารายวิชา
+  await page.getByRole('link', { name: 'รายวิชา', exact: true }).first().click();
+  await expect(page).toHaveURL('/courses');
+  await page.locator('main a[href="/courses/course-1/students"]').click();
+  await expect(page).toHaveURL('/courses/course-1/students');
+  await page.locator('main').getByRole('link', { name: 'รายวิชา', exact: true }).click();
+  await expect(page).toHaveURL('/courses');
+  await page.goto('/');
+  await expect(later).toBeVisible();
+
+  // คาบที่อยู่ติดกันสีไม่ซ้ำกัน และรีเฟรชแล้วได้สีใหม่
+  const colours = () => page.locator('.cp-block[data-state=next]').evaluateAll((all) => all.map((el) => getComputedStyle(el).backgroundColor));
+  const before = await colours();
+  expect(before).toHaveLength(2);
+  expect(before[0]).not.toBe(before[1]);
+  await page.reload();
+  await expect(later).toBeVisible();
+  const after = await colours();
+  expect(after[0]).not.toBe(before[0]);
+  expect(after[1]).not.toBe(before[1]);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.locator('.cp-week-hours')).toBeHidden();
+  const [first, second] = [(await now.boundingBox())!, (await later.boundingBox())!];
+  expect(second.y).toBeGreaterThanOrEqual(first.y + first.height);
+  expect(second.x).toBe(first.x);
 });
 
 test('admin previews the DPU room workbook and skips existing rooms', async ({ page, context }) => {
@@ -417,6 +838,27 @@ test('admin browses building floors and searches for lettered rooms', async ({ p
   await page.getByRole('searchbox').fill('213a');
   await expect(page.getByText('ลำดับ 3A')).toBeVisible();
   await expect(page.getByText('3102', { exact: true })).toHaveCount(0);
+});
+
+test('English shows the academic year like its other dates and Chinese dates fit a phone', async ({ page, context }) => {
+  await setSession(context, 'admin');
+  const cookie = (value: string) => context.addCookies([{ name: 'classping-lang', value, domain: '127.0.0.1', path: '/' }]);
+  await page.route(`${backend}/admin/**`, (route) => route.fulfill({ json: { data: [] } }));
+  // ไม่มีผู้ใช้เลยจะไม่มีตัวเลือกปี
+  await page.route(`${backend}/admin/users`, (route) => route.fulfill({ json: { data: [{ id: 'u1', email: 'teacher@example.test', fullName: 'อาจารย์', role: 'teacher', studentId: null, hasFace: false }] } }));
+  await cookie('en');
+  await page.goto('/admin/users');
+  await expect(page.getByLabel('Academic year').locator('option:checked')).toHaveText('Academic year 2026');
+  await cookie('zh');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/admin/video-views');
+  const fields = page.locator('.cp-field');
+  await expect(fields).toHaveCount(2);
+  for (const field of await fields.all()) {
+    await expect(field).toBeVisible();
+    const gap = await field.evaluate((el) => el.parentElement!.querySelector(':scope > svg')!.getBoundingClientRect().left - el.querySelector('span')!.getBoundingClientRect().right);
+    expect(gap).toBeGreaterThan(0);
+  }
 });
 
 test('admin filters academic year and staff groups', async ({ page, context }) => {
@@ -616,13 +1058,46 @@ test('student and user tables fit a phone without sideways scrolling', async ({ 
     page.getByRole('button', { name: 'รีเซ็ตใบหน้า' }), page.getByRole('button', { name: 'ถอนความยินยอม' }));
 });
 
-test('the status of a class today never covers its course code', async ({ context, page }) => {
+test('a long course code stays inside a short class and the tooltip tells only what is cut', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await page.clock.install({ time: new Date('2026-12-11T09:30:00+07:00') });
+  const long = { ...course, code: 'EXAMPLE101', name: 'กฎหมายและจรรยาบรรณทางวิชาชีพเทคโนโลยีสารสนเทศ' };
+  const at = (id: string, start: string, end: string, status: string) => ({
+    ...liveSession, id, courseId: course.id, scheduleId: null, roomId: null, roomName: '51106', onDate: '2026-12-11', cancelled: false, status,
+    startsAt: `2026-12-11T${start}:00+07:00`, endsAt: `2026-12-11T${end}:00+07:00`,
+  });
+  await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [long] } }));
+  await page.route(`${backend}/courses/${course.id}/sessions?*`, (route) => route.fulfill({ json: { data: [at('past', '08:00', '09:00', 'ended'), at('mid', '13:00', '16:00', 'upcoming'), at('late', '20:50', '22:00', 'upcoming')] } }));
+  for (const path of [`/courses/${course.id}/schedules`, `/courses/${course.id}/overrides?*`, '/live/sessions?*', '/leave-requests/pending']) {
+    await page.route(backend + path, (route) => route.fulfill({ json: { data: [] } }));
+  }
+  await page.goto('/');
+  await expect(page.locator('.cp-block')).toHaveCount(3);
+  for (const width of [1440, 1280, 1100, 800, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const outside = await page.locator('.cp-block').evaluateAll((blocks) => blocks.flatMap((block) => {
+      const box = block.getBoundingClientRect();
+      return [...block.querySelectorAll('strong, em, .name, .time, .room')].map((part) => part.getBoundingClientRect())
+        .filter((part) => part.width && (part.left < box.left || part.right > box.right || part.top < box.top || part.bottom > box.bottom));
+    }));
+    expect(outside, `${width}`).toEqual([]);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const tip = page.locator('.cp-tip');
+  await page.locator('.cp-block').nth(1).hover();
+  await expect(tip).toHaveText(long.name);
+  await page.locator('.cp-block').nth(0).hover();
+  await expect(tip).toContainText('08:00–09:00');
+  await expect(tip).not.toContainText('จบแล้ว');
+});
+
+test('the exam badge never covers the course code in a short class', async ({ context, page }) => {
   await setSession(context, 'teacher');
   await page.clock.install({ time: new Date('2026-12-11T09:30:00+07:00') });
   const at = (hour: string) => `2026-12-11T${hour}:00+07:00`;
   const today = { ...liveSession, courseId: course.id, scheduleId: null, roomId: null, onDate: '2026-12-11', cancelled: false };
   const sessions = [
-    { ...today, id: 'short', status: 'live', startsAt: at('09:00'), endsAt: at('10:00') },
+    { ...today, id: 'short', kind: 'exam', status: 'live', startsAt: at('09:00'), endsAt: at('10:00') },
     { ...today, id: 'wide', status: 'upcoming', startsAt: at('13:00'), endsAt: at('21:00') },
   ];
   await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [course] } }));
@@ -633,17 +1108,15 @@ test('the status of a class today never covers its course code', async ({ contex
   await page.goto('/');
   const block = page.locator('.cp-block[data-state=live]');
   await expect(block).toBeVisible();
-  const covered = () => block.evaluate((node) => {
-    const status = node.querySelector('.state')!;
-    const range = document.createRange();
-    range.selectNodeContents(status);
-    const text = range.getBoundingClientRect();
-    const shown = text.top < status.getBoundingClientRect().bottom - 2;
-    return shown && text.left < node.querySelector('strong')!.getBoundingClientRect().right;
+  const readable = () => block.evaluate((node) => {
+    const outer = node.getBoundingClientRect();
+    const [code, badge] = ['strong', 'em'].map((name) => node.querySelector(name)!.getBoundingClientRect());
+    const inside = [code, badge].every((box) => box.width > 0 && box.left >= outer.left && box.right <= outer.right && box.top >= outer.top && box.bottom <= outer.bottom);
+    return inside && (badge.left >= code.right || badge.top >= code.bottom - 1);
   });
   for (const width of [1440, 1100, 800, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    expect(await covered()).toBe(false);
+    expect(await readable(), `${width}`).toBe(true);
   }
 });
 
@@ -884,6 +1357,47 @@ test('the home page shows new leave requests without a reload', async ({ context
   await expect(card.getByText('นักศึกษาทดสอบ')).toBeVisible();
 });
 
+test('the home page left open moves to the new week by itself', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [course] } }));
+  for (const path of [`/courses/${course.id}/sessions?*`, `/courses/${course.id}/schedules`, `/courses/${course.id}/overrides?*`, '/live/sessions?*', '/leave-requests/pending']) {
+    await page.route(backend + path, (route) => route.fulfill({ json: { data: [] } }));
+  }
+  // คืนวันอาทิตย์ ก่อนเที่ยงคืน 1 นาที
+  const now = new Date();
+  const sunday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - now.getUTCDay(), 16, 59));
+  await page.clock.install({ time: sunday });
+  await page.goto('/');
+  // หน้าแรกจากเซิร์ฟเวอร์ใช้วันจริง รอให้หน้าใช้นาฬิกาที่ตั้งไว้ก่อน
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(`อาทิตย์ที่ ${sunday.getUTCDate()} `);
+  const today = page.locator('.cp-day[data-today=true] h3');
+  await expect(today).toHaveText('อาทิตย์');
+  const next = new Date(sunday.getTime() + 86_400_000).toISOString().slice(0, 10);
+  const asked = page.waitForRequest((request) => request.url().includes(`/sessions?from=${next}`));
+  await page.clock.runFor(120_000);
+  await asked;
+  await expect(today).toHaveText('จันทร์');
+});
+
+test('the camera list left open moves to the new day by itself', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  const asked: (string | null)[] = [];
+  await page.route(`${backend}/live/sessions?*`, (route) => {
+    asked.push(new URL(route.request().url()).searchParams.get('date'));
+    return route.fulfill({ json: { data: [] } });
+  });
+  // คืนก่อน เหลือ 1 นาทีเที่ยงคืนเวลาไทย
+  const now = new Date();
+  const night = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1, 16, 59));
+  await page.clock.install({ time: night });
+  await page.goto('/live');
+  await expect(page.getByText('วันนี้ไม่มีคาบ')).toBeVisible();
+  await page.clock.runFor(120_000);
+  await expect.poll(() => asked.at(-1)).toBe(new Date(night.getTime() + 8 * 3600_000).toISOString().slice(0, 10));
+  await expect(page.getByText('วันนี้ไม่มีคาบ')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'วันถัดไป' })).toBeDisabled();
+});
+
 test('students who upload a timetable appear in the roster without a reload', async ({ context, page }) => {
   await setSession(context, 'teacher');
   await mockCourse(page);
@@ -960,9 +1474,9 @@ test('language switch translates the page, dates and API errors, and is kept aft
   await expect(heading).toHaveText('Courses');
   // ชื่อวิชาเป็นข้อมูลของผู้ใช้ ไม่แปล
   await expect(page.getByText(course.name).first()).toBeVisible();
-  await page.getByRole('button', { name: 'Clear teaching schedule' }).click();
-  await page.getByRole('button', { name: 'Clear schedule', exact: true }).click();
-  await expect(page.getByText('Could not reach the database. Please try again.')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear teaching schedules' }).click();
+  await page.getByRole('button', { name: 'Clear schedules', exact: true }).click();
+  await expect(page.getByText("Couldn't reach the database. Please try again.")).toBeVisible();
 
   await page.getByRole('button', { name: /Teacher/ }).click();
   await page.getByRole('button', { name: '中文' }).click();
@@ -989,4 +1503,112 @@ test('teacher clears the timetable from the courses page after confirming', asyn
   await page.getByRole('button', { name: 'ล้างตาราง', exact: true }).click();
   await expect(page.getByText('ล้างตารางสอนแล้ว')).toBeVisible();
   expect(cleared).toBe(1);
+});
+
+// ความสูงของกล่องทุกเฟรมหลังกด
+async function heights(page: Page, box: Locator, act: () => Promise<unknown>) {
+  await box.evaluate((element) => {
+    const seen: number[] = [];
+    (window as unknown as { seen: number[] }).seen = seen;
+    const until = performance.now() + 800;
+    const look = () => { seen.push(element.getBoundingClientRect().height); if (performance.now() < until) requestAnimationFrame(look); else seen.push(-1); };
+    look();
+  });
+  await act();
+  await page.waitForFunction(() => (window as unknown as { seen: number[] }).seen.at(-1) === -1);
+  return page.evaluate(() => (window as unknown as { seen: number[] }).seen.slice(0, -1));
+}
+const steps = (seen: number[]) => new Set(seen.map(Math.round).filter((height) => Math.abs(height - seen[0]) > 2 && Math.abs(height - seen.at(-1)!) > 2)).size;
+
+test('sections fold as smoothly as they open', async ({ page, context }) => {
+  await setSession(context, 'admin');
+  await page.route(backend + '/admin/rooms', route => route.fulfill({ json: { data: ['141', '3102', '351', '213A'].map(name => ({ id: name, name })) } }));
+  await page.goto('/admin/rooms');
+  const section = page.locator('details').filter({ hasText: 'ตึก 3' }).first();
+  const title = section.locator('summary').first();
+  await expect(title).toBeVisible();
+  await page.waitForTimeout(400);
+  const opening = await heights(page, section, () => title.click());
+  expect(opening.at(-1)! - opening[0]).toBeGreaterThan(40);
+  const closing = await heights(page, section, () => title.click());
+  expect(steps(closing), `${closing.map(Math.round)}`).toBeGreaterThan(4);
+  expect(Math.abs(closing.at(-1)! - opening[0])).toBeLessThan(1);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await title.click();
+  expect(steps(await heights(page, section, () => title.click()))).toBeLessThan(2);
+});
+
+test('long overview lists open and fold smoothly, even when clicked quickly', async ({ page, context }) => {
+  await setSession(context, 'admin');
+  const courses = Array.from({ length: 12 }, (_, index) => ({ id: `c${index}`, code: `CS${100 + index}`, name: `วิชา ${index}`, section: null, teacherId: 't1' }));
+  const counts = { present: 1, late: 0, absent: 3, leave: 0, pending: 0, total: 4 };
+  await page.route(`${backend}/admin/**`, (route) => route.fulfill({ json: { data: [] } }));
+  await page.route(`${backend}/live/**`, (route) => route.fulfill({ json: { data: [] } }));
+  await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: courses } }));
+  await page.route(`${backend}/courses/*/schedules`, (route) => route.fulfill({ json: { data: [] } }));
+  await page.route(`${backend}/courses/*/reports/attendance*`, (route) => route.fulfill({ json: { data: {
+    course: courses[0], summary: { totalSessions: 1, totalStudents: 1, counts, attendanceRate: 25 },
+    sessions: [{ sessionId: 's', onDate: '2026-12-11', startsAt, endsAt, kind: 'class', title: null, roomName: '1', counts }],
+    students: [{ studentCode: '66000001', fullName: 'คนที่ขาด', userId: null, counts, totalSessions: 4, attendanceRate: 25, outOfRoomSeconds: 0, sessions: [] }],
+  } } }));
+  await page.goto('/admin');
+  for (const [name, few] of [['รายวิชา', 8], [/ขาดเรียนบ่อย/, 5]] as const) {
+    const section = page.getByRole('region', { name, exact: typeof name === 'string' });
+    const rows = section.locator('tbody tr, li');
+    await expect(rows).toHaveCount(few);
+    await section.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(1200);
+    const more = section.getByRole('button', { name: /^(ดูทั้งหมด|ย่อ)/ });
+    const opening = await heights(page, section, () => more.click());
+    await expect(rows).toHaveCount(12);
+    expect(steps(opening), `${opening.map(Math.round)}`).toBeGreaterThan(4);
+    const closing = await heights(page, section, () => more.click());
+    await expect(rows).toHaveCount(few);
+    expect(steps(closing), `${closing.map(Math.round)}`).toBeGreaterThan(4);
+    expect(Math.abs(closing.at(-1)! - opening[0])).toBeLessThan(1);
+    // ความสูงลดลงอย่างเดียว ไม่กระตุกตอนจบ
+    expect(closing.every((height, index) => !index || height <= closing[index - 1] + 0.5), `${closing.map(Math.round)}`).toBe(true);
+    await more.evaluate((button: HTMLButtonElement) => button.click());
+    await page.waitForTimeout(80);
+    await more.evaluate((button: HTMLButtonElement) => button.click());
+    await page.waitForTimeout(80);
+    await more.evaluate((button: HTMLButtonElement) => button.click());
+    await page.waitForTimeout(500);
+    await expect(rows).toHaveCount(12);
+    await expect(more).toHaveText('ย่อ');
+    expect(Math.abs((await section.boundingBox())!.height - opening.at(-1)!)).toBeLessThan(1);
+  }
+});
+
+test('the exit window keeps its content while closing and forgets typed times', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  const trip = { id: 'trip-1', outAt: '2026-12-11T03:00:00Z', backAt: '2026-12-11T03:10:00Z', backBy: 'camera', seconds: 600, brief: false, imageUrl: null, suggestedBackAt: null };
+  const row = { ...attendanceRow, outOfRoom: { ...attendanceRow.outOfRoom, trips: [trip] } };
+  await page.route(`${backend}/sessions/session-1/attendance`, (route) => route.fulfill({ json: { data: { ...attendance, rows: [row] } } }));
+  await page.goto(`/courses/${course.id}/checkin/session-1`);
+  const chip = page.getByRole('row').getByRole('button', { name: /10:00/ });
+  await chip.click();
+  const dialog = page.getByRole('dialog');
+  const time = dialog.locator('input[type=time]');
+  await expect(time).toHaveValue('10:10');
+  await time.fill('10:20', { force: true });
+  await page.waitForTimeout(400);
+  const closing = await page.evaluate(async () => {
+    const element = document.querySelector<HTMLDialogElement>('dialog.cp-dialog[open]')!;
+    const seen: { opacity: number; height: number }[] = [];
+    element.querySelector<HTMLButtonElement>('button[aria-label=ปิด]')!.click();
+    const until = performance.now() + 160;
+    while (performance.now() < until) {
+      await new Promise(requestAnimationFrame);
+      if (performance.now() > until) break;
+      seen.push({ opacity: Number(getComputedStyle(element).opacity), height: element.offsetHeight });
+    }
+    return seen;
+  });
+  expect(closing.some(({ opacity }) => opacity > 0.05 && opacity < 0.95), JSON.stringify(closing)).toBe(true);
+  expect(new Set(closing.map(({ height }) => height)).size, JSON.stringify(closing)).toBe(1);
+  await expect(dialog).toHaveCount(0);
+  await chip.click();
+  await expect(time).toHaveValue('10:10');
 });

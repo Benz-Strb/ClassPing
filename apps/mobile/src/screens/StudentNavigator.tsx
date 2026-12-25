@@ -1,8 +1,8 @@
-import { layout, pageGutter, themed, useTheme } from '../ui/theme';
-import { useEffect, useRef, useState } from 'react';
-import { Animated, AppState, BackHandler, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { layout, themed } from '../ui/theme';
+import { startTransition, useEffect, useRef, useState } from 'react';
+import { Animated, AppState, BackHandler, Keyboard, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Pressable, Text } from '../ui/primitives';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { FaceStatus, Me } from '../lib/types';
 import { TimetableScreen } from './TimetableScreen';
@@ -12,14 +12,24 @@ import { UploadScreen } from './UploadScreen';
 import { LeaveScreen } from './LeaveScreen';
 import { AccountScreen } from './AccountScreen';
 import { StudentTabBar, TABS, tabBarSpace } from '../ui/StudentTabBar';
-import { AppIcon } from '../ui/AppIcon';
+import { TopBlur } from '../ui/TopBlur';
 import { BarsProvider, useHidingBars } from '../ui/Bars';
-import { Reveal, Scene, useDirection } from '../ui/motion';
+import { Covered, Scene, SceneDragContext, useDirection } from '../ui/motion';
+import { useBackSwipe, useTabSwipe } from '../ui/swipe';
 import { close, courseAt, goBack, goTo, open, replaceCourse, startAt, type CourseRef, type Opened, type Place, type Tab } from '../lib/places';
 import { useT } from '../lib/preferences';
+import { prepareTabs } from '../lib/prepare';
 
-// บอกว่าปุ่มย้อนกลับพาไปไหน
-const BACK: Record<Tab, string> = { home: 'ย้อนกลับไปตารางเรียน', courses: 'ย้อนกลับไปรายวิชา', leave: 'ย้อนกลับไปการลา', account: 'ย้อนกลับไปบัญชี' };
+// เงาขอบซ้ายของหน้าที่เลื่อนตามนิ้ว ปกติอยู่นอกจอ
+const EDGE_SHADE = 18;
+function PageEdge({ drag }: { drag: Animated.Value }) {
+  return <Animated.View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: -EDGE_SHADE, width: EDGE_SHADE, transform: [{ translateX: drag }] }}>
+    <Svg width={EDGE_SHADE} height="100%">
+      <Defs><LinearGradient id="pageEdge" x1="0" y1="0" x2="1" y2="0"><Stop offset="0" stopColor="#08101c" stopOpacity={0} /><Stop offset="1" stopColor="#08101c" stopOpacity={0.16} /></LinearGradient></Defs>
+      <Rect width="100%" height="100%" fill="url(#pageEdge)" />
+    </Svg>
+  </Animated.View>;
+}
 
 export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSignOut }: {
   me: Me;
@@ -34,7 +44,6 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
 }) {
   const t = useT();
   const styles = useStyles();
-  const { colors } = useTheme();
   // เพิ่มทุกครั้งที่แอปกลับมาเปิด ให้แต่ละแท็บโหลดข้อมูลใหม่
   const [focusTick, setFocusTick] = useState(0);
   useEffect(() => {
@@ -48,18 +57,34 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
   // หน้าที่เปิดซ้อนอยู่ลึกกว่าแท็บของมันครึ่งขั้น เปิดเลื่อนจากขวา กลับเลื่อนจากซ้าย
   const from = useDirection(TABS.findIndex(({ key }) => key === tab) + (opened[tab] ? 0.5 : 0));
   const [visited, setVisited] = useState<Set<Tab>>(() => new Set([startTab]));
+  // เข้าแอปมาแล้วเตรียมทุกแท็บไว้ครั้งเดียว หน้าข้างในค่อยโหลดตอนเปิด
+  useEffect(() => {
+    let left = false;
+    void prepareTabs().then(() => {
+      if (!left) startTransition(() => setVisited(new Set(TABS.map(({ key }) => key))));
+    });
+    return () => { left = true; };
+  }, []);
   const { width, height } = useWindowDimensions();
   const { top, bottom } = useSafeAreaInsets();
   const wide = width >= layout.tablet || width >= 600 && width > height;
   const bars = useHidingBars();
-  // โลโก้จางลงระหว่างที่หัวเลื่อนขึ้น จะได้ไม่ถูกตัดขอบแข็งๆ
-  const [brandOpacity] = useState(() => bars.away.interpolate({ inputRange: [0, 0.75, 1], outputRange: [1, 0, 0] }));
-  const [headerHeight, setHeaderHeight] = useState(52);
   const tabHeight = tabBarSpace(bottom);
-  // เปิดหน้าอัปโหลดแล้วค้างไว้ข้างหลัง ที่แก้อยู่จะได้ไม่หาย
+  // ออกจากหน้าอัปโหลดแล้วล้างทิ้ง ยกเว้นออกตอนยังอ่านหรือบันทึกอยู่ กลับมาจะได้เห็นผล
   const [uploaded, setUploaded] = useState(false);
+  const uploading = useRef(false);
+  const uploadOpen = Object.values(opened).includes('upload');
+  useEffect(() => { if (!uploadOpen && !uploading.current) setUploaded(false); }, [uploadOpen]);
+  // แท็บข้างๆ ที่กำลังปัดเข้ามา และแท็บที่ปล่อยนิ้วแล้วกำลังจะถึง
+  const [toward, setToward] = useState<Tab | null>(null);
+  const [landing, setLanding] = useState<Tab | null>(null);
   const move = (next: Place) => {
-    bars.show();
+    Keyboard.dismiss();
+    // หน้าซ้อนเลื่อนมาทับทั้งจอ เมนูล่างไม่ต้องขยับ
+    if (next.tab === tab && next.opened[tab] && !opened[tab]) swipe.enter();
+    else bars.show();
+    setToward(null);
+    setLanding(null);
     setVisited((previous) => previous.has(next.tab) ? previous : new Set([...previous, next.tab]));
     setPlace(next);
   };
@@ -67,13 +92,42 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
     if (page === 'upload') setUploaded(true);
     move(open(place, page));
   };
-  const back = () => move(close(place));
+  // กดแท็บเดิมซ้ำ มีหน้าซ้อนอยู่ปิดก่อน ไม่มีแล้วเลื่อนขึ้นบนสุด
+  const [toTop, setToTop] = useState(0);
+  const navigate = (next: Tab) => {
+    if (next === tab && !opened[tab]) { bars.show(); setToTop((value) => value + 1); }
+    else if (next === tab) swipe.leave();
+    else move(goTo(place, next));
+  };
+  const swipe = useBackSwipe({ enabled: !!opened[tab], width, page: place, onStart: () => { Keyboard.dismiss(); bars.show(); }, onBack: () => move(close(place)) });
+  // กดกลับแล้วหน้าเลื่อนออกเหมือนตอนปัด หน้าเดิมรออยู่ข้างหลังแล้ว
+  const back = swipe.leave;
+  const index = TABS.findIndex(({ key }) => key === tab);
+  const nextTab = (by: -1 | 1) => TABS[index + by]?.key;
+  const tabSwipe = useTabSwipe({
+    enabled: !opened[tab] && !wide, width, page: place, arrived: swipe.scene.arrived,
+    beside: by => !!nextTab(by),
+    onStart: by => {
+      const next = nextTab(by);
+      Keyboard.dismiss();
+      bars.show();
+      setToward(next);
+      setVisited((previous) => previous.has(next) ? previous : new Set([...previous, next]));
+    },
+    onSettle: by => setLanding(nextTab(by)),
+    onEnd: () => setToward(null),
+    onArrive: by => move(goTo(place, nextTab(by))),
+  });
+  const sideOf = (key: Tab) => key !== toward ? 0 : TABS.findIndex(item => item.key === key) > index ? 1 : -1;
+  const [scene] = useState(() => ({ ...swipe.scene, pan: tabSwipe.pan }));
   const replace = (at: Tab, course: CourseRef) => {
     const before = courseAt(place, at);
     if (before) setPlace((current) => replaceCourse(current, at, before, course));
   };
   const refresh = () => setFocusTick((value) => value + 1);
   const homeCourse = courseAt(place, 'home');
+  // หน้าอัปโหลดเปิดได้จากหลายแท็บ ปัดแท็บข้างๆ เข้ามาต้องบอกทางกลับของแท็บนั้น
+  const uploadSide = toward && opened[toward] === 'upload' ? toward : null;
 
   // เปิดหน้าบัญชีหรือกลับเข้าแอป ดึงสถานะใหม่ เช่นแอดมินรีเซ็ตใบหน้า
   useEffect(() => {
@@ -87,9 +141,14 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
     <Pressable accessibilityRole="button" style={styles.action} onPress={() => onEnroll(tab)}><Text style={styles.actionText}>{t("ลงทะเบียนใบหน้า")}</Text></Pressable>
   </View>;
 
+  // ส่งใบลาเสร็จทีหลัง ตอนนั้นอาจอยู่หน้าอื่นแล้ว
+  const closeForm = useRef(() => {});
+  closeForm.current = () => { if (tab === 'leave' && opened.leave) back(); else setPlace(current => close(current, 'leave')); };
+
   // ลงทะเบียนครั้งเดียว ทุกหน้าย้อนกลับผ่านที่นี่ จะได้ไม่แย่งกัน
   const pressBack = useRef<() => boolean>(() => false);
   pressBack.current = () => {
+    if (opened[tab]) { back(); return true; }
     const previous = goBack(place);
     if (previous) move(previous);
     return !!previous;
@@ -99,30 +158,23 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
     return () => subscription.remove();
   }, []);
 
-  return <View style={[styles.root, wide && styles.wide]}>
+  return <SceneDragContext.Provider value={scene}><View style={[styles.root, wide && styles.wide]}>
     <View style={[styles.main, wide && { paddingBottom: bottom }]}>
-      <BarsProvider top={headerHeight} bottom={wide ? 0 : tabHeight} motion={bars}><View style={styles.scenes}>
-      {TABS.map(({ key }) => visited.has(key) && <Scene key={key} shown={tab === key && (key === 'courses' || key === 'leave' || !opened[key])} from={from}>
+      <BarsProvider top={top} bottom={wide ? 0 : tabHeight} motion={bars} toTop={toTop}><View style={styles.scenes} {...tabSwipe.handlers}><View style={styles.scenes} {...swipe.handlers}>
+      {TABS.map(({ key }) => visited.has(key) && <Scene key={key} shown={tab === key && (key === 'courses' || key === 'leave' || !opened[key])} from={from} side={key === 'courses' || key === 'leave' || !opened[key] ? sideOf(key) : 0} layer={tab === key && !!opened[key] && 'under'}>
         {key === 'home' && <TimetableScreen active={tab === 'home'} wide={wide} refreshTick={focusTick} banner={enrollBanner} onOpenCourse={course => show({ course })} onOpenCourses={() => move({ ...close(place, 'courses'), tab: 'courses' })} onOpenAccount={() => move(goTo(place, 'account'))} onUpload={() => show('upload')} />}
-        {key === 'courses' && <CoursesScreen active={tab === 'courses'} refreshTick={focusTick} opened={courseAt(place, 'courses')} onOpen={course => show({ course })} onReplace={course => replace('courses', course)} onOpenAccount={() => move(goTo(place, 'account'))} onEnrollmentChanged={refresh} />}
-        {key === 'leave' && <LeaveScreen active={tab === 'leave'} focusTick={focusTick} writing={opened.leave === 'form'} onWrite={() => show('form')} onClose={() => { bars.show(); setPlace(current => close(current, 'leave')); }} />}
+        {key === 'courses' && <CoursesScreen active={tab === 'courses'} refreshTick={focusTick} opened={courseAt(place, 'courses')} onOpen={course => show({ course })} onBack={back} onReplace={course => replace('courses', course)} onOpenAccount={() => move(goTo(place, 'account'))} onEnrollmentChanged={refresh} />}
+        {key === 'leave' && <LeaveScreen active={tab === 'leave'} focusTick={focusTick} writing={opened.leave === 'form'} onWrite={() => show('form')} onBack={back} onClose={() => closeForm.current()} />}
         {key === 'account' && <AccountScreen me={me} face={face} banner={enrollBanner} onUpload={() => show('upload')} onSignOut={onSignOut} />}
       </Scene>)}
-      {homeCourse && <Scene key={JSON.stringify(homeCourse)} shown={tab === 'home'} from={from}><CourseDetail course={homeCourse} active={tab === 'home'} refreshTick={focusTick} onReplace={course => replace('home', course)} onEnrollmentChanged={refresh} /></Scene>}
-      {uploaded && <Scene shown={opened[tab] === 'upload'} from={from}><UploadScreen onImported={refresh} /></Scene>}
-      </View></BarsProvider>
-      <Animated.View onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)} style={[styles.header, { paddingHorizontal: pageGutter(width), transform: [{ translateY: Animated.multiply(bars.away, -headerHeight) }] }]}>
-        <Animated.View style={{ opacity: brandOpacity }}>
-          {/* หน้าที่เปิดซ้อนอยู่ใช้ปุ่มย้อนกลับแทนโลโก้ */}
-          <Reveal key={opened[tab] ? `back-${tab}` : 'brand'} rise={0} style={styles.headerRow}>{opened[tab]
-            ? <Pressable style={styles.back} onPress={back}><AppIcon name="back" size={22} /><Text style={styles.backText}>{t(BACK[tab])}</Text></Pressable>
-            : <View style={styles.brandGroup} accessible accessibilityLabel="ClassPing"><View style={styles.brandMark}><Svg width={25} height={25} viewBox="0 0 64 64" fill="none" accessible={false}><Path d="M43 16a22 22 0 1 0 5 31m-24-16 8 8 19-22" stroke={colors.ink} strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" /></Svg></View><Text style={styles.wordmark}>ClassPing</Text></View>}</Reveal>
-        </Animated.View>
-      </Animated.View>
+      {homeCourse && <Scene key={JSON.stringify(homeCourse)} shown={tab === 'home'} from={from} side={sideOf('home')} layer="over"><CourseDetail onBack={back} course={homeCourse} active={tab === 'home'} refreshTick={focusTick} onReplace={course => replace('home', course)} onEnrollmentChanged={refresh} /></Scene>}
+      {uploaded && <Scene shown={opened[tab] === 'upload'} from={from} side={uploadSide ? sideOf(uploadSide) : 0} layer="over"><UploadScreen onBack={back} onImported={refresh} working={uploading} /></Scene>}
+      </View></View></BarsProvider>
+      {!!opened[tab] && <PageEdge drag={swipe.scene.drag} />}
+      <Covered><TopBlur height={top} /></Covered>
     </View>
-    <StudentTabBar me={me} tab={tab} wide={wide} bottom={bottom} shrink={bars.away} onGrow={bars.show} onNavigate={next => move(goTo(place, next))} />
-    <View pointerEvents="none" style={[styles.statusBar, { top: -top, height: top }]} />
-  </View>;
+    <StudentTabBar me={me} tab={landing ?? tab} wide={wide} top={top} bottom={bottom} bars={bars} covered={!!opened[tab]} onNavigate={navigate} />
+  </View></SceneDragContext.Provider>;
 }
 
 const useStyles = themed(({ workspace, colors }) => StyleSheet.create({
@@ -130,15 +182,6 @@ const useStyles = themed(({ workspace, colors }) => StyleSheet.create({
   wide: { flexDirection: 'row-reverse' },
   main: { flex: 1, minWidth: 0 },
   scenes: { flex: 1 },
-  header: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: workspace.band },
-  headerRow: { minHeight: 52, justifyContent: 'center' },
-  back: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 12 },
-  backText: { fontSize: 16, lineHeight: 25, fontWeight: '500', color: colors.action },
-  // แถบเวลาของเครื่องเป็นสีเดียวกับหัวหน้า
-  statusBar: { position: 'absolute', left: 0, right: 0, backgroundColor: workspace.band },
-  brandGroup: { minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  wordmark: { fontSize: 18, fontWeight: '700', letterSpacing: -0.45, color: workspace.title },
-  brandMark: { width: 36, height: 36, borderRadius: 12, backgroundColor: colors.actionFill, alignItems: 'center', justifyContent: 'center' },
   secondary: { fontSize: 16, color: workspace.onBand, lineHeight: 24 },
   banner: { gap: 10, padding: 16, borderRadius: 16, backgroundColor: workspace.tint },
   action: { minHeight: 48, padding: 12, borderRadius: 12, backgroundColor: colors.fill, alignItems: 'center', justifyContent: 'center' },

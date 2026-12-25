@@ -45,10 +45,6 @@ function parseReviewNote(value: unknown): string | null {
   return note || null;
 }
 
-export function extractLeaveReason(text: string): string {
-  return extractLeaveDraft(text).reason;
-}
-
 // PDF หลายหน้าใช้เวลานาน และ fetch ของ Node รอหัวคำตอบได้ไม่เกิน 5 นาที
 const BACKGROUND_OCR_MS = 290_000;
 // แอปรอผลส่งไม่เกิน 120 วิ เผื่อเวลาอัปโหลดไฟล์ไว้

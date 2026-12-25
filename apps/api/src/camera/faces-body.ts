@@ -58,12 +58,8 @@ function invalid(): never {
   throw new AppError(400, 'INVALID_FACES', MESSAGE);
 }
 
-// ตรวจผลหน้าที่บอร์ดคำนวณมาแล้ว แล้วแปลงเป็นรูปเดียวกับที่ face service คืน
-export function parseFacesBody(body: unknown, model: string): DetectResult {
-  return parseBoardFaces(body, model).result;
-}
-
-// เหมือน parseFacesBody พร้อม frameId, preset และป้ายต่อหน้าของบอร์ดหมุนโซน
+// ตรวจผลหน้าที่บอร์ดคำนวณมาแล้ว แปลงเป็นรูปเดียวกับที่ face service คืน
+// พร้อม frameId, preset และป้ายต่อหน้าของบอร์ดหมุนโซน
 export function parseBoardFaces(body: unknown, model: string): BoardFaces {
   const parsed = schema.safeParse(body);
   if (!parsed.success) invalid();

@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchInput } from "./controls";
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { confirmAction, notify } from "@/components/notifications";
@@ -85,7 +86,7 @@ export function StudentsView() {
         <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
           <h2>{t("นักศึกษา")}</h2>
           <div className="flex flex-1 flex-wrap justify-end gap-2.5">
-            <input type="search" disabled readOnly value="" className="w-60 max-sm:flex-1" placeholder={t("ค้นชื่อหรือรหัส")} aria-label={t("ค้นชื่อหรือรหัส")} />
+            <SearchInput label={t("ค้นชื่อหรือรหัส")} className="max-sm:!w-auto max-sm:flex-1" disabled />
             <button type="button" disabled className={ui.btnPrimary}>{t("เพิ่มนักศึกษา")}</button>
           </div>
         </div>
@@ -123,7 +124,7 @@ export function StudentsView() {
           )}
         </div>
         <div className="flex flex-1 flex-wrap justify-end gap-2.5">
-          {roster.length > 0 && <input type="search" className="w-60 max-sm:flex-1" placeholder={t("ค้นชื่อหรือรหัส")} aria-label={t("ค้นชื่อหรือรหัส")} value={query} onChange={(event) => setQuery(event.target.value)} />}
+          {roster.length > 0 && <SearchInput label={t("ค้นชื่อหรือรหัส")} className="max-sm:!w-auto max-sm:flex-1" value={query} onChange={setQuery} />}
           <button type="button" className={ui.btnPrimary} onClick={() => setAdding(true)}>{t("เพิ่มนักศึกษา")}</button>
         </div>
       </div>

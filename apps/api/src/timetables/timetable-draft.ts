@@ -49,15 +49,6 @@ export const importSchema = z.object({
 export type TimetableRow = z.infer<typeof draftRowSchema>;
 export const normalizeCode = (v: string) =>
   v.normalize('NFKC').replace(/\s/g, '').toUpperCase();
-export const normalizeName = (v: string) =>
-  v
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(
-      /^(?:(?:ผู้ช่วยศาสตราจารย์|รองศาสตราจารย์|ศาสตราจารย์|อาจารย์|ผศ\.?|รศ\.?|ศ\.|ดร\.?|อ\.|prof\.?|assoc\.?|asst\.?|dr\.?|mr\.?|mrs\.?|ms\.?)[\s.]*)+/iu,
-      '',
-    )
-    .replace(/[\s.]+/g, '');
 export const normalizeSection = (v: string) =>
   /^\d+$/.test(v.trim()) ? String(Number(v)) : normalizeCode(v);
 const DAYS = [

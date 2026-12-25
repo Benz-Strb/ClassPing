@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchInput } from "@/components/controls";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Dialog } from "@/components/dialog";
@@ -63,7 +64,7 @@ export default function AdminRoomsPage() {
         <section className={ui.surface} aria-label={t("รายชื่อห้อง")}>
           <div className={ui.sectionHeader}>
             <h2><TextBone className="w-20" /></h2>
-            <input type="search" disabled readOnly value="" aria-label={t("ค้นเลขห้อง")} placeholder={t("ค้นเลขห้อง เช่น 213A")} className="w-64 max-sm:w-full" />
+            <SearchInput label={t("ค้นเลขห้อง เช่น 213A")} disabled />
           </div>
           <Skeleton>
             <div data-fade="true">{times(5, (index) => <div key={index} className="flex min-h-13 items-center justify-between border-t border-cp-border text-lg"><TextBone className="w-16" /><span className="text-sm"><TextBone className="w-24" /></span></div>)}</div>

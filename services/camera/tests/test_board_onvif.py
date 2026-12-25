@@ -98,19 +98,6 @@ def test_digest_header_has_no_plain_password():
     assert root.find(".//{*}Username").text == "admin"
 
 
-def test_is_idle_reads_move_status():
-    cam, _ = make(reply(status(move="IDLE")))
-    assert cam.is_idle() is True
-    cam, _ = make(reply(status(move="MOVING")))
-    assert cam.is_idle() is False
-
-
-@pytest.mark.parametrize("move", ["UNKNOWN", ""])
-def test_is_idle_none_when_unsupported(move):
-    cam, _ = make(reply(status(move=move)))
-    assert cam.is_idle() is None
-
-
 @pytest.mark.parametrize("code", [400, 500])
 def test_soap_fault_raises_ptz_error_without_password(code):
     cam, _ = make(reply(FAULT, code))
@@ -127,29 +114,6 @@ def test_network_error_is_ptz_error():
     cam, _ = make(boom)
     with pytest.raises(PtzError):
         cam.presets()
-
-
-def test_set_preset_returns_token_and_stop_sends():
-    def handler(req):
-        if b"SetPreset" in req.content:
-            return httpx.Response(
-                200,
-                text=envelope(
-                    "<tptz:SetPresetResponse><tptz:PresetToken>3</tptz:PresetToken></tptz:SetPresetResponse>"
-                ),
-            )
-        return httpx.Response(200, text=envelope("<tptz:StopResponse></tptz:StopResponse>"))
-
-    cam, seen = make(handler)
-    assert cam.set_preset(None, "front") == "3"
-    root = ET.fromstring(seen[0].content)
-    assert root.find(".//{*}SetPreset/{*}PresetName").text == "front"
-    assert root.find(".//{*}SetPreset/{*}PresetToken") is None
-    cam.set_preset("3", "front")
-    root = ET.fromstring(seen[1].content)
-    assert root.find(".//{*}SetPreset/{*}PresetToken").text == "3"
-    cam.stop()
-    assert b"Stop" in seen[2].content
 
 
 def test_from_rtsp_url_decodes_and_defaults_port():
@@ -267,19 +231,12 @@ def test_wait_settled_recovers_after_errors():
     assert cam.wait_settled(5.0, 0.0) is True
 
 
-def test_xml_is_escaped_in_token_and_name():
-    cam, seen = make(
-        reply(
-            envelope(
-                "<tptz:SetPresetResponse><tptz:PresetToken>x</tptz:PresetToken></tptz:SetPresetResponse>"
-            )
-        )
-    )
-    cam.set_preset("a&<b", "n&<m")
+def test_xml_is_escaped_in_token():
+    cam, seen = make(reply(envelope("<tptz:GotoPresetResponse></tptz:GotoPresetResponse>")))
+    cam.goto("a&<b")
     text = seen[0].content.decode()
-    assert "a&amp;&lt;b" in text and "n&amp;&lt;m" in text
-    root = ET.fromstring(text)
-    assert root.find(".//{*}PresetName").text == "n&<m"
+    assert "a&amp;&lt;b" in text
+    assert ET.fromstring(text).find(".//{*}PresetToken").text == "a&<b"
 
 
 def test_invalid_url_is_ptz_error():

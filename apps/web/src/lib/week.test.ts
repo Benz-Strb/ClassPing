@@ -35,7 +35,7 @@ test('ช่วงเวลาขยายตามคาบค่ำ และ�
   const items = buildWeek([{ course, sessions: [session, { ...session, id: 'x2', scheduleId: null }], schedules: [], overrides: [] }], '2026-12-21', '2026-12-22');
   assert.deepEqual(hourRange(items), { from: 8, to: 21 });
   assert.deepEqual(hourRange([]), { from: 8, to: 17 });
-  assert.deepEqual(lanesOf(items).map(({ lane, lanes }) => [lane, lanes]), [[0, 2], [1, 2]]);
+  assert.deepEqual(lanesOf(items, (item) => [Date.parse(item.startsAt), Date.parse(item.endsAt)]).map(({ lane, lanes }) => [lane, lanes]), [[0, 2], [1, 2]]);
 });
 
 test('คาบสอบแทนคาบเรียนที่ทับกัน ไม่ขึ้นสองคาบ คาบสอบที่ยกเลิกหรือไม่ทับไม่มีผล', () => {

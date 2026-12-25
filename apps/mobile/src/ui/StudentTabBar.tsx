@@ -1,7 +1,8 @@
-import {useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef} from 'react';
+import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef} from 'react';
 import {Animated, Easing, PanResponder, Platform, ScrollView, StyleSheet, View, type LayoutChangeEvent} from 'react-native';
 import Svg, {Path} from 'react-native-svg';
-import {FLOW, MOTION, NAV_EASE, useReducedMotion} from './motion';
+import {useBarsHidden, type BarMotion} from './Bars';
+import {Covered, FLOW, MOTION, NAV_EASE, useReducedMotion} from './motion';
 import {Pressable, Text} from './primitives';
 import { themed, useTheme } from './theme';
 import type { Tab } from '../lib/places';
@@ -26,8 +27,10 @@ const capsuleHeight = tabHeight + inset * 2 + 2;
 // iPhone ลอยใกล้ขีดล่างจอได้ ส่วน Android ต้องพ้นปุ่มของเครื่อง
 const gapBelow = (bottom: number) => Platform.OS === 'ios' ? Math.max(12, bottom - 10) : bottom + 12;
 export const tabBarSpace = (bottom: number) => capsuleHeight + gapBelow(bottom);
+// เงาฟุ้งขึ้นเหนือเมนูอีกหน่อย ซ่อนแล้วต้องพ้นจอไปด้วย
+const shadowAbove = 24;
 
-function TabItem({item, me, selected, current, localIndicator, wide, motion, compact, onPress, onLayout}: {
+function TabItem({item, me, selected, current, localIndicator, wide, motion, onPress, onFocus, onLayout}: {
   item: typeof TABS[number];
   me: Me;
   // แท็บที่เน้นสีอยู่ ระหว่างลากอาจยังไม่ใช่แท็บที่เปิด
@@ -36,8 +39,8 @@ function TabItem({item, me, selected, current, localIndicator, wide, motion, com
   localIndicator: boolean;
   wide: boolean;
   motion: boolean;
-  compact: {icon: Animated.AnimatedInterpolation<number>; label: Animated.AnimatedInterpolation<number>};
   onPress: () => void;
+  onFocus: () => void;
   onLayout: (event: LayoutChangeEvent) => void;
 }) {
   const t = useT();
@@ -64,26 +67,29 @@ function TabItem({item, me, selected, current, localIndicator, wide, motion, com
     accessibilityLabel={t(item.label)}
     accessibilityState={{selected: current}}
     onPress={onPress}
+    onFocus={onFocus}
     onPressIn={() => { setTouched(true); animatePress(true); }}
     onPressOut={() => { setTouched(false); animatePress(false); }}
     onLayout={onLayout}
     style={wide ? styles.railTab : [styles.tab, localIndicator && selected && styles.selected]}
   >
-    <Animated.View style={[styles.icon, wide && styles.railIcon, wide && selected && styles.selected, {transform: wide ? [{scale: press}] : [{translateY: compact.icon}, {scale: press}]}]}>
+    <Animated.View style={[styles.icon, wide && styles.railIcon, wide && selected && styles.selected, {transform: [{scale: press}]}]}>
       {item.key === 'account' ? <ProfileAvatar user={me} style={styles.avatar} textStyle={styles.initial} /> : <Svg width={23} height={23} viewBox="0 0 24 24" fill="none" stroke={lit ? colors.ink : colors.muted} strokeWidth={lit ? 2 : 1.7} strokeLinecap="round" strokeLinejoin="round"><Path d={item.path}/></Svg>}
     </Animated.View>
-    <Animated.View style={[styles.labelBox, !wide && {opacity: compact.label}]}><Text numberOfLines={1} maxFontSizeMultiplier={wide ? 1.3 : 1.15} style={[styles.label, lit && styles.selectedLabel]}>{t(item.label)}</Text></Animated.View>
+    {/* แถบล่างมีแค่ไอคอน ชื่ออ่านได้จาก accessibilityLabel */}
+    {wide && <View style={styles.labelBox}><Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.label, lit && styles.selectedLabel]}>{t(item.label)}</Text></View>}
   </Pressable>;
 }
 
-export function StudentTabBar({me, tab, wide, bottom, shrink, onGrow, onNavigate}: {
+export function StudentTabBar({me, tab, wide, top, bottom, bars, covered, onNavigate}: {
   me: Me;
   tab: Tab;
   wide: boolean;
+  top: number;
   bottom: number;
-  // 0 คือเต็มขนาด 1 คือหดเล็กเพราะกำลังเลื่อนอ่าน
-  shrink: Animated.Value;
-  onGrow: () => void;
+  bars: BarMotion;
+  // มีหน้าซ้อนทับอยู่
+  covered: boolean;
   onNavigate: (tab: Tab) => void;
 }) {
   const styles = useStyles();
@@ -104,12 +110,9 @@ export function StudentTabBar({me, tab, wide, bottom, shrink, onGrow, onNavigate
     const grow = lift.interpolate({inputRange: [0, 1], outputRange: [1, 1.06]});
     return {transform: [{translateX: Animated.add(indicator, lag)}, {scale: grow}]};
   });
-  const [compact] = useState(() => ({
-    frame: {transform: [{scale: shrink.interpolate({inputRange: [0, 1], outputRange: [1, 0.82]})}]},
-    // ตอนหดเหลือแต่ไอคอน ขยับลงมาอยู่กลางเมนู
-    icon: shrink.interpolate({inputRange: [0, 1], outputRange: [0, 8.5]}),
-    label: shrink.interpolate({inputRange: [0, 0.6, 1], outputRange: [1, 0, 0]}),
-  }));
+  const scrolledAway = useBarsHidden(bars);
+  const hidden = (scrolledAway || covered) && !wide;
+  const down = useMemo(() => Animated.multiply(bars.away, tabBarSpace(bottom) + shadowAbove), [bars, bottom]);
   // กรอบเมนูเอนตามนิ้ว pull คือแรงลากตอนนี้ rebound คือระยะที่ยังดีดกลับไม่จบ
   const [pull] = useState(() => new Animated.ValueXY());
   const [rebound] = useState(() => new Animated.ValueXY());
@@ -136,8 +139,8 @@ export function StudentTabBar({me, tab, wide, bottom, shrink, onGrow, onNavigate
   }, [indicator]);
 
   const order = TABS.map(({key}) => lefts[key]).filter(left => left !== undefined);
-  const live = useRef({tab, order, tabWidth, capsuleLeft, motion, target, onGrow, onNavigate});
-  live.current = {tab, order, tabWidth, capsuleLeft, motion, target, onGrow, onNavigate};
+  const live = useRef({tab, order, tabWidth, capsuleLeft, motion, target, onNavigate});
+  live.current = {tab, order, tabWidth, capsuleLeft, motion, target, onNavigate};
   const [pan] = useState(() => {
     const raise = (to: 0 | 1) => {
       if (!live.current.motion) { lift.setValue(0); return; }
@@ -176,7 +179,6 @@ export function StudentTabBar({me, tab, wide, bottom, shrink, onGrow, onNavigate
       onMoveShouldSetPanResponderCapture: (_event, {dx, dy}) => live.current.order.length === TABS.length && isTabDrag(dx, dy),
       onPanResponderGrant: (_event, {moveX, dx, dy}) => {
         dragging.current = true;
-        live.current.onGrow();
         const from = at.current.indicator + at.current.lag;
         indicator.stopAnimation();
         lag.stopAnimation();
@@ -220,7 +222,8 @@ export function StudentTabBar({me, tab, wide, bottom, shrink, onGrow, onNavigate
     localIndicator={target === undefined}
     wide={wide}
     motion={motion}
-    compact={compact}
+    // เลื่อนด้วยแป้นพิมพ์มาถึงตอนซ่อนอยู่ ต้องเห็นว่าอยู่ตรงไหน
+    onFocus={bars.show}
     // เบราว์เซอร์นับการปล่อยนิ้วหลังลากเป็นการกดด้วย
     onPress={() => { if (Date.now() - droppedAt.current > 60) onNavigate(item.key); }}
     onLayout={event => {
@@ -234,22 +237,24 @@ export function StudentTabBar({me, tab, wide, bottom, shrink, onGrow, onNavigate
       }
     }}
   />);
-  if (wide) return <View accessibilityRole="tablist" style={[styles.rail, {paddingBottom: Math.max(8, bottom)}]}>
-    <ScrollView ref={scroll} style={styles.scroll} contentContainerStyle={styles.railContent} onLayout={revealSelected} onContentSizeChange={revealSelected}>{items}</ScrollView>
+  if (wide) return <View accessibilityRole="tablist" style={[styles.rail, {paddingTop: top, paddingBottom: Math.max(8, bottom)}]}>
+    <ScrollView ref={scroll} scrollsToTop={false} style={styles.scroll} contentContainerStyle={styles.railContent} onLayout={revealSelected} onContentSizeChange={revealSelected}>{items}</ScrollView>
   </View>;
-  return <View pointerEvents="box-none" style={[styles.floating, {paddingBottom: gapBelow(bottom)}]}>
-    <Animated.View style={[styles.shrink, compact.frame]} onLayout={event => setCapsuleLeft(event.nativeEvent.layout.x)}>
+  // ตอนเลื่อนอ่านเมนูซ่อนลงใต้จอ
+  return <Covered><Animated.View pointerEvents={hidden ? 'none' : 'box-none'} aria-hidden={hidden} accessibilityElementsHidden={hidden} importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
+    style={[styles.floating, {paddingBottom: gapBelow(bottom), transform: [{translateY: down}]}]}>
+    <View style={styles.center} onLayout={event => setCapsuleLeft(event.nativeEvent.layout.x)}>
       <Animated.View accessibilityRole="tablist" style={[styles.capsule, frame]} {...pan.panHandlers}>
         {target !== undefined && <Animated.View pointerEvents="none" style={[styles.indicator, styles.selected, {width: tabWidth + spill * 2}, pill]} />}
         {items}
       </Animated.View>
-    </Animated.View>
-  </View>;
+    </View>
+  </Animated.View></Covered>;
 }
 
 const useStyles = themed(({ workspace, colors }) => StyleSheet.create({
   floating: {position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 28, alignItems: 'center'},
-  shrink: {width: '100%', maxWidth: 420},
+  center: {width: '100%', maxWidth: 420},
   capsule: {height: capsuleHeight, flexDirection: 'row', paddingVertical: inset, paddingHorizontal: inset + spill, borderRadius: capsuleHeight / 2, borderWidth: 1, borderColor: workspace.divider, backgroundColor: colors.surface, boxShadow: workspace.floatShadow},
   rail: {width: 112, flexShrink: 0, borderRightWidth: 1, borderColor: workspace.divider, backgroundColor: colors.surface, paddingHorizontal: 12, boxShadow: '0 -4px 18px rgba(22,42,62,0.05)'},
   scroll: {flex: 1},

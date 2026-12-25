@@ -62,16 +62,17 @@ export function buildWeek(weeks: CourseWeek[], monday: string, today: string, ro
 }
 
 // คาบที่เวลาทับกันแบ่งชั้นกัน ไม่ให้บังกัน
-export function lanesOf(items: WeekItem[]): { item: WeekItem; lane: number; lanes: number }[] {
-  const placed: { item: WeekItem; lane: number }[] = [];
+export function lanesOf<T>(items: T[], spanOf: (item: T) => [number, number]): { item: T; lane: number; lanes: number }[] {
+  const overlaps = (a: T, b: T) => spanOf(a)[0] < spanOf(b)[1] && spanOf(b)[0] < spanOf(a)[1];
+  const placed: { item: T; lane: number }[] = [];
   for (const item of items) {
-    const used = placed.filter((other) => other.item.startsAt < item.endsAt && item.startsAt < other.item.endsAt).map((other) => other.lane);
+    const used = placed.filter((other) => overlaps(other.item, item)).map((other) => other.lane);
     let lane = 0;
     while (used.includes(lane)) lane += 1;
     placed.push({ item, lane });
   }
   const lanes = Math.max(1, ...placed.map((entry) => entry.lane + 1));
-  return placed.map((entry) => ({ ...entry, lanes: placed.some((other) => other !== entry && other.item.startsAt < entry.item.endsAt && entry.item.startsAt < other.item.endsAt) ? lanes : 1 }));
+  return placed.map((entry) => ({ ...entry, lanes: placed.some((other) => other !== entry && overlaps(other.item, entry.item)) ? lanes : 1 }));
 }
 
 // ช่วงเวลาที่แสดง ปกติ 08:00–17:00 มีคาบเช้ากว่าหรือค่ำกว่านั้นก็ขยายให้

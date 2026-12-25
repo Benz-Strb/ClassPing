@@ -325,7 +325,7 @@ describe('EnrollmentService.verifyIdentity', () => {
   it('ยืนยันผ่านแล้วเก็บคณะและสาขาจากบัตร อ่านไม่เจอก็ยังผ่าน', async () => {
     const { service, face, studyInfos } = setup();
     await service.verifyIdentity(unverified(), png(), jpeg());
-    expect(studyInfos).toEqual([{ fullNameTh: null, faculty: null, major: null }]);
+    expect(studyInfos).toEqual([{ fullName: null, faculty: null, major: null }]);
 
     const other = setup();
     other.face.card = {
@@ -339,11 +339,36 @@ describe('EnrollmentService.verifyIdentity', () => {
     await other.service.verifyIdentity(unverified(), png(), jpeg());
     expect(other.studyInfos).toEqual([
       {
-        fullNameTh: null,
+        fullName: null,
         faculty: 'วิทยาลัยวิศวกรรมศาสตร์และเทคโนโลยี',
         major: 'สาขาวิชาวิศวกรรมคอมพิวเตอร์',
       },
     ]);
+  });
+
+  it('บัตรอังกฤษผ่าน แต่ไม่เอาชื่อบนบัตรไปทับชื่อในบัญชี', async () => {
+    const save = async (fullName: string | null) => {
+      const { service, face, studyInfos } = setup();
+      const me = unverified({ fullName });
+      face.card = {
+        ...face.card,
+        lines: [
+          me.studentId!,
+          'Somchai Jaidee',
+          'Undergraduate Studying 1/2026',
+          'College of Engineering and Technology',
+          'Program in Computer Engineering',
+          'Issue Card: 27/05/2023',
+        ].map((text) => ({ text, score: null })),
+      };
+      expect(await rejection(service.verifyIdentity(me, png(), jpeg()))).toMatchObject({ code: 'CARD_DATE_MISSING' });
+      expect(await rejection(service.verifyIdentity(me, png(), jpeg(), '2026-10-22'))).toMatchObject({ code: 'CARD_NOT_TODAY' });
+      expect(studyInfos).toEqual([]);
+      await service.verifyIdentity(me, png(), jpeg(), '2026-10-23');
+      return studyInfos;
+    };
+    const study = { faculty: 'College of Engineering and Technology', major: 'Program in Computer Engineering' };
+    for (const name of [null, 'Somying Rakdee', 'สมชาย ใจดี']) expect(await save(name)).toEqual([{ fullName: null, ...study }]);
   });
 
   it('บัตรของตัวเอง หน้าตรงกับบัตร ผ่าน บันทึกหน้าตรงและคะแนน', async () => {
