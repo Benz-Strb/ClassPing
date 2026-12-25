@@ -1,6 +1,6 @@
 import { layout, themed } from '../ui/theme';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, AppState, BackHandler, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, AppState, BackHandler, Keyboard, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Pressable, Text } from '../ui/primitives';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -61,12 +61,16 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
   const wide = width >= layout.tablet || width >= 600 && width > height;
   const bars = useHidingBars();
   const tabHeight = tabBarSpace(bottom);
-  // เปิดหน้าอัปโหลดแล้วค้างไว้ข้างหลัง ที่แก้อยู่จะได้ไม่หาย
+  // ออกจากหน้าอัปโหลดแล้วล้างทิ้ง ยกเว้นออกตอนยังอ่านหรือบันทึกอยู่ กลับมาจะได้เห็นผล
   const [uploaded, setUploaded] = useState(false);
+  const uploading = useRef(false);
+  const uploadOpen = Object.values(opened).includes('upload');
+  useEffect(() => { if (!uploadOpen && !uploading.current) setUploaded(false); }, [uploadOpen]);
   // แท็บข้างๆ ที่กำลังปัดเข้ามา และแท็บที่ปล่อยนิ้วแล้วกำลังจะถึง
   const [toward, setToward] = useState<Tab | null>(null);
   const [landing, setLanding] = useState<Tab | null>(null);
   const move = (next: Place) => {
+    Keyboard.dismiss();
     // หน้าซ้อนเลื่อนมาทับทั้งจอ เมนูล่างไม่ต้องขยับ
     if (next.tab === tab && next.opened[tab] && !opened[tab]) swipe.enter();
     else bars.show();
@@ -86,7 +90,7 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
     else if (next === tab) swipe.leave();
     else move(goTo(place, next));
   };
-  const swipe = useBackSwipe({ enabled: !!opened[tab], width, page: place, onStart: bars.show, onBack: () => move(close(place)) });
+  const swipe = useBackSwipe({ enabled: !!opened[tab], width, page: place, onStart: () => { Keyboard.dismiss(); bars.show(); }, onBack: () => move(close(place)) });
   // กดกลับแล้วหน้าเลื่อนออกเหมือนตอนปัด หน้าเดิมรออยู่ข้างหลังแล้ว
   const back = swipe.leave;
   const index = TABS.findIndex(({ key }) => key === tab);
@@ -96,6 +100,7 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
     beside: by => !!nextTab(by),
     onStart: by => {
       const next = nextTab(by);
+      Keyboard.dismiss();
       bars.show();
       setToward(next);
       setVisited((previous) => previous.has(next) ? previous : new Set([...previous, next]));
@@ -154,7 +159,7 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
         {key === 'account' && <AccountScreen me={me} face={face} banner={enrollBanner} onUpload={() => show('upload')} onSignOut={onSignOut} />}
       </Scene>)}
       {homeCourse && <Scene key={JSON.stringify(homeCourse)} shown={tab === 'home'} from={from} side={sideOf('home')} layer="over"><CourseDetail onBack={back} course={homeCourse} active={tab === 'home'} refreshTick={focusTick} onReplace={course => replace('home', course)} onEnrollmentChanged={refresh} /></Scene>}
-      {uploaded && <Scene shown={opened[tab] === 'upload'} from={from} side={uploadSide ? sideOf(uploadSide) : 0} layer="over"><UploadScreen onBack={back} onImported={refresh} /></Scene>}
+      {uploaded && <Scene shown={opened[tab] === 'upload'} from={from} side={uploadSide ? sideOf(uploadSide) : 0} layer="over"><UploadScreen onBack={back} onImported={refresh} working={uploading} /></Scene>}
       </View></View></BarsProvider>
       {!!opened[tab] && <PageEdge drag={swipe.scene.drag} />}
       <Covered><TopBlur height={top} /></Covered>

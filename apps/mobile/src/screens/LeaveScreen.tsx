@@ -1,6 +1,6 @@
 import { SelectField } from '../ui/SelectField';
 import { themed, useTheme } from '../ui/theme';
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, RefreshControl, StyleSheet, View } from 'react-native';
 import { AppIcon, type AppIconName } from '../ui/AppIcon';
 import { Band } from '../ui/Band';
@@ -70,6 +70,8 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
   // แนบไฟล์แล้วซ่อนวิธีแนบไว้ กดเปลี่ยนไฟล์ค่อยขึ้น
   const [changing, setChanging] = useState(false);
   const evidenceUri = useRef<string | null>(null);
+  // เปลี่ยนทุกครั้งที่ล้างฟอร์ม ผลอ่านไฟล์ที่มาช้าจะได้ไม่ลงฟอร์มใหม่
+  const round = useRef(0);
   // เหตุผลที่กรอกให้จากไฟล์ล่าสุด เปลี่ยนไฟล์แล้วต้องล้าง แต่ไม่ล้างที่นักศึกษาพิมพ์เอง
   const autoReason = useRef("");
   const [busy, setBusy] = useState(false);
@@ -143,10 +145,12 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
   const selectedSessions = availableSessions.filter(session => sessionIds.includes(session.id));
 
   async function autoReadEvidence(targetSessionId: string, uri: string) {
+    const current = round.current;
     setReading(true);
     setOcrError(null);
     try {
       const draft = await previewLeave(targetSessionId, uri);
+      if (current !== round.current) return;
       setOcrText(draft.text);
       setWarnings(draft.warnings ?? []);
       setWrongName(draft.nameCheck === "mismatch");
@@ -154,9 +158,9 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
       autoReason.current = draft.reason;
       setDocumentDetails(current => fillDetails(current, draft.documentDetails));
     } catch (e) {
-      setOcrError(previewErrorMessage(e));
+      if (current === round.current) setOcrError(previewErrorMessage(e));
     } finally {
-      setReading(false);
+      if (current === round.current) setReading(false);
     }
   }
 
@@ -164,6 +168,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
     if (busy || reading) return;
     setBusy(true);
     setOcrError(null);
+    const current = round.current;
     let candidateUri: string | null = null;
     try {
       let fileName: string;
@@ -203,6 +208,8 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
         }
         fileName = `${(asset.fileName || t("หลักฐานการลา")).replace(/\.[^.]+$/, "")}.jpg`;
       }
+      // ออกจากฟอร์มไประหว่างเตรียมไฟล์ ไม่ต้องแนบแล้ว
+      if (current !== round.current) return;
       if (new File(candidateUri).size > MAX_EVIDENCE_BYTES) {
         setOcrError("ไฟล์หลักฐานต้องมีขนาดไม่เกิน 25 MB");
         return;
@@ -224,27 +231,29 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
       setOcrError(null);
       if (sessionId) await autoReadEvidence(sessionId, uri);
     } catch {
-      setOcrError("เปิดหลักฐานไม่ได้ กรุณาลองใหม่หรือเลือกวิธีแนบไฟล์อื่น");
+      if (current === round.current) setOcrError("เปิดหลักฐานไม่ได้ กรุณาลองใหม่หรือเลือกวิธีแนบไฟล์อื่น");
     } finally {
       discardCached(candidateUri);
-      setBusy(false);
+      if (current === round.current) setBusy(false);
     }
   }
 
   async function readEvidence() {
     if (busy || reading) return;
     if (!sessionId || !evidence) return;
+    const current = round.current;
     setBusy(true);
     setOcrError(null);
     try {
       await autoReadEvidence(sessionId, evidence.uri);
     } finally {
-      setBusy(false);
+      if (current === round.current) setBusy(false);
     }
   }
 
-  function clearForm(uri: string) {
-    discardCached(uri);
+  function resetForm() {
+    round.current += 1;
+    discardCached(evidenceUri.current);
     evidenceUri.current = null;
     autoReason.current = "";
     setEvidence(null);
@@ -257,6 +266,19 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
     setSessionIds([]);
     setCourseId(null);
     setOcrError(null);
+    setError(null);
+    setReading(false);
+    setBusy(false);
+  }
+
+  // ออกจากฟอร์มแล้วล้างทิ้ง ยกเว้นออกตอนกำลังส่ง ส่งไม่ผ่านจะได้ไม่ต้องกรอกใหม่
+  useLayoutEffect(() => {
+    if (!writing && !submitting) resetForm();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [writing]);
+
+  function clearForm() {
+    resetForm();
     setSent(true);
     onClose();
   }
@@ -286,14 +308,14 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
     setSent(false);
     try {
       await submitLeave(sessionIds, reason.trim(), evidence.uri, details.value);
-      clearForm(evidence.uri);
+      clearForm();
       // ส่งสำเร็จแล้ว โหลดรายการใหม่ไม่ได้ไม่ใช่การส่งล้มเหลว
       await refresh();
     } catch (e) {
       // เน็ตหลุดระหว่างรอคำตอบ หรือมีคำขอเดิมอยู่แล้ว ดูจากรายการจริงว่าส่งถึงหรือยัง
       const lost = e instanceof ApiError && e.code === "NETWORK";
       const latest = lost || (e instanceof ApiError && e.status === 409) ? await load().catch(() => null) : null;
-      if (lost && latest && coversSessions(latest, sessionIds)) clearForm(evidence.uri);
+      if (lost && latest && coversSessions(latest, sessionIds)) clearForm();
       else setError(e instanceof Error ? e.message : "ส่งคำขอลาไม่สำเร็จ");
     } finally {
       setSubmitting(false);
@@ -349,7 +371,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
       {loadError && <Text style={styles.error}>{t(loadError)}</Text>}
       {sent && <Reveal><Text accessibilityLiveRegion="polite" style={styles.sent}>{t("ส่งคำขอลาแล้ว")}</Text></Reveal>}
       <Pressable style={styles.primary} disabled={!canRequest} onPress={() => { setSent(false); onWrite(); }}>
-        <Text style={styles.primaryText}>{t(drafted ? "กรอกคำขอลาต่อ" : "ยื่นคำขอลา")}</Text>
+        <Text style={styles.primaryText}>{t(drafted && !writing ? "กรอกคำขอลาต่อ" : "ยื่นคำขอลา")}</Text>
       </Pressable>
       {!canRequest && <Text style={styles.help}>{t("ไม่มีคาบที่ยื่นลาได้")}</Text>}
 
@@ -390,7 +412,8 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
               setSessionIds(current => [...current, value]);
               if (!sessionId && evidence && (ocrText === null || !reason.trim()) && !reading) {
                 setBusy(true);
-                void autoReadEvidence(value, evidence.uri).finally(() => setBusy(false));
+                const current = round.current;
+                void autoReadEvidence(value, evidence.uri).finally(() => { if (current === round.current) setBusy(false); });
               }
             }} disabled={busy || !courseSessions.length || sessionIds.length >= MAX_SESSIONS} /></Reveal>}
         </>}

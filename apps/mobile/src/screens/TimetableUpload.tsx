@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { ActivityIndicator, Alert, Animated, Platform, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import * as DocumentPicker from 'expo-document-picker';
@@ -41,7 +41,8 @@ const FIELD_ROWS = [
 
 const LOADING = 'กำลังโหลดตารางที่บันทึก…';
 
-export function TimetableUpload({ onImported }: { onImported: () => void }) {
+// working เป็นจริงระหว่างอ่าน บันทึก หรือลบ หน้านี้จะยังไม่ถูกล้างตอนออก
+export function TimetableUpload({ onImported, working }: { onImported: () => void; working: RefObject<boolean> }) {
   const t = useT();
   const styles = useStyles();
   const { colors } = useTheme();
@@ -54,6 +55,10 @@ export function TimetableUpload({ onImported }: { onImported: () => void }) {
   const [results, setResults] = useState<Result[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [busy, setBusy] = useState<string | null>(LOADING);
+  useEffect(() => {
+    working.current = busy !== null && busy !== LOADING;
+    return () => { working.current = false; };
+  }, [busy, working]);
   const [error, setError] = useState<string | null>(null);
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
   const [persisted, setPersisted] = useState(false);

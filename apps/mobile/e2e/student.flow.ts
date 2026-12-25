@@ -267,14 +267,19 @@ test.describe('ท่าทางบนมือถือ', () => {
     expect(errors).toEqual([]);
   });
 
-  test('ปัดย้อนจากฟอร์มใบลา ที่กรอกไว้ยังอยู่', async ({ page }) => {
+  test('ปัดย้อนจากฟอร์มใบลา กลับเข้าไปแล้วเริ่มใหม่จากบนสุด', async ({ page }) => {
     await start(page);
     await tab(page, 'การลา').click();
     await button(page, 'ยื่นคำขอลา').click();
-    await page.getByRole('textbox', { name: 'เหตุผลการลา' }).fill('มีไข้สูง');
+    const reason = page.getByRole('textbox', { name: 'เหตุผลการลา' });
+    await reason.fill('มีไข้สูง');
+    await expect(reason).toBeFocused();
     await swipe(page, [6, 1000], [300, 1000]);
-    await button(page, 'กรอกคำขอลาต่อ').click();
-    await expect(page.getByRole('textbox', { name: 'เหตุผลการลา' })).toHaveValue('มีไข้สูง');
+    await expect(reason).toHaveCount(0);
+    await button(page, 'ยื่นคำขอลา').click();
+    await expect(reason).toHaveValue('');
+    await expect(reason).not.toBeFocused();
+    await expect(text(page, 'เลือกคาบได้หลายวันและแนบหลักฐานครั้งเดียว')).toBeInViewport();
   });
 
   test('ปัดบนแถบวันที่เปลี่ยนวัน สุดสัปดาห์แล้วอยู่ที่เดิม', async ({ page }) => {
@@ -599,11 +604,6 @@ test.describe('ยื่นใบลา', () => {
     await attach(page);
   };
 
-  test('อ่านหลักฐาน กรอกให้ ส่งแล้วขึ้นในรายการ', async ({ page }) => {
-    let body = '';
-    const api = await start(page, { api: replies({ 'POST /leave-requests/preview': read }) });
-    api['POST /leave-requests'] = (route: Parameters<typeof json>[0]) => {
-      body = route.request().postData() ?? '';
   test('รายการให้เลือกและปฏิทินลอยทับหน้า ส่วนอื่นไม่ขยับ แตะข้างนอกแล้วปิด', async ({ page }) => {
     await start(page, { api: replies({ 'POST /leave-requests/preview': read }) });
     await fill(page);
@@ -642,6 +642,11 @@ test.describe('ยื่นใบลา', () => {
     await expect(button(page, /28 ธ\.ค\. 2569/)).toBeVisible();
   });
 
+  test('อ่านหลักฐาน กรอกให้ ส่งแล้วขึ้นในรายการ', async ({ page }) => {
+    let body = '';
+    const api = await start(page, { api: replies({ 'POST /leave-requests/preview': read }) });
+    api['POST /leave-requests'] = (route: Parameters<typeof json>[0]) => {
+      body = route.request().postData() ?? '';
       api['GET /leave-requests/mine'] = [leaveRequest('l1', 'pending')];
       return json(route, { id: 'l1', status: 'pending', ocrStatus: 'pending' });
     };
@@ -713,15 +718,51 @@ test.describe('ยื่นใบลา', () => {
     await expect(text(page, 'ส่งคำขอลาแล้ว')).toBeVisible();
   });
 
-  test('ออกไปหน้าอื่นแล้วกลับมา ที่กรอกไว้ยังอยู่', async ({ page }) => {
+  test('ออกไปหน้าอื่นแล้วกลับมา ฟอร์มเริ่มใหม่', async ({ page }) => {
     await start(page, { api: replies({ 'POST /leave-requests/preview': read }) });
     await fill(page);
     await expect(page.getByRole('textbox', { name: 'เหตุผลการลา' })).toHaveValue('มีไข้สูง');
     await button(page, 'ย้อนกลับ').click();
     await tab(page, 'บัญชี').click();
     await tab(page, 'การลา').click();
+    await button(page, 'ยื่นคำขอลา').click();
+    await expect(page.getByRole('textbox', { name: 'เหตุผลการลา' })).toHaveValue('');
+    await expect(button(page, 'ถ่ายรูป')).toBeVisible();
+  });
+
+  test('ออกตอนยังอ่านหลักฐานอยู่ ผลที่มาช้าไม่ลงฟอร์มใหม่', async ({ page }) => {
+    const api = await start(page);
+    let answer = () => {};
+    const asked = new Promise<void>(resolve => {
+      api['POST /leave-requests/preview'] = (route: Parameters<typeof json>[0]) => { answer = () => void json(route, read); resolve(); };
+    });
+    await fill(page);
+    await asked;
+    await button(page, 'ย้อนกลับ').click();
+    await button(page, 'ยื่นคำขอลา').click();
+    const reason = page.getByRole('textbox', { name: 'เหตุผลการลา' });
+    await expect(reason).toHaveValue('');
+    answer();
+    await page.waitForTimeout(500);
+    await expect(reason).toHaveValue('');
+    await expect(button(page, 'ถ่ายรูป')).toBeEnabled();
+  });
+
+  test('ออกตอนกำลังส่งแล้วส่งไม่ผ่าน ที่กรอกไว้ยังอยู่', async ({ page }) => {
+    const api = await start(page, { api: replies({ 'POST /leave-requests/preview': read }) });
+    let drop = () => {};
+    const asked = new Promise<void>(resolve => {
+      api['POST /leave-requests'] = (route: Parameters<typeof json>[0]) => { drop = () => void route.abort(); resolve(); };
+    });
+    await fill(page);
+    await expect(page.getByRole('textbox', { name: 'เหตุผลการลา' })).toHaveValue('มีไข้สูง');
+    await button(page, 'ส่งคำขอลา').click();
+    await asked;
+    await button(page, 'ย้อนกลับ').click();
+    drop();
     await button(page, 'กรอกคำขอลาต่อ').click();
     await expect(page.getByRole('textbox', { name: 'เหตุผลการลา' })).toHaveValue('มีไข้สูง');
+    await expect(text(page, 'ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง')).toBeVisible();
   });
 });
 
@@ -907,5 +948,34 @@ test.describe('อัปโหลดตารางเรียน', () => {
     expect(saved).toBe(0);
     await button(page, 'ยกเลิก').click();
     await expect(text(page, /13:00–15:00/)).toBeVisible();
+  });
+
+  test('ออกตอนแก้ค้างไว้ กลับเข้ามาเป็นของที่บันทึก', async ({ page }) => {
+    await start(page);
+    await tab(page, 'บัญชี').click();
+    await button(page, 'จัดการตารางเรียน').click();
+    await button(page, 'แก้ไข').click();
+    await button(page, 'แก้ไขวิชา GE101').click();
+    await page.getByRole('textbox', { name: /เวลาเริ่มเรียน/ }).fill('14:00');
+    await button(page, 'ย้อนกลับ').click();
+    await expect(page.getByRole('textbox', { name: /เวลาเริ่มเรียน/, includeHidden: true })).toHaveCount(0);
+    await button(page, 'จัดการตารางเรียน').click();
+    await expect(button(page, 'แก้ไข')).toBeVisible();
+    await expect(text(page, /13:00–15:00/)).toBeVisible();
+  });
+
+  test('ออกตอนยังอ่านไฟล์อยู่ กลับเข้ามาเห็นผล', async ({ page }) => {
+    const api = await start(page, { api: replies(empty) });
+    let answer = () => {};
+    const asked = new Promise<void>(resolve => {
+      api['POST /me/timetable/preview'] = (route: Parameters<typeof json>[0]) => { answer = () => void fail(403, 'TIMETABLE_NOT_YOURS', 'เลขนักศึกษาในตารางไม่ตรงกับบัญชีนี้')(route); resolve(); };
+    });
+    await upload(page);
+    await asked;
+    await button(page, 'ย้อนกลับ').click();
+    answer();
+    await tab(page, 'บัญชี').click();
+    await button(page, 'จัดการตารางเรียน').click();
+    await expect(text(page, 'เลขนักศึกษาในตารางไม่ตรงกับบัญชีนี้')).toBeVisible();
   });
 });
