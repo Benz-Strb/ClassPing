@@ -5,8 +5,8 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { classPingLogo, LoginClockIntro } from '../ui/LoginClockIntro';
 import { Pressable, ScrollView, Text } from '../ui/primitives';
+import { isRunningInExpoGo } from 'expo';
 import Constants from 'expo-constants';
-import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { supabase } from '../lib/supabase';
 import { loginErrorMessage } from '../lib/errors';
@@ -116,7 +116,7 @@ export function LoginScreen({ error: initialError, drop, preparing = false }: Pr
       const isWeb = Platform.OS === 'web';
       const redirectTo = isWeb
         ? `${window.location.origin}${window.location.pathname}`
-        : getMobileAuthRedirectUri(Constants.appOwnership, (path) => Linking.createURL(path));
+        : getMobileAuthRedirectUri(isRunningInExpoGo(), Constants.expoConfig?.hostUri);
 
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
