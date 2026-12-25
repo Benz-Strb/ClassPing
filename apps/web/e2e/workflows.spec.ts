@@ -277,6 +277,16 @@ test('PDF preview fits a phone screen', async ({ context, page }) => {
   await expect(page.getByRole('article', { name: 'หน้า 2' })).toBeInViewport();
 });
 
+for (const role of ['teacher', 'admin'] as const) {
+  test(`leave reasons are ${role === 'teacher' ? 'offered to' : 'hidden from'} the ${role} when exporting`, async ({ context, page }) => {
+    await setSession(context, role);
+    await mockExport(page);
+    await page.goto(`/courses/${course.id}/reports/export`);
+    await expect(page.getByRole('checkbox', { name: 'นาทีที่มาสาย' })).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: 'เหตุผลการลา' })).toHaveCount(role === 'teacher' ? 1 : 0);
+  });
+}
+
 test('export explains why there is no file', async ({ context, page }) => {
   await setSession(context, 'teacher');
   await mockExport(page, { students: 0 });

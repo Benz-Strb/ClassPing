@@ -9,6 +9,7 @@ import { Icon } from "@/components/icon";
 import { MultiSelect } from "@/components/multi-select";
 import { notify } from "@/components/notifications";
 import { TextBone } from "@/components/skeleton";
+import { useWebUser } from "@/components/web-access";
 import { API_URL, apiFetch, apiGet } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
 import {
@@ -57,6 +58,8 @@ export default function ExportReportPage() {
   const t = useT();
   const { id } = useParams<{ id: string }>();
   const params = useSearchParams();
+  // เหตุผลการลาให้เฉพาะอาจารย์
+  const teacher = useWebUser()?.role === "teacher";
 
   // มาจากหน้ารายงานพร้อมตัวกรองที่เลือกไว้
   const [filters, setFilters] = useState<ExportFilters>(() => {
@@ -221,7 +224,7 @@ export default function ExportReportPage() {
           ) : (
             <Checks label={t(format === "pdf" ? "หน้าในไฟล์" : "แผ่นในไฟล์")} options={keysOf(PARTS).map((key) => [key, t(PARTS[key])])} value={file.parts[format]} onChange={(value: Part[]) => changeFile({ parts: { ...file.parts, [format]: value } })} />
           )}
-          <Checks label={t("ข้อมูลเพิ่มเติม")} options={keysOf(EXTRAS).map((key) => [key, t(EXTRAS[key])])} value={file.extra} onChange={(extra) => changeFile({ extra })} hint={t("เหตุผลการลาเป็นเรื่องส่วนตัวของนักศึกษา เลือกเมื่อจำเป็น")} />
+          <Checks label={t("ข้อมูลเพิ่มเติม")} options={keysOf(EXTRAS).filter((key) => teacher || key !== "reason").map((key) => [key, t(EXTRAS[key])])} value={file.extra} onChange={(extra) => changeFile({ extra })} hint={teacher ? t("เหตุผลการลาเป็นเรื่องส่วนตัวของนักศึกษา เลือกเมื่อจำเป็น") : undefined} />
           <Field label={t("เรียงนักศึกษา")} wide>
             <Segmented label={t("เรียงนักศึกษา")} value={file.sort} options={{ code: t(SORTS.code), name: t(SORTS.name), rate: t(SORTS.rate) }} onChange={(sort) => changeFile({ sort })} />
           </Field>

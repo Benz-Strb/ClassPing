@@ -265,6 +265,19 @@ describe('ReportsService', () => {
       await expect(own.previewExport({ ...teacherUser, id: 'other' }, 'course-1', options, 'xlsx')).rejects.toMatchObject({ status: 404 });
     });
 
+    it('ผู้ดูแลระบบไม่เห็นเหตุผลการลา แม้ขอมาตรง ๆ', async () => {
+      const own = make(() => mockNow);
+      const asked = exportOptionsSchema.parse({ parts: 'log', extra: 'source,reason' });
+      const admin = { ...teacherUser, id: 'admin-1', role: 'admin' as const };
+      const columns = async (user: typeof teacherUser) => (await own.previewExport(user, 'course-1', asked, 'xlsx')).tables[0].columns.map(({ label }) => label);
+      expect(await columns(teacherUser)).toContain('เหตุผลการลา');
+      expect(await columns(admin)).not.toContain('เหตุผลการลา');
+      expect(await columns(admin)).toContain('ที่มาของผล');
+      const read = async (user: typeof teacherUser) => (await own.exportFile(user, 'course-1', asked, 'csv')).body.toString();
+      expect(await read(teacherUser)).toContain('เหตุผลการลา');
+      expect(await read(admin)).not.toContain('เหตุผลการลา');
+    });
+
     it('โหลดไม่สำเร็จแล้วลองใหม่ได้ทันที', async () => {
       const own = make(() => mockNow);
       getExportSource.mockRejectedValueOnce(new Error('ฐานข้อมูลไม่ตอบ'));

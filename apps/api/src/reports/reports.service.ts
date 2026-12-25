@@ -20,6 +20,10 @@ import type {
 
 const PREVIEW_FRESH_MS = 30_000;
 
+// เหตุผลการลาเห็นได้เฉพาะอาจารย์ประจำวิชา เหมือนหน้าใบลา
+const allowed = (user: AppUser, options: ExportOptions): ExportOptions =>
+  user.role === 'teacher' ? options : { ...options, extra: options.extra?.filter((key) => key !== 'reason') };
+
 @Injectable()
 export class ReportsService {
   private readonly recent = new Map<string, { at: number; source: Promise<ExportSource> }>();
@@ -139,7 +143,7 @@ export class ReportsService {
       const own = entry;
       own.source.catch(() => { if (this.recent.get(courseId) === own) this.recent.delete(courseId); });
     }
-    return toPreview(buildExport(await entry.source, options, format, now), format);
+    return toPreview(buildExport(await entry.source, allowed(user, options), format, now), format);
   }
 
   // ไฟล์จริงอ่านข้อมูลล่าสุดเสมอ
@@ -150,7 +154,7 @@ export class ReportsService {
     format: ExportFormat,
   ): Promise<{ fileName: string; body: Buffer }> {
     await this.verifyAccess(user, courseId);
-    const document = buildExport(await this.loadExport(courseId), options, format, this.now());
+    const document = buildExport(await this.loadExport(courseId), allowed(user, options), format, this.now());
     const body =
       format === 'xlsx' ? await renderXlsx(document)
       : format === 'pdf' ? await renderPdf(document)
