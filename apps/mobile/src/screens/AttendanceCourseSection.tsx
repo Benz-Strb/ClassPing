@@ -65,7 +65,6 @@ export function AttendanceCourseSection({ courseId, refreshTick = 0, children }:
 function History({ sessions: term, onRefresh }: { sessions: AttendedSession[]; onRefresh: () => void }) {
   const t = useT();
   const styles = useStyles();
-  const { colors } = useTheme();
   const [filter, setFilter] = useState<HistoryFilter>(NO_HISTORY_FILTER);
   const [all, setAll] = useState(false);
   const sessions = useMemo(() => startedSessions(term, Date.now()), [term]);
@@ -150,7 +149,6 @@ function HistoryRow({ session, first, onRefresh }: { session: AttendedSession; f
 function HistorySkeleton() {
   const t = useT();
   const styles = useStyles();
-  const { colors } = useTheme();
   return <>
     <FilterableSkeleton title={t('ประวัติเข้าเรียน')} />
     <Skeleton label={t('กำลังโหลดรายละเอียด')} style={styles.month}>

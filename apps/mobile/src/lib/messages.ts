@@ -316,7 +316,6 @@ export const MESSAGES: Messages = {
   "บัตรนักศึกษา": ["Student card", "学生证"],
   "สแกนหน้า": ["Face scan", "扫描人脸"],
   "ขั้นตอนที่ {0} จาก 3: {1}": ["Step {0} of 3: {1}", "第 {0} 步，共 3 步：{1}"],
-  "คำค้นที่แนะนำจาก Google": ["Suggested searches from Google", "Google 建议的搜索"],
   "วันอาทิตย์": ["Sunday", "周日"],
   "วันจันทร์": ["Monday", "周一"],
   "วันอังคาร": ["Tuesday", "周二"],

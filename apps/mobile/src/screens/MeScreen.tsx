@@ -1,6 +1,6 @@
 import { themed, useTheme } from '../ui/theme';
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet } from 'react-native';
 import { Pressable, Text } from '../ui/primitives';
 import { decideScreen, canEnrollFace } from "../lib/access";
 import { ApiError, apiFetch, apiGet } from "../lib/api";

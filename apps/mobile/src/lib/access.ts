@@ -1,11 +1,5 @@
 import type { FaceStatus, Me } from './types';
 
-export const ROLE_LABEL: Record<Me['role'], string> = {
-  student: 'นักศึกษา',
-  teacher: 'อาจารย์',
-  admin: 'ผู้ดูแลระบบ',
-};
-
 export type Screen =
   | 'consent'
   | 'identity'

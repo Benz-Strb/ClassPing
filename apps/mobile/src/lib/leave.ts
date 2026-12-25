@@ -25,7 +25,7 @@ export const DOCUMENT_FIELDS = [
 
 import { shortDate } from "./agenda";
 import { parseFilterDate } from "./attendance";
-import { File, Paths } from "expo-file-system";
+import { File } from "expo-file-system";
 import { apiFetch } from "./api";
 import type { LeaveRequest, LeaveSession } from "./types";
 
