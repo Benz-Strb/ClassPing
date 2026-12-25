@@ -631,31 +631,83 @@ test('teacher reviews OCR on the courses page, then edits an imported course', a
   await expect(page.getByRole('button', { name: 'สร้างวิชา', exact: true })).toBeVisible();
 });
 
-test('teacher weekly timetable displays saved slots and opens a larger image', async ({ page, context }) => {
+test('an unknown link says so in the chosen language and leads home', async ({ page, context }) => {
   await setSession(context, 'teacher');
-  await mockCourse(page);
-  const base = backend + '/courses/' + course.id;
-  for (const url of [backend + '/rooms', base + '/sessions?*', base + '/overrides?*']) {
-    await page.route(url, route => route.fulfill({ json: { data: [] } }));
-  }
-  await page.route(base + '/schedules', route => route.fulfill({ json: { data: [
-    { id: 's1', weekday: 3, startTime: '09:00', endTime: '12:00', roomName: '51103', courseId: course.id },
-  ] } }));
-  await page.goto('/courses/' + course.id + '/schedule');
-  const img = page.getByRole('img', { name: 'ตารางเรียนรายสัปดาห์' });
-  await expect(img).toBeVisible();
-  await expect.poll(() => img.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-  const xml = decodeURIComponent(await img.getAttribute('src') ?? '');
-  for (const text of [course.code, course.name, '51103', '09:00 – 12:00']) expect(xml).toContain(text);
+  await page.goto('/nope');
+  await expect(page.getByRole('heading', { name: 'ไม่พบหน้านี้' })).toBeVisible();
+  await page.getByRole('link', { name: 'กลับหน้าแรก' }).click();
+  await expect(page).toHaveURL(/3210\/$/);
+});
+
+test('the home page shows and downloads one teaching timetable for every course', async ({ page, context }) => {
+  await setSession(context, 'teacher');
+  const courses = [course, { ...course, id: 'course-2', code: 'CS202', name: 'อีกวิชา', section: '002' }];
+  const slot = (id: string, weekday: number, startTime: string, endTime: string, roomName: string) => ({ id, weekday, startTime, endTime, roomName, roomId: 'r', courseId: 'x' });
+  let broken = false;
+  await page.route(`${backend}/**`, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/courses') return route.fulfill({ json: { data: courses } });
+    if (path === '/courses/course-1/schedules') return route.fulfill({ json: { data: [slot('s1', 3, '09:00', '12:00', '51103')] } });
+    if (path === '/courses/course-2/schedules') return broken ? route.fulfill({ status: 500, json: { error: { code: 'X', message: 'x' } } }) : route.fulfill({ json: { data: [slot('s2', 6, '18:00', '21:00', '593')] } });
+    return route.fulfill({ json: { data: [] } });
+  });
+  await page.goto('/');
   const downloading = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'ดาวน์โหลด PNG' }).click();
+  await page.getByRole('button', { name: 'ดาวน์โหลดรูป' }).click();
   const download = await downloading;
-  expect(download.suggestedFilename()).toBe('ClassPing-timetable.png');
-  expect((await readFile(await download.path())).subarray(1, 4).toString()).toBe('PNG');
-  await page.getByRole('button', { name: 'ขยายตาราง' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  expect(download.suggestedFilename()).toBe('ตารางสอน.png');
+  const png = await readFile(await download.path());
+  expect(png.subarray(1, 4).toString()).toBe('PNG');
+  expect(png.readUInt32BE(16)).toBeGreaterThan(3600);
+  // เปิดเต็มจอแล้วเห็นครบทุกวิชาทั้งสัปดาห์โดยไม่ต้องเลื่อน
+  await page.getByRole('button', { name: 'ดูเต็มจอ' }).click();
+  const viewer = page.getByRole('dialog');
+  const box = viewer.getByRole('region');
+  const picture = viewer.getByRole('img');
+  await expect(picture).toBeVisible();
+  const xml = decodeURIComponent(await picture.getAttribute('src') ?? '');
+  for (const text of ['CS101', '51103', '09:00 – 12:00', 'CS202', 'อีกวิชา', '18:00 – 21:00']) expect(xml).toContain(text);
+  const overflow = () => box.evaluate((el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight);
+  expect(await overflow()).toBe(false);
+  await expect(viewer.getByRole('button', { name: 'ย่อรูป' })).toBeDisabled();
+  const small = (await picture.boundingBox())!.width;
+  await viewer.getByRole('button', { name: 'ขยายรูป' }).click();
+  await expect.poll(async () => (await picture.boundingBox())!.width).toBeGreaterThan(small * 1.2);
+  expect(await overflow()).toBe(true);
+  const area = (await box.boundingBox())!;
+  const before = await box.evaluate((el) => el.scrollLeft);
+  await page.mouse.move(area.x + 400, area.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(area.x + 340, area.y + 200);
+  await page.mouse.up();
+  expect(await box.evaluate((el) => el.scrollLeft)).toBe(before + 60);
+  await viewer.getByRole('button', { name: 'พอดีจอ' }).click();
+  await expect.poll(overflow).toBe(false);
+  await expect(viewer.getByRole('button', { name: 'ดาวน์โหลดรูป' })).toBeEnabled();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).not.toBeVisible();
+  // ปิดแบบไหนก็อยู่หน้าเดิม รวมทั้งกดย้อนกลับของเบราว์เซอร์
+  const steps = await page.evaluate(() => window.history.length);
+  for (const close of [
+    () => page.goBack(),
+    () => page.getByRole('dialog').getByRole('button', { name: 'ปิด', exact: true }).dblclick(),
+  ]) {
+    await page.getByRole('button', { name: 'ดูเต็มจอ' }).click();
+    await expect(viewer.getByRole('img')).toBeVisible();
+    await close();
+    await expect(page.getByRole('dialog')).not.toBeVisible();
+    await expect(page).toHaveURL(/3210\/$/);
+  }
+  expect(await page.evaluate(() => window.history.length)).toBe(steps);
+  // วิชาหนึ่งโหลดไม่ได้ ไม่ให้ตารางที่ขาดวิชาไป
+  broken = true;
+  await page.getByRole('button', { name: 'ดูเต็มจอ' }).click();
+  await expect(page.getByText('โหลดตารางไม่สำเร็จ ลองอีกครั้ง')).toBeVisible();
+  await expect(page.getByRole('dialog')).not.toBeVisible();
+  // หน้ารายวิชาไม่มีภาพตารางแยกแล้ว
+  await page.goto('/courses/course-1/schedule');
+  await expect(page.getByText('ทุกวันพุธ')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ดาวน์โหลดรูป' })).toHaveCount(0);
 });
 
 test('the home timetable places classes by hour, gives neighbours different colours and opens the course', async ({ page, context }) => {
@@ -693,7 +745,7 @@ test('the home timetable places classes by hour, gives neighbours different colo
   const now = page.getByRole('link', { name: /CS101.*10:00–12:00/ });
   const later = page.getByRole('link', { name: /CS202.*13:00–16:00/ });
   // ไม่มีปุ่มเลือกวันหรือเลือกคาบ
-  await expect(page.locator('main').getByRole('button')).toHaveCount(0);
+  await expect(page.locator('main').getByRole('button')).toHaveText(['ดูเต็มจอ', 'ดาวน์โหลดรูป']);
   await expect(now).toHaveAttribute('data-state', 'live');
   await expect(block(/09:00–12:00/)).toHaveAttribute('data-state', 'cancelled');
   await expect(page.getByRole('heading', { name: 'เสาร์', exact: true })).toBeVisible();
@@ -784,6 +836,24 @@ test('admin browses building floors and searches for lettered rooms', async ({ p
   await page.getByRole('searchbox').fill('213a');
   await expect(page.getByText('ลำดับ 3A')).toBeVisible();
   await expect(page.getByText('3102', { exact: true })).toHaveCount(0);
+});
+
+test('English shows the academic year like its other dates and Chinese dates fit a phone', async ({ page, context }) => {
+  await setSession(context, 'admin');
+  const cookie = (value: string) => context.addCookies([{ name: 'classping-lang', value, domain: '127.0.0.1', path: '/' }]);
+  await page.route(`${backend}/admin/**`, (route) => route.fulfill({ json: { data: [] } }));
+  await cookie('en');
+  await page.goto('/admin/users');
+  await expect(page.getByLabel('Academic year').locator('option:checked')).toHaveText('Academic year 2026');
+  await cookie('zh');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/admin/video-views');
+  const fields = page.locator('.cp-field');
+  await expect(fields).toHaveCount(2);
+  for (const field of await fields.all()) {
+    const gap = await field.evaluate((el) => el.parentElement!.querySelector(':scope > svg')!.getBoundingClientRect().left - el.querySelector('span')!.getBoundingClientRect().right);
+    expect(gap).toBeGreaterThan(0);
+  }
 });
 
 test('admin filters academic year and staff groups', async ({ page, context }) => {

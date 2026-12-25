@@ -38,7 +38,7 @@ export function RuleFields<T extends RulesForm>({ form, onChange }: { form: T; o
       <div className="grid gap-3">
         <label className="flex items-center gap-2.5">
           <input type="checkbox" checked={form.absentAtEnd} onChange={(event) => onChange({ ...form, absentAtEnd: event.target.checked })} />
-          {t("ขาดเมื่อหมดคาบ")}
+          <span className="inline-block first-letter:uppercase">{t("ขาดเมื่อหมดคาบ")}</span>
         </label>
         {!form.absentAtEnd && (
           <label className={ui.fieldLabel}>

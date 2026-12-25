@@ -107,7 +107,7 @@ export default function AdminUsersPage() {
             <div className="flex flex-wrap gap-2.5 max-sm:w-full">
               <SearchInput label={t("ค้นชื่อ อีเมล หรือรหัส")} disabled={!users} value={query} onChange={setQuery} />
               <Select aria-label={t("ปีการศึกษา")} disabled={!users} className="max-sm:w-full" value={academicYear} onChange={(event) => setSelectedYear(Number(event.target.value))}>
-                {[currentYear + 1, currentYear, currentYear - 1, currentYear - 2].map((year) => <option key={year} value={year}>{t(`ปีการศึกษา ${year}`)}</option>)}
+                {[currentYear + 1, currentYear, currentYear - 1, currentYear - 2].map((year) => <option key={year} value={year}>{t(`ปีการศึกษา ${lang === "th" ? year : year - 543}`)}</option>)}
               </Select>
             </div>
           )}

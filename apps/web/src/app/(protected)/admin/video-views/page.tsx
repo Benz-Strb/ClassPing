@@ -46,7 +46,7 @@ export default function AdminVideoViewsPage() {
     <>
       <header className={ui.pageHeader}><h1>{t("ประวัติการดูกล้อง")}</h1></header>
       <section className={ui.surface} aria-label={t("รายการดูกล้อง")}>
-        <div className="mb-3 grid grid-cols-2 gap-3.5 sm:max-w-md">
+        <div className="mb-3 grid gap-3.5 min-[440px]:grid-cols-2 sm:max-w-md">
           <label className={ui.fieldLabel}>{t("ตั้งแต่")}<DateInput value={from} max={to} onChange={(event) => change(setFrom, event.target.value)} /></label>
           <label className={ui.fieldLabel}>{t("ถึง")}<DateInput value={to} min={from} max={today} onChange={(event) => change(setTo, event.target.value)} /></label>
         </div>

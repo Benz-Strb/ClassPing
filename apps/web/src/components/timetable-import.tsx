@@ -21,13 +21,12 @@ interface Row {
 interface Result { index: number; status: string; message: string }
 const blank = (): Row => ({ courseCode: '', courseName: '', section: '', teacherName: '', weekday: null, startTime: '', endTime: '', roomName: '' });
 
-// into = นำเข้าเฉพาะวิชานี้ ไม่ใส่ = เลือกวิชาหรือสร้างวิชาจากไฟล์
-export function TimetableImport({ courses = [], into, label = "อัปโหลดตารางเรียน", onImported, onBusyChange }: { onBusyChange?: (busy: boolean) => void; courses?: Course[]; into?: Course; label?: string; onImported?: () => void }) {
+// ไม่เลือกวิชาจะสร้างวิชาตามที่อยู่ในไฟล์
+export function TimetableImport({ courses, onImported }: { courses: Course[]; onImported: () => void }) {
   const t = useT();
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [picked, setPicked] = useState('');
-  const courseId = into?.id ?? picked;
+  const [courseId, setCourseId] = useState('');
   const [rooms, setRooms] = useState<Room[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
   const [file, setFile] = useState<File | null>(null);
@@ -37,7 +36,6 @@ export function TimetableImport({ courses = [], into, label = "อัปโห�
   const [busy, setBusy] = useState<'read' | 'save' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const saved = results.length > 0 && results.every(result => result.status !== 'failed');
-  useEffect(() => { onBusyChange?.(!!busy); }, [busy, onBusyChange]);
   useEffect(() => {
     if (!open) return;
     let active = true;
@@ -73,23 +71,23 @@ export function TimetableImport({ courses = [], into, label = "อัปโห�
     try {
       const response = await apiFetch<{ results: Result[] }>(`${endpoint}/import`, { method: 'POST', body: JSON.stringify({ rows }) });
       setResults(response.results);
-      onImported?.();
+      onImported();
     } catch (cause) { setError(await handleApiError(cause, router)); }
     finally { setBusy(null); }
   }
   return (
     <>
-      <button type="button" className={ui.btnSecondary} onClick={() => setOpen(true)}>{t(label)}</button>
-      <Dialog wide open={open} title={t(label)} onClose={close}>
+      <button type="button" className={ui.btnSecondary} onClick={() => setOpen(true)}>{t("อัปโหลดตารางเรียน")}</button>
+      <Dialog wide open={open} title={t("อัปโหลดตารางเรียน")} onClose={close}>
         <div className="grid min-w-0 gap-5">
-          {courses.length > 0 && !into && (
+          {courses.length > 0 && (
             <label className={ui.fieldLabel}>
               {t("นำเข้าไปที่")}
-              <Select value={picked} disabled={!!busy} onChange={event => { setPicked(event.target.value); clear(); }}>
+              <Select value={courseId} disabled={!!busy} onChange={event => { setCourseId(event.target.value); clear(); }}>
                 <option value="">{t("ใช้รหัสวิชาและกลุ่มในไฟล์")}</option>
                 {courses.map(course => <option key={course.id} value={course.id}>{t(courseLabel(course))} {course.name}</option>)}
               </Select>
-              {!picked && <span className="text-sm font-normal text-cp-muted">{t("วิชาที่ยังไม่มีจะสร้างให้ วิชาที่มีแล้วจะเพิ่มเฉพาะคาบใหม่")}</span>}
+              {!courseId && <span className="text-sm font-normal text-cp-muted">{t("วิชาที่ยังไม่มีจะสร้างให้ วิชาที่มีแล้วจะเพิ่มเฉพาะคาบใหม่")}</span>}
             </label>
           )}
           <FileInput key={courseId} aria-label={t("ไฟล์ตารางเรียน")} fileName={file?.name} hint={t("PDF, JPG หรือ PNG ไม่เกิน 10 MB")} accept="application/pdf,image/jpeg,image/png" disabled={!!busy} onChange={event => {
@@ -133,7 +131,7 @@ export function TimetableImport({ courses = [], into, label = "อัปโห�
           <div className="flex flex-wrap justify-between gap-2.5">
             <button type="button" disabled={!!busy || rows.length >= 100} className={ui.btnSecondary} onClick={() => { setRows(value => [...value, blank()]); setResults([]); }}>{t("เพิ่มแถว")}</button>
             <div className="flex flex-wrap gap-2.5">
-              {results.length > 0 && !into && <Link className={ui.btnSecondary} href="/courses" onClick={close}>{t("ดูรายวิชาของฉัน")}</Link>}
+              {results.length > 0 && <Link className={ui.btnSecondary} href="/courses" onClick={close}>{t("ดูรายวิชาของฉัน")}</Link>}
               <button type="button" disabled={!!busy || !rows.length || saved} className={ui.btnPrimary} onClick={() => void save()}>{t(courseId ? "ยืนยันและบันทึกตาราง" : "ยืนยันสร้างวิชาและบันทึกคาบ")}</button>
             </div>
           </div>

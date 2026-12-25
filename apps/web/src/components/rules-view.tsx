@@ -73,7 +73,7 @@ function RulesSkeleton() {
         </div>
         <div className={ui.fieldLabel}>{t("สายหลัง (นาที)")}{box}</div>
         <div className="grid gap-3">
-          <div className="flex items-center gap-2.5"><input type="checkbox" disabled />{t("ขาดเมื่อหมดคาบ")}</div>
+          <div className="flex items-center gap-2.5"><input type="checkbox" disabled /><span className="inline-block first-letter:uppercase">{t("ขาดเมื่อหมดคาบ")}</span></div>
           <div className={ui.fieldLabel}>{t("ขาดหลัง (นาที)")}{box}</div>
         </div>
         <div className={ui.fieldLabel}>{t("นอกห้องเกิน (นาที)")}{box}<span className="text-sm font-normal text-cp-muted">{t("เกินนี้ขึ้นว่า “หาย”")}</span></div>

@@ -19,6 +19,7 @@ import { Icon } from "./icon";
 import { LEAVE_PENDING } from "./main-navigation";
 import { FaceReview, reviewItems } from "./review-card";
 import { useAttendance, useRegisteredFaces } from "./use-attendance";
+import { TeachingTable } from "./teaching-table";
 import { WeekGrid } from "./week-grid";
 import { ArrivalSkeleton, ListSkeleton, Skeleton, TextBone } from "./skeleton";
 import { useT } from "@/lib/i18n";
@@ -129,7 +130,10 @@ export function TeacherHome() {
   return (
     <main aria-label={t("วันนี้")}>
       <header className="cp-band grid gap-3">
-        <h1><time dateTime={today}>{t(formatLongDay(today))}</time></h1>
+        <div className="flex min-h-10 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <h1><time dateTime={today}>{t(formatLongDay(today))}</time></h1>
+          {courses.data && courses.data.length > 0 && <TeachingTable courses={courses.data} />}
+        </div>
         {courses.error && <LoadState {...courses} />}
         {!courses.data && courses.error ? null : !ready ? (
           <Skeleton label={t("กำลังโหลดตาราง...")}><WeekGrid loading items={[]} monday={monday} today={today} now={now} /></Skeleton>

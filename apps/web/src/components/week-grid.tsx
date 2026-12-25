@@ -14,7 +14,7 @@ const HOUR = 3600_000;
 const WAITING = [[9, 12], [13, 16], [9, 12], [13, 16], [10, 12]];
 const clock = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
 
-// ตารางสอนสัปดาห์นี้ หน้าตาเดียวกับภาพตารางเรียนรายสัปดาห์ จอแคบเรียงเป็นรายการของแต่ละวัน
+// ตารางสอนสัปดาห์นี้ หน้าตาเดียวกับรูปที่ดาวน์โหลด จอแคบเรียงเป็นรายการของแต่ละวัน
 export function WeekGrid({ items, monday, today, now, loading = false }: {
   items: WeekItem[];
   monday: string;
