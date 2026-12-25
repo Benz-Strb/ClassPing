@@ -5,6 +5,36 @@ const joined = { id: 'g1', code: 'ge 101', name: 'ภาษาอังกฤษ
 const joinedStudies = { from: '2026-12-20', to: '2026-12-30', courses: [...courses, joined], sessions };
 const joinedReport = { 'GET /me/reports/attendance/g1': { student: { counts: { present: 0, late: 0, absent: 0, leave: 0, pending: 0, total: 0 }, attendanceRate: 0, sessions: [] } } };
 
+test.describe('เตรียมข้อมูลตอนเข้าแอป', () => {
+  const PATHS = ['/me/studies', '/me/timetable', '/me/reports/attendance', '/leave-requests/sessions', '/leave-requests/mine'];
+
+  test('โหลดทุกแท็บรอไว้ครั้งเดียว เน็ตหลุดแล้วเปิดแท็บไหนก็ยังมีข้อมูล', async ({ page }) => {
+    const asked: string[] = [];
+    page.on('request', request => { if (request.method() === 'GET' && request.url().includes(':3213')) asked.push(new URL(request.url()).pathname.replace(/^\/api/, '')); });
+    const api = await start(page, { api: replies({ 'GET /leave-requests/mine': [leaveRequest('l1', 'pending')] }) });
+    await expect.poll(() => PATHS.filter(path => !asked.includes(path))).toEqual([]);
+    await expect(page.getByText('รายวิชาทั้งหมด')).toBeAttached();
+    expect(PATHS.map(path => asked.filter(item => item === path).length)).toEqual(PATHS.map(() => 1));
+    // รายละเอียดวิชายังไม่โหลดจนกว่าจะเปิด
+    expect(asked.filter(path => path.startsWith('/me/reports/attendance/'))).toEqual([]);
+    for (const path of PATHS) api[`GET ${path}`] = offline;
+    await tab(page, 'การลา').click();
+    await expect(text(page, 'รอตรวจ')).toBeVisible();
+    await tab(page, 'รายวิชา').click();
+    await expect(button(page, /CE360/)).toBeVisible();
+    await expect(page.getByRole('alert').filter({ visible: true })).toHaveCount(0);
+  });
+
+  test('เตรียมหน้าหนึ่งไม่ได้ หน้าอื่นยังพร้อม และหน้านั้นโหลดเองตอนเปิด', async ({ page }) => {
+    const api = await start(page, { api: replies({ 'GET /leave-requests/mine': fail(503, 'DB_UNAVAILABLE', 'x') }) });
+    await expect(page.getByText('รายวิชาทั้งหมด')).toBeAttached();
+    await expect(button(page, /คาบถัดไป/)).toBeVisible();
+    api['GET /leave-requests/mine'] = [leaveRequest('l1', 'pending')];
+    await tab(page, 'การลา').click();
+    await expect(text(page, 'รอตรวจ')).toBeVisible();
+  });
+});
+
 test.describe('ตารางเรียน', () => {
   test('เห็นคาบถัดไป กดดูวิชา แล้วย้อนกลับมาที่เดิม', async ({ page }) => {
     await start(page);
@@ -804,6 +834,8 @@ test.describe('เข้าและออกจากระบบ', () => {
     const api = await start(page);
     await expect(button(page, /คาบถัดไป/)).toBeVisible();
     api['GET /leave-requests/mine'] = fail(401, 'UNAUTHORIZED', 'กรุณาเข้าสู่ระบบใหม่');
+    // ข้อมูลที่เตรียมไว้ตอนเข้าแอปเก่าแล้ว เปิดหน้าต้องถามใหม่
+    await page.clock.fastForward('00:31');
     await tab(page, 'การลา').click();
     await expect(text(page, 'กรุณาเข้าสู่ระบบใหม่')).toBeVisible();
     await expect(button(page, 'เข้าสู่ระบบด้วย Google')).toBeVisible();

@@ -1,5 +1,5 @@
 import { layout, themed } from '../ui/theme';
-import { useEffect, useRef, useState } from 'react';
+import { startTransition, useEffect, useRef, useState } from 'react';
 import { Animated, AppState, BackHandler, Keyboard, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Pressable, Text } from '../ui/primitives';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -18,6 +18,7 @@ import { Covered, Scene, SceneDragContext, useDirection } from '../ui/motion';
 import { useBackSwipe, useTabSwipe } from '../ui/swipe';
 import { close, courseAt, goBack, goTo, open, replaceCourse, startAt, type CourseRef, type Opened, type Place, type Tab } from '../lib/places';
 import { useT } from '../lib/preferences';
+import { prepareTabs } from '../lib/prepare';
 
 // เงาขอบซ้ายของหน้าที่เลื่อนตามนิ้ว ปกติอยู่นอกจอ
 const EDGE_SHADE = 18;
@@ -56,6 +57,14 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
   // หน้าที่เปิดซ้อนอยู่ลึกกว่าแท็บของมันครึ่งขั้น เปิดเลื่อนจากขวา กลับเลื่อนจากซ้าย
   const from = useDirection(TABS.findIndex(({ key }) => key === tab) + (opened[tab] ? 0.5 : 0));
   const [visited, setVisited] = useState<Set<Tab>>(() => new Set([startTab]));
+  // เข้าแอปมาแล้วเตรียมทุกแท็บไว้ครั้งเดียว หน้าข้างในค่อยโหลดตอนเปิด
+  useEffect(() => {
+    let left = false;
+    void prepareTabs().then(() => {
+      if (!left) startTransition(() => setVisited(new Set(TABS.map(({ key }) => key))));
+    });
+    return () => { left = true; };
+  }, []);
   const { width, height } = useWindowDimensions();
   const { top, bottom } = useSafeAreaInsets();
   const wide = width >= layout.tablet || width >= 600 && width > height;

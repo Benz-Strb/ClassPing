@@ -20,6 +20,9 @@ import { useT } from '../lib/preferences';
 // วิชาน้อยกว่านี้มองเห็นครบอยู่แล้ว ไม่ต้องมีช่องค้นหา
 const SEARCH_FROM = 9;
 
+interface SavedRows { rows: TimetableEntry[]; expiresAt: string }
+const validRows = (saved: SavedRows | null | undefined) => saved && Date.parse(saved.expiresAt) > Date.now() ? saved.rows : [];
+
 export function CoursesScreen({ active, refreshTick, opened, onOpen, onBack, onReplace, onOpenAccount, onEnrollmentChanged }: {
   active: boolean;
   refreshTick: number;
@@ -33,8 +36,8 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onBack, onR
   const t = useT();
   const styles = useStyles();
   const { colors } = useTheme();
-  const [uploadedRows, setUploadedRows] = useState<TimetableEntry[]>([]);
-  const [uploadedLoading, setUploadedLoading] = useState(true);
+  const [uploadedRows, setUploadedRows] = useState(() => validRows(recall<SavedRows | null>('/me/timetable')));
+  const [uploadedLoading, setUploadedLoading] = useState(() => recall('/me/timetable') === undefined);
   const [uploadError, setUploadError] = useState(false);
   const [data, setData] = useState<StudentStudies | null>(() => recall<StudentStudies>('/me/studies') ?? null);
   const [error, setError] = useState<string | null>(null);
@@ -52,8 +55,8 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onBack, onR
     let current = true;
     setUploadError(false);
     setUploadedLoading(recall('/me/timetable') === undefined);
-    apiGet<{ rows: TimetableEntry[]; expiresAt: string } | null>('/me/timetable')
-      .then(value => { if (current) { const valid = value && Date.parse(value.expiresAt) > Date.now(); setUploadedRows(valid ? value.rows : []); } })
+    apiGet<SavedRows | null>('/me/timetable')
+      .then(value => { if (current) setUploadedRows(validRows(value)); })
       .catch(() => { if (current) setUploadError(true); })
       .finally(() => { if (current) setUploadedLoading(false); });
     return () => { current = false; };

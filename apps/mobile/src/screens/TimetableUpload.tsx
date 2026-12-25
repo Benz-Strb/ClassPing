@@ -14,7 +14,7 @@ import { themed, useTheme } from '../ui/theme';
 import { formatBuddhistDate } from '../lib/attendance';
 import { roomLabel } from '../lib/timetable-grid';
 import { courseKey } from '../lib/uploaded-courses';
-import { ApiError, apiFetch } from '../lib/api';
+import { ApiError, apiFetch, apiGet } from '../lib/api';
 import { prepareDocument } from '../lib/face';
 import { recall } from '../lib/memory';
 import { useT } from '../lib/preferences';
@@ -40,6 +40,8 @@ const FIELD_ROWS = [
   [['teacherName', 'อาจารย์ผู้สอน', 'ชื่อและนามสกุล']],
 ] as const;
 
+// ตารางที่โหลดไว้แล้วใช้ต่อได้เลย มีการแก้ข้อมูลเมื่อไรจะโหลดใหม่เอง
+const KEEP_MS = 30 * 60_000;
 const LOADING = 'กำลังโหลดตารางที่บันทึก…';
 
 // working เป็นจริงระหว่างอ่าน บันทึก หรือลบ หน้านี้จะยังไม่ถูกล้างตอนออก
@@ -77,7 +79,7 @@ export function TimetableUpload({ onImported, working }: { onImported: () => voi
   const load = useCallback(async () => {
     setBusy(LOADING); setError(null); setLoadFailed(false);
     try {
-      const value = await apiFetch<SavedTimetable | null>('/me/timetable');
+      const value = await apiGet<SavedTimetable | null>('/me/timetable', KEEP_MS);
       if (mounted.current && value) showSaved(value);
     } catch (cause) {
       if (!mounted.current) return;
