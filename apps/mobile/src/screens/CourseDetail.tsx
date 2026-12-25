@@ -12,6 +12,7 @@ import { Band } from '../ui/Band';
 import { Arrived, Reveal, useWaited } from '../ui/motion';
 import { Pressable, ScrollView, Text } from '../ui/primitives';
 import { Skeleton, TextBone } from '../ui/Skeleton';
+import { StackedPage } from '../ui/StackedPage';
 import { themed, useTheme } from '../ui/theme';
 import { AttendanceCourseSection } from './AttendanceCourseSection';
 
@@ -20,10 +21,11 @@ interface SavedRows { rows: TimetableEntry[]; expiresAt: string; ownershipProof:
 const weekdays = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
 
 // รายละเอียดวิชาเดียว เปิดซ้อนได้จากทั้งแท็บตารางเรียนและรายวิชา
-export function CourseDetail({ course: ref, active, refreshTick, onReplace, onEnrollmentChanged }: {
+export function CourseDetail({ course: ref, active, onBack, refreshTick, onReplace, onEnrollmentChanged }: {
   course: CourseRef;
   active: boolean;
   refreshTick: number;
+  onBack: () => void;
   onReplace: (course: CourseRef) => void;
   onEnrollmentChanged: () => void;
 }) {
@@ -92,9 +94,9 @@ export function CourseDetail({ course: ref, active, refreshTick, onReplace, onEn
 
   const retry = () => { expireResponses(); setReload(value => value + 1); };
 
-  return <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => { setPulling(true); retry(); }} tintColor={colors.action} />}>
-    <Band>{loading && <Skeleton label={t("กำลังโหลดรายวิชา")} tone="band"><TextBone like={styles.title} width="64%" /><TextBone like={styles.onBand} width="36%" /></Skeleton>}{heading && <View><Text accessibilityRole="header" style={styles.title}>{heading.name || t('ยังไม่ระบุชื่อวิชา')}</Text>
-        <Text style={styles.onBand}>{uploaded ? `${uploaded.code} · ${t(`กลุ่ม ${uploaded.section || t('ยังไม่ระบุ')} · จากตารางที่อัปโหลด`)}` : `${heading.code}${t(heading.section ? ` · กลุ่ม ${heading.section}` : '')}`}</Text></View>}</Band>
+  const group = uploaded ? `${uploaded.code} · ${t(`กลุ่ม ${uploaded.section || t('ยังไม่ระบุ')} · จากตารางที่อัปโหลด`)}` : heading && `${heading.code}${t(heading.section ? ` · กลุ่ม ${heading.section}` : '')}`;
+  return <StackedPage onBack={onBack} title={heading ? heading.name || t('ยังไม่ระบุชื่อวิชา') : loading && <Skeleton label={t("กำลังโหลดรายวิชา")} tone="band"><TextBone like={styles.headerBone} width={140} /></Skeleton>} detail={group}><ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => { setPulling(true); retry(); }} tintColor={colors.action} />}>
+    <Band />
     {error && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text><Pressable style={styles.retry} onPress={retry}><Text style={styles.link}>{t("ลองใหม่")}</Text></Pressable></View>}
     {missing && !error && <Text style={styles.empty}>{t("ไม่พบรายวิชา")}</Text>}
     {/* รู้รหัสวิชาอยู่แล้ว โหลดผลเข้าเรียนไปพร้อมกันได้ ไม่ต้องรอชื่อวิชา */}
@@ -133,14 +135,13 @@ export function CourseDetail({ course: ref, active, refreshTick, onReplace, onEn
         {connectError && <Text accessibilityRole="alert" style={styles.error}>{t(connectError)}</Text>}
       </View>
     </Reveal></Arrived>}
-  </ScrollView>;
+  </ScrollView></StackedPage>;
 }
 
 const useStyles = themed(({ colors, typography, cardSurface, workspace }) => StyleSheet.create({
-  content: { flexGrow: 1, paddingTop: 18, paddingBottom: 24, gap: 16, width: '100%', maxWidth: 800, alignSelf: 'center' },
-  title: { ...typography.pageTitle },
+  content: { flexGrow: 1, paddingBottom: 24, gap: 16, width: '100%', maxWidth: 800, alignSelf: 'center' },
+  headerBone: { fontSize: 18, lineHeight: 26 },
   heading: { fontSize: 18, lineHeight: 28, fontWeight: '600', color: colors.ink, marginTop: 8 },
-  onBand: { fontSize: 14, lineHeight: 22, color: workspace.onBand },
   muted: { fontSize: 14, lineHeight: 22, color: colors.muted },
   rows: { gap: 16 },
   panelTitle: { fontSize: 18, lineHeight: 28, fontWeight: '600', color: colors.ink },

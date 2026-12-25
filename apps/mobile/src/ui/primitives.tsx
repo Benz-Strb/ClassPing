@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { isLoaded } from 'expo-font';
 import { TOP, trackScroll, type BarScroll } from '../lib/scroll-hide';
-import { useBars } from './Bars';
+import { BACK_ROW, useBars } from './Bars';
 import { MOTION, prefersStill, SETTLE, useReducedMotion, useShown } from './motion';
 import { layout, pageGutter, themed, useTheme } from './theme';
 
@@ -74,19 +74,26 @@ export const TextInput = forwardRef<ComponentRef<typeof NativeTextInput>, TextIn
     onBlur={event => { setFocused(false); onBlur?.(event); }} {...props} placeholderTextColor={placeholderTextColor ?? colors.muted} selectionColor={colors.action} style={[styles.input, style, focused && styles.focused, fontStyle(style)]} />;
 });
 
-// เลื่อนหน้าแล้วให้หัวกับเมนูล่างขยับตาม
+// เลื่อนหน้าแล้วให้เมนูล่างขยับตาม
 function useBarScroll(bars: ReturnType<typeof useBars>) {
   const place = useRef<BarScroll>(TOP);
   const size = useRef({ content: 0, view: 0 });
   const dragging = useRef(false);
-  const motion = bars?.motion;
-  // หน้าที่เพิ่งเปิดเริ่มแบบเห็นหัวกับเมนูเสมอ
+  const motion = bars?.fixed ? undefined : bars?.motion;
+  // หน้าที่เพิ่งเปิดเริ่มแบบเห็นครบเสมอ
   useEffect(() => { motion?.show(); }, [motion]);
   if (!bars) return undefined;
-  const settle = () => { if (!dragging.current) bars.motion.settle(place.current, bars.top); };
-  return {
+  const insets = {
     scrollEventThrottle: 16,
+    automaticallyAdjustsScrollIndicatorInsets: false,
     scrollIndicatorInsets: { top: bars.top, bottom: bars.bottom },
+  };
+  if (bars.fixed) return insets;
+  const near = BACK_ROW;
+  const travel = near + bars.bottom;
+  const settle = () => { if (!dragging.current) bars.motion.settle(place.current, near); };
+  return {
+    ...insets,
     onScroll: ({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }: NativeSyntheticEvent<NativeScrollEvent>) => {
       if (!layoutMeasurement.height) return;
       size.current = { content: contentSize.height, view: layoutMeasurement.height };
@@ -94,15 +101,15 @@ function useBarScroll(bars: ReturnType<typeof useBars>) {
       const last = place.current;
       place.current = trackScroll(last, contentOffset.y, Math.max(0, max));
       // หน้าที่เลื่อนได้นิดเดียวไม่ต้องซ่อน
-      if (max <= bars.top + bars.bottom) { bars.motion.show(); return; }
-      bars.motion.follow(place.current.y - last.y, bars.top + bars.bottom);
+      if (max <= travel) { bars.motion.show(); return; }
+      bars.motion.follow(place.current.y - last.y, travel);
       settle();
     },
     onScrollBeginDrag: () => { dragging.current = true; bars.motion.hold(); },
     onScrollEndDrag: () => { dragging.current = false; settle(); },
     // เนื้อหาสั้นลง เช่นหลังกรองรายการ หน้าอาจเลื่อนไม่ได้แล้ว แท็บที่ซ่อนอยู่สูง 0 ไม่นับ
     onContentSizeChange: (_width: number, height: number) => {
-      if (height > 0 && size.current.view && height - size.current.view <= bars.top + bars.bottom) bars.motion.show();
+      if (height > 0 && size.current.view && height - size.current.view <= travel) bars.motion.show();
     },
   };
 }

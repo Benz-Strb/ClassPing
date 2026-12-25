@@ -1,20 +1,20 @@
 import { StyleSheet } from 'react-native';
 import { useT } from '../lib/preferences';
 import { Band } from '../ui/Band';
-import { ScrollView, Text } from '../ui/primitives';
+import { ScrollView } from '../ui/primitives';
+import { StackedPage } from '../ui/StackedPage';
 import { themed } from '../ui/theme';
 import { TimetableUpload } from './TimetableUpload';
 
-export function UploadScreen({ onImported }: { onImported: () => void }) {
+export function UploadScreen({ onBack, onImported }: { onBack: () => void; onImported: () => void }) {
   const t = useT();
   const styles = useStyles();
-  return <ScrollView contentContainerStyle={styles.content}>
-    <Band><Text accessibilityRole="header" style={styles.title}>{t('จัดการตารางเรียน')}</Text></Band>
+  return <StackedPage title={t('จัดการตารางเรียน')} onBack={onBack}><ScrollView contentContainerStyle={styles.content}>
+    <Band />
     <TimetableUpload onImported={onImported} />
-  </ScrollView>;
+  </ScrollView></StackedPage>;
 }
 
-const useStyles = themed(({ typography }) => StyleSheet.create({
-  content: { paddingTop: 18, paddingBottom: 32, gap: 16, maxWidth: 800 },
-  title: { ...typography.pageTitle },
+const useStyles = themed(() => StyleSheet.create({
+  content: { paddingBottom: 32, gap: 16, maxWidth: 800 },
 }));

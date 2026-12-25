@@ -58,7 +58,7 @@ export default function App() {
       {!fontsLoaded && !fontError || session === undefined || !ready ? (
         <ActivityIndicator color={colors.action} style={styles.root} />
       ) : session ? (
-        <AuthEntrance key={session.user.id}>{onReady => <SafeAreaView edges={['top', 'left', 'right']} style={styles.authenticatedScreen}><MeScreen onReady={onReady} /></SafeAreaView>}</AuthEntrance>
+        <AuthEntrance key={session.user.id}>{onReady => <SafeAreaView edges={['left', 'right']} style={styles.authenticatedScreen}><MeScreen onReady={onReady} /></SafeAreaView>}</AuthEntrance>
       ) : (
         <LoginScreen key={loginError ?? ''} error={loginError} />
       )}

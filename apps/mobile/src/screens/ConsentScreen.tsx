@@ -3,8 +3,10 @@ import { AppIcon } from '../ui/AppIcon';
 import { themed, useTheme } from '../ui/theme';
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Page } from '../ui/motion';
 import { Pressable, ScrollView, Text } from '../ui/primitives';
+import { TopBlur } from '../ui/TopBlur';
 import { apiFetch } from '../lib/api';
 import type { Me } from '../lib/types';
 import { useT } from '../lib/preferences';
@@ -34,7 +36,8 @@ interface Props {
 export function ConsentScreen({ onAccepted, onContinueWithout, onSignOut }: Props) {
   const t = useT();
   const styles = useStyles();
-  const { colors } = useTheme();
+  const { colors, workspace } = useTheme();
+  const { top } = useSafeAreaInsets();
   const [declined, setDeclined] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,7 +55,7 @@ export function ConsentScreen({ onAccepted, onContinueWithout, onSignOut }: Prop
 
   if (declined) {
     return (
-      <Page key="declined" from={1}><ScrollView style={styles.page} contentContainerStyle={styles.center}>
+      <Page key="declined" from={1}><ScrollView style={styles.page} contentContainerStyle={[styles.center, { paddingTop: top + 24 }]}>
         <View style={styles.heroIcon}><AppIcon name="shield" size={32} /></View>
         <Text accessibilityRole="header" style={styles.title}>{t("เลือกใช้งานได้ตามสะดวก")}</Text>
         <Text style={styles.body}>
@@ -67,7 +70,7 @@ export function ConsentScreen({ onAccepted, onContinueWithout, onSignOut }: Prop
         <Pressable style={styles.link} onPress={onSignOut}>
           <Text style={styles.linkText}>{t("ออกจากระบบ")}</Text>
         </Pressable>
-      </ScrollView></Page>
+      </ScrollView><TopBlur height={top} tint={workspace.background} /></Page>
     );
   }
 

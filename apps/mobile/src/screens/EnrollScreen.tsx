@@ -3,6 +3,8 @@ import { AppIcon } from '../ui/AppIcon';
 import { themed, useTheme, themes } from '../ui/theme';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Linking, ScrollView as NativeScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable, Text } from '../ui/primitives';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -74,6 +76,7 @@ export function EnrollScreen({
   const t = useT();
   const styles = useStyles();
   const { colors, workspace } = useTheme();
+  const { top } = useSafeAreaInsets();
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
   const window = useWindowDimensions();
@@ -225,13 +228,14 @@ export function EnrollScreen({
   const landscape = width > height;
   const hole = Math.max(96, Math.min(width * (landscape ? 0.4 : 0.7), height * (landscape ? 0.6 : 0.35), 320));
   const cx = landscape ? width * 0.28 : width / 2;
-  const cy = landscape ? height / 2 : Math.max(headerHeight + 56 + hole / 2, height * 0.36);
+  const cy = landscape ? height / 2 : Math.max(top + headerHeight + 56 + hole / 2, height * 0.36);
   const edge = Math.max(width, height);
   const ring = hole + 80;
   const r = hole / 2 + 12;
 
   return (
     <View style={styles.root} onLayout={event => setBounds({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })}>
+      <StatusBar style="light" />
       <CameraView
         ref={camera}
         style={StyleSheet.absoluteFill}
@@ -282,9 +286,9 @@ export function EnrollScreen({
         </Svg>
       </View>
 
-      {!landscape && <View style={styles.header} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>{progress}</View>}
+      {!landscape && <View style={[styles.header, { top: top + 10 }]} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>{progress}</View>}
       <NativeScrollView
-        style={[styles.bottom, landscape ? { top: 8, left: width * 0.56 } : { top: cy + ring / 2 + 6 }]}
+        style={[styles.bottom, landscape ? { top: top + 8, left: width * 0.56 } : { top: cy + ring / 2 + 6 }]}
         contentContainerStyle={styles.captureActions}
       >
         {landscape && progress}
@@ -333,7 +337,7 @@ export function EnrollScreen({
 const useStyles = themed(({ workspace, typography, colors }) => StyleSheet.create({
   root: { flex: 1, backgroundColor: workspace.camera },
   clip: { overflow: 'hidden' },
-  header: { position: 'absolute', top: 10, left: 12, right: 12 },
+  header: { position: 'absolute', left: 12, right: 12 },
   top: { alignItems: 'center', gap: 4 },
   title: { color: colors.onAction, fontSize: 24, lineHeight: 34, fontWeight: '600', textAlign: 'center' },
   progressText: { color: '#D5E6F7', fontSize: 14, lineHeight: 22, paddingHorizontal: 14, paddingVertical: 3, borderRadius: 18, backgroundColor: '#243E58' },

@@ -1,8 +1,10 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Platform } from 'react-native';
 import { followScroll, isFling, restingPlace, type BarScroll } from '../lib/scroll-hide';
 import { GLIDE, useReducedMotion } from './motion';
 
+// ความสูงของหัวหน้าซ้อน และระยะบนสุดของทุกหน้าที่เมนูล่างยังไม่ซ่อน
+export const BACK_ROW = 52;
 // เวลาที่แถบไหลเองจนสุดระยะ
 const GLIDE_MS = 420;
 // ไม่มีการเลื่อนนานเท่านี้ถือว่าหน้าหยุดแล้ว
@@ -16,10 +18,19 @@ function createBars() {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let reading = false;
   let still = false;
+  // รู้ตั้งแต่เริ่มไหล เมนูที่กำลังซ่อนกดไม่ได้ กำลังกลับมากดได้เลย
+  let hidden = false;
+  const watchers = new Set<() => void>();
+  const hide = (next: boolean) => {
+    if (hidden === next) return;
+    hidden = next;
+    watchers.forEach(watcher => watcher());
+  };
   away.addListener(({ value }) => { shown = value; });
 
   const glide = (to: 0 | 1) => {
     clearTimeout(timer);
+    hide(to === 1);
     if (heading === to || (heading === null && shown === to)) return;
     if (still) { away.setValue(to); shown = to; return; }
     heading = to;
@@ -30,6 +41,11 @@ function createBars() {
   return {
     away,
     show,
+    hidden: () => hidden,
+    watch(watcher: () => void) {
+      watchers.add(watcher);
+      return () => { watchers.delete(watcher); };
+    },
     follow(moved: number, travel: number) {
       if (reading || still || !moved) return;
       const now = Date.now();
@@ -44,6 +60,7 @@ function createBars() {
       if (heading !== null) { away.stopAnimation(); heading = null; }
       shown = next;
       away.setValue(next);
+      hide(next > 0.5);
     },
     settle(scroll: BarScroll, header: number) {
       clearTimeout(timer);
@@ -63,20 +80,22 @@ function createBars() {
     stop: () => clearTimeout(timer),
   };
 }
-type BarMotion = ReturnType<typeof createBars>;
+export type BarMotion = ReturnType<typeof createBars>;
 
 interface Bars {
-  // ความสูงของหัวและเมนูล่าง เนื้อหาเว้นที่ไว้ให้เท่านี้
+  // ความสูงของแถบเวลารวมหัวที่อยู่กับที่ และของเมนูล่าง เนื้อหาเว้นที่ไว้ให้เท่านี้
   top: number;
   bottom: number;
   motion: BarMotion;
   // เพิ่มทุกครั้งที่กดแท็บเดิมซ้ำ ให้หน้าที่เห็นอยู่เลื่อนขึ้นบนสุด
   toTop: number;
+  // หน้าซ้อนไม่มีเมนูล่าง เลื่อนแล้วไม่มีอะไรต้องซ่อน
+  fixed?: boolean;
 }
 const BarsContext = createContext<Bars | null>(null);
 export const useBars = () => useContext(BarsContext);
 
-// หัวและเมนูล่างลอยทับเนื้อหา ตอนเลื่อนอ่านหัวซ่อน เมนูหดเล็ก โดยเนื้อหาไม่ขยับ
+// เมนูล่างลอยทับเนื้อหา ตอนเลื่อนอ่านเมนูซ่อนลง โดยเนื้อหาไม่ขยับ
 export function useHidingBars() {
   const still = useReducedMotion();
   const [motion] = useState(createBars);
@@ -93,7 +112,9 @@ export function useHidingBars() {
   return motion;
 }
 
-export function BarsProvider({ top, bottom, motion, toTop, children }: Bars & { children: ReactNode }) {
-  const value = useMemo(() => ({ top, bottom, motion, toTop }), [top, bottom, motion, toTop]);
+export const useBarsHidden = (motion: BarMotion) => useSyncExternalStore(motion.watch, motion.hidden, motion.hidden);
+
+export function BarsProvider({ top, bottom, motion, toTop, fixed, children }: Bars & { children: ReactNode }) {
+  const value = useMemo(() => ({ top, bottom, motion, toTop, fixed }), [top, bottom, motion, toTop, fixed]);
   return <BarsContext.Provider value={value}>{children}</BarsContext.Provider>;
 }

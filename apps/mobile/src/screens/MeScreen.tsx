@@ -93,7 +93,7 @@ export function MeScreen({ onReady }: Props) {
 
   if (error) {
     return (
-      <SafeAreaView edges={['bottom']} style={styles.container}>
+      <SafeAreaView edges={['top', 'bottom']} style={styles.container}>
         <Text style={styles.error}>{t(error)}</Text>
         <Pressable
           accessibilityRole="button"
@@ -113,7 +113,7 @@ export function MeScreen({ onReady }: Props) {
   }
   if (!me) {
     return (
-      <SafeAreaView edges={['bottom']} style={styles.container}>
+      <SafeAreaView edges={['top', 'bottom']} style={styles.container}>
         <ActivityIndicator color={colors.action} />
       </SafeAreaView>
     );

@@ -10,7 +10,7 @@ test.describe('ตารางเรียน', () => {
     await start(page);
     await button(page, /คาบถัดไป.*อีก 25 นาที.*09:00–12:00/).click();
     await expect(text(page, 'ประวัติเข้าเรียน')).toBeVisible();
-    await button(page, 'ย้อนกลับไปตารางเรียน').click();
+    await button(page, 'ย้อนกลับ').click();
     await expect(button(page, /คาบถัดไป/)).toBeVisible();
   });
 
@@ -96,6 +96,8 @@ test.describe('รายวิชาจากตารางที่อัป�
   });
 
   test('เข้าร่วมจากหน้าอื่นไปแล้ว หน้าที่เปิดค้างเปลี่ยนเป็นวิชาจริง', async ({ page }) => {
+    // จอกว้างมีเมนูข้างให้สลับแท็บได้ทั้งที่เปิดรายวิชาค้างไว้
+    await page.setViewportSize({ width: 1024, height: 1000 });
     const api = await start(page, { api: replies(joinedReport) });
     await openCourse(page);
     await tab(page, 'บัญชี').click();
@@ -104,6 +106,33 @@ test.describe('รายวิชาจากตารางที่อัป�
     await tab(page, 'รายวิชา').click();
     await expect(text(page, 'ประวัติเข้าเรียน')).toBeVisible();
     await expect(page.getByText('ไม่พบรายวิชา').filter({ visible: true })).toHaveCount(0);
+  });
+
+  test('เปลี่ยนเป็นวิชาจริงตอนหน้ายังเลื่อนเข้ามา หน้าเลื่อนต่อไม่กระโดด', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const api = await start(page, { api: replies(joinedReport) });
+    await tab(page, 'รายวิชา').click();
+    await expect(button(page, /GE101/)).toBeInViewport({ ratio: 1 });
+    await page.waitForTimeout(600);
+    await page.clock.fastForward('01:00');
+    api['GET /me/studies'] = joinedStudies;
+    await page.evaluate(() => {
+      const places: number[] = [];
+      (window as unknown as { places: number[] }).places = places;
+      const look = () => {
+        const back = document.querySelector<HTMLElement>('[aria-label=ย้อนกลับ]');
+        if (back) places.push(back.getBoundingClientRect().x);
+        if (places.length < 60) requestAnimationFrame(look);
+      };
+      look();
+    });
+    await button(page, /GE101/).click();
+    await expect(text(page, 'ประวัติเข้าเรียน')).toBeVisible();
+    await page.waitForFunction(() => (window as unknown as { places: number[] }).places.length >= 60);
+    const places = await page.evaluate(() => (window as unknown as { places: number[] }).places);
+    const jumps = places.slice(1).map((x, index) => places[index] - x);
+    expect(Math.max(...jumps), `${places.map(Math.round)}`).toBeLessThan(120);
+    expect(places[places.length - 1]).toBeLessThan(20);
   });
 
   test('เข้าร่วมไม่ได้ บอกเหตุผลและอยู่หน้าเดิม', async ({ page }) => {
@@ -200,7 +229,7 @@ test.describe('ท่าทางบนมือถือ', () => {
 
   test('ปัดขวาจากขอบหรือกลางจอย้อนกลับไปหน้าเดิม ปัดนิดเดียวหรือปัดซ้ายไม่ย้อน', async ({ page }) => {
     await start(page);
-    for (const [name, at] of [['รายวิชา', 'ย้อนกลับไปรายวิชา'], ['ตารางเรียน', 'ย้อนกลับไปตารางเรียน']]) {
+    for (const [name, at] of [['รายวิชา', 'ย้อนกลับ'], ['ตารางเรียน', 'ย้อนกลับ']]) {
       await tab(page, name).click();
       await button(page, name === 'รายวิชา' ? /CE360/ : /คาบถัดไป/).click();
       const back = button(page, at);
@@ -225,14 +254,14 @@ test.describe('ท่าทางบนมือถือ', () => {
     await start(page);
     for (let round = 0; round < 3; round += 1) {
       await button(page, /คาบถัดไป/).click();
-      await expect(button(page, 'ย้อนกลับไปตารางเรียน')).toBeVisible();
+      await expect(button(page, 'ย้อนกลับ')).toBeVisible();
       await page.waitForTimeout(500);
       await page.mouse.move(6, 500);
       await page.mouse.down();
       await page.mouse.move(200, 505, { steps: 8 });
       if (!round) await page.screenshot({ path: test.info().outputPath('mid.png') });
       await page.mouse.up();
-      await expect(button(page, 'ย้อนกลับไปตารางเรียน')).toHaveCount(0);
+      await expect(button(page, 'ย้อนกลับ')).toHaveCount(0);
       await expect(button(page, /คาบถัดไป/)).toBeInViewport({ ratio: 1 });
     }
     expect(errors).toEqual([]);
@@ -285,7 +314,87 @@ test.describe('ท่าทางบนมือถือ', () => {
     // เปิดหน้าซ้อนอยู่ ปัดซ้ายไม่เปลี่ยนแท็บ
     await button(page, /คาบถัดไป/).click();
     await left();
-    await expect(button(page, 'ย้อนกลับไปตารางเรียน')).toBeVisible();
+    await expect(button(page, 'ย้อนกลับ')).toBeVisible();
+  });
+
+  // ระยะที่หัวข้อหน้านี้ถูกเลื่อนไปรวมทุกชั้น
+  const shift = (page: Page, name: string) => page.getByRole('heading', { name, exact: true }).evaluate(node => {
+    let x = 0;
+    for (let at: Element | null = node; at; at = at.parentElement) x += new DOMMatrix(getComputedStyle(at).transform).m41;
+    return x;
+  });
+
+  for (const motion of ['reduce', 'no-preference'] as const) test(`สุดแท็บแล้วปัดซ้ำ หน้าไม่ขยับเลย (${motion})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: motion });
+    await start(page);
+    for (const [name, title, out, other] of [['ตารางเรียน', 'ตารางเรียน', 1, 'รายวิชาของฉัน'], ['บัญชี', 'บัญชีของฉัน', -1, 'การลา']] as const) {
+      await tab(page, name).click();
+      await page.waitForTimeout(500);
+      const y = 1200;
+      const x = out > 0 ? 100 : 300;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      for (let step = 1; step <= 10; step += 1) {
+        await page.mouse.move(x + out * step * 20, y + step);
+        expect(await shift(page, title)).toBe(0);
+      }
+      // ปล่อยตอนนิ้วยังเร็ว หน้าต้องไม่ไหลต่อ
+      await page.mouse.up();
+      for (let frame = 0; frame < 10; frame += 1) {
+        expect(await shift(page, title)).toBe(0);
+        await page.waitForTimeout(20);
+      }
+      // ลากออกแล้วย้อนกลับเข้ามาในการแตะเดียว ไปแท็บข้างๆ ได้
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + out * 60, y, { steps: 4 });
+      expect(await shift(page, title)).toBe(0);
+      await page.mouse.move(x - out * 90, y, { steps: 8 });
+      expect(await shift(page, title) * out).toBeLessThan(-50);
+      await page.mouse.move(x + out * 200, y, { steps: 8 });
+      expect(await shift(page, title)).toBe(0);
+      await page.waitForTimeout(150);
+      await page.mouse.up();
+      await expect(page.getByRole('heading', { name: title, exact: true })).toBeInViewport({ ratio: 1 });
+      // ปัดเข้าด้านในยังเปลี่ยนแท็บ
+      await swipe(page, [out > 0 ? 340 : 60, y], [out > 0 ? 60 : 340, y + 8]);
+      await expect(page.getByRole('heading', { name: other, exact: true })).toBeInViewport({ ratio: 1 });
+    }
+  });
+
+  test('แถบล่างมีแค่ไอคอน แต่ยังอ่านชื่อแท็บได้', async ({ page }) => {
+    await start(page);
+    for (const name of ['ตารางเรียน', 'รายวิชา', 'การลา', 'บัญชี']) {
+      await expect(tab(page, name)).toBeVisible();
+      await expect(tab(page, name).getByText(name)).toHaveCount(0);
+    }
+  });
+
+  test('หน้าแรกของแต่ละแท็บใช้ชื่อหน้าเป็นหัว หน้าซ้อนมีลูกศรกับชื่อหน้าและไม่มีเมนูล่าง', async ({ page }) => {
+    await start(page);
+    const top = async (name: string) => (await page.getByRole('heading', { name, exact: true }).boundingBox())!.y;
+    const roots = [['ตารางเรียน', 'ตารางเรียน', /คาบถัดไป/, 'วิศวกรรมซอฟต์แวร์'], ['รายวิชา', 'รายวิชาของฉัน', /CE360/, 'วิศวกรรมซอฟต์แวร์'], ['การลา', 'การลา', 'ยื่นคำขอลา', 'ยื่นคำขอลา'], ['บัญชี', 'บัญชีของฉัน', 'จัดการตารางเรียน', 'จัดการตารางเรียน']] as const;
+    for (const [name, title, into, inner] of roots) {
+      await tab(page, name).click();
+      await expect.poll(() => top(title)).toBeLessThan(30);
+      await expect(page.getByText('ClassPing', { exact: true })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: /^ย้อนกลับ/ }).filter({ visible: true })).toHaveCount(0);
+      await button(page, into).click();
+      const back = button(page, 'ย้อนกลับ');
+      await expect(back).toHaveText('');
+      const row = (await back.boundingBox())!;
+      const heading = (await page.getByRole('heading', { name: inner, exact: true }).first().boundingBox())!;
+      expect(row.y).toBeLessThan(10);
+      // ชื่อหน้าอยู่แถวเดียวกัน ชิดซ้ายต่อจากลูกศร
+      expect(heading.y).toBeLessThan(row.y + row.height);
+      expect(heading.x).toBeGreaterThanOrEqual(row.x + row.width - 1);
+      expect(heading.x).toBeLessThan(70);
+      await expect(page.getByRole('tab')).toHaveCount(0);
+      await expect(page.getByRole('tablist', { includeHidden: true }).last()).not.toBeInViewport();
+      await back.click();
+      await expect(back).toHaveCount(0);
+      await expect.poll(() => top(title)).toBeLessThan(30);
+    }
   });
 
   test('ปัดปฏิทินเปลี่ยนเดือน หน้าข้างหลังไม่ขยับ', async ({ page }) => {
@@ -314,8 +423,166 @@ test.describe('ท่าทางบนมือถือ', () => {
     await page.mouse.move(200, 300);
     await page.mouse.wheel(0, 900);
     await expect(title).not.toBeInViewport();
+    // เลื่อนขึ้นนิดเดียวเมนูกลับมา แล้วกดได้
+    await page.mouse.wheel(0, -20);
     await tab(page, 'บัญชี').click();
     await expect(title).toBeInViewport();
+  });
+
+  for (const motion of ['reduce', 'no-preference'] as const) test(`เลื่อนลงเมนูล่างซ่อนพ้นจอ เลื่อนขึ้นกลับมา (${motion})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: motion });
+    await page.setViewportSize({ width: 393, height: 600 });
+    await start(page);
+    const bar = page.getByRole('tablist', { includeHidden: true }).last();
+    const top = async () => (await bar.boundingBox())!.y;
+    const scroll = async (by: number) => { await page.mouse.move(200, 300); await page.mouse.wheel(0, by); };
+    const hidden = async () => {
+      await expect.poll(top).toBeGreaterThanOrEqual(600);
+      // ซ่อนแล้วโปรแกรมอ่านหน้าจอต้องไม่เจอ
+      await expect(page.getByRole('tab', { name: 'บัญชี', exact: true })).toHaveCount(0);
+    };
+    const shown = async () => {
+      await expect(bar).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole('tab', { name: 'บัญชี', exact: true })).toHaveCount(1);
+    };
+    await button(page, /คาบถัดไป/).waitFor();
+    await shown();
+    const rest = await top();
+    await scroll(250);
+    await hidden();
+    await scroll(-40);
+    await shown();
+    await expect.poll(top).toBe(rest);
+    // หน้าซ้อนทับเมนูทั้งจอ หัวอยู่กับที่แม้เลื่อนอ่าน
+    await tab(page, 'รายวิชา').click();
+    await button(page, /CE360/).click();
+    const back = button(page, 'ย้อนกลับ');
+    const title = page.getByRole('heading', { name: 'วิศวกรรมซอฟต์แวร์', exact: true });
+    await expect.poll(async () => (await title.boundingBox())!.x).toBeLessThan(70);
+    await expect(bar).not.toBeInViewport();
+    await expect(text(page, 'ประวัติเข้าเรียน')).toBeAttached();
+    const at = await title.boundingBox();
+    await scroll(400);
+    await page.waitForTimeout(500);
+    expect(await title.boundingBox()).toEqual(at);
+    await expect(back).toBeInViewport({ ratio: 1 });
+    // ปัดกลับแล้วเมนูกลับมา
+    await page.mouse.move(6, 300);
+    await page.mouse.down();
+    await page.mouse.move(370, 305, { steps: 8 });
+    await page.mouse.up();
+    await expect(back).toHaveCount(0);
+    await shown();
+  });
+
+  test('เครื่องที่มีแถบเวลา หัวหน้าอยู่ใต้แถบ เลื่อนแล้วเนื้อหาลอดขึ้นไปและแถบเบลอยังอยู่', async ({ page }) => {
+    const BAR = 59;
+    await page.setViewportSize({ width: 393, height: 600 });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: BAR, bottom: 34, left: 0, right: 0 } });
+    await start(page);
+    const y = async (name: string) => (await page.getByRole('heading', { name, exact: true }).boundingBox())!.y;
+    const scroll = async (by: number) => { await page.mouse.move(200, 300); await page.mouse.wheel(0, by); };
+    const blur = page.getByTestId('top-blur').last();
+    for (const [name, title] of [['บัญชี', 'บัญชีของฉัน'], ['รายวิชา', 'รายวิชาของฉัน'], ['ตารางเรียน', 'ตารางเรียน']]) {
+      await tab(page, name).click();
+      await expect.poll(() => y(title)).toBeGreaterThanOrEqual(BAR);
+      await scroll(40);
+      await expect.poll(() => y(title)).toBeLessThan(BAR);
+      expect((await blur.boundingBox())!.y).toBe(0);
+      await scroll(-200);
+      await expect.poll(() => y(title)).toBeGreaterThanOrEqual(BAR);
+    }
+    await button(page, /คาบถัดไป/).click();
+    const back = button(page, 'ย้อนกลับ');
+    const row = (await back.boundingBox())!;
+    expect(row.y).toBeGreaterThanOrEqual(BAR);
+    expect(await y('วิศวกรรมซอฟต์แวร์')).toBeGreaterThanOrEqual(BAR);
+  });
+
+  test('เปิดหน้าซ้อน ทั้งหน้าเลื่อนมาจากขวาทับเมนูล่าง ไม่จางเข้า', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await start(page);
+    await tab(page, 'รายวิชา').click();
+    await expect(button(page, /CE360/)).toBeInViewport({ ratio: 1 });
+    await page.waitForTimeout(600);
+    await page.evaluate(() => {
+      const frames: { x: number; opacity: number; bar: number }[] = [];
+      (window as unknown as { frames: typeof frames }).frames = frames;
+      const look = () => {
+        const back = document.querySelector<HTMLElement>('[aria-label=ย้อนกลับ]');
+        if (back) {
+          let opacity = 1;
+          for (let at: HTMLElement | null = back; at; at = at.parentElement) opacity *= Number(getComputedStyle(at).opacity);
+          // ขอบขวาของส่วนที่ยังเห็นเมนูล่าง ต้องไม่เลยขอบซ้ายของหน้าที่เข้ามา
+          let clip: HTMLElement | null = [...document.querySelectorAll<HTMLElement>('[role=tablist]')].pop()!;
+          while (clip && getComputedStyle(clip).overflow !== 'hidden') clip = clip.parentElement;
+          frames.push({ x: back.getBoundingClientRect().x, opacity, bar: clip!.getBoundingClientRect().right });
+        }
+        if (frames.length < 60) requestAnimationFrame(look);
+      };
+      look();
+    });
+    await button(page, /CE360/).click();
+    await page.waitForFunction(() => (window as unknown as { frames: unknown[] }).frames.length >= 60);
+    const frames = await page.evaluate(() => (window as unknown as { frames: { x: number; opacity: number; bar: number }[] }).frames);
+    const end = frames[frames.length - 1];
+    expect(frames[0].x).toBeGreaterThan(300);
+    expect(end.x).toBeLessThan(20);
+    expect(Math.min(...frames.map(({ opacity }) => opacity))).toBe(1);
+    expect(frames.every(({ x }, index) => !index || x <= frames[index - 1].x + 1), `${frames.map(({ x }) => Math.round(x))}`).toBe(true);
+    // ลูกศรอยู่ห่างขอบหน้าเท่าเดิมตลอด
+    expect(frames.filter(({ x, bar }) => Math.abs(bar - (x - end.x)) >= 2)).toEqual([]);
+  });
+
+  test('กดย้อนกลับ หน้าเลื่อนออกแบบเดียวกับปัด หน้าเดิมเห็นอยู่ตลอดและไม่กระพริบ', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await start(page);
+    await tab(page, 'รายวิชา').click();
+    for (const how of ['กด', 'ปัด']) {
+      await button(page, /CE360/).click();
+      const back = button(page, 'ย้อนกลับ');
+      await expect(back).toBeVisible();
+      await page.waitForTimeout(500);
+      // เก็บทุกเฟรม ความทึบรวมของหน้าเดิมกับตำแหน่งของทั้งสองหน้า
+      await page.evaluate(() => {
+        const heading = [...document.querySelectorAll<HTMLElement>('[role=heading]')].find(item => item.textContent === 'รายวิชาของฉัน')!;
+        const frames: { opacity: number; x: number; back: number | null }[] = [];
+        (window as unknown as { frames: typeof frames }).frames = frames;
+        const look = () => {
+          let opacity = 1;
+          for (let at: HTMLElement | null = heading; at; at = at.parentElement) opacity *= Number(getComputedStyle(at).opacity);
+          const button = [...document.querySelectorAll<HTMLElement>('[role=button],button')].find(item => item.getAttribute('aria-label') === 'ย้อนกลับ');
+          frames.push({ opacity, x: heading.getBoundingClientRect().x, back: button ? button.getBoundingClientRect().x : null });
+          if (frames.length < 400) requestAnimationFrame(look);
+        };
+        look();
+      });
+      if (how === 'กด') await back.click();
+      else await swipe(page, [6, 500], [300, 505]);
+      await expect(back).toHaveCount(0);
+      await page.waitForTimeout(400);
+      const frames = await page.evaluate(() => (window as unknown as { frames: { opacity: number; x: number; back: number | null }[] }).frames);
+      const moving = frames.findIndex(({ back: x }) => x === null || x > 40);
+      const seen = frames.slice(moving);
+      expect(Math.min(...seen.map(({ opacity }) => opacity)), how).toBeGreaterThan(0.99);
+      // ทั้งสองหน้าเลื่อนไปทางขวาอย่างเดียว ไม่เด้งกลับ
+      for (const key of ['x', 'back'] as const) {
+        const path = seen.map(frame => frame[key]).filter(value => value !== null);
+        expect(path.every((value, index) => !index || value >= path[index - 1] - 1), `${how} ${key} ${path.map(Math.round)}`).toBe(true);
+      }
+    }
+  });
+
+  test('หน้าสั้นที่เลื่อนไม่ได้ เมนูล่างไม่ซ่อน', async ({ page }) => {
+    await page.setViewportSize({ width: 393, height: 700 });
+    await start(page);
+    await tab(page, 'การลา').click();
+    await expect(text(page, 'ยังไม่มีคำขอลา')).toBeVisible();
+    await page.mouse.move(200, 300);
+    await page.mouse.wheel(0, 500);
+    await page.waitForTimeout(400);
+    await expect(page.getByRole('tablist').last()).toBeInViewport({ ratio: 1 });
   });
 });
 
@@ -382,6 +649,7 @@ test.describe('ยื่นใบลา', () => {
     api['GET /leave-requests/mine'] = [leaveRequest('l1', 'pending', sessions[0])];
     await fill(page);
     await expect(page.getByRole('textbox', { name: 'เหตุผลการลา' })).toHaveValue('มีไข้สูง');
+    await button(page, 'ย้อนกลับ').click();
     await tab(page, 'รายวิชา').click();
     const loaded = page.waitForResponse(response => response.url().endsWith('/leave-requests/mine'));
     await tab(page, 'การลา').click();
@@ -411,7 +679,7 @@ test.describe('ยื่นใบลา', () => {
     await start(page, { api: replies({ 'POST /leave-requests/preview': read }) });
     await fill(page);
     await expect(page.getByRole('textbox', { name: 'เหตุผลการลา' })).toHaveValue('มีไข้สูง');
-    await button(page, 'ย้อนกลับไปการลา').click();
+    await button(page, 'ย้อนกลับ').click();
     await tab(page, 'บัญชี').click();
     await tab(page, 'การลา').click();
     await button(page, 'กรอกคำขอลาต่อ').click();
@@ -544,6 +812,7 @@ test('จัดการตาราง ลบแล้ววิชาจาก�
   await expect(text(page, timetable.identity.fullName)).toBeVisible();
   await button(page, 'ลบตารางเรียน').click();
   await expect(button(page, 'อัปโหลดตารางเรียน')).toBeVisible();
+  await button(page, 'ย้อนกลับ').click();
   await tab(page, 'รายวิชา').click();
   await expect(button(page, /CE360/)).toBeVisible();
   await expect(button(page, /GE101/)).toHaveCount(0);
@@ -567,7 +836,7 @@ test.describe('อัปโหลดตารางเรียน', () => {
     await upload(page);
     await expect(text(page, 'ภาษาอังกฤษ')).toBeVisible();
     await expect(text(page, /บันทึกแล้ว เก็บถึง 1 พ\.ค\. 2570/)).toBeVisible();
-    await button(page, 'ย้อนกลับไปตารางเรียน').click();
+    await button(page, 'ย้อนกลับ').click();
     await expect(button(page, /คาบถัดไป.*วันศุกร์ที่ 25 ธันวาคม.*GE101/)).toBeVisible();
   });
 

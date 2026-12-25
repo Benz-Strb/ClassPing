@@ -40,7 +40,7 @@ export function useTurn({ behind = false, can, onTurn }: {
     };
     const pan = PanResponder.create({
       onMoveShouldSetPanResponder: (_event, { moveX, dx, dy }) => !(live.current.behind && covers) && startsTurn(moveX - dx, Dimensions.get('window').width, dx, dy),
-      onPanResponderMove: (_event, { dx }) => { moved = Date.now(); x.setValue(give(dx, live.current.can(dx < 0 ? 1 : -1) ? 90 : 24)); },
+      onPanResponderMove: (_event, { dx }) => { moved = Date.now(); x.setValue(live.current.can(dx < 0 ? 1 : -1) ? give(dx, 90) : 0); },
       onPanResponderRelease: (_event, { dx, vx }) => {
         const by = turnOf(dx, speedAt(vx, Date.now() - moved));
         if (by && live.current.can(by)) {
@@ -73,15 +73,35 @@ export function useBackSwipe({ enabled, width, page, onStart, onBack }: {
   const [swipe] = useState(() => {
     const drag = new Animated.Value(0);
     const arrived = { current: false };
-    // 1 ตอนมีหน้าเปิดทับอยู่
+    // 1 ตอนมีหน้าซ้อนเปิดอยู่
     const covered = new Animated.Value(0);
+    // กำลังจะเปิด และกำลังเลื่อนเข้ามา
+    let opening = false;
+    let arriving = false;
     // กำลังไหลไปหน้าใหม่ เรียกเพื่อไปให้ถึงทันที
     let leaving: (() => void) | null = null;
     let moved = 0;
     const slide = (to: number, speed: number, done?: () => void) => glide(drag, to, speed, live.current.still, done);
+    const go = (speed: number) => {
+      arriving = false;
+      leaving = () => { leaving = null; arrived.current = true; live.current.onBack(); };
+      slide(live.current.width, speed, () => leaving?.());
+    };
+    // เรียกก่อนเปิดหน้าซ้อน หน้าใหม่จะเริ่มจากนอกจอด้านขวาตั้งแต่เฟรมแรก
+    const enter = () => {
+      if (live.current.still) return;
+      opening = true;
+      drag.setValue(live.current.width);
+      covered.setValue(1);
+    };
+    const leave = () => {
+      if (leaving) return;
+      live.current.onStart();
+      go(0);
+    };
     const pan = PanResponder.create({
       onMoveShouldSetPanResponder: (_event, { dx, dy }) => {
-        if (Platform.OS === 'android' || !live.current.enabled || covers || !startsBack(dx, dy)) return false;
+        if (Platform.OS === 'android' || !live.current.enabled || arriving || covers || !startsBack(dx, dy)) return false;
         // ปัดซ้ำก่อนหน้าไหลจบ ไปให้ถึงก่อนแล้วค่อยรับการปัดนี้กับหน้าใหม่
         if (leaving) { leaving(); return false; }
         return true;
@@ -89,22 +109,36 @@ export function useBackSwipe({ enabled, width, page, onStart, onBack }: {
       onPanResponderGrant: () => live.current.onStart(),
       onPanResponderMove: (_event, { dx }) => { moved = Date.now(); drag.setValue(Math.max(0, dx)); },
       onPanResponderRelease: (_event, { dx, vx }) => {
-        const { width: full } = live.current;
         const speed = speedAt(vx, Date.now() - moved);
-        if (!goesBack(dx, speed, full)) { slide(0, speed); return; }
-        leaving = () => { leaving = null; arrived.current = true; live.current.onBack(); };
-        slide(full, speed, () => leaving?.());
+        if (!goesBack(dx, speed, live.current.width)) { slide(0, speed); return; }
+        go(speed);
       },
       onPanResponderTerminate: () => slide(0, 0),
       onPanResponderTerminationRequest: () => false,
     });
-    const reset = (open: boolean) => { leaving = null; arrived.current = false; covered.setValue(open ? 1 : 0); drag.setValue(0); };
-    return { handlers: pan.panHandlers, scene: { drag, arrived }, covered, reset };
+    const reset = (open: boolean) => {
+      const slidOut = arrived.current && !open;
+      leaving = null;
+      arrived.current = false;
+      // เปลี่ยนเป็นวิชาจริงระหว่างที่หน้ายังเลื่อนเข้ามา ปล่อยให้เลื่อนต่อ
+      if (open && arriving && !opening) return;
+      arriving = open && opening;
+      opening = false;
+      covered.setValue(open ? 1 : 0);
+      if (arriving) { slide(0, 0, () => { arriving = false; }); return; }
+      if (!slidOut) { drag.setValue(0); return; }
+      // ในเครื่องจริงหน้าที่รูดออกไปถูกเอาออกช้ากว่าค่านี้ รอให้หายก่อนค่อยคืนตำแหน่ง จะได้ไม่กระพริบกลับมา
+      let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => drag.setValue(0)); });
+      return () => cancelAnimationFrame(frame);
+    };
+    return { handlers: pan.panHandlers, scene: { drag, arrived, covered }, enter, leave, reset };
   });
-  // หน้าใหม่ขึ้นแล้วค่อยคืนตำแหน่ง จะได้ไม่เห็นหน้าเก่ากระพริบกลับมา
-  useLayoutEffect(() => { swipe.reset(enabled); }, [enabled, page, swipe]);
+  useLayoutEffect(() => swipe.reset(enabled), [enabled, page, swipe]);
   return swipe;
 }
+
+// นิ้วสั่นนิดเดียวไม่นับเป็นการลากย้อน
+const TURN_BACK = 10;
 
 // ปัดซ้ายขวาในหน้าแรกของแท็บเพื่อไปแท็บข้างๆ หน้าข้างๆ เลื่อนเข้ามาติดกันตามนิ้ว
 export function useTabSwipe({ enabled, width, page, beside, arrived, onStart, onSettle, onEnd, onArrive }: {
@@ -128,11 +162,20 @@ export function useTabSwipe({ enabled, width, page, beside, arrived, onStart, on
     const pan = new Animated.Value(0);
     let by: -1 | 1 = 1;
     let going = false;
+    // ระยะที่นิ้วไปแล้วตอนหน้าเริ่มขยับ
+    let begun = 0;
     // กำลังไหลไปหน้าใหม่ เรียกเพื่อไปให้ถึงทันที
     let leaving: (() => void) | null = null;
     let moved = 0;
     const slide = (to: number, speed: number, done: () => void) => glide(pan, to, speed, live.current.still, done);
-    const stay = (speed: number) => slide(0, speed, () => { if (going) live.current.onEnd(); });
+    // หน้าไม่ได้ขยับก็ไม่ต้องไหลกลับ ความเร็วจากนิ้วจะได้ไม่พาหน้าไป
+    const stay = (speed: number) => { if (going) slide(0, speed, () => live.current.onEnd()); };
+    const begin = (to: -1 | 1, at: number) => {
+      by = to;
+      begun = at;
+      going = live.current.beside(by);
+      if (going) live.current.onStart(by);
+    };
     const responder = PanResponder.create({
       onMoveShouldSetPanResponder: (_event, { dx, dy }) => {
         if (!live.current.enabled || covers || !isSideways(dx, dy)) return false;
@@ -141,18 +184,18 @@ export function useTabSwipe({ enabled, width, page, beside, arrived, onStart, on
         by = dx < 0 ? 1 : -1;
         return true;
       },
-      onPanResponderGrant: () => {
-        going = live.current.beside(by);
-        if (going) live.current.onStart(by);
-      },
+      onPanResponderGrant: () => begin(by, 0),
       onPanResponderMove: (_event, { dx }) => {
         moved = Date.now();
-        // ไปได้ทางเดียวจนกว่าจะปล่อยนิ้ว สุดแท็บแล้วจะฝืน
-        pan.setValue(going ? by * Math.min(0, Math.max(-live.current.width, by * dx)) : give(dx, 24));
+        // สุดแท็บแล้วหน้าอยู่นิ่ง แต่ยังรับการปัดไว้ ปล่อยนิ้วบนการ์ดจะได้ไม่กลายเป็นการกด
+        // ลากย้อนกลับมาในการแตะเดิมก็ไปแท็บอีกฝั่งได้
+        if (!going && by * dx > TURN_BACK) begin(by === 1 ? -1 : 1, dx);
+        // เริ่มขยับแล้วไปได้ทางเดียวจนกว่าจะปล่อยนิ้ว
+        if (going) pan.setValue(by * Math.min(0, Math.max(-live.current.width, by * (dx - begun))));
       },
       onPanResponderRelease: (_event, { dx, vx }) => {
         const speed = speedAt(vx, Date.now() - moved);
-        if (!going || !goesBack(-by * dx, -by * speed, live.current.width)) { stay(speed); return; }
+        if (!going || !goesBack(-by * (dx - begun), -by * speed, live.current.width)) { stay(speed); return; }
         leaving = () => { leaving = null; arrived.current = true; live.current.onArrive(by); };
         live.current.onSettle(by);
         slide(-by * live.current.width, speed, () => leaving?.());

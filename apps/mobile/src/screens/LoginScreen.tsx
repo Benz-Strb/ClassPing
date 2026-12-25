@@ -1,7 +1,7 @@
 import { FixedScheme, themes } from '../ui/theme';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, ActivityIndicator, AppState, Animated, Easing, Image, Platform, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { classPingLogo, LoginClockIntro } from '../ui/LoginClockIntro';
 import { Pressable, ScrollView, Text } from '../ui/primitives';
@@ -32,6 +32,7 @@ interface Props {
 export function LoginScreen({ error: initialError, drop, preparing = false }: Props) {
   const t = useT();
   const lang = useLang();
+  const insets = useSafeAreaInsets();
   const [signingIn, setLoading] = useState(false);
   const loading = signingIn || !!drop;
   const [error, setError] = useState(initialError);
@@ -171,8 +172,8 @@ export function LoginScreen({ error: initialError, drop, preparing = false }: Pr
           <Circle cx="350" cy="660" r="6" fill="#B8D6F2" fillOpacity="0.16" />
         </Svg>
       </View>
-      <SafeAreaView style={styles.safeContent}>
-      <ScrollView contentContainerStyle={styles.container}>
+      <SafeAreaView edges={['left', 'right']} style={styles.safeContent}>
+      <ScrollView contentContainerStyle={[styles.container, { paddingTop: insets.top + 64, paddingBottom: insets.bottom + 64 }]}>
       <Animated.View style={[styles.content, drop && {
         opacity: drop.fold.interpolate({ inputRange: [0, 0.45, 1], outputRange: [1, 0.9, 0] }),
         transform: [{ perspective: 900 }, { translateY: drop.fold.interpolate({ inputRange: [0, 1], outputRange: [0, 36] }) }, { rotateX: drop.fold.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-78deg'] }) }],
@@ -216,7 +217,7 @@ export function LoginScreen({ error: initialError, drop, preparing = false }: Pr
 const styles = StyleSheet.create({
   safeContent: { flex: 1 },
   screen: { flex: 1, backgroundColor: '#102133', overflow: 'hidden' },
-  container: { flexGrow: 1, justifyContent: 'center', paddingVertical: 64 },
+  container: { flexGrow: 1, justifyContent: 'center' },
   content: { width: '100%', maxWidth: 420, paddingHorizontal: 20, paddingVertical: 32, borderWidth: 1, borderColor: 'rgba(205,225,245,0.24)', backgroundColor: 'rgba(13,29,47,0.84)', borderRadius: 26, transformOrigin: 'center bottom', boxShadow: '0 20px 48px rgba(6,16,28,0.45)', alignSelf: 'center' },
   brand: { fontSize: 32, lineHeight: 44, fontWeight: '700', color: colors.surface, letterSpacing: -1 },
   hero: { zIndex: 1, paddingBottom: 28, alignItems: 'center' },

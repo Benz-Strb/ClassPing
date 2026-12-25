@@ -7,7 +7,7 @@ const FAR = 1000;
 const FADE = 400;
 
 // สีหัวหน้าจอ ยาวเต็มจอและต่อขึ้นไปถึงตอนดึงหน้าลง แล้วค่อยๆ จางลงเป็นพื้นหลัง
-export function Band({ children }: { children: ReactNode }) {
+export function Band({ children }: { children?: ReactNode }) {
   const styles = useStyles();
   const { workspace } = useTheme();
   // หลายหน้าเปิดค้างพร้อมกัน ชื่อสีต้องไม่ซ้ำ

@@ -9,6 +9,7 @@ import { AppIcon } from '../ui/AppIcon';
 import { Pressable, Text } from '../ui/primitives';
 import { useCover } from '../ui/swipe';
 import { themed, useTheme } from '../ui/theme';
+import { TopBlur } from '../ui/TopBlur';
 import { dayOf, WEEKDAYS, WEEKDAYS_SHORT, weekdayOf } from '../lib/agenda';
 import { buildTimetableGrid, roomLabel, weekDays, type TimetableEntry } from '../lib/timetable-grid';
 import { useT } from '../lib/preferences';
@@ -16,7 +17,7 @@ import { useT } from '../lib/preferences';
 export function TimetableGrid({ rows, identity }: { rows: TimetableEntry[]; identity?: { fullName: string; studentId: string } }) {
   const t = useT();
   const styles = useStyles();
-  const { colors } = useTheme();
+  const { colors, workspace } = useTheme();
   const grid = useMemo(() => buildTimetableGrid(rows, identity, t), [rows, identity, t]);
   const week = useMemo(() => weekDays(rows), [rows]);
   const svg = useRef<Svg | null>(null);
@@ -26,6 +27,7 @@ export function TimetableGrid({ rows, identity }: { rows: TimetableEntry[]; iden
   useCover(open);
   const [previewBounds, setPreviewBounds] = useState({ width: 1, height: 1 });
   const insets = useSafeAreaInsets();
+  const [headingHeight, setHeadingHeight] = useState(insets.top + 60);
   const today = weekdayOf(dayOf(Date.now()));
   // รูปสำหรับบันทึกต้องอยู่บนจอถึงจะสร้างได้ ย่อให้พอดีแล้ววางไว้หลังรายการ
   const imageScale = Math.min(previewBounds.width / grid.width, previewBounds.height / grid.height);
@@ -79,16 +81,12 @@ export function TimetableGrid({ rows, identity }: { rows: TimetableEntry[]; iden
       <Text style={styles.link}>{t("ดูทั้งสัปดาห์")}</Text>
     </Pressable>
     <Modal visible={open} animationType="fade" presentationStyle="fullScreen" onRequestClose={() => { if (!exporting) setOpen(false); }}>
-      <View style={[styles.viewer, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 16 }]}>
-        <View style={styles.heading}>
-          <Text accessibilityRole="header" style={styles.title}>{t("ตารางเรียนรายสัปดาห์")}</Text>
-          <Pressable bare disabled={exporting} accessibilityLabel={t("ปิดตารางเรียน")} style={styles.close} onPress={() => setOpen(false)}><AppIcon name="close" size={22} color={colors.ink} /></Pressable>
-        </View>
+      <View style={[styles.viewer, { paddingBottom: insets.bottom + 16 }]}>
         <View style={styles.preview} onLayout={event => setPreviewBounds({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })}>
           <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={[styles.image, { width: grid.width, height: grid.height, transform: [{ scale: imageScale }] }]}>
             <SvgXml xml={grid.xml} override={{ ref: svg, width: grid.width, height: grid.height }} />
           </View>
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+          <ScrollView style={styles.scroll} contentContainerStyle={[styles.content, { paddingTop: headingHeight + 8 }]}>
             <View style={styles.week}>{week.days.map(({ weekday, rows: classes }, index) => <View key={weekday} style={[styles.day, index > 0 && styles.divided]}>
               <View accessible accessibilityRole="header" accessibilityLabel={t(`วัน${WEEKDAYS[weekday]}`)} style={[styles.dayName, weekday === today && styles.today]}><Text maxFontSizeMultiplier={1.2} style={[styles.dayText, weekday === today && styles.todayText]}>{t(WEEKDAYS_SHORT[weekday])}</Text></View>
               <View style={styles.classes}>
@@ -103,6 +101,11 @@ export function TimetableGrid({ rows, identity }: { rows: TimetableEntry[]; iden
             </View>)}</View>
             {week.unplaced.length > 0 && <Text style={styles.muted}>{t(`อีก ${week.unplaced.length} วิชายังไม่มีวันหรือเวลาครบ แก้ได้ที่จัดการตารางเรียนในหน้าบัญชี`)}</Text>}
           </ScrollView>
+          <TopBlur solid height={headingHeight} tint={workspace.background} />
+          <View onLayout={({ nativeEvent }) => setHeadingHeight(nativeEvent.layout.height)} style={[styles.heading, { paddingTop: insets.top + 12 }]}>
+            <Text accessibilityRole="header" style={styles.title}>{t("ตารางเรียนรายสัปดาห์")}</Text>
+            <Pressable bare disabled={exporting} accessibilityLabel={t("ปิดตารางเรียน")} style={styles.close} onPress={() => setOpen(false)}><AppIcon name="close" size={22} color={colors.ink} /></Pressable>
+          </View>
         </View>
         {error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
         <Pressable disabled={exporting} style={styles.primary} onPress={() => void download()}><Text style={styles.primaryText}>{t(exporting ? 'กำลังสร้างรูป…' : 'บันทึกหรือแชร์เป็นรูป')}</Text></Pressable>
@@ -112,7 +115,7 @@ export function TimetableGrid({ rows, identity }: { rows: TimetableEntry[]; iden
 }
 
 const useStyles = themed(({ colors, workspace, cardSurface }) => StyleSheet.create({
-  heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  heading: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   title: { flexShrink: 1, fontSize: 20, lineHeight: 30, fontWeight: '600' },
   download: { minHeight: 48, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 12, backgroundColor: colors.surface },
   link: { color: colors.action, fontSize: 14, lineHeight: 24, fontWeight: '500' },
@@ -120,7 +123,7 @@ const useStyles = themed(({ colors, workspace, cardSurface }) => StyleSheet.crea
   preview: { flex: 1, overflow: 'hidden', marginHorizontal: -16 },
   image: { position: 'absolute', top: 0, left: 0, transformOrigin: 'top left' },
   scroll: { flex: 1, backgroundColor: workspace.background },
-  content: { gap: 12, paddingTop: 4, paddingHorizontal: 16, paddingBottom: 12, width: '100%', maxWidth: 800, alignSelf: 'center' },
+  content: { gap: 12, paddingHorizontal: 16, paddingBottom: 12, width: '100%', maxWidth: 800, alignSelf: 'center' },
   week: { ...cardSurface, paddingHorizontal: 16 },
   day: { flexDirection: 'row', gap: 14, paddingVertical: 14 },
   divided: { borderTopWidth: 1, borderColor: colors.border },

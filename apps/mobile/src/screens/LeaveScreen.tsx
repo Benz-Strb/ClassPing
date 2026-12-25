@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, RefreshControl, StyleSheet, View } from 'react-native';
 import { AppIcon, type AppIconName } from '../ui/AppIcon';
 import { Band } from '../ui/Band';
+import { StackedPage } from '../ui/StackedPage';
 import { Arrived, Reveal, Scene, useDirection, useWaited } from "../ui/motion";
 import { Pressable, ScrollView, Text, TextInput } from '../ui/primitives';
 import * as ImagePicker from "expo-image-picker";
@@ -46,10 +47,12 @@ interface Props {
   // เปิดฟอร์มอยู่ กลับออกไปแล้วที่กรอกไว้ยังอยู่
   writing: boolean;
   onWrite: () => void;
+  onBack: () => void;
+  // ส่งคำขอแล้ว ปิดฟอร์มแม้จะอยู่แท็บอื่น
   onClose: () => void;
 }
 
-export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Props) {
+export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClose }: Props) {
   const t = useT();
   const styles = useStyles();
   const { colors } = useTheme();
@@ -352,11 +355,8 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Pr
 
       <Arrived waited={waited}><LeaveRequests requests={requests} /></Arrived>
     </ScrollView></Scene>
-    {writing && <Scene shown from={from} layer="over"><ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-      <Band><View>
-        <Text accessibilityRole="header" style={styles.title}>{t("ยื่นคำขอลา")}</Text>
-        <Text style={styles.onBand}>{t("เลือกคาบได้หลายวันและแนบหลักฐานครั้งเดียว")}</Text>
-      </View></Band>
+    {writing && <Scene shown from={from} layer="over"><StackedPage title={t("ยื่นคำขอลา")} onBack={onBack}><ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <Band><Text style={styles.onBand}>{t("เลือกคาบได้หลายวันและแนบหลักฐานครั้งเดียว")}</Text></Band>
       {loadError && <Text style={styles.error}>{t(loadError)}</Text>}
 
       <View style={styles.card}>
@@ -466,7 +466,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Pr
         </Pressable>
       </View>
 
-    </ScrollView></Scene>}</View>
+    </ScrollView></StackedPage></Scene>}</View>
   );
 }
 

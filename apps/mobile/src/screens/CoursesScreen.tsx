@@ -20,11 +20,12 @@ import { useT } from '../lib/preferences';
 // วิชาน้อยกว่านี้มองเห็นครบอยู่แล้ว ไม่ต้องมีช่องค้นหา
 const SEARCH_FROM = 9;
 
-export function CoursesScreen({ active, refreshTick, opened, onOpen, onReplace, onOpenAccount, onEnrollmentChanged }: {
+export function CoursesScreen({ active, refreshTick, opened, onOpen, onBack, onReplace, onOpenAccount, onEnrollmentChanged }: {
   active: boolean;
   refreshTick: number;
   opened: CourseRef | null;
   onOpen: (course: CourseRef) => void;
+  onBack: () => void;
   onReplace: (course: CourseRef) => void;
   onOpenAccount: () => void;
   onEnrollmentChanged: () => void;
@@ -120,7 +121,7 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onReplace, 
     </>}
     {uploadError && !error && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.error}>{t("โหลดรายวิชาจากตารางที่บันทึกไม่สำเร็จ")}</Text><Pressable style={styles.back} onPress={() => setReload(value => value + 1)}><Text style={styles.link}>{t("ลองใหม่")}</Text></Pressable></View>}
   </ScrollView></Scene>
-    {opened && <Scene key={JSON.stringify(opened)} shown from={from} layer="over"><CourseDetail course={opened} active={active} refreshTick={refreshTick} onReplace={onReplace} onEnrollmentChanged={onEnrollmentChanged} /></Scene>}
+    {opened && <Scene key={JSON.stringify(opened)} shown from={from} layer="over"><CourseDetail onBack={onBack} course={opened} active={active} refreshTick={refreshTick} onReplace={onReplace} onEnrollmentChanged={onEnrollmentChanged} /></Scene>}
   </View>;
 }
 
