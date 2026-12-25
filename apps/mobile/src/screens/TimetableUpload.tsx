@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { ActivityIndicator, Alert, Animated, Platform, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Keyboard, Platform, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { File } from 'expo-file-system';
 import { AppIcon } from '../ui/AppIcon';
-import { Reveal, useSlide } from '../ui/motion';
+import { Fold } from '../ui/Fold';
+import { useSlide } from '../ui/motion';
 import { Pressable, Text, TextInput } from '../ui/primitives';
 import { SelectField } from '../ui/SelectField';
 import { rowFade, Skeleton, TextBone, times, titleWidth } from '../ui/Skeleton';
@@ -264,12 +265,12 @@ export function TimetableUpload({ onImported, working }: { onImported: () => voi
       const change = (next: Partial<Row>) => edit(rows.map((item, i) => i === index ? { ...item, ...next } : item));
       const course = <CourseText row={row} />;
       return <View key={index} style={[styles.row, index > 0 && styles.divided]}>
-        {persisted ? course : <Pressable still bare disabled={!!busy} accessibilityLabel={t(`แก้ไขวิชา ${row.courseCode || index + 1}`)} accessibilityState={{ expanded: open, disabled: !!busy }} style={styles.rowButton} onPress={() => setEditing(open ? null : index)}>{course}<Turn open={open} /></Pressable>}
-        {open && <Reveal rise={-8} style={styles.editor}>
+        {persisted ? course : <Pressable still bare disabled={!!busy} accessibilityLabel={t(`แก้ไขวิชา ${row.courseCode || index + 1}`)} accessibilityState={{ expanded: open, disabled: !!busy }} style={styles.rowButton} onPress={() => { Keyboard.dismiss(); setEditing(open ? null : index); }}>{course}<Turn open={open} /></Pressable>}
+        <Fold open={open} gap={6} style={styles.editor}>
           {FIELD_ROWS.map((group, at) => <View key={at} style={styles.pair}>{group.map(([key, label, placeholder]) => <View key={key} style={styles.field}><Text style={styles.label}>{t(label)}</Text><TextInput accessibilityLabel={t(`${label} วิชาที่ ${index + 1}`)} editable={!busy} style={styles.input} placeholder={t(placeholder)} value={row[key]} onChangeText={value => change({ [key]: value })} /></View>)}</View>)}
           <SelectField label={t('วันเรียน')} placeholder={t('เลือกวัน')} value={row.weekday === null ? null : String(row.weekday)} disabled={!!busy} options={days.map((label, value) => ({ label: t(label), value: String(value) }))} onChange={value => change({ weekday: Number(value) })} />
           <Pressable bare accessibilityLabel={t(`ลบวิชา ${row.courseCode || index + 1}`)} disabled={!!busy} style={styles.link} onPress={() => { edit(rows.filter((_, i) => i !== index)); setEditing(null); }}><Text style={[styles.linkText, styles.danger]}>{t('ลบวิชา')}</Text></Pressable>
-        </Reveal>}
+        </Fold>
         {result ? <Text accessibilityRole="alert" style={result.status === 'failed' ? styles.error : result.status === 'enrolled' || result.status === 'existing' ? styles.found : styles.missing}>{t(result.message)}</Text>
           : match && <Text style={match.status === 'matched' ? styles.found : styles.missing}>{t(match.status === 'matched' ? 'พบรายวิชาแล้ว' : match.message)}</Text>}
       </View>;

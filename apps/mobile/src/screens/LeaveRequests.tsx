@@ -8,6 +8,7 @@ import type { LeaveRequest } from '../lib/types';
 import { AppIcon } from '../ui/AppIcon';
 import { Filterable, FilterableSkeleton, type FilterGroup } from '../ui/FilterSheet';
 import { MonthCalendar } from '../ui/MonthCalendar';
+import { Fold } from '../ui/Fold';
 import { Reveal, useSlide } from '../ui/motion';
 import { Pressable, Text } from '../ui/primitives';
 import { Bone, rowFade, Skeleton, TextBone, times, titleWidth } from '../ui/Skeleton';
@@ -113,12 +114,12 @@ function LeaveCard({ request }: { request: LeaveRequest }) {
         <Animated.View style={{ transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ['90deg', '270deg'] }) }] }}><AppIcon name="chevron" size={18} color={colors.muted} /></Animated.View>
       </View>
     </Pressable>
-    {open && <Reveal rise={-8} style={styles.details}>
+    <Fold open={open} style={styles.details}>
       {request.reviewNote && <View style={[styles.reply, request.status === 'rejected' && styles.replyRejected]}><Detail label={t('หมายเหตุจากอาจารย์')} value={request.reviewNote} /></View>}
       <Detail label={t('เหตุผลการลา')} value={request.reason} />
       {rows.map(row => <View key={row[0][0]} style={[styles.pair, fontScale > 1.4 && styles.stacked]}>{row.map(([label, value]) => <View key={label} style={fontScale <= 1.4 && styles.half}><Detail label={label} value={value} /></View>)}</View>)}
       {reading && <Detail label={t('หลักฐานการลา')} value={t(OCR_STATUS_LABEL[request.ocrStatus])} />}
-    </Reveal>}
+    </Fold>
   </View>;
 }
 

@@ -9,6 +9,7 @@ import type { AttendanceCounts } from '../lib/types';
 import { AppIcon } from '../ui/AppIcon';
 import { Filterable, FilterableSkeleton, type FilterGroup } from '../ui/FilterSheet';
 import { MonthCalendar } from '../ui/MonthCalendar';
+import { Fold } from '../ui/Fold';
 import { Arrived, Reveal, useSlide, useWaited } from '../ui/motion';
 import { Pressable, Text } from '../ui/primitives';
 import { Bone, rowFade, Skeleton, TextBone, times } from '../ui/Skeleton';
@@ -137,12 +138,12 @@ function HistoryRow({ session, first, onRefresh }: { session: AttendedSession; f
     {hasMore
       ? <Pressable still accessibilityState={{ expanded: open }} accessibilityLabel={[day, when, status].join(', ')} onPress={() => setOpen(!open)} style={styles.row}>{summary}</Pressable>
       : <View accessible accessibilityLabel={[day, when, status].join(', ')} style={styles.row}>{summary}</View>}
-    {open && hasMore && <Reveal rise={-8} style={styles.details}>
+    {hasMore && <Fold open={open} style={styles.details}>
       {details.map(([label, value]) => <View key={label}><Text style={styles.detailLabel}>{label}</Text><Text style={styles.detailValue}>{value}</Text></View>)}
       {session.imageUrl && (lost
         ? <View style={styles.lost}><Text style={styles.detailLabel}>{t('เปิดภาพเช็กชื่อไม่ได้')}</Text><Pressable onPress={onRefresh} style={styles.textButton}><Text style={styles.link}>{t('โหลดใหม่')}</Text></Pressable></View>
         : <Image source={{ uri: session.imageUrl }} onError={() => setLost(true)} accessibilityLabel={t('ภาพเช็กชื่อของฉัน')} style={styles.photo} resizeMode="cover" />)}
-    </Reveal>}
+    </Fold>}
   </View>;
 }
 

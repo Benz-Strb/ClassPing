@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { allowFiles, attach, button, courses, fail, history, json, leaveRequest, offline, raw, replies, sessions, start, tab, text, timetable } from './app';
 
 const joined = { id: 'g1', code: 'ge 101', name: 'ภาษาอังกฤษ', section: '2' };
@@ -977,5 +977,93 @@ test.describe('อัปโหลดตารางเรียน', () => {
     await tab(page, 'บัญชี').click();
     await button(page, 'จัดการตารางเรียน').click();
     await expect(text(page, 'เลขนักศึกษาในตารางไม่ตรงกับบัญชีนี้')).toBeVisible();
+  });
+});
+
+test.describe('กางและพับในหน้า', () => {
+  // ตำแหน่งของชิ้นที่อยู่ข้างล่างทุกเฟรม ระหว่างที่กด
+  async function follow(page: Page, below: Locator, act: () => Promise<unknown>) {
+    const element = await below.elementHandle();
+    await page.evaluate((item) => {
+      const seen: number[] = [];
+      (window as unknown as { seen: number[] }).seen = seen;
+      const until = performance.now() + 900;
+      const look = () => { seen.push(item!.getBoundingClientRect().top); if (performance.now() < until) requestAnimationFrame(look); else seen.push(NaN); };
+      look();
+    }, element);
+    await act();
+    await page.waitForFunction(() => Number.isNaN((window as unknown as { seen: number[] }).seen.at(-1)));
+    return page.evaluate(() => (window as unknown as { seen: number[] }).seen.slice(0, -1));
+  }
+  const between = (seen: number[]) => new Set(seen.map(Math.round).filter((y) => Math.abs(y - seen[0]) > 2 && Math.abs(y - seen.at(-1)!) > 2)).size;
+  const openHistory = async (page: Page) => {
+    await start(page);
+    await tab(page, 'รายวิชา').click();
+    await button(page, /CE360/).click();
+    await expect(button(page, /มาเรียน/)).toBeVisible();
+    await page.waitForTimeout(900);
+    return { row: button(page, /ขาด$/), below: button(page, /มาสาย$/) };
+  };
+
+  test('ประวัติเข้าเรียน ตอนปิดค่อยๆ พับเหมือนตอนเปิด กดซ้ำเร็วก็ไม่ค้าง', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const { row, below } = await openHistory(page);
+    const room = page.getByText('ห้องเรียน', { exact: true });
+    const opening = await follow(page, below, () => row.click());
+    await expect(room).toBeVisible();
+    expect(opening.at(-1)! - opening[0]).toBeGreaterThan(40);
+    expect(between(opening)).toBeGreaterThan(4);
+
+    const closing = await follow(page, below, () => row.click());
+    expect(Math.abs(closing.at(-1)! - opening[0])).toBeLessThan(1);
+    expect(between(closing), `${closing.map(Math.round)}`).toBeGreaterThan(4);
+    expect(closing.every((y, index) => !index || y <= closing[index - 1] + 0.5)).toBe(true);
+    await expect(room).toHaveCount(0);
+
+    await row.click();
+    await row.click();
+    await row.click();
+    await page.waitForTimeout(600);
+    await expect(room).toBeVisible();
+    expect(Math.abs((await below.boundingBox())!.y - opening.at(-1)!)).toBeLessThan(1);
+  });
+
+  test('ตั้งเครื่องให้ลดการเคลื่อนไหว ปิดแล้วหายทันที', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const { row, below } = await openHistory(page);
+    await row.click();
+    await expect(page.getByText('ห้องเรียน', { exact: true })).toBeVisible();
+    expect(between(await follow(page, below, () => row.click()))).toBeLessThan(2);
+    await expect(page.getByText('ห้องเรียน', { exact: true })).toHaveCount(0);
+  });
+
+  test('ใบลาและคาบที่เลือกไว้ ตอนปิดหรือเอาออกค่อยๆ พับ', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await start(page, { api: replies({ 'GET /leave-requests/mine': [leaveRequest('l1', 'approved'), leaveRequest('l2', 'pending', sessions[1])] }) });
+    await tab(page, 'การลา').click();
+    const cards = page.getByRole('button', { name: /CE(360|401),/ }).filter({ visible: true });
+    await expect(cards).toHaveCount(2);
+    await page.waitForTimeout(900);
+    await cards.first().click();
+    await page.waitForTimeout(500);
+    expect(between(await follow(page, cards.last(), () => cards.first().click()))).toBeGreaterThan(4);
+
+    await button(page, 'ยื่นคำขอลา').click();
+    await page.getByRole('combobox', { name: 'รายวิชา' }).click();
+    await page.getByRole('radio', { name: /CE360/ }).click();
+    await page.getByRole('combobox', { name: 'วันและคาบเรียน' }).click();
+    await page.getByRole('radio').first().click();
+    const remove = button(page, /นำคาบออก/);
+    await expect(remove).toHaveCount(1);
+    await page.waitForTimeout(900);
+    const seen = await follow(page, page.getByRole('combobox', { name: 'รายวิชา' }), () => remove.click());
+    expect(between(seen), `${seen.map(Math.round)}`).toBeGreaterThan(4);
+    await expect(remove).toHaveCount(0);
+    // เอาออกแล้วเลือกใหม่ได้
+    await page.getByRole('combobox', { name: 'วันและคาบเรียน' }).click();
+    await page.getByRole('radio').first().click();
+    await expect(remove).toHaveCount(1);
+    await page.waitForTimeout(600);
+    expect((await remove.boundingBox())!.height).toBeGreaterThan(40);
   });
 });

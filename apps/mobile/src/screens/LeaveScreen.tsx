@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, RefreshControl, StyleSheet, View } from 'react-native';
 import { AppIcon, type AppIconName } from '../ui/AppIcon';
 import { Band } from '../ui/Band';
+import { Fold } from '../ui/Fold';
 import { StackedPage } from '../ui/StackedPage';
 import { Arrived, Reveal, Scene, useDirection, useWaited } from "../ui/motion";
 import { Pressable, ScrollView, Text, TextInput } from '../ui/primitives';
@@ -61,6 +62,8 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
   const [requests, setRequests] = useState<LeaveRequest[] | null>(() => recall<LeaveRequest[]>("/leave-requests/mine") ?? null);
   const [courseId, setCourseId] = useState<string | null>(null);
   const [sessionIds, setSessionIds] = useState<string[]>([]);
+  // คาบที่เพิ่งเอาออก ยังพับไม่เสร็จ
+  const [leaving, setLeaving] = useState<LeaveSession[]>([]);
   const sessionId = sessionIds[0];
   const [reason, setReason] = useState("");
   const [documentDetails, setDocumentDetails] = useState<DocumentDetails>({ ...EMPTY_DOCUMENT_DETAILS });
@@ -143,6 +146,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
     session.courseId === courseId && !sessionIds.includes(session.id),
   );
   const selectedSessions = availableSessions.filter(session => sessionIds.includes(session.id));
+  const shownSessions = [...selectedSessions, ...leaving.filter(({ id }) => !sessionIds.includes(id))].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 
   async function autoReadEvidence(targetSessionId: string, uri: string) {
     const current = round.current;
@@ -264,6 +268,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
     setReason("");
     setDocumentDetails({ ...EMPTY_DOCUMENT_DETAILS });
     setSessionIds([]);
+    setLeaving([]);
     setCourseId(null);
     setOcrError(null);
     setError(null);
@@ -383,8 +388,8 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
 
       <View style={styles.card}>
         <Text accessibilityRole="header" style={styles.heading}>{t("คาบที่ต้องการลา")}</Text>
-        {selectedSessions.length > 0 && <View style={styles.chosen}>{selectedSessions.map(session => (
-          <Reveal key={session.id} style={styles.session}>
+        <Fold appear open={selectedSessions.length > 0} gap={14} style={styles.chosen}>{shownSessions.map(session => (
+          <Fold key={session.id} appear open={sessionIds.includes(session.id)} gap={8} onClosed={() => setLeaving(current => current.filter(({ id }) => id !== session.id))} style={styles.session}>
             <View style={styles.sessionText}>
               <Text style={styles.sessionName}>{session.courseName}</Text>
               <Text style={styles.sessionWhen}>{describeSession(session)}</Text>
@@ -394,10 +399,13 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
               style={styles.remove}
               disabled={busy || reading}
               accessibilityLabel={t(`นำคาบออก ${formatLeaveSession(session)}`)}
-              onPress={() => setSessionIds(current => current.filter(id => id !== session.id))}
+              onPress={() => {
+                setLeaving(current => [...current.filter(({ id }) => id !== session.id), session]);
+                setSessionIds(current => current.filter(id => id !== session.id));
+              }}
             ><AppIcon name="close" size={18} color={colors.muted} /></Pressable>
-          </Reveal>
-        ))}</View>}
+          </Fold>
+        ))}</Fold>
         {availableSessions.length === 0 ? <Text style={styles.help}>{t("ไม่มีคาบที่ยื่นลาได้")}</Text> : <>
           <SelectField label={t("รายวิชา")} placeholder={t("เลือกรายวิชาที่ต้องการลา")} value={courseId}
             options={courses} disabled={busy}
@@ -431,12 +439,12 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
             <Text style={styles.changeText}>{t(changing ? "ยกเลิก" : "เปลี่ยน")}</Text>
           </Pressable>
         </Reveal>}
-        {(!evidence || changing) && <View style={styles.sources}>{SOURCES.map(([source, icon, label]) => (
+        <Fold open={!evidence || changing} gap={14} style={styles.sources}>{SOURCES.map(([source, icon, label]) => (
           <Pressable key={source} style={styles.source} disabled={busy || reading} onPress={() => void pickEvidence(source)}>
             <AppIcon name={icon} size={24} color={busy || reading ? colors.muted : colors.action} />
             <Text style={styles.sourceText}>{t(label)}</Text>
           </Pressable>
-        ))}</View>}
+        ))}</Fold>
         {reading && <View accessibilityLiveRegion="polite" style={styles.readingStatus}>
           <ActivityIndicator color={colors.action} />
           <Text style={styles.readingText}>{t("กำลังอ่านหลักฐาน…")}</Text>
