@@ -91,7 +91,7 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onReplace, 
     <Band><Text accessibilityRole="header" style={styles.title}>{t('รายวิชาของฉัน')}</Text></Band>
     {error && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text><Pressable accessibilityRole="button" style={styles.back} onPress={() => setReload((value) => value + 1)}><Text style={styles.link}>{t("ลองใหม่")}</Text></Pressable></View>}
     {(data || !error) && <>
-      <AttendanceSummarySection active={active} refreshTick={refreshTick + reload} onOpenAccount={onOpenAccount} />
+      <AttendanceSummarySection active={active} refreshTick={refreshTick + reload} quiet={!!error} onOpenAccount={onOpenAccount} />
       {(!data || data.courses.length > 0) && <Text accessibilityRole="header" style={styles.heading}>{t("รายวิชาทั้งหมด")}</Text>}
     </>}
     {!data ? !error && <Skeleton label={t("กำลังโหลดรายวิชา")} style={styles.list}>{times(4, index => <View key={index} style={[styles.course, index > 0 && styles.divided, rowFade(index)]}>
@@ -118,7 +118,7 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onReplace, 
         <AppIcon name="chevron" size={18} color={colors.muted} />
       </Pressable>)}</Reveal>
     </>}
-    {uploadError && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.error}>{t("โหลดรายวิชาจากตารางที่บันทึกไม่สำเร็จ")}</Text><Pressable style={styles.back} onPress={() => setReload(value => value + 1)}><Text style={styles.link}>{t("ลองใหม่")}</Text></Pressable></View>}
+    {uploadError && !error && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.error}>{t("โหลดรายวิชาจากตารางที่บันทึกไม่สำเร็จ")}</Text><Pressable style={styles.back} onPress={() => setReload(value => value + 1)}><Text style={styles.link}>{t("ลองใหม่")}</Text></Pressable></View>}
   </ScrollView></Scene>
     {opened && <Scene key={JSON.stringify(opened)} shown from={from}><CourseDetail course={opened} active={active} refreshTick={refreshTick} onReplace={onReplace} onEnrollmentChanged={onEnrollmentChanged} /></Scene>}
   </View>;

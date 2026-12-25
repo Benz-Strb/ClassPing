@@ -236,6 +236,31 @@ test.describe('ยื่นใบลา', () => {
     });
   }
 
+  test('คำขอเก่าที่ค้างแล้วล้มทีหลัง ไม่ขึ้นข้อผิดพลาดทับข้อมูลใหม่', async ({ page }) => {
+    const api = await start(page, { api: replies({ 'POST /leave-requests/preview': read }) });
+    await tab(page, 'การลา').click();
+    await expect(text(page, 'ยังไม่มีคำขอลา')).toBeVisible();
+    await tab(page, 'รายวิชา').click();
+    await page.clock.fastForward(31_000);
+    let drop = () => {};
+    const stuck = new Promise<void>(resolve => {
+      api['GET /leave-requests/mine'] = (route: Parameters<typeof json>[0]) => { drop = () => void route.abort(); resolve(); };
+    });
+    await tab(page, 'การลา').click();
+    await stuck;
+    // อ่านหลักฐานแล้วข้อมูลเดิมหมดอายุ กลับเข้ามาจึงโหลดใหม่
+    api['GET /leave-requests/mine'] = [leaveRequest('l1', 'pending', sessions[0])];
+    await fill(page);
+    await expect(page.getByRole('textbox', { name: 'เหตุผลการลา' })).toHaveValue('มีไข้สูง');
+    await tab(page, 'รายวิชา').click();
+    const loaded = page.waitForResponse(response => response.url().endsWith('/leave-requests/mine'));
+    await tab(page, 'การลา').click();
+    await loaded;
+    drop();
+    await page.waitForTimeout(500);
+    await expect(page.getByText('ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง')).toHaveCount(0);
+  });
+
   test('ชื่อในหลักฐานไม่ตรงกับบัญชี ส่งไม่ได้', async ({ page }) => {
     await start(page, { api: replies({ 'POST /leave-requests/preview': { ...read, nameCheck: 'mismatch' } }) });
     await fill(page);
@@ -276,6 +301,26 @@ test.describe('เข้าและออกจากระบบ', () => {
     await page.clock.fastForward('02:00');
     await button(page, 'ลองใหม่').click();
     await expect(tab(page, 'ตารางเรียน')).toBeVisible();
+  });
+
+  test('เน็ตหลุดในหน้ารายวิชา บอกครั้งเดียว ข้อมูลเดิมยังอยู่ ลองใหม่แล้วหาย', async ({ page }) => {
+    const api = await start(page);
+    await tab(page, 'รายวิชา').click();
+    await expect(button(page, /CE360/)).toBeVisible();
+    await tab(page, 'การลา').click();
+    const paths = ['GET /me/studies', 'GET /me/timetable', 'GET /me/reports/attendance'];
+    const before = paths.map(path => api[path]);
+    for (const path of paths) api[path] = offline;
+    await page.clock.fastForward(31_000);
+    await tab(page, 'รายวิชา').click();
+    await expect(text(page, 'ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง')).toBeVisible();
+    await page.waitForTimeout(300);
+    const retry = page.getByRole('button', { name: 'ลองใหม่' }).filter({ visible: true });
+    await expect(retry).toHaveCount(1);
+    await expect(button(page, /CE360/)).toBeVisible();
+    paths.forEach((path, index) => { api[path] = before[index]; });
+    await retry.click();
+    await expect(retry).toHaveCount(0);
   });
 
   test('หมดสิทธิ์ระหว่างใช้ กลับหน้าเข้าสู่ระบบพร้อมเหตุผล', async ({ page }) => {

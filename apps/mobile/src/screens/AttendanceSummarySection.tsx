@@ -11,11 +11,13 @@ import { themed } from '../ui/theme';
 
 const LABEL = 'อัตราการเข้าเรียนรวม';
 
-export function AttendanceSummarySection({ active, refreshTick, onOpenAccount }: {
+export function AttendanceSummarySection({ active, refreshTick, quiet, onOpenAccount }: {
   // แท็บนี้เปิดอยู่ ปิดอยู่จะไม่โหลด
   active: boolean;
   // เลขที่เพิ่มเมื่อต้องโหลดใหม่ (กลับเข้าแอป ดึงลงเพื่อรีเฟรช)
   refreshTick: number;
+  // หน้านี้บอกไปแล้วว่าโหลดไม่ได้ ไม่ต้องบอกซ้ำ
+  quiet: boolean;
   onOpenAccount: () => void;
 }) {
   const t = useT();
@@ -43,7 +45,7 @@ export function AttendanceSummarySection({ active, refreshTick, onOpenAccount }:
   }, [reload, active, refreshTick]);
 
   return <>
-    {error && <View style={styles.message}>
+    {error && (forbidden || !quiet) && <View style={styles.message}>
       <Text accessibilityRole="alert" style={styles.muted}>{t(error)}</Text>
       <Pressable style={styles.retry} onPress={forbidden ? onOpenAccount : () => setReload(value => value + 1)}><Text style={styles.link}>{t(forbidden ? 'ตรวจสอบบัญชี' : 'ลองใหม่')}</Text></Pressable>
     </View>}

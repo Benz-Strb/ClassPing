@@ -102,11 +102,20 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Pr
     return nextRequests;
   }
 
+  async function refresh() {
+    const loading = load();
+    const id = loadId.current;
+    try {
+      await loading;
+    } catch (e) {
+      // รอบเก่าล้มทีหลัง ข้อมูลใหม่ขึ้นแล้วไม่ต้องบอก
+      if (id === loadId.current) setLoadError(e instanceof Error ? e.message : "โหลดระบบลาไม่สำเร็จ");
+    }
+  }
+
   useEffect(() => {
     if (!active) return;
-    load().catch((e: unknown) =>
-      setLoadError(e instanceof Error ? e.message : "โหลดระบบลาไม่สำเร็จ"),
-    );
+    void refresh();
   }, [active, focusTick]);
 
   useEffect(() => () => discardCached(evidenceUri.current), []);
@@ -276,7 +285,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Pr
       await submitLeave(sessionIds, reason.trim(), evidence.uri, details.value);
       clearForm(evidence.uri);
       // ส่งสำเร็จแล้ว โหลดรายการใหม่ไม่ได้ไม่ใช่การส่งล้มเหลว
-      await load().catch((e: unknown) => setLoadError(e instanceof Error ? e.message : "โหลดระบบลาไม่สำเร็จ"));
+      await refresh();
     } catch (e) {
       // เน็ตหลุดระหว่างรอคำตอบ หรือมีคำขอเดิมอยู่แล้ว ดูจากรายการจริงว่าส่งถึงหรือยัง
       const lost = e instanceof ApiError && e.code === "NETWORK";
@@ -298,7 +307,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Pr
           <Text accessibilityRole="alert" style={styles.error}>{t(loadError)}</Text>
           <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => {
             setLoadError(null);
-            void load().catch((cause: unknown) => setLoadError(cause instanceof Error ? cause.message : "โหลดระบบลาไม่สำเร็จ"));
+            void refresh();
           }}><Text>{t("ลองใหม่")}</Text></Pressable>
         </> : <>
           <View accessible accessibilityRole="button" accessibilityState={{ disabled: true }} style={[styles.primary, styles.disabled]}><Text style={styles.primaryText}>{t("ยื่นคำขอลา")}</Text></View>
@@ -328,11 +337,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onClose }: Pr
           onRefresh={() => {
             setRefreshing(true);
             expireResponses();
-            load()
-              .catch((e: unknown) =>
-                setLoadError(e instanceof Error ? e.message : "โหลดระบบลาไม่สำเร็จ"),
-              )
-              .finally(() => setRefreshing(false));
+            void refresh().finally(() => setRefreshing(false));
           }}
         />
       }
