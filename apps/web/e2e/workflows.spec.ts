@@ -129,36 +129,162 @@ const emptyReport = {
   },
 };
 
-for (const format of ['csv', 'pdf'] as const) {
-  test(`teacher downloads an attendance report as ${format}`, async ({ context, page }) => {
-    await setSession(context, 'teacher');
-    await mockCourse(page);
-    const path = `${backend}/courses/${course.id}/reports/attendance`;
-    const content = format === 'csv' ? 'studentCode,status\n66000001,present\n' : '%PDF-1.4\n';
-    const filter = `?studentCode=${student.studentCode}`;
-    const counts = { ...emptyReport.summary.counts, present: 1, total: 1 };
-    const report = { json: { data: { ...emptyReport, students: [{ ...student, userId: null, counts, totalSessions: 1, attendanceRate: 100, outOfRoomSeconds: 0, sessions: [] }] } } };
-    await page.route(path, (route) => route.fulfill(report));
-    await page.route(path + filter, (route) => route.fulfill(report));
-    await page.route(`${path}/${format}${filter}`, (route) => {
-      expect(route.request().headers().authorization).toMatch(/^Bearer /);
-      return route.fulfill({ body: content, contentType: format === 'csv' ? 'text/csv' : 'application/pdf' });
-    });
+const exportPath = `${backend}/courses/${course.id}/reports/attendance`;
+const exportColumn = (label: string, width = 60, align = 'left') => ({ label, width, align });
+const exportCode = [exportColumn('รหัสนักศึกษา', 80), exportColumn('ชื่อ-นามสกุล', 140)];
+const gridTable = {
+  part: 'grid', title: 'ตารางเช็กชื่อ', note: 'อัตรานับใบลาที่อนุมัติด้วย', total: 1,
+  columns: [...exportCode, exportColumn('11/12', 40, 'center'), exportColumn('เข้า (ครั้ง)', 60, 'right'), exportColumn('อัตรา', 50, 'right')],
+  rows: [[student.studentCode, student.fullName, ['มา', 'present', ''], '30/32', ['93.8%', '', 'strong', 93.8]]],
+  foot: [['นักศึกษาที่มา (คน)', '', '1', '30/32', ''], ['อัตราของวัน', '', '100%', '', '93.8%']],
+};
+const logTable = { ...gridTable, part: 'log', title: 'รายครั้ง', columns: [...exportCode, exportColumn('ผล')], rows: [[student.studentCode, student.fullName, ['มา', 'present', '']]], foot: [], note: '', total: 900 };
 
-    await page.goto(`/courses/${course.id}/reports`);
-    await expect(page.getByRole('button', { name: 'ส่งออก CSV' })).toBeEnabled();
-    await Promise.all([
-      page.waitForResponse(path + filter),
-      page.getByRole('combobox', { name: 'นักศึกษา' }).selectOption(student.studentCode),
-    ]);
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      page.getByRole('button', { name: `ส่งออก ${format.toUpperCase()}` }).click(),
-    ]);
-    expect(download.suggestedFilename()).toMatch(new RegExp(`^attendance-report-CS101-.*\\.${format}$`));
-    expect(await readFile(await download.path(), 'utf8')).toBe(content);
+function exportPreview(format: string, parts: string[], change: object = {}) {
+  const tables = [gridTable, logTable].filter((table) => parts.includes(table.part));
+  return {
+    fileName: `CS101-รายงานการเข้าเรียน-2026-12-25.${format}`, exportedAt: '25 ธ.ค. 2569 09:40', course,
+    students: 1, sessions: 33, rows: tables[0]?.total ?? 1, parts,
+    summary: {
+      kpis: [{ label: 'อัตราเข้าเรียน', value: '93.8%', ink: 'strong' }, { label: 'มา', value: '30', ink: '' }],
+      counts: { present: 30, late: 0, absent: 2, leave: 0, pending: 0, total: 32 },
+      info: [['นักศึกษา', '1 คน']], rules: [['สาย', 'มาหลังเริ่มคาบเกิน 15 นาที']], lowest: [],
+    },
+    tables: format === 'pdf' ? [] : tables,
+    pages: format === 'pdf' ? [{ part: 'summary' }, gridTable, gridTable] : [],
+    pageCount: format === 'pdf' ? 3 : 0,
+    ...change,
+  };
+}
+
+async function mockExport(page: Page, change: object = {}) {
+  await mockCourse(page);
+  const counts = { ...emptyReport.summary.counts, present: 1, total: 1 };
+  const session = { sessionId: 'session-1', kind: 'class', title: null, roomName: 'ห้อง 1', onDate: '2025-12-11', startsAt: '2025-12-11T02:00:00Z', endsAt: '2025-12-11T04:00:00Z', source: 'schedule', counts, attendanceRate: 100, records: [] };
+  const report = { ...emptyReport, sessions: [session], students: [{ ...student, userId: null, counts, totalSessions: 1, attendanceRate: 100, outOfRoomSeconds: 0, sessions: [] }] };
+  await page.route((url) => url.href.split('?')[0] === exportPath, (route) => route.fulfill({ json: { data: report } }));
+  await page.route(`${exportPath}/preview*`, (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    return route.fulfill({ json: { data: exportPreview(query.get('format')!, query.get('parts')!.split(',').filter((part) => query.get('format') !== 'pdf' || part !== 'log'), change) } });
   });
 }
+
+for (const [format, name] of [['xlsx', 'Excel'], ['pdf', 'PDF'], ['csv', 'CSV']] as const) {
+  test(`teacher downloads an attendance report as ${format}`, async ({ context, page }) => {
+    await setSession(context, 'teacher');
+    await mockExport(page);
+    await page.route(`${exportPath}/${format}?*`, (route) => {
+      expect(route.request().headers().authorization).toMatch(/^Bearer /);
+      expect(new URL(route.request().url()).searchParams.get('students')).toBe(student.studentCode);
+      return route.fulfill({ body: `file-${format}`, contentType: 'application/octet-stream' });
+    });
+
+    // ตัวกรองที่เลือกในหน้ารายงานตามมาด้วย
+    await page.goto(`/courses/${course.id}/reports`);
+    await page.getByRole('combobox', { name: 'นักศึกษา' }).selectOption(student.studentCode);
+    await page.getByRole('link', { name: 'ส่งออก' }).click();
+    await expect(page.getByRole('button', { name: /^รายชื่อ/ })).toContainText(student.fullName);
+    await page.getByRole('button', { name: new RegExp(`^${name}`) }).click();
+    await expect(page.getByRole('complementary', { name: 'ไฟล์ที่จะได้' })).toContainText(`.${format}`);
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: `ดาวน์โหลด ${name}` }).click()]);
+    expect(download.suggestedFilename()).toBe(`CS101-รายงานการเข้าเรียน-2026-12-25.${format}`);
+    expect(await readFile(await download.path(), 'utf8')).toBe(`file-${format}`);
+  });
+}
+
+test('export filters reach the server and can be cleared', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockExport(page);
+  await page.goto(`/courses/${course.id}/reports/export`);
+  const card = page.getByRole('complementary', { name: 'ไฟล์ที่จะได้' });
+  await expect(card).toContainText('ไม่ได้กรอง');
+  await page.getByRole('group', { name: 'อัตราเข้าเรียน' }).getByRole('button', { name: 'ต่ำกว่า' }).click();
+  await page.getByLabel('ขาดตั้งแต่ (ครั้ง)').fill('2');
+  await page.getByRole('button', { name: /^รายชื่อ/ }).click();
+  await page.getByRole('checkbox', { name: new RegExp(student.fullName) }).check();
+  await page.keyboard.press('Escape');
+  const asked = page.waitForRequest((request) => request.url().includes('/preview?') && request.url().includes('results=late'));
+  await page.getByRole('group', { name: 'ผล', exact: true }).getByRole('button', { name: 'สาย' }).click();
+  expect(Object.fromEntries(new URL((await asked).url()).searchParams)).toMatchObject({ rateBelow: '80', minAbsent: '2', students: student.studentCode, results: 'late', format: 'xlsx' });
+  await expect(card).toContainText('อัตราต่ำกว่า 80%');
+  await page.getByRole('button', { name: 'ล้างตัวกรอง' }).click();
+  await expect(card).toContainText('ไม่ได้กรอง');
+});
+
+test('export preview opens as a pop-up with daily totals and closes every way', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockExport(page);
+  await page.goto(`/courses/${course.id}/reports/export`);
+  const open = page.getByRole('button', { name: 'ดูตัวอย่าง' });
+  const dialog = page.getByRole('dialog');
+  await open.click();
+  await expect(dialog.getByRole('heading', { name: /xlsx$/ })).toBeFocused();
+  await dialog.getByRole('button', { name: 'ตารางเช็กชื่อ' }).click();
+  await expect(dialog.getByRole('row', { name: /นักศึกษาที่มา \(คน\)/ })).toContainText('1');
+  await expect(dialog.getByRole('row', { name: /อัตราของวัน/ })).toContainText('100%');
+  // จำนวนครั้งมาก่อนอัตรา
+  await expect(dialog.getByRole('columnheader').filter({ hasText: /เข้า|อัตรา/ })).toHaveText(['เข้า (ครั้ง)', 'อัตรา']);
+  await dialog.getByRole('button', { name: 'รายครั้ง' }).click();
+  await expect(dialog.getByText('ตัวอย่างแสดง 1 แถวแรก ไฟล์จริงมีครบ 900 แถว')).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(open).toBeFocused();
+  await open.click();
+  await dialog.getByRole('button', { name: 'ปิดตัวอย่าง' }).click();
+  await expect(dialog).toHaveCount(0);
+  await open.click();
+  await expect(dialog).toBeVisible();
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  await open.click();
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(5, 5);
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/reports\/export/);
+});
+
+test('export preview closed twice stays on the page and shows download errors on top', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockExport(page);
+  await page.route(`${exportPath}/xlsx?*`, (route) => route.fulfill({ status: 500 }));
+  await page.goto(`/courses/${course.id}/reports`);
+  await page.getByRole('link', { name: 'ส่งออก' }).click();
+  await page.getByRole('button', { name: 'ดูตัวอย่าง' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'ดาวน์โหลด Excel' }).click();
+  // กดได้จริง แปลว่าไม่ได้อยู่ใต้กล่อง
+  await dialog.getByRole('alert').getByRole('button', { name: 'ปิดการแจ้งเตือน' }).click();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'ปิดตัวอย่าง' }).evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
+  await expect(dialog).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL(/reports\/export/);
+});
+
+test('PDF preview fits a phone screen', async ({ context, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setSession(context, 'teacher');
+  await mockExport(page);
+  await page.goto(`/courses/${course.id}/reports/export`);
+  await page.getByRole('button', { name: /^PDF/ }).click();
+  await expect(page.getByRole('complementary', { name: 'ไฟล์ที่จะได้' })).toContainText('3 หน้า');
+  await page.getByRole('button', { name: 'ดูตัวอย่าง' }).click();
+  const paper = page.getByRole('article', { name: 'หน้า 1' });
+  await expect(paper).toBeVisible();
+  expect((await paper.boundingBox())!.width).toBeLessThanOrEqual(390);
+  await page.getByRole('dialog').getByRole('button', { name: 'ตารางเช็กชื่อ' }).click();
+  await expect(page.getByRole('article', { name: 'หน้า 2' })).toBeInViewport();
+});
+
+test('export explains why there is no file', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockExport(page, { students: 0 });
+  await page.goto(`/courses/${course.id}/reports/export`);
+  await expect(page.getByText('ไม่พบข้อมูลตามตัวกรองนี้')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ดูตัวอย่าง' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'ดาวน์โหลด Excel' })).toBeDisabled();
+});
 
 test('teacher filters a report by date range and clears every filter', async ({ context, page }) => {
   await setSession(context, 'teacher');
@@ -279,16 +405,13 @@ test('attendance refreshes when a change conflicts with a new pending review', a
 
 test('report export shows the server failure and allows another attempt', async ({ context, page }) => {
   await setSession(context, 'teacher');
-  await mockCourse(page);
-  const url = `${backend}/courses/${course.id}/reports/attendance`;
-  await page.route(url, (route) => route.fulfill({ json: { data: emptyReport } }));
-  await page.route(`${url}/pdf`, (route) =>
-    route.fulfill({ body: '%PDF-1.4\n', contentType: 'application/pdf' }),
-  );
-  await page.route(`${url}/pdf`, (route) => route.fulfill({ status: 500 }), { times: 1 });
+  await mockExport(page);
+  await page.route(`${exportPath}/pdf?*`, (route) => route.fulfill({ body: '%PDF-1.4\n', contentType: 'application/pdf' }));
+  await page.route(`${exportPath}/pdf?*`, (route) => route.fulfill({ status: 500 }), { times: 1 });
 
-  await page.goto(`/courses/${course.id}/reports`);
-  const exportPdf = page.getByRole('button', { name: 'ส่งออก PDF' });
+  await page.goto(`/courses/${course.id}/reports/export`);
+  await page.getByRole('button', { name: /^PDF/ }).click();
+  const exportPdf = page.getByRole('button', { name: 'ดาวน์โหลด PDF' });
   await exportPdf.click();
   await expect(page.getByRole('alert').filter({ hasText: 'ดาวน์โหลดไฟล์ไม่สำเร็จ' })).toBeVisible();
   await expect(exportPdf).toBeEnabled();

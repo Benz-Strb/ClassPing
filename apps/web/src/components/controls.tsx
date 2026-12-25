@@ -248,7 +248,7 @@ export function DateInput({ text, ...props }: FieldProps & { text?: string }) {
 }
 
 // เลือกช่วงวันในปฏิทินเดียว กดวันแรกแล้วกดวันสุดท้าย
-export function DateRangeInput({ from, to, onChange, label, empty, className = "" }: { from: string; to: string; onChange: (from: string, to: string) => void; label: string; empty: string; className?: string }) {
+export function DateRangeInput({ from, to, onChange, label, empty, presets, className = "" }: { from: string; to: string; onChange: (from: string, to: string) => void; label: string; empty: string; presets?: { label: string; from: string; to: string }[]; className?: string }) {
   const t = useT();
   const wrap = useRef<HTMLSpanElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -285,6 +285,13 @@ export function DateRangeInput({ from, to, onChange, label, empty, className = "
       <Icon name="calendar" />
       {pop.open && (
         <Popover anchor={wrap} boxRef={pop.boxRef} keyboard={pop.keyboard} onDismiss={() => pop.hide()} label={label}>
+          {presets && (
+            <div className="flex w-[292px] flex-wrap gap-1.5 p-1.5">
+              {presets.map((preset) => (
+                <button key={preset.label} type="button" tabIndex={-1} className="cp-pick !min-h-9 !text-sm" aria-pressed={!first && preset.from === from && preset.to === to} onClick={() => { onChange(preset.from, preset.to); close(); }}>{t(preset.label)}</button>
+              ))}
+            </div>
+          )}
           <Calendar value={first || from || to} until={first || to || from} clearable={!first} hint={first && t("เลือกวันสุดท้าย")} onPick={pick} onClose={close} />
         </Popover>
       )}

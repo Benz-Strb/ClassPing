@@ -1,17 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { DateRangeInput, Select } from "@/components/controls";
-import { notify } from "@/components/notifications";
 import { Tabs } from "@/components/tabs";
-import { API_URL, apiGet } from "@/lib/api";
+import { apiGet } from "@/lib/api";
 import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
 import { REPORT_FRESH_MS } from "@/lib/memory";
 import { buildReportQuery, formatRate, rateOf, type AttendanceCounts, type ReportData, type ReportFilters, type SessionSummary, type StudentReport, type StudentSessionStatus } from "@/lib/reports";
-import { supabase } from "@/lib/supabase";
-import { bangkokDate, formatDay, formatTime } from "@/lib/time";
+import { formatDay, formatTime } from "@/lib/time";
 import { ui } from "@/lib/ui";
 import { TableSkeleton, TextBone, titleWidth } from "@/components/skeleton";
 import { useT } from "@/lib/i18n";
@@ -54,7 +53,6 @@ export default function CourseReportsPage() {
   const [options, setOptions] = useState<{ sessions: SessionSummary[]; students: StudentReport[] }>({ sessions: [], students: [] });
   const optionsLoaded = useRef(false);
   const [loading, setLoading] = useState(true);
-  const [downloading, setDownloading] = useState<"csv" | "pdf" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View>("students");
   const [byName, setByName] = useState(false);
@@ -90,49 +88,18 @@ export default function CourseReportsPage() {
     setFilters(next);
   }
 
-  async function download(type: "csv" | "pdf") {
-    setDownloading(type);
-    try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const token = sessionData.session?.access_token;
-      const res = await fetch(`${API_URL}/courses/${id}/reports/attendance/${type}${buildReportQuery(filters)}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!res.ok) throw new Error("ดาวน์โหลดไฟล์ไม่สำเร็จ");
-      const url = URL.createObjectURL(await res.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `attendance-report-${data?.course.code ?? id}-${bangkokDate(new Date())}.${type}`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
-    } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : "ดาวน์โหลดไฟล์ไม่สำเร็จ", "error");
-    } finally {
-      setDownloading(null);
-    }
-  }
-
   // อัตราต่ำสุดขึ้นก่อน คนที่ยังไม่มีผลอยู่ท้าย
   const students = [...(data?.students ?? [])].sort((a, b) =>
     (byName ? 0 : (rateOf(a.counts) ?? 101) - (rateOf(b.counts) ?? 101))
     || (a.fullName ?? "").localeCompare(b.fullName ?? "", "th") || a.studentCode.localeCompare(b.studentCode));
   const sessions = [...(data?.sessions ?? [])].sort((a, b) => b.startsAt.localeCompare(a.startsAt));
-  const canExport = downloading === null && !loading && data !== null;
 
   return (
     <>
       <section className={ui.surface} aria-labelledby="report-title" aria-busy={loading}>
         <div className={ui.sectionHeader}>
           <h2 id="report-title">{t("รายงานการเข้าเรียน")}</h2>
-          <div className="flex flex-wrap gap-2.5">
-            {(["csv", "pdf"] as const).map((type) => (
-              <button key={type} type="button" className={ui.btnSecondary} disabled={!canExport} onClick={() => void download(type)}>
-                {t(downloading === type ? "กำลังส่งออก..." : `ส่งออก ${type.toUpperCase()}`)}
-              </button>
-            ))}
-          </div>
+          <Link href={`/courses/${id}/reports/export${buildReportQuery(filters)}`} className={ui.btnSecondary}>{t("ส่งออก")}</Link>
         </div>
         {error && <p role="alert">{t(error)}</p>}
         {(data || !error) && (

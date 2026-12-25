@@ -61,10 +61,23 @@ function NoticeItem({ notice }: { notice: Notice }) {
   );
 }
 
+// กล่องที่เปิดเต็มจอบังข้อความของหน้า ให้วางตัวนี้ในกล่องด้วย
+export function Notices({ className = "" }: { className?: string }) {
+  const t = useT();
+  const items = useSyncExternalStore(subscribe, getNotices, () => emptyNotices);
+  return (
+    <div
+      className={`cp-notices pointer-events-none fixed right-4 bottom-[max(16px,env(safe-area-inset-bottom))] z-90 grid max-h-[calc(100dvh-48px)] w-[min(400px,calc(100vw-32px))] gap-3 overflow-y-auto sm:right-6 sm:bottom-6 ${className}`}
+      aria-label={t("การแจ้งเตือน")}
+    >
+      {items.map(item => <NoticeItem key={item.id} notice={item} />)}
+    </div>
+  );
+}
+
 export function Notifications() {
   const t = useT();
   const request = useSyncExternalStore(subscribe, getConfirmation, () => null);
-  const items = useSyncExternalStore(subscribe, getNotices, () => emptyNotices);
   // เก็บข้อความเดิมไว้ระหว่างกล่องกำลังปิด
   const [shown, setShown] = useState<Confirmation | null>(null);
   if (request && request !== shown) setShown(request);
@@ -79,12 +92,7 @@ export function Notifications() {
   }, [request]);
   return (
     <>
-      <div
-        className="pointer-events-none fixed right-4 bottom-[max(16px,env(safe-area-inset-bottom))] z-90 grid max-h-[calc(100dvh-48px)] w-[min(400px,calc(100vw-32px))] gap-3 overflow-y-auto sm:right-6 sm:bottom-6"
-        aria-label={t("การแจ้งเตือน")}
-      >
-        {items.map(item => <NoticeItem key={item.id} notice={item} />)}
-      </div>
+      <Notices />
       <dialog
         ref={dialog}
         className="confirmation-dialog inset-0 m-auto w-[min(440px,calc(100vw-32px))] rounded-[18px] bg-cp-surface p-5.5 text-cp-ink shadow-cp-float sm:p-6.5"
