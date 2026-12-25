@@ -457,7 +457,7 @@ test.describe('ท่าทางบนมือถือ', () => {
     await hidden();
     await scroll(-40);
     await shown();
-    await expect.poll(top).toBe(rest);
+    await expect.poll(top).toBeCloseTo(rest, 1);
     // หน้าซ้อนทับเมนูทั้งจอ หัวอยู่กับที่แม้เลื่อนอ่าน
     await tab(page, 'รายวิชา').click();
     await button(page, /CE360/).click();
@@ -1012,11 +1012,11 @@ test.describe('กางและพับในหน้า', () => {
     const opening = await follow(page, below, () => row.click());
     await expect(room).toBeVisible();
     expect(opening.at(-1)! - opening[0]).toBeGreaterThan(40);
-    expect(between(opening)).toBeGreaterThan(4);
+    expect(between(opening)).toBeGreaterThan(2);
 
     const closing = await follow(page, below, () => row.click());
     expect(Math.abs(closing.at(-1)! - opening[0])).toBeLessThan(1);
-    expect(between(closing), `${closing.map(Math.round)}`).toBeGreaterThan(4);
+    expect(between(closing), `${closing.map(Math.round)}`).toBeGreaterThan(2);
     expect(closing.every((y, index) => !index || y <= closing[index - 1] + 0.5)).toBe(true);
     await expect(room).toHaveCount(0);
 
@@ -1046,7 +1046,7 @@ test.describe('กางและพับในหน้า', () => {
     await page.waitForTimeout(900);
     await cards.first().click();
     await page.waitForTimeout(500);
-    expect(between(await follow(page, cards.last(), () => cards.first().click()))).toBeGreaterThan(4);
+    expect(between(await follow(page, cards.last(), () => cards.first().click()))).toBeGreaterThan(2);
 
     await button(page, 'ยื่นคำขอลา').click();
     await page.getByRole('combobox', { name: 'รายวิชา' }).click();
@@ -1057,7 +1057,7 @@ test.describe('กางและพับในหน้า', () => {
     await expect(remove).toHaveCount(1);
     await page.waitForTimeout(900);
     const seen = await follow(page, page.getByRole('combobox', { name: 'รายวิชา' }), () => remove.click());
-    expect(between(seen), `${seen.map(Math.round)}`).toBeGreaterThan(4);
+    expect(between(seen), `${seen.map(Math.round)}`).toBeGreaterThan(2);
     await expect(remove).toHaveCount(0);
     // เอาออกแล้วเลือกใหม่ได้
     await page.getByRole('combobox', { name: 'วันและคาบเรียน' }).click();

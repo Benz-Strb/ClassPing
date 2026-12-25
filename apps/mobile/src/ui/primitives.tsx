@@ -1,4 +1,4 @@
-import { Children, cloneElement, isValidElement, forwardRef, createContext, useContext, useEffect, useImperativeHandle, useRef, useState, type ComponentRef } from 'react';
+import { Children, cloneElement, isValidElement, forwardRef, createContext, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   Text as NativeText, TextInput as NativeTextInput, ScrollView as NativeScrollView, Pressable as NativePressable,
   ActivityIndicator, Animated, Platform, StyleSheet, useWindowDimensions, type ActivityIndicatorProps, type TextProps, type TextInputProps, type ScrollViewProps, type PressableProps, type NativeScrollEvent, type NativeSyntheticEvent,
@@ -7,6 +7,7 @@ import { isLoaded } from 'expo-font';
 import { TOP, trackScroll, type BarScroll } from '../lib/scroll-hide';
 import { BACK_ROW, useBars } from './Bars';
 import { MOTION, prefersStill, SETTLE, useReducedMotion, useShown } from './motion';
+import { PullContext } from './pull';
 import { layout, pageGutter, themed, useTheme } from './theme';
 import { TypingContext, useReveal, useTyping } from './typing';
 
@@ -141,17 +142,27 @@ export const ScrollView = forwardRef<ComponentRef<typeof NativeScrollView>, Scro
     if (shown) own.current?.scrollTo({ y: 0, animated: !prefersStill() });
   }, [shown, toTop]);
   const { typing, covered, offset } = useReveal(own, bars?.top ?? 0);
+  const [y] = useState(() => new Animated.Value(0));
+  const [head, setHead] = useState(0);
+  const pull = useMemo(() => ({ y, setHead }), [y]);
+  const scrolled = useRef<ScrollViewProps['onScroll']>(undefined);
+  useEffect(() => {
+    scrolled.current = event => { offset.current = event.nativeEvent.contentOffset.y; (barScroll && 'onScroll' in barScroll ? barScroll : props).onScroll?.(event); };
+  });
+  // หัวหน้าต้องตรงกับนิ้วทุกเฟรม ให้ฝั่งเครื่องขยับเอง
+  const [follow] = useState(() => Animated.event([{ nativeEvent: { contentOffset: { y } } }], { useNativeDriver: true, listener: (event: NativeSyntheticEvent<NativeScrollEvent>) => scrolled.current?.(event) }));
   const gutter = pageGutter(width);
   if (horizontal) return <NativeScrollView ref={own} scrollsToTop={false} keyboardShouldPersistTaps="handled" {...props} horizontal style={[styles.scroll, style]} contentContainerStyle={contentContainerStyle} />;
   const flat = StyleSheet.flatten(contentContainerStyle);
   const space = (edge: 'paddingTop' | 'paddingBottom') => Number(flat?.[edge] ?? flat?.paddingVertical ?? flat?.padding ?? 0);
   // หน้าที่ซ่อนอยู่ต้องรับรู้ตอนแป้นพิมพ์หุบด้วย ไม่งั้นที่ว่างที่เผื่อไว้จะค้าง
-  return <TypingContext.Provider value={typing}><NativeScrollView ref={own} scrollsToTop={shown} automaticallyAdjustKeyboardInsets keyboardDismissMode={DISMISS} keyboardShouldPersistTaps="handled" {...props} style={[styles.scroll, style]}
-    refreshControl={refreshControl && bars ? cloneElement(refreshControl, { progressViewOffset: bars.top }) : refreshControl}
+  return <PullContext.Provider value={pull}><TypingContext.Provider value={typing}><Animated.ScrollView ref={own} scrollsToTop={shown} automaticallyAdjustKeyboardInsets keyboardDismissMode={DISMISS} keyboardShouldPersistTaps="handled" {...props} style={[styles.scroll, style]}
+    // สีหัวหน้าทับวงหมุนอยู่ ยกวงหมุนขึ้นมาข้างบน
+    refreshControl={refreshControl && bars ? cloneElement(refreshControl, { progressViewOffset: Math.max(head, bars.top), style: styles.spinner }) : refreshControl}
     scrollEventThrottle={16}
     {...barScroll}
-    onScroll={event => { offset.current = event.nativeEvent.contentOffset.y; (barScroll && 'onScroll' in barScroll ? barScroll : props).onScroll?.(event); }}
-    contentContainerStyle={[styles.content, contentContainerStyle, { paddingHorizontal: gutter }, bars && { paddingTop: space('paddingTop') + bars.top, paddingBottom: space('paddingBottom') + bars.bottom }, covered > 0 && { paddingBottom: space('paddingBottom') + covered }]} /></TypingContext.Provider>;
+    onScroll={follow}
+    contentContainerStyle={[styles.content, contentContainerStyle, { paddingHorizontal: gutter }, bars && { paddingTop: space('paddingTop') + bars.top, paddingBottom: space('paddingBottom') + bars.bottom }, covered > 0 && { paddingBottom: space('paddingBottom') + covered }]} /></TypingContext.Provider></PullContext.Provider>;
 });
 
 const useStyles = themed(({ colors }) => StyleSheet.create({
@@ -162,5 +173,6 @@ const useStyles = themed(({ colors }) => StyleSheet.create({
   text: { color: colors.ink, fontSize: 16, lineHeight: 25, flexShrink: 1 },
   input: { minHeight: layout.target, color: colors.ink, backgroundColor: colors.surface, borderRadius: 12, fontSize: 16, lineHeight: 24, paddingHorizontal: 12 },
   scroll: { minWidth: 0 },
+  spinner: { zIndex: 1 },
   content: { flexGrow: 1, width: '100%', maxWidth: layout.content, alignSelf: 'center' },
 }));
