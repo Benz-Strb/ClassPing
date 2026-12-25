@@ -8,6 +8,7 @@ import { AccountMenu, ROLE_NAME } from "@/components/account-menu";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { useWebUser } from "@/components/web-access";
 import { apiFetch, apiGet } from "@/lib/api";
+import { recordPage } from "@/lib/back";
 import { isActiveLink, navigationFor } from "@/lib/navigation";
 import type { LeaveRequest } from "@/lib/leave";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
@@ -97,6 +98,8 @@ export function MainNavigation() {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
+
+  useEffect(() => recordPage(pathname), [pathname]);
 
   if (pathname === "/login" || pathname.startsWith("/auth/")) return null;
   const home = role === "admin" ? "/admin" : "/";

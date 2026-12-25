@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { apiGet } from "@/lib/api";
+import { useBack } from "@/lib/back";
 import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
 import { ui } from "@/lib/ui";
@@ -28,6 +29,7 @@ export function CourseHeader() {
   const pathname = usePathname();
   const router = useRouter();
   const me = useWebUser();
+  const back = useBack("course", me?.role ?? null, { href: me?.role === "admin" ? "/admin/courses" : "/courses", label: "รายวิชา" });
   const tabs = useRef<HTMLElement>(null);
   const [course, setCourse] = useRemembered<Course>(`course:${id}`);
   const [error, setError] = useState<string | null>(null);
@@ -47,9 +49,9 @@ export function CourseHeader() {
   return (
     <header className="cp-band grid gap-3">
       <div>
-        <Link href={me?.role === "admin" ? "/admin/courses" : "/courses"} className={ui.backLink}>
+        <Link href={back.href} className={ui.backLink}>
           <Icon name="left" className="size-4" />
-          {t("รายวิชา")}
+          {t(back.label)}
         </Link>
         {error && !course ? (
           <p role="alert">{t(error)}</p>
