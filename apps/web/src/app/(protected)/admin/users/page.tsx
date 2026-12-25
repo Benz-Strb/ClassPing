@@ -5,7 +5,7 @@ import { bangkokDate } from "@/lib/time";
 import { confirmAction } from "@/components/notifications";
 
 import { useRouter } from "next/navigation";
-import { Select } from "@/components/controls";
+import { Select, SearchInput } from "@/components/controls";
 import { RetryButton } from "@/components/retry-button";
 import { Tabs } from "@/components/tabs";
 import { useEffect, useState } from "react";
@@ -101,7 +101,17 @@ export default function AdminUsersPage() {
   return (
     <>
       <header className="cp-band grid gap-2.5">
-        <div className="flex min-h-11 items-center"><h1>{t("ผู้ใช้")}</h1></div>
+        <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
+          <h1>{t("ผู้ใช้")}</h1>
+          {users?.length !== 0 && (
+            <div className="flex flex-wrap gap-2.5 max-sm:w-full">
+              <SearchInput label={t("ค้นชื่อ อีเมล หรือรหัส")} disabled={!users} value={query} onChange={setQuery} />
+              <Select aria-label={t("ปีการศึกษา")} disabled={!users} className="max-sm:w-full" value={academicYear} onChange={(event) => setSelectedYear(Number(event.target.value))}>
+                {[currentYear + 1, currentYear, currentYear - 1, currentYear - 2].map((year) => <option key={year} value={year}>{t(`ปีการศึกษา ${year}`)}</option>)}
+              </Select>
+            </div>
+          )}
+        </div>
         {users?.length !== 0 && (
           <Tabs label={t("กรองตามบทบาท")} value={roleFilter} onChange={setRoleFilter} options={(["all", "student", "teacher", "admin"] as const).map((role) => ({
             value: role,
@@ -114,11 +124,7 @@ export default function AdminUsersPage() {
       {users === null ? (
         error ? <div><RetryButton /></div> : (
           <section className={ui.surface} aria-label={t("รายชื่อผู้ใช้")}>
-            <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-              <input type="search" disabled readOnly value="" className="w-80 max-sm:w-full" aria-label={t("ค้นชื่อ อีเมล หรือรหัส")} placeholder={t("ค้นชื่อ อีเมล หรือรหัส")} />
-              <div className="flex items-center gap-3">{t("ปีการศึกษา ")}<Select disabled aria-label={t("ปีการศึกษา")} className="w-28" value={academicYear} onChange={() => {}}><option value={academicYear}>{academicYear}</option></Select></div>
-            </div>
-            <Skeleton className="flex min-h-13 items-center gap-3 border-t border-cp-border text-lg"><TextBone className="w-24" /><TextBone className="w-12" /></Skeleton>
+            <Skeleton className="-mt-2 flex min-h-13 items-center gap-3 text-lg"><TextBone className="w-24" /><TextBone className="w-12" /></Skeleton>
             <TableSkeleton
               className="cp-stack table-fixed sm:min-w-[720px]"
               head={[{ label: t("ชื่อ") }, { label: t("บทบาท"), className: "w-40" }, { label: t("ใบหน้า"), className: "w-44" }, { label: "", className: "w-64" }]}
@@ -137,18 +143,9 @@ export default function AdminUsersPage() {
         <p className={ui.feedback}>{t("ยังไม่มีผู้ใช้")}</p>
       ) : (
         <section className={ui.surface} aria-label={t("รายชื่อผู้ใช้")}>
-          <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-            <input type="search" className="w-80 max-sm:w-full" aria-label={t("ค้นชื่อ อีเมล หรือรหัส")} placeholder={t("ค้นชื่อ อีเมล หรือรหัส")} value={query} onChange={(event) => setQuery(event.target.value)} />
-            <label className="flex items-center gap-3">
-              {t("ปีการศึกษา")}
-              <Select className="w-28" value={academicYear} onChange={(event) => setSelectedYear(Number(event.target.value))}>
-                {[currentYear + 1, currentYear, currentYear - 1, currentYear - 2].map((year) => <option key={year} value={year}>{year}</option>)}
-              </Select>
-            </label>
-          </div>
           {!filtered.length && <p className="text-cp-muted">{t("ไม่พบ")}</p>}
           {groups.map((group) => group.members.length > 0 && (
-            <details key={group.key + search} open className="min-w-0 border-t border-cp-border">
+            <details key={group.key + search} open className="min-w-0 border-t border-cp-border first:-mt-2 first:border-t-0">
               <summary className="flex min-h-13 items-center gap-3 text-lg font-medium">
                 {t(group.title)} <span className="text-sm font-normal text-cp-muted">{t(`${group.members.length} คน`)}</span>
               </summary>

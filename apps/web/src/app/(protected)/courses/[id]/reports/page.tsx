@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { DateInput, Select } from "@/components/controls";
+import { DateRangeInput, Select } from "@/components/controls";
 import { notify } from "@/components/notifications";
 import { Tabs } from "@/components/tabs";
 import { API_URL, apiGet } from "@/lib/api";
@@ -18,6 +18,7 @@ import { useT } from "@/lib/i18n";
 
 const EMPTY: ReportFilters = { kind: "all", sessionId: "", startDate: "", endDate: "", studentCode: "" };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const on = (active: unknown) => (active ? "is-on" : "");
 type View = "students" | "sessions" | "grid";
 
 const COUNTS: { key: keyof AttendanceCounts; label: string; className?: string }[] = [
@@ -49,9 +50,8 @@ export default function CourseReportsPage() {
     const date = (name: string) => { const value = params.get(name) ?? ""; return DATE.test(value) ? value : ""; };
     return { kind: kind === "class" || kind === "exam" ? kind : "all", sessionId: "", startDate: date("startDate"), endDate: date("endDate"), studentCode: params.get("studentCode") ?? "" };
   });
-  const [code, setCode] = useState(filters.studentCode);
   const [data, setData] = useRemembered<ReportData>(`report:${id}:${buildReportQuery(filters)}`, { keep: true });
-  const [sessionOptions, setSessionOptions] = useState<SessionSummary[]>([]);
+  const [options, setOptions] = useState<{ sessions: SessionSummary[]; students: StudentReport[] }>({ sessions: [], students: [] });
   const optionsLoaded = useRef(false);
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState<"csv" | "pdf" | null>(null);
@@ -64,7 +64,7 @@ export default function CourseReportsPage() {
     let cancelled = false;
     const path = `/courses/${id}/reports/attendance`;
     const query = buildReportQuery(filters);
-    const keepOptions = (report: ReportData) => { optionsLoaded.current = true; setSessionOptions(report.sessions); };
+    const keepOptions = (report: ReportData) => { optionsLoaded.current = true; setOptions({ sessions: report.sessions, students: [...report.students].sort((a, b) => (a.fullName ?? "").localeCompare(b.fullName ?? "", "th") || a.studentCode.localeCompare(b.studentCode)) }); };
     apiGet<ReportData>(path + query, REPORT_FRESH_MS)
       .then((report) => {
         if (cancelled) return;
@@ -145,38 +145,34 @@ export default function CourseReportsPage() {
       </section>
 
       <section className={ui.surface} aria-label={t("รายละเอียดการเข้าเรียน")}>
-        <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-          <label className={ui.fieldLabel}>
-            {t("ประเภท")}
-            <Select value={filters.kind} onChange={(e) => apply({ ...filters, kind: e.target.value as ReportFilters["kind"], sessionId: "" })}>
-              <option value="all">{t("ทั้งหมด")}</option>
-              <option value="class">{t("คาบเรียน")}</option>
-              <option value="exam">{t("คาบสอบ")}</option>
-            </Select>
-          </label>
-          <label className={ui.fieldLabel}>
-            {t("คาบ")}
-            <Select value={filters.sessionId} onChange={(e) => apply({ ...filters, sessionId: e.target.value })}>
-              <option value="">{t("ทุกคาบ")}</option>
-              {sessionOptions.filter((session) => filters.kind === "all" || session.kind === filters.kind).map((session) => (
-                <option key={session.sessionId} value={session.sessionId}>{t(sessionName(session))}</option>
-              ))}
-            </Select>
-          </label>
-          <label className={ui.fieldLabel}>{t("ตั้งแต่")}<DateInput value={filters.startDate} max={filters.endDate || undefined} onChange={(e) => apply({ ...filters, startDate: e.target.value })} /></label>
-          <label className={ui.fieldLabel}>{t("ถึง")}<DateInput value={filters.endDate} min={filters.startDate || undefined} onChange={(e) => apply({ ...filters, endDate: e.target.value })} /></label>
-        </div>
-
-        <div className="mt-4 mb-2.5 flex flex-wrap items-center gap-x-4 gap-y-2.5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
           <Tabs plain label={t("มุมมองรายงาน")} value={view} onChange={setView} options={[{ value: "students", label: t("รายคน") }, { value: "sessions", label: t("รายคาบ") }, { value: "grid", label: t("ตารางสี") }]} />
           {view !== "sessions" && (
-            <button type="button" className={ui.link} onClick={() => setByName((value) => !value)}>{t(byName ? "เรียงตามอัตราต่ำสุด" : "เรียงตามชื่อ")}</button>
+            <Select aria-label={t("เรียงตาม")} className="max-sm:w-full" value={byName ? "name" : "rate"} onChange={(e) => setByName(e.target.value === "name")}>
+              <option value="rate">{t("เรียงตามอัตราต่ำสุด")}</option>
+              <option value="name">{t("เรียงตามชื่อ")}</option>
+            </Select>
           )}
-          <form className="ml-auto flex min-w-0 gap-2 max-sm:w-full" onSubmit={(event) => { event.preventDefault(); apply({ ...filters, studentCode: code.trim() }); }}>
-            <input className="w-44 min-w-0 max-sm:flex-1" aria-label={t("รหัสนักศึกษา")} placeholder={t("เช่น 66000001")} value={code} onChange={(e) => setCode(e.target.value)} />
-            <button className={ui.btnSecondary}>{t("ค้นหา")}</button>
-            {(filtered || code) && <button type="button" className={ui.link} onClick={() => { setCode(""); apply(EMPTY); }}>{t("ล้าง")}</button>}
-          </form>
+        </div>
+        <div role="group" aria-label={t("ตัวกรอง")} className="cp-filters mb-3">
+          <Select aria-label={t("นักศึกษา")} className={`max-sm:col-span-2 sm:flex-[1_1_9rem] ${on(filters.studentCode)}`} value={filters.studentCode} onChange={(e) => apply({ ...filters, studentCode: e.target.value })}>
+            <option value="">{t("ทุกคน")}</option>
+            {filters.studentCode && !options.students.some((student) => student.studentCode === filters.studentCode) && <option value={filters.studentCode}>{filters.studentCode}</option>}
+            {options.students.map((student) => <option key={student.studentCode} value={student.studentCode}>{student.fullName ? `${student.fullName} ${student.studentCode}` : student.studentCode}</option>)}
+          </Select>
+          <Select aria-label={t("ประเภท")} className={`sm:flex-[1_1_9rem] ${on(filters.kind !== "all")}`} value={filters.kind} onChange={(e) => apply({ ...filters, kind: e.target.value as ReportFilters["kind"], sessionId: "" })}>
+            <option value="all">{t("ทุกประเภท")}</option>
+            <option value="class">{t("คาบเรียน")}</option>
+            <option value="exam">{t("คาบสอบ")}</option>
+          </Select>
+          <Select aria-label={t("คาบ")} className={`sm:flex-[1_1_9rem] ${on(filters.sessionId)}`} value={filters.sessionId} onChange={(e) => apply({ ...filters, sessionId: e.target.value })}>
+            <option value="">{t("ทุกคาบ")}</option>
+            {options.sessions.filter((session) => filters.kind === "all" || session.kind === filters.kind).map((session) => (
+              <option key={session.sessionId} value={session.sessionId}>{t(sessionName(session))}</option>
+            ))}
+          </Select>
+          <DateRangeInput label={t("ช่วงวันที่")} empty={t("ทุกวัน")} className={`max-sm:col-span-2 sm:flex-[1_1_13rem] ${on(filters.startDate || filters.endDate)}`} from={filters.startDate} to={filters.endDate} onChange={(startDate, endDate) => apply({ ...filters, startDate, endDate })} />
+          {filtered && <button type="button" className={`${ui.link} max-sm:col-span-2`} onClick={() => apply(EMPTY)}>{t("ล้างตัวกรอง")}</button>}
         </div>
 
         {!data && !error && (

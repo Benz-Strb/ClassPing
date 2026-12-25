@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Select } from "@/components/controls";
+import { Select, SearchInput } from "@/components/controls";
 import { CourseFields, CourseRow } from "@/components/course-list";
 import { DeleteCourseButton } from "@/components/delete-course-button";
 import { Dialog } from "@/components/dialog";
@@ -74,7 +74,7 @@ export default function AdminCoursesPage() {
       <header className={ui.pageHeader}>
         <h1>{t("รายวิชาและตารางเรียน")}</h1>
         <div className="flex flex-wrap gap-2.5">
-          {(!data || rows.length > 0) && <input type="search" className="w-60 max-sm:flex-1" placeholder={t("ค้นวิชาหรืออาจารย์")} aria-label={t("ค้นวิชาหรืออาจารย์")} value={query} onChange={(event) => setQuery(event.target.value)} />}
+          {(!data || rows.length > 0) && <SearchInput label={t("ค้นวิชาหรืออาจารย์")} className="max-sm:!w-auto max-sm:flex-1" value={query} onChange={setQuery} />}
           <button type="button" className={ui.btnPrimary} disabled={!data} onClick={() => open(null)}>{t("เพิ่มรายวิชา")}</button>
         </div>
       </header>

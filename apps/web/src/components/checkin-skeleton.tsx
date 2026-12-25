@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchInput } from "./controls";
 import { ui } from "@/lib/ui";
 import { AttendanceStrip } from "./attendance-strip";
 import { Icon } from "./icon";
@@ -35,7 +36,7 @@ export function CheckinSkeleton({ band = false }: { band?: boolean }) {
       <section className={ui.surface} aria-label={t("รายชื่อ")}>
         <div className={ui.sectionHeader}>
           <h2>{t("รายชื่อ")}</h2>
-          <input type="search" disabled readOnly value="" aria-label={t("ค้นชื่อหรือรหัส")} placeholder={t("ค้นชื่อหรือรหัส")} className="w-full sm:w-52" />
+          <SearchInput label={t("ค้นชื่อหรือรหัส")} disabled />
         </div>
         <TableSkeleton
           className="table-fixed"

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type RefObject } from "react";
-import { addDays, bangkokDate, formatBuddhistDate } from "@/lib/time";
+import { addDays, bangkokDate, formatBuddhistDate, formatDateRange } from "@/lib/time";
 import { Icon } from "./icon";
 import { Popover, usePopover } from "./popover";
 import { useLang, useT } from "@/lib/i18n";
@@ -28,6 +28,22 @@ function labelOf(element: HTMLInputElement | HTMLSelectElement | null) {
     .map((node) => node.textContent?.trim())
     .filter(Boolean)
     .join(" ");
+}
+
+type SearchProps = Omit<ComponentProps<"input">, "type" | "value" | "onChange"> & { label: string; value?: string; onChange?: (value: string) => void };
+
+// ช่องค้นหาแบบเดียวกันทุกหน้า พิมพ์แล้วกรองทันที
+export function SearchInput({ label, value = "", onChange, className = "", ref, ...props }: SearchProps) {
+  const t = useT();
+  const own = useRef<HTMLInputElement>(null);
+  const input = (ref as RefObject<HTMLInputElement | null> | undefined) ?? own;
+  return (
+    <span className={`cp-search ${className}`}>
+      <Icon name="search" />
+      <input placeholder={label} aria-label={label} {...props} ref={input} type="search" value={value} onChange={(event) => onChange?.(event.target.value)} />
+      {value && <button type="button" aria-label={t("ล้างคำค้น")} onClick={() => { onChange?.(""); input.current?.focus({ preventScroll: true }); }}><Icon name="close" /></button>}
+    </span>
+  );
 }
 
 // รายการเลือก: select จริงยังอยู่ เปลี่ยนแค่กล่องที่เด้งออกมา
@@ -141,7 +157,7 @@ function Options({ select, onClose }: { select: RefObject<HTMLSelectElement | nu
   return (
     <>
       {searchable && (
-        <input ref={search} type="search" className="mb-1.5 w-full" placeholder={t("ค้นหา")} aria-label={t("ค้นหาในรายการ")} aria-controls={id} aria-activedescendant={`${id}-${current}`} value={query} onChange={(event) => setQuery(event.target.value)} />
+        <SearchInput ref={search} className="mb-1.5 !flex" label={t("ค้นหาในรายการ")} placeholder={t("ค้นหา")} aria-controls={id} aria-activedescendant={`${id}-${current}`} value={query} onChange={setQuery} />
       )}
       <div ref={list} id={id} className="cp-options" role="listbox">
         {visible.map((option) => (
@@ -231,7 +247,53 @@ export function DateInput({ text, ...props }: FieldProps & { text?: string }) {
   );
 }
 
-function Calendar({ value, min, max, clearable, onPick, onClose }: { value: string; min?: string; max?: string; clearable: boolean; onPick: (value: string, byKeyboard?: boolean) => void; onClose: (byKeyboard?: boolean) => void }) {
+// เลือกช่วงวันในปฏิทินเดียว กดวันแรกแล้วกดวันสุดท้าย
+export function DateRangeInput({ from, to, onChange, label, empty, className = "" }: { from: string; to: string; onChange: (from: string, to: string) => void; label: string; empty: string; className?: string }) {
+  const t = useT();
+  const wrap = useRef<HTMLSpanElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const pop = usePopover();
+  const [first, setFirst] = useState("");
+  const text = from && to ? t(formatDateRange(from, to)) : from ? `${t("ตั้งแต่")} ${t(formatBuddhistDate(from))}` : to ? `${t("ถึง")} ${t(formatBuddhistDate(to))}` : empty;
+  const close = (byKeyboard = false) => {
+    pop.hide(byKeyboard);
+    button.current?.focus({ preventScroll: true });
+  };
+  function pick(date: string, byKeyboard = false) {
+    if (date && !first) { setFirst(date); return; }
+    const [start, end] = [first, date].sort();
+    if (date) onChange(start, end); else onChange("", "");
+    close(byKeyboard);
+  }
+  return (
+    <span ref={wrap} className={`cp-control ${className}`}>
+      <button
+        ref={button}
+        type="button"
+        className="cp-field"
+        aria-label={`${label} ${text}`}
+        aria-haspopup="dialog"
+        aria-expanded={pop.open}
+        onClick={(event) => {
+          if (pop.open) { pop.hide(); return; }
+          setFirst("");
+          pop.show(event.detail === 0);
+        }}
+      >
+        <span className="truncate tabular-nums">{text}</span>
+      </button>
+      <Icon name="calendar" />
+      {pop.open && (
+        <Popover anchor={wrap} boxRef={pop.boxRef} keyboard={pop.keyboard} onDismiss={() => pop.hide()} label={label}>
+          <Calendar value={first || from || to} until={first || to || from} clearable={!first} hint={first && t("เลือกวันสุดท้าย")} onPick={pick} onClose={close} />
+        </Popover>
+      )}
+    </span>
+  );
+}
+
+// ใส่ until แล้วระบายสีทั้งช่วง
+function Calendar({ value, until = value, hint, min, max, clearable, onPick, onClose }: { value: string; until?: string; hint?: string; min?: string; max?: string; clearable: boolean; onPick: (value: string, byKeyboard?: boolean) => void; onClose: (byKeyboard?: boolean) => void }) {
   const t = useT();
   const today = bangkokDate(new Date());
   const [cursor, setCursor] = useState(value || today);
@@ -319,7 +381,7 @@ function Calendar({ value, min, max, clearable, onPick, onClose }: { value: stri
       <div key={view} ref={body} className={view === "days" ? "days" : "months"}>
         {view === "days" && [t("อา"), t("จ"), t("อ"), t("พ"), t("พฤ"), t("ศ"), t("ส")].map((day) => <span key={day}>{day}</span>)}
         {view === "days" && days.map((date) => (
-          <button key={date} type="button" tabIndex={-1} aria-label={t(formatBuddhistDate(date))} aria-pressed={date === value} disabled={blocked(date)} data-out={!date.startsWith(month)} data-today={date === today} data-cursor={date === cursor && date !== value} onClick={() => onPick(date)}>
+          <button key={date} type="button" tabIndex={-1} aria-label={t(formatBuddhistDate(date))} aria-pressed={date === value || date === until} data-in={date > value && date < until} disabled={blocked(date)} data-out={!date.startsWith(month)} data-today={date === today} data-cursor={date === cursor && date !== value && date !== until} onClick={() => onPick(date)}>
             {Number(date.slice(8))}
           </button>
         ))}
@@ -332,7 +394,8 @@ function Calendar({ value, min, max, clearable, onPick, onClose }: { value: stri
         ))}
       </div>
       <div className="mt-1 flex justify-between">
-        <button type="button" tabIndex={-1} className="cp-link" disabled={blocked(today)} onClick={() => onPick(today)}>{t("วันนี้")}</button>
+        {hint ? <p role="status" className="px-2.5 py-2 text-cp-muted">{hint}</p>
+          : <button type="button" tabIndex={-1} className="cp-link" disabled={blocked(today)} onClick={() => onPick(today)}>{t("วันนี้")}</button>}
         {clearable && value && <button type="button" tabIndex={-1} className="cp-link" onClick={() => onPick("")}>{t("ล้าง")}</button>}
       </div>
     </div>

@@ -136,7 +136,8 @@ for (const format of ['csv', 'pdf'] as const) {
     const path = `${backend}/courses/${course.id}/reports/attendance`;
     const content = format === 'csv' ? 'studentCode,status\n66000001,present\n' : '%PDF-1.4\n';
     const filter = `?studentCode=${student.studentCode}`;
-    const report = { json: { data: emptyReport } };
+    const counts = { ...emptyReport.summary.counts, present: 1, total: 1 };
+    const report = { json: { data: { ...emptyReport, students: [{ ...student, userId: null, counts, totalSessions: 1, attendanceRate: 100, outOfRoomSeconds: 0, sessions: [] }] } } };
     await page.route(path, (route) => route.fulfill(report));
     await page.route(path + filter, (route) => route.fulfill(report));
     await page.route(`${path}/${format}${filter}`, (route) => {
@@ -146,10 +147,9 @@ for (const format of ['csv', 'pdf'] as const) {
 
     await page.goto(`/courses/${course.id}/reports`);
     await expect(page.getByRole('button', { name: 'ส่งออก CSV' })).toBeEnabled();
-    await page.getByPlaceholder('เช่น 66000001').fill(student.studentCode);
     await Promise.all([
       page.waitForResponse(path + filter),
-      page.getByRole('button', { name: 'ค้นหา' }).click(),
+      page.getByRole('combobox', { name: 'นักศึกษา' }).selectOption(student.studentCode),
     ]);
     const [download] = await Promise.all([
       page.waitForEvent('download'),
@@ -159,6 +159,53 @@ for (const format of ['csv', 'pdf'] as const) {
     expect(await readFile(await download.path(), 'utf8')).toBe(content);
   });
 }
+
+test('teacher filters a report by date range and clears every filter', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  const asked: string[] = [];
+  await page.route(`${backend}/courses/${course.id}/reports/attendance*`, (route) => {
+    asked.push(new URL(route.request().url()).search);
+    return route.fulfill({ json: { data: emptyReport } });
+  });
+  await page.goto(`/courses/${course.id}/reports?kind=exam&startDate=2026-12-11&endDate=2026-12-11&studentCode=66000009`);
+  const range = page.getByRole('button', { name: /^ช่วงวันที่/ });
+  await expect(range).toHaveText('11 ธ.ค. 2569');
+  await expect(page.getByRole('combobox', { name: 'นักศึกษา' })).toHaveValue('66000009');
+
+  // กดวันหลังก่อนวันแรกก็ได้ช่วงที่ถูก และยังไม่โหลดจนกว่าจะเลือกครบ
+  await range.click();
+  await page.getByRole('button', { name: '18 ธ.ค. 2569', exact: true }).click();
+  await expect(page.getByText('เลือกวันสุดท้าย')).toBeVisible();
+  expect(asked.some((query) => query.includes('2026-12-18'))).toBe(false);
+  await page.getByRole('button', { name: '14 ธ.ค. 2569', exact: true }).click();
+  await expect(range).toHaveText('14–18 ธ.ค. 2569');
+  await expect.poll(() => asked.at(-1)).toBe('?kind=exam&startDate=2026-12-14&endDate=2026-12-18&studentCode=66000009');
+
+  await page.getByRole('button', { name: 'ล้างตัวกรอง' }).click();
+  await expect(range).toHaveText('ทุกวัน');
+  await expect(page.getByRole('combobox', { name: 'ประเภท', exact: true })).toHaveValue('all');
+  await expect(page.getByRole('button', { name: 'ล้างตัวกรอง' })).toHaveCount(0);
+});
+
+test('teacher narrows the roster by status and search, then clears both', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  const late = { ...attendanceRow, studentCode: '66000002', fullName: 'คนมาสาย', status: 'late' };
+  await page.route(`${backend}/sessions/session-1/attendance`, (route) => route.fulfill({ json: { data: { ...attendance, rows: [attendanceRow, late] } } }));
+  await page.goto(`/courses/${course.id}/checkin/session-1`);
+  const first = page.getByText(student.fullName, { exact: true });
+  await expect(first).toBeVisible();
+  await page.getByRole('button', { name: '1 สาย' }).click();
+  await expect(first).toHaveCount(0);
+  await page.getByRole('button', { name: 'เลิกกรอง สาย' }).click();
+  await expect(first).toBeVisible();
+  await page.getByRole('searchbox').fill('66000002');
+  await expect(first).toHaveCount(0);
+  await page.getByRole('button', { name: 'ล้างคำค้น' }).click();
+  await expect(first).toBeVisible();
+  await expect(page.getByRole('searchbox')).toBeFocused();
+});
 
 test('admin changes a user role', async ({ context, page }) => {
   await setSession(context, 'admin');

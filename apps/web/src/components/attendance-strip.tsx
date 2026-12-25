@@ -14,6 +14,8 @@ const ITEMS: { key: CountKey; label: string; dot: string }[] = [
   { key: "present", label: "มา", dot: "bg-cp-present" },
 ];
 
+export const countLabel = (key: CountKey) => ITEMS.find((item) => item.key === key)?.label ?? "เข้าเรียน";
+
 // ตัวเลขของคาบ ใส่ onSelect แล้วกดกรองรายชื่อได้ count เป็น null คือยังโหลดอยู่
 export function AttendanceStrip({ count, selected, onSelect }: { count: ReturnType<typeof countAttendance> | null; selected?: CountKey; onSelect?: (key: CountKey) => void }) {
   const t = useT();

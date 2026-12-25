@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchInput } from "./controls";
 import { useState } from "react";
 import { roomGroups } from "@/lib/admin-groups";
 import type { Room } from "@/lib/types";
@@ -15,7 +16,7 @@ export function RoomDirectory({ rooms }: { rooms: Room[] }) {
     <section className={ui.surface} aria-label={t("รายชื่อห้อง")}>
       <div className={ui.sectionHeader}>
         <h2>{t(`${rooms.length} ห้อง`)}</h2>
-        <input type="search" aria-label={t("ค้นเลขห้อง")} placeholder={t("ค้นเลขห้อง เช่น 213A")} className="w-64 max-sm:w-full" value={query} onChange={event => setQuery(event.target.value)} />
+        <SearchInput label={t("ค้นเลขห้อง เช่น 213A")} value={query} onChange={setQuery} />
       </div>
       {!groups.length && <p className="text-cp-muted">{t("ไม่พบห้อง")}</p>}
       <div key={search}>

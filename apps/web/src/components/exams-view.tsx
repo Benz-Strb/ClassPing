@@ -11,7 +11,7 @@ import { roomLabel } from "@/lib/text";
 import { addDays, bangkokDate, formatDay } from "@/lib/time";
 import type { Exam, Person, Room, Rules } from "@/lib/types";
 import { badgeClass, ui } from "@/lib/ui";
-import { DateInput, Select, TimeInput } from "./controls";
+import { DateInput, Select, TimeInput, SearchInput } from "./controls";
 import { Dialog } from "./dialog";
 import { fromRulesForm, RuleFields, toRulesForm, type RulesForm } from "./rule-fields";
 import { Skeleton, TextBone, times } from "./skeleton";
@@ -260,7 +260,7 @@ function Proctors({ teachers, selected, onChange }: { teachers: Person[]; select
       <legend className="sr-only">{t("อาจารย์คุมสอบ")}</legend>
       <div className="mb-2 flex min-h-11 flex-wrap items-center justify-between gap-2">
         <span className="font-medium" aria-hidden="true">{t("อาจารย์คุมสอบ ")}{selected.length > 0 && <span className="font-normal text-cp-muted">{t(`เลือก ${selected.length} คน`)}</span>}</span>
-        {teachers.length > 8 && <input type="search" className="w-52" placeholder={t("ค้นชื่ออาจารย์")} aria-label={t("ค้นชื่ออาจารย์")} value={query} onChange={(event) => setQuery(event.target.value)} />}
+        {teachers.length > 8 && <SearchInput label={t("ค้นชื่ออาจารย์")} value={query} onChange={setQuery} />}
       </div>
       {teachers.length === 0 ? (
         <p className="text-cp-muted">{t("ยังไม่มีอาจารย์ในระบบ อาจารย์ต้องเข้าสู่ระบบก่อนถึงจะเลือกได้")}</p>

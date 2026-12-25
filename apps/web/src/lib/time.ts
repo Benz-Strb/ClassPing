@@ -42,6 +42,15 @@ export function formatBuddhistDate(date: string): string {
   return `${Number(match[3])} ${MONTHS[Number(match[2]) - 1] ?? match[2]} ${Number(match[1]) + 543}`;
 }
 
+// เช่น 7–12 พ.ย. 2569 หรือ 28 พ.ย. – 3 ธ.ค. 2569
+export function formatDateRange(from: string, to: string): string {
+  if (from === to) return formatBuddhistDate(to);
+  const day = Number(from.slice(8));
+  if (from.slice(0, 7) === to.slice(0, 7)) return `${day}–${formatBuddhistDate(to)}`;
+  const start = from.slice(0, 4) === to.slice(0, 4) ? `${day} ${MONTHS[Number(from.slice(5, 7)) - 1]}` : formatBuddhistDate(from);
+  return `${start} – ${formatBuddhistDate(to)}`;
+}
+
 export function formatTime(iso: string): string {
   return new Date(new Date(iso).getTime() + OFFSET_MS).toISOString().slice(11, 16);
 }

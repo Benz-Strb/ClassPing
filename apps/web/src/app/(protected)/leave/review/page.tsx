@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchInput } from "@/components/controls";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LeaveAccess } from "@/components/leave-access";
@@ -129,7 +130,7 @@ function TeacherLeaveReviewPage() {
       <header className="cp-band grid gap-2.5">
         <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
           <h1>{t("ใบลา")}</h1>
-          {requests?.length !== 0 && <input type="search" className="w-72 max-sm:w-full" placeholder={t("ค้นชื่อ รหัส หรือวิชา")} aria-label={t("ค้นชื่อ รหัส หรือวิชา")} value={query} onChange={(event) => setQuery(event.target.value)} />}
+          {requests?.length !== 0 && <SearchInput label={t("ค้นชื่อ รหัส หรือวิชา")} value={query} onChange={setQuery} />}
         </div>
         {requests?.length !== 0 && (
           <Tabs label={t("สถานะใบลา")} value={filter} onChange={(value) => { setFilter(value); setSelectedId(null); setError(null); }} options={[
@@ -302,7 +303,7 @@ function LeaveDetail({ request, onReview, onError }: { request: LeaveRequest; on
             <textarea rows={2} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} />
           </label>
           <div className="flex flex-wrap gap-2.5">
-            <button type="button" className={ui.btnPrimary} disabled={busy} onClick={() => void decide("approved")}>{t(request.status === "rejected" ? "เปลี่ยนเป็นอนุมัติ" : "อนุมัติ")}</button>
+            <button type="button" className={ui.btnApprove} disabled={busy} onClick={() => void decide("approved")}>{t(request.status === "rejected" ? "เปลี่ยนเป็นอนุมัติ" : "อนุมัติ")}</button>
             {request.status === "pending" && <button type="button" className={ui.btnDanger} disabled={busy} onClick={() => void decide("rejected")}>{t("ไม่อนุมัติ")}</button>}
           </div>
         </div>

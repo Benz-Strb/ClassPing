@@ -47,9 +47,12 @@
   --color-cp-action-hover: #2b4b6b;
   --color-cp-selected: #e6f0f9;
   --color-cp-selected-strong: #cfe2f3;
-  --color-cp-success: #1f5c94;
-  --color-cp-success-bg: #e6f0f9;
-  --color-cp-success-border: #cfe2f3;
+  --color-cp-success: #23704a;
+  --color-cp-success-bg: #e6f3ec;
+  /* ปุ่มอนุมัติ ตัวหนังสือขาวอ่านออกทั้งสองโหมด */
+  --color-cp-approve: #2a7b53;
+  --color-cp-approve-hover: #23704a;
+  --color-cp-success-border: #c6e2d2;
   --color-cp-warning: #75552b;
   --color-cp-warning-bg: #f8f2e7;
   --color-cp-warning-border: #eadcc2;
@@ -160,9 +163,9 @@
   --color-cp-unseen: #4a5a77;
   --color-cp-photo: #33435f;
   --color-cp-track: #243047;
-  --color-cp-success: #8cbaff;
-  --color-cp-success-bg: #1a2f52;
-  --color-cp-success-border: #2a4a7c;
+  --color-cp-success: #8fd3ae;
+  --color-cp-success-bg: #17332b;
+  --color-cp-success-border: #2b5344;
   --color-cp-warning: #e3cba2;
   --color-cp-warning-bg: #2a2a2e;
   --color-cp-warning-border: #4d4639;
@@ -287,6 +290,21 @@
 }
 
 /* ช่องกรอกของเรา ใช้ element จริงอยู่ข้างใต้ */
+.cp-search { position: relative; display: inline-flex; width: 17rem; min-width: 0; max-width: 100%; }
+.cp-search > input[type=search] { width: 100%; padding-left: 2.55rem; padding-right: 2.6rem; text-overflow: ellipsis; }
+.cp-search > input:disabled { opacity: .6; }
+.cp-search > svg { position: absolute; left: .8rem; top: 50%; width: 1.15rem; height: 1.15rem; margin-top: -.575rem; color: var(--color-cp-muted); pointer-events: none; }
+.cp-search > button { position: absolute; right: 4px; top: 50%; display: grid; place-items: center; width: 36px; height: 36px; min-height: 0; margin-top: -18px; border-radius: 9px; color: var(--color-cp-muted); }
+.cp-search > button:hover { background: var(--color-cp-selected); color: var(--color-cp-ink); }
+.cp-search > button svg { width: 1rem; height: 1rem; }
+/* แถวตัวกรอง ช่องที่เลือกอยู่เป็นสีฟ้า */
+.cp-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.cp-control.is-on > :is(select, .cp-field) { background: var(--color-cp-selected); border-color: var(--color-cp-link); font-weight: 500; }
+@media (max-width: 39.99rem) {
+  .cp-search { width: 100%; }
+  .cp-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .cp-filters > .cp-control { width: 100%; }
+}
 .cp-control { position: relative; display: inline-flex; min-width: 0; max-width: 100%; vertical-align: middle; }
 .cp-control > select { appearance: none; width: 100%; padding-right: 2.4rem; text-overflow: ellipsis; pointer-events: none; }
 .cp-control > svg { position: absolute; right: .75rem; top: 50%; width: 1.1rem; height: 1.1rem; margin-top: -.55rem; color: var(--color-cp-muted); pointer-events: none; }
@@ -333,6 +351,7 @@
 .cp-calendar .days button { min-height: 0; height: 38px; width: 38px; margin: 0 auto; border-radius: 50%; font-variant-numeric: tabular-nums; }
 .cp-calendar .days button:hover:enabled, .cp-calendar .days button[data-cursor=true] { background: var(--color-cp-selected); }
 .cp-calendar .days button[data-out=true] { color: var(--color-cp-hint); }
+.cp-calendar .days button[data-in=true] { width: 100%; border-radius: 0; background: var(--color-cp-selected); }
 .cp-calendar .days button[data-today=true] { box-shadow: inset 0 0 0 1.5px var(--color-cp-chart); font-weight: 600; }
 .cp-calendar .days button[aria-pressed=true] { background: var(--color-cp-action); color: var(--color-cp-on-action); }
 .cp-calendar .days button:disabled { opacity: .35; }
@@ -426,6 +445,11 @@
 .cp-tabs[data-plain=true] > :is(a, button):hover { background: var(--color-cp-bg); }
 .cp-tabs > :is([aria-current=page], [aria-pressed=true]) { font-weight: 600; color: var(--color-cp-ink); background: var(--color-cp-raise); }
 .cp-tabs[data-plain=true] > :is([aria-current=page], [aria-pressed=true]) { background: var(--color-cp-selected); }
+
+/* บอกว่ากำลังกรองอะไรอยู่ กดแล้วเลิกกรอง */
+.cp-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px 0 13px; border-radius: 10px; background: var(--color-cp-selected); color: var(--color-cp-link); font-size: 15px; font-weight: 500; }
+.cp-chip:hover { background: var(--color-cp-selected-strong); }
+.cp-chip svg { width: .95rem; height: .95rem; }
 
 .cp-link { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 10px; border-radius: 8px; color: var(--color-cp-link); font-weight: 500; text-decoration: none; white-space: nowrap; }
 .cp-link:hover:not(:disabled) { background: var(--color-cp-selected); }
