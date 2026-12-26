@@ -14,11 +14,12 @@ import { File } from "expo-file-system";
 import { ApiError, apiGet } from "../lib/api";
 import { discardCached, prepareDocument } from "../lib/face";
 import { expireResponses, recall } from "../lib/memory";
-import { previewErrorMessage } from "../lib/errors";
+import { errorMessage, previewErrorMessage } from "../lib/errors";
 import {
   coversSessions,
   formatLeaveSession,
   normalizeDocumentDates,
+  outsideLeave,
   submitLeave,
   previewLeave,
   EMPTY_DOCUMENT_DETAILS,
@@ -35,6 +36,8 @@ import { LeaveRequests, LeaveRequestsSkeleton } from './LeaveRequests';
 
 const MAX_EVIDENCE_BYTES = 25 * 1024 * 1024;
 const MAX_SESSIONS = 30;
+// เกินนี้บอกเป็นจำนวนคาบแทน
+const MAX_DAYS = 3;
 const SOURCES = [
   ["camera", "camera", "ถ่ายรูป"],
   ["photos", "image", "คลังภาพ"],
@@ -85,6 +88,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
   const [reading, setReading] = useState(false);
   const [ocrError, setOcrError] = useState<string | null>(null);
   const [ocrText, setOcrText] = useState<string | null>(null);
+  const [reasonFound, setReasonFound] = useState(false);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [wrongName, setWrongName] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -117,7 +121,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
       await loading;
     } catch (e) {
       // รอบเก่าล้มทีหลัง ข้อมูลใหม่ขึ้นแล้วไม่ต้องบอก
-      if (id === loadId.current) setLoadError(e instanceof Error ? e.message : "โหลดระบบลาไม่สำเร็จ");
+      if (id === loadId.current) setLoadError(errorMessage(e, "โหลดระบบลาไม่สำเร็จ"));
     }
   }
 
@@ -146,6 +150,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
     session.courseId === courseId && !sessionIds.includes(session.id),
   );
   const selectedSessions = availableSessions.filter(session => sessionIds.includes(session.id));
+  const outside = outsideLeave(documentDetails, selectedSessions).map(sessionDay);
   const shownSessions = [...selectedSessions, ...leaving.filter(({ id }) => !sessionIds.includes(id))].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 
   async function autoReadEvidence(targetSessionId: string, uri: string) {
@@ -156,6 +161,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
       const draft = await previewLeave(targetSessionId, uri);
       if (current !== round.current) return;
       setOcrText(draft.text);
+      setReasonFound(!!draft.reason);
       setWarnings(draft.warnings ?? []);
       setWrongName(draft.nameCheck === "mismatch");
       setReason(current => current.trim() ? current : draft.reason);
@@ -321,7 +327,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
       const lost = e instanceof ApiError && e.code === "NETWORK";
       const latest = lost || (e instanceof ApiError && e.status === 409) ? await load().catch(() => null) : null;
       if (lost && latest && coversSessions(latest, sessionIds)) clearForm();
-      else setError(e instanceof Error ? e.message : "ส่งคำขอลาไม่สำเร็จ");
+      else setError(errorMessage(e, "ส่งคำขอลาไม่สำเร็จ"));
     } finally {
       setSubmitting(false);
       setBusy(false);
@@ -453,7 +459,11 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
         {!reading && warnings.map((warning) => <Text key={warning} accessibilityRole="alert" style={styles.error}>{t(warning)}</Text>)}
         {evidence && !reading && !wrongName && <>
           {!sessionId ? <Text style={styles.help}>{t("เลือกคาบที่ต้องการลาก่อน แล้วระบบจะช่วยกรอกข้อมูลจากหลักฐานให้")}</Text>
-            : ocrText !== null && <Text accessibilityLiveRegion="polite" style={styles.help}>{t(ocrText ? "กรอกข้อมูลจากหลักฐานให้แล้ว ตรวจอีกครั้งก่อนส่ง" : "ไม่พบข้อความ กรุณากรอกข้อมูลเอง")}</Text>}
+            : ocrText !== null && <Text accessibilityLiveRegion="polite" style={styles.help}>{t(
+              !ocrText ? "อ่านข้อความไม่ออก ถ่ายใหม่ให้ชัด หรือกรอกข้อมูลเอง"
+                : reasonFound ? "กรอกข้อมูลจากหลักฐานให้แล้ว ตรวจอีกครั้งก่อนส่ง"
+                  : "ไม่พบเหตุผลการลาในหลักฐาน กรุณากรอกเอง",
+            )}</Text>}
           {sessionId && !ocrText && <Pressable bare style={styles.again} disabled={busy} onPress={readEvidence}><Text style={styles.changeText}>{t("อ่านหลักฐานอีกครั้ง")}</Text></Pressable>}
         </>}
       </View>
@@ -483,6 +493,9 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
 
       <View style={styles.finish}>
         {error && <Reveal key={error}><Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text></Reveal>}
+        {outside.length > 0 && !reading && !wrongName && <Reveal><Text accessibilityLiveRegion="polite" style={styles.warning}>{t(outside.length > MAX_DAYS
+          ? `มี ${outside.length} คาบไม่ตรงกับวันลาในหลักฐาน ตรวจอีกครั้งก่อนส่ง`
+          : `คาบ ${outside.join(", ")} ไม่ตรงกับวันลาในหลักฐาน ตรวจอีกครั้งก่อนส่ง`)}</Text></Reveal>}
         {wrongName && !reading && <Text style={styles.help}>{t("ส่งไม่ได้ เพราะชื่อในหลักฐานไม่ตรงกับบัญชี กรุณาแนบไฟล์ใหม่")}</Text>}
         <Pressable
           style={[styles.primary, (busy || reading || wrongName) && styles.disabled]}
@@ -514,6 +527,7 @@ const useStyles = themed(({ workspace, typography, colors, cardSurface }) => Sty
     padding: 12,
     borderRadius: 12,
   },
+  warning: { color: colors.warning, backgroundColor: colors.warningBg, padding: 12, borderRadius: 12 },
   sent: { color: colors.success, backgroundColor: colors.successBg, padding: 12, borderRadius: 12 },
   card: {
     ...cardSurface,

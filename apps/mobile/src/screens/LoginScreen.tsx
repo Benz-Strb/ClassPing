@@ -1,12 +1,12 @@
 import { FixedScheme, themes } from '../ui/theme';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, ActivityIndicator, AppState, Animated, Easing, Image, Platform, StyleSheet, View } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { classPingLogo, LoginClockIntro } from '../ui/LoginClockIntro';
 import { Pressable, ScrollView, Text } from '../ui/primitives';
+import { isRunningInExpoGo } from 'expo';
 import Constants from 'expo-constants';
-import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { supabase } from '../lib/supabase';
 import { loginErrorMessage } from '../lib/errors';
@@ -16,6 +16,7 @@ import { LoginDropScene } from '../ui/LoginDropScene';
 import { LanguageMenu } from '../ui/LanguageMenu';
 import { TextSwap } from '../ui/TextSwap';
 import { useLang, useT } from '../lib/preferences';
+import { useInsets } from '../ui/screen';
 
 // หน้าเข้าสู่ระบบมีสีของตัวเอง ใช้เหมือนกันทั้งสองโหมด
 const { colors } = themes.light;
@@ -32,7 +33,7 @@ interface Props {
 export function LoginScreen({ error: initialError, drop, preparing = false }: Props) {
   const t = useT();
   const lang = useLang();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const [signingIn, setLoading] = useState(false);
   const loading = signingIn || !!drop;
   const [error, setError] = useState(initialError);
@@ -116,7 +117,7 @@ export function LoginScreen({ error: initialError, drop, preparing = false }: Pr
       const isWeb = Platform.OS === 'web';
       const redirectTo = isWeb
         ? `${window.location.origin}${window.location.pathname}`
-        : getMobileAuthRedirectUri(Constants.appOwnership, (path) => Linking.createURL(path));
+        : getMobileAuthRedirectUri(isRunningInExpoGo(), Constants.expoConfig?.hostUri);
 
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
@@ -129,7 +130,8 @@ export function LoginScreen({ error: initialError, drop, preparing = false }: Pr
       if (error || !data.url) throw error ?? new Error('เปิดหน้า Google ไม่ได้');
       if (isWeb) return;
 
-      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+      // Android ถ้าแยกแท็บไว้นอกแอป แท็บเก่าจะค้างอยู่ เลือกบัญชีผิดแล้วกดใหม่จะเจอหน้าเดิมที่หมดอายุ เข้าไม่ได้สักที
+      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo, { useProxyActivity: false, showInRecents: true });
       if (result.type !== 'success') return; // ผู้ใช้ปิดหน้า login เอง
 
       const params = new URL(result.url).searchParams;

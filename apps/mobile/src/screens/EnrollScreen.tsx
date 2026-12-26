@@ -4,15 +4,16 @@ import { themed, useTheme, themes } from '../ui/theme';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Linking, ScrollView as NativeScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable, Text } from '../ui/primitives';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import Svg, { Circle, Path } from 'react-native-svg';
+import { errorMessage } from '../lib/errors';
 import { ApiError, apiFetch } from '../lib/api';
 import { discardCached, uploadPose, verifyIdentity, type CardImage } from '../lib/face';
 import { nextShotDelay } from '../lib/enroll-pace';
 import type { FaceStatus, Pose } from '../lib/types';
 import { useT } from '../lib/preferences';
+import { useInsets } from '../ui/screen';
 
 const POSES: Pose[] = ['front', 'left', 'right', 'up', 'down'];
 
@@ -76,7 +77,7 @@ export function EnrollScreen({
   const t = useT();
   const styles = useStyles();
   const { colors, workspace } = useTheme();
-  const { top } = useSafeAreaInsets();
+  const { top } = useInsets();
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
   const window = useWindowDimensions();
@@ -117,6 +118,7 @@ export function EnrollScreen({
     (async () => {
       // รอบเก่าที่ยังรอ API อยู่ต้องจบก่อน จะได้ไม่ส่งซ้อนกัน
       while (busy.current) await wait(100);
+      let missed = 0;
       while (!cancelled) {
         const pose = POSES.find((p) => !doneRef.current.includes(p));
         if (!pose || !camera.current) return;
@@ -124,9 +126,20 @@ export function EnrollScreen({
         const startedAt = Date.now();
         let shot: string | null = null;
         try {
-          const photo = await camera.current.takePictureAsync({ quality: 0.7, shutterSound: false });
-          shot = photo.uri;
+          // กล้องเพิ่งเปิดหรือเพิ่งเปลี่ยนขนาดรูป ถ่ายครั้งแรกอาจไม่ติด ลองใหม่เองก่อนค่อยบอกผู้ใช้
+          const photo = await camera.current.takePictureAsync({ quality: 0.7, shutterSound: false }).catch(() => null);
+          shot = photo?.uri ?? null;
           if (cancelled) return;
+          if (!photo) {
+            missed += 1;
+            if (missed >= 3) {
+              setStopped('ถ่ายรูปไม่สำเร็จ ลองใหม่อีกครั้ง');
+              return;
+            }
+            await pause(500);
+            continue;
+          }
+          missed = 0;
           const { card: picked } = callbacks.current;
           if (pose === 'front' && !picked) {
             callbacks.current.onCardRejected('ยืนยันตัวตนด้วยบัตรนักศึกษาก่อน');
@@ -176,7 +189,7 @@ export function EnrollScreen({
               return;
             }
           }
-          setStopped(e instanceof Error ? e.message : 'ส่งรูปไม่สำเร็จ');
+          setStopped(errorMessage(e, 'ส่งรูปไม่สำเร็จ'));
           return;
         } finally {
           discardCached(shot);

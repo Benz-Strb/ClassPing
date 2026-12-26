@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ComponentType, type ReactElement, type ReactNode } from 'react';
-import { Animated, Easing, Image, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
+import { Animated, Easing, Image, Platform, StyleSheet, View, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
 import MaskedView from '@react-native-masked-view/masked-view';
 import { setLang, setScheme, type Scheme } from '../lib/preferences';
 import type { Lang } from '../lib/translate';
 import { GLIDE, prefersStill } from './motion';
 import { takeSnapshot } from './snapshot';
+import { setRoot, useScreenSize } from './screen';
 
 // type ของแพ็กเกจยังไม่ตรงกับ React Native รุ่นนี้
 const Masked = MaskedView as unknown as ComponentType<ViewProps & { maskElement: ReactElement }>;
@@ -13,6 +14,9 @@ const SPREAD = 720;
 const MELT = 250;
 // ขอบวงนุ่มพอไม่เป็นเส้นคม แต่ไม่กว้างจนตัวอักษรเก่ากับใหม่ซ้อนกัน
 const EDGE = 36;
+// Android เจาะภาพหน้าเดิมทีละเฟรมแล้วกระตุก จึงให้หน้าใหม่โผล่ในวงกลมที่ขยายแทน เครื่องขยับเองได้ลื่น
+const LIVE_CIRCLE = Platform.OS === 'android';
+const SMALL = 0.004;
 // จับภาพไม่สำเร็จก็ต้องเปลี่ยนได้
 const GIVE_UP = 800;
 interface Point { x: number; y: number }
@@ -63,10 +67,46 @@ export function LookStage({ style, children }: { style: StyleProp<ViewStyle>; ch
     };
     return () => { play = null; clearTimeout(giveUp); };
   }, [change]);
+  const old = shot && <OldLook key={shot.turn} {...shot} onCovered={change} onDone={() => setShot(now => now?.turn === shot.turn ? null : now)} />;
+  useEffect(() => { setRoot(stage.current); return () => setRoot(null); }, []);
   return <View ref={stage} collapsable={false} style={style}>
-    {children}
-    {shot && <OldLook key={shot.turn} {...shot} onCovered={change} onDone={() => setShot(now => now?.turn === shot.turn ? null : now)} />}
+    {LIVE_CIRCLE
+      ? <NewLook key="page" shot={shot?.from ? shot : null} onCovered={change} onDone={turn => setShot(now => now?.turn === turn ? null : now)}>{children}</NewLook>
+      : children}
+    {(!LIVE_CIRCLE || !shot?.from) && old}
   </View>;
+}
+
+// หน้าแอปอยู่ในกรอบวงกลมที่ขยาย ข้างในขยายกลับเท่ากัน หน้าจึงอยู่นิ่ง ภาพหน้าเดิมรออยู่ข้างใต้
+function NewLook({ shot, onCovered, onDone, children }: { shot: Shot | null; onCovered: () => void; onDone: (turn: number) => void; children: ReactNode }) {
+  const { width, height } = useScreenSize();
+  const [opening, setOpening] = useState<number | null>(null);
+  const [scale] = useState(() => new Animated.Value(1));
+  const [back] = useState(() => Animated.divide(1, scale));
+  const { turn, uri, from } = shot ?? {};
+  const spreading = turn !== undefined && opening === turn;
+  const done = useRef(onDone);
+  useEffect(() => { done.current = onDone; });
+  useEffect(() => {
+    if (!spreading) return;
+    let animation: Animated.CompositeAnimation | undefined;
+    const frame = requestAnimationFrame(() => {
+      animation = Animated.timing(scale, { toValue: 1, duration: SPREAD, easing: GLIDE, useNativeDriver: true });
+      animation.start(({ finished }) => { if (finished) done.current(turn); });
+    });
+    return () => { cancelAnimationFrame(frame); animation?.stop(); scale.setValue(1); };
+  }, [scale, spreading, turn]);
+  const { x, y } = from ?? { x: 0, y: 0 };
+  const far = Math.ceil(Math.hypot(Math.max(x, width - x), Math.max(y, height - y))) + 2;
+  const image = shot && <Image key={turn} source={{ uri }} fadeDuration={0} resizeMode="stretch" style={[StyleSheet.absoluteFill, !spreading && styles.above]} onLoad={() => {
+    requestAnimationFrame(() => { onCovered(); requestAnimationFrame(() => { scale.setValue(SMALL); setOpening(turn!); }); });
+  }} />;
+  return <>
+    {image}
+    <Animated.View key="page" style={spreading ? { position: 'absolute', overflow: 'hidden', left: x - far, top: y - far, width: far * 2, height: far * 2, borderRadius: far, transform: [{ scale }] } : styles.fill}>
+      <Animated.View style={spreading ? { position: 'absolute', left: far - x, top: far - y, width, height, transformOrigin: [x, y, 0], transform: [{ scale: back }] } : styles.fill}>{children}</Animated.View>
+    </Animated.View>
+  </>;
 }
 
 function OldLook({ uri, from, onCovered, onDone }: Shot & { onCovered: () => void; onDone: () => void }) {
@@ -101,7 +141,7 @@ function Melt({ started, onDone, children }: LeaveProps) {
 }
 
 function Spread({ from: { x, y } = { x: 0, y: 0 }, started, onDone, children }: LeaveProps) {
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useScreenSize();
   const [progress, setProgress] = useState(0);
   const done = useRef(onDone);
   useEffect(() => {
@@ -124,4 +164,4 @@ function Spread({ from: { x, y } = { x: 0, y: 0 }, started, onDone, children }: 
   return <Masked style={styles.fill} maskElement={<View style={[styles.fill, hole]} />}>{children}</Masked>;
 }
 
-const styles = StyleSheet.create({ fill: { flex: 1 } });
+const styles = StyleSheet.create({ fill: { flex: 1 }, above: { zIndex: 1 } });

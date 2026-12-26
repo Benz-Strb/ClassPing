@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { byMonth, filterHistory, formatBuddhistDate, formatOutOfRoom, formatRate, NO_HISTORY_FILTER, parseFilterDate, startedSessions, type AttendedSession } from './attendance';
+import { byMonth, filterHistory, formatBuddhistDate, formatDays, formatOutOfRoom, formatRate, nextSession, NO_HISTORY_FILTER, pickDay, parseFilterDate, startedSessions, type AttendedSession } from './attendance';
 
 it('แสดงวันที่เป็น พ.ศ.', () => {
   expect(formatBuddhistDate('2026-11-07')).toBe('7 พ.ย. 2569');
@@ -47,9 +47,34 @@ it('ประวัติเข้าเรียนเรียงคาบล�
 
 it('กรองประวัติตามผล ประเภท และวันพร้อมกันได้', () => {
   expect(ids(filterHistory(history, { ...NO_HISTORY_FILTER, status: 'absent' }))).toEqual(['b']);
-  expect(ids(filterHistory(history, { ...NO_HISTORY_FILTER, onDate: '2026-12-11' }))).toEqual(['d', 'c']);
-  expect(ids(filterHistory(history, { status: 'present', kind: 'exam', onDate: '2026-12-11' }))).toEqual(['c']);
-  expect(filterHistory(history, { status: 'late', kind: null, onDate: null })).toEqual([]);
+  expect(ids(filterHistory(history, { ...NO_HISTORY_FILTER, days: { from: '2026-12-11', to: '2026-12-11' } }))).toEqual(['d', 'c']);
+  expect(ids(filterHistory(history, { status: 'present', kind: 'exam', days: { from: '2026-12-11', to: '2026-12-11' } }))).toEqual(['c']);
+  expect(filterHistory(history, { status: 'late', kind: null, days: null })).toEqual([]);
+});
+
+it('แตะสองวันได้ช่วง แตะต่อคือเริ่มใหม่ แตะวันเดียวซ้ำคือเลิก', () => {
+  const one = pickDay(null, '2026-12-11');
+  expect(one).toEqual({ from: '2026-12-11', to: '2026-12-11' });
+  expect(pickDay(one, '2026-12-11')).toBeNull();
+  const range = { from: '2026-11-30', to: '2026-12-11' };
+  expect(pickDay(one, '2026-11-30')).toEqual(range);
+  expect(pickDay({ from: '2026-11-30', to: '2026-11-30' }, '2026-12-11')).toEqual(range);
+  expect(pickDay(range, '2026-12-11')).toEqual(one);
+  expect(ids(filterHistory(history, { ...NO_HISTORY_FILTER, days: { from: '2026-12-01', to: '2026-12-11' } }))).toEqual(history.filter(({ onDate }) => onDate >= '2026-12-01' && onDate <= '2026-12-11').map(({ sessionId }) => sessionId).reverse());
+});
+
+it.each([
+  ['2026-12-12', '2026-12-12', '12 ธ.ค. 2569'],
+  ['2026-12-12', '2026-12-18', '12–18 ธ.ค. 2569'],
+  ['2026-11-28', '2026-12-05', '28 พ.ย. – 5 ธ.ค. 2569'],
+  ['2026-12-28', '2027-01-05', '28 ธ.ค. 2569 – 5 ม.ค. 2570'],
+])('ช่วงวันที่ %s ถึง %s', (from, to, text) => { expect(formatDays({ from, to })).toBe(text); });
+
+it('คาบถัดไปนับคาบที่กำลังเรียนด้วย หมดเทอมแล้วไม่มี', () => {
+  const [first, , , last] = history;
+  expect(nextSession(history, Date.parse(first.startsAt))?.sessionId).toBe('a');
+  expect(nextSession([...history].reverse(), 0)?.sessionId).toBe('a');
+  expect(nextSession(history, Date.parse(last.endsAt) + 9e9)).toBeUndefined();
 });
 
 it('แบ่งประวัติเป็นเดือนตามลำดับเดิม', () => {

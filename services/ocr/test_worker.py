@@ -32,6 +32,18 @@ class WorkerTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(len(response.json()['data']['lines']), 2)
 
+    def test_page_number_is_not_text(self):
+        # รูปเบลอ Typhoon ตอบมาแค่เลขหน้า
+        for answer, texts in [('<page_number>1</page_number>', []),
+                              ('ใบลาป่วย\n<page_number>\n1\n</page_number>\nมีไข้', ['ใบลาป่วย', 'มีไข้'])]:
+            with self.subTest(answer=answer):
+                reader = type('PageReader', (), {'read': lambda self, image, cancelled=None: answer})()
+                client = TestClient(worker.create_app(reader, 'x' * 32))
+                data = io.BytesIO()
+                Image.new('RGB', (100, 100), 'white').save(data, format='PNG')
+                response = client.post('/leave/ocr', headers=self.headers, files={'image': ('test.png', data.getvalue(), 'image/png')})
+                self.assertEqual([line['text'] for line in response.json()['data']['lines']], texts)
+
     def test_pdf_lock_is_released_during_ocr(self):
         from app.documents import PDF_LOCK
 

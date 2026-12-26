@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Animated, RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { buildAgenda, clock, dayOf, duration, featuredItem, longDate, weekOf, type AgendaItem } from '../lib/agenda';
 import { ApiError, apiGet } from '../lib/api';
-import { formatRate } from '../lib/attendance';
+import { formatRate, HISTORY_STATUS } from '../lib/attendance';
 import { expireResponses, recall } from '../lib/memory';
 import { useT } from '../lib/preferences';
 import type { TimetableEntry } from '../lib/timetable-grid';
@@ -12,9 +12,9 @@ import { Band } from '../ui/Band';
 import { DayStrip } from '../ui/DayStrip';
 import { Arrived, Reveal, useWaited } from '../ui/motion';
 import { Pressable, ScrollView, Text } from '../ui/primitives';
+import { ResultChip } from '../ui/ResultChip';
 import { Bone, BoneTone, Skeleton, TextBone } from '../ui/Skeleton';
 import { AttendanceMeter } from '../ui/StudyFeedback';
-import { useTurn } from '../ui/swipe';
 import { themed, useTheme } from '../ui/theme';
 import { TimetableGrid } from './TimetableGrid';
 
@@ -88,9 +88,6 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
   const waited = useWaited(!ready);
   const summaryWaited = useWaited(!summary);
   const isToday = day === today;
-  // ปัดบนแถบวันที่เพื่อดูวันถัดไปหรือวันก่อนในสัปดาห์ ที่อื่นในหน้าเป็นการเปลี่ยนแท็บ
-  const at = week.indexOf(day);
-  const turn = useTurn({ behind: true, can: by => !!ready && !noCourses && !!week[at + by], onTurn: by => setPicked(week[at + by]) });
   const featured = featuredItem(agenda, now);
   const items = agenda.filter(item => item.onDate === day);
   const upcoming = isToday ? items.filter(item => item.end > now && item !== featured) : items;
@@ -100,13 +97,14 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
   const times = useTimesWidth();
 
   const row = (item: AgendaItem, index: number, dimmed = false) => <Pressable key={item.key} still onPress={() => onOpenCourse(item.course)} style={[styles.row, index > 0 && styles.divided, large && styles.stacked]}
-    accessibilityLabel={[`${clock(item.start)}–${clock(item.end)}`, item.code, item.name, item.room || t('ยังไม่ระบุห้อง'), item.kind === 'exam' && t('สอบ')].filter(Boolean).join(', ')}>
+    accessibilityLabel={[`${clock(item.start)}–${clock(item.end)}`, item.code, item.name, item.room || t('ยังไม่ระบุห้อง'), item.kind === 'exam' && t('สอบ'), resultText(item, t)].filter(Boolean).join(', ')}>
     <View style={[styles.times, times, large && styles.timesStacked]}><Text style={[styles.start, dimmed && styles.dimmed]}>{clock(item.start)}</Text><Text style={styles.muted}>{clock(item.end)}</Text></View>
     <View style={styles.details}>
       <Text style={[styles.name, dimmed && styles.dimmed]}>{item.name || item.code}</Text>
       <Text style={styles.muted}>{[item.code, item.room || t('ยังไม่ระบุห้อง')].filter(Boolean).join(' · ')}</Text>
       {item.kind === 'exam' && <Text style={styles.exam}>{t('สอบ')}{item.title ? ` · ${item.title}` : ''}</Text>}
       {'uploaded' in item.course && <Text style={styles.source}>{t('จากตารางที่อัปโหลด')}</Text>}
+      {item.result && <View style={styles.result}><ResultChip {...item.result} /></View>}
     </View>
     <AppIcon name="chevron" size={18} color={colors.muted} />
   </Pressable>;
@@ -141,8 +139,8 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
             <Text accessibilityRole="alert" style={styles.muted}>{t(error === 403 ? 'บัญชีนี้ยังไม่มีสิทธิ์ดูตารางเรียน' : 'ยังโหลดตารางเรียนไม่ได้ กรุณาลองอีกครั้ง')}</Text>
             <Pressable onPress={error === 403 ? onOpenAccount : () => setReload(value => value + 1)} style={styles.retry}><Text style={styles.link}>{t(error === 403 ? 'ตรวจสอบบัญชี' : 'ลองใหม่')}</Text></Pressable>
           </View>}
-          {!(ready && noCourses) && (studies || error === null) && <View collapsable={false} {...turn.handlers}><DayStrip key={week[0]} days={week} today={today} value={day} counts={counts} onChange={setPicked} /></View>}
-          {ready ? <Arrived waited={waited}><Animated.View style={{ transform: [{ translateX: turn.x }] }}>{schedule()}</Animated.View></Arrived> : error === null && <ScheduleSkeleton />}
+          {!(ready && noCourses) && (studies || error === null) && <DayStrip key={week[0]} days={week} today={today} value={day} counts={counts} onChange={setPicked} />}
+          {ready ? <Arrived waited={waited}>{schedule()}</Arrived> : error === null && <ScheduleSkeleton />}
         </View>
         {/* คาบแต่ละวันสูงไม่เท่ากัน ส่วนที่อยู่ใต้คาบรอให้คาบขึ้นก่อน จะได้ไม่ถูกดันลง */}
         {(wide || ready || error !== null) && <View style={[styles.group, wide && styles.side]}>
@@ -157,6 +155,8 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
       </View>
   </ScrollView>;
 }
+
+const resultText = ({ result }: AgendaItem, t: (text: string) => string) => result && [t(HISTORY_STATUS[result.status]), result.at].filter(Boolean).join(' ');
 
 // การ์ดคาบถัดไปกับคาบที่เหลือ ใช้สไตล์เดียวกับของจริง
 function ScheduleSkeleton() {
@@ -210,7 +210,7 @@ function FeaturedClass({ item, now, today, onPress }: { item: AgendaItem; now: n
   // ห้องที่มีแต่เลขต้องมีคำว่าห้องนำ ส่วนชื่อห้องหรือออนไลน์ใช้ตามเดิม
   const room = t(!item.room ? 'ยังไม่ระบุห้อง' : /^\d/.test(item.room) ? `ห้อง ${item.room}` : item.room);
   const passed = ongoing ? Math.min(100, (now - item.start) / (item.end - item.start) * 100) : 0;
-  return <Pressable onPress={onPress} style={styles.hero} accessibilityLabel={[label, when, `${clock(item.start)}–${clock(item.end)}`, course, item.name, room].filter(Boolean).join(', ')}>
+  return <Pressable onPress={onPress} style={styles.hero} accessibilityLabel={[label, when, `${clock(item.start)}–${clock(item.end)}`, course, item.name, room, resultText(item, t)].filter(Boolean).join(', ')}>
     <View style={styles.heroTop}><Text style={styles.heroLabel}>{label}</Text><Text style={styles.heroWhen}>{when}</Text></View>
     <View><Text style={styles.heroName}>{item.name || item.code}</Text>{!!course && <Text style={styles.heroCourse}>{course}</Text>}
       {'uploaded' in item.course && <Text style={styles.heroCourse}>{t('จากตารางที่อัปโหลด')}</Text>}</View>
@@ -223,7 +223,7 @@ function FeaturedClass({ item, now, today, onPress }: { item: AgendaItem; now: n
         </View>
         <Text maxFontSizeMultiplier={1.3} style={styles.heroTime}>{clock(item.end)}</Text>
       </View>
-      <View style={styles.heroRoom}><AppIcon name="pin" size={20} color={hero.accent} /><Text style={styles.heroRoomText}>{room}</Text><AppIcon name="chevron" size={18} color={hero.muted} /></View>
+      <View style={styles.heroRoom}><AppIcon name="pin" size={20} color={hero.accent} /><Text style={styles.heroRoomText}>{room}</Text>{item.result && <ResultChip {...item.result} />}<AppIcon name="chevron" size={18} color={hero.muted} /></View>
     </View>
   </Pressable>;
 }
@@ -271,6 +271,7 @@ const useStyles = themed(({ colors, typography, cardSurface, hero, workspace }) 
   name: { fontSize: 16, lineHeight: 26, fontWeight: '500' },
   dimmed: { color: colors.muted },
   exam: { alignSelf: 'flex-start', marginTop: 6, paddingHorizontal: 10, paddingVertical: 2, borderRadius: 8, fontSize: 13, lineHeight: 21, fontWeight: '500', color: colors.warning, backgroundColor: colors.warningBg },
+  result: { flexDirection: 'row', marginTop: 6 },
   source: { fontSize: 12, lineHeight: 20, color: colors.action },
   pastHeading: { fontSize: 14, lineHeight: 22, color: colors.muted, paddingHorizontal: 4 },
   onBand: { fontSize: 14, lineHeight: 22, color: workspace.onBand },

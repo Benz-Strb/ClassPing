@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Animated, Easing, Image, StyleSheet, useWindowDimensions } from 'react-native';
+import { Animated, Easing, Image, StyleSheet } from 'react-native';
 import { themes } from './theme';
+import { useScreenSize } from './screen';
 
 // หน้าเข้าสู่ระบบมีสีของตัวเอง ใช้เหมือนกันทั้งสองโหมด
 const { colors } = themes.light;
@@ -10,7 +11,7 @@ const clockFace = require('../../assets/classping-clock-face.png');
 export const classPingLogo = require('../../assets/classping-logo.png');
 
 export function LoginClockIntro({ hidden }: { hidden: boolean }) {
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useScreenSize();
   const size = Math.max(135, Math.min(width * 0.4, 220));
   const [progress] = useState(() => new Animated.Value(0));
   const [loaded, setLoaded] = useState(false);

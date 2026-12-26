@@ -3,6 +3,7 @@ import asyncio
 import hmac
 import logging
 import os
+import re
 import sys
 import time
 from contextlib import closing
@@ -19,6 +20,8 @@ from app.documents import MAX_DOCUMENT_BYTES, document_frames
 from app.errors import FaceError
 
 log = logging.getLogger('uvicorn.error')
+# Typhoon ใส่เลขหน้ามาให้เอง ไม่ใช่ข้อความในเอกสาร รูปเบลอบางรูปได้มาแค่เลขหน้า
+PAGE_NUMBER = re.compile(r'<page_number>.*?</page_number>', re.S)
 
 
 class Cancelled(Exception):
@@ -46,7 +49,7 @@ class Job:
         if self.cancelled.is_set():
             raise Cancelled
         self.pages += 1
-        return result
+        return PAGE_NUMBER.sub('', result) if isinstance(result, str) else result
 
 
 async def run_job(request, route, reader, work):

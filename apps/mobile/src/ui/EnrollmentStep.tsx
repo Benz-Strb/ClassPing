@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StyleSheet, View } from 'react-native';
 import { AppIcon, type AppIconName } from './AppIcon';
 import { EnrollmentProgress } from './EnrollmentProgress';
 import { Page, Reveal, type From } from './motion';
 import { ScrollView, Text } from './primitives';
 import { pageGutter, themed, useTheme } from './theme';
 import { TopBlur } from './TopBlur';
+import { useInsets, useScreenSize } from './screen';
 
 // ความสูงแถบขั้นตอนก่อนวัดจริง
 const STEPS = 69;
@@ -17,8 +17,8 @@ export function EnrollmentStep({ current, from = 1, icon, title, footer, childre
 }) {
   const styles = useStyles();
   const { workspace } = useTheme();
-  const { width, height } = useWindowDimensions();
-  const { top } = useSafeAreaInsets();
+  const { width, height } = useScreenSize();
+  const { top } = useInsets();
   const [stepsHeight, setStepsHeight] = useState(top + STEPS);
   const gutter = { paddingHorizontal: pageGutter(width) };
   // วางจอแนวนอนแล้วเหลือที่อ่านน้อย ให้ทุกอย่างเลื่อนไปด้วยกัน

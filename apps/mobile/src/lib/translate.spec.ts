@@ -14,6 +14,8 @@ it.each([
   ['พฤหัส 24 ธ.ค.', 'Thu 24 Dec', '12月24日 周四'],
   ['พฤ. 24 ธ.ค.', 'Thu 24 Dec', '12月24日 周四'],
   ['24 ธ.ค. 2569', '24 Dec 2026', '2026年12月24日'],
+  ['28 พ.ย. – 5 ธ.ค. 2569', '28 Nov – 5 Dec 2026', '11月28日 – 2026年12月5日'],
+  ['12–18 ธ.ค. 2569', '12–18 Dec 2026', '2026年12月12–18日'],
   ['วันจันทร์', 'Monday', '周一'],
   ['อีก 1 วิชายังไม่มีวันหรือเวลาครบ แก้ได้ที่จัดการตารางเรียนในหน้าบัญชี', '1 more course without a full day or time. Fix it in Manage schedule on the Account page.', '还有 1 门课程缺少星期或时间，可在“账号”页的课表管理中修改'],
   ['3 วิชา · 1 ช่วงเรียน', '3 courses · 1 time slot', '3 门课程 · 1 个时段'],
@@ -27,8 +29,9 @@ it.each([
 it('คาบที่ขอลาแปลคำของระบบ แต่ชื่อวิชาคงเดิม', () => {
   const text = formatLeaveSession({
     courseCode: 'CS101', section: '01', courseName: 'การเขียนโปรแกรม', roomName: '593', cancelled: true,
-    startsAt: '2026-12-24T03:00:00Z',
+    onDate: '2026-12-24', startsAt: '2026-12-24T03:00:00Z',
   } as Parameters<typeof formatLeaveSession>[0]);
+  expect(text).toContain('24 ธ.ค. 2569 10:00');
   const en = translate(text, 'en');
   expect(en).toContain('CS101 Section 01 · การเขียนโปรแกรม\n24 Dec 2026');
   expect(en).toContain('Room 593\nThis session was deleted');

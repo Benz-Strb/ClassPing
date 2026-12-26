@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errors';
 import { uploadedCourses } from '../lib/uploaded-courses';
 import type { TimetableEntry } from '../lib/timetable-grid';
 import { AppIcon } from '../ui/AppIcon';
@@ -71,7 +72,7 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onBack, onR
       if (!current) return;
       setData(result);
     }).catch((cause: unknown) => {
-      if (current) setError(cause instanceof Error ? cause.message : 'โหลดรายวิชาไม่สำเร็จ');
+      if (current) setError(errorMessage(cause, 'โหลดรายวิชาไม่สำเร็จ'));
     }).finally(() => { if (current) { setLoading(false); setPulled(false); } });
     return () => { current = false; };
   }, [active, reload, refreshTick]);
@@ -91,7 +92,7 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onBack, onR
   const filteredImported = imported.filter(matchesSearch);
   const from = useDirection(opened ? 1 : 0);
 
-  return <View style={styles.root}><Scene shown={!opened} from={from} layer="under"><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={pulled && loading} onRefresh={() => { expireResponses(); setPulled(true); setReload((value) => value + 1); }} tintColor={colors.ink} />}>
+  return <View style={styles.root}><Scene shown={!opened} from={from} layer="under"><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={pulled && loading} onRefresh={() => { expireResponses(); setPulled(true); setReload((value) => value + 1); }} tintColor={colors.action} />}>
     <Band><Text accessibilityRole="header" style={styles.title}>{t('รายวิชาของฉัน')}</Text></Band>
     {error && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text><Pressable accessibilityRole="button" style={styles.back} onPress={() => setReload((value) => value + 1)}><Text style={styles.link}>{t("ลองใหม่")}</Text></Pressable></View>}
     {(data || !error) && <>

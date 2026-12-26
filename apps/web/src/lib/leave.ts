@@ -40,14 +40,16 @@ export type LeaveRequest = {
   reviewNote: string | null;
   ocrText: string;
   warnings?: string[];
+  // เช็กชื่อคาบนี้แล้ว อนุมัติแล้วผลจะเปลี่ยนเป็นลา
+  checkIn?: { status: "present" | "late"; firstSeenAt: string | null } | null;
   ocrStatus: OcrStatus;
   createdAt: string;
   attachments: { fileName: string; mime: string; size: number }[];
 };
 
-// ใบที่รอตรวจชุดเดียวกันและอ่านเอกสารถึงขั้นเดียวกันได้ค่าเดียวกัน
+// ใบที่รอตรวจชุดเดียวกัน อ่านเอกสารถึงขั้นเดียวกัน และผลเช็กชื่อเท่าเดิม ได้ค่าเดียวกัน
 export const pendingKey = (requests: LeaveRequest[]) =>
-  requests.filter((request) => request.status === "pending").map((request) => `${request.id}:${request.ocrStatus}`).sort().join();
+  requests.filter((request) => request.status === "pending").map((request) => `${request.id}:${request.ocrStatus}:${request.checkIn?.status ?? ""}`).sort().join();
 
 export const STATUS_LABEL: Record<LeaveStatus, string> = {
   pending: "รอตรวจ",

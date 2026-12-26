@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { SupabaseLeaveRepo } from './leave.repo.js';
 
@@ -50,7 +50,11 @@ describe('รายการคาบที่ยื่นลาได้', () =
           section: '1',
         },
         rooms: { name: 'LAB 1' },
+        attendance: [],
       },
+      // มาเรียนแล้วไม่ต้องลา ส่วนที่ขาดหรือรอตรวจยังขอลาได้
+      { id: 'came', attendance: [{ status: 'present' }] },
+      { id: 'late', attendance: [{ status: 'late' }] },
     ];
     const tableData: Record<string, unknown> = {
       users: { student_id: '66000001' },
@@ -82,9 +86,14 @@ describe('รายการคาบที่ยื่นลาได้', () =
           select: () => ({
             in: () => ({
               is: () => ({
-                order: () => ({
-                  limit: async () => ({ data: tableData.sessions, error: null }),
-                }),
+                eq: (column: string, value: string) => {
+                  expect([column, value]).toEqual(['attendance.student_id', 'student-user']);
+                  return {
+                    order: () => ({
+                      limit: async () => ({ data: tableData.sessions, error: null }),
+                    }),
+                  };
+                },
               }),
             }),
           }),
@@ -176,7 +185,7 @@ it('รายการคำขอลามีรายละเอียดค�
       const q = {
         select: () => q,
         eq: () => q,
-        order: async () => ({ data: [row], error: null }),
+        order: () => ({ order: async () => ({ data: [row], error: null }) }),
       };
       return q;
     },
@@ -287,4 +296,45 @@ it('ใบลาของอาจารย์กรองผ่านวิช�
   // เว็บถามใบที่รอตรวจบ่อย ต้องกรองตั้งแต่ในฐาน
   await new SupabaseLeaveRepo(db).listForTeacher('teacher-1', 'pending');
   expect(filters).toContainEqual(['status', 'pending']);
+});
+
+describe('ผลเช็กชื่อของคาบที่ขอลา', () => {
+  const query = (data: unknown, calls: unknown[][] = []) => {
+    const q: Record<string, unknown> = { then: (done: (value: unknown) => unknown) => Promise.resolve({ data, error: null }).then(done), maybeSingle: async () => ({ data, error: null }) };
+    for (const name of ['select', 'eq', 'in', 'or']) q[name] = (...args: unknown[]) => (calls.push([name, ...args]), q);
+    return q;
+  };
+
+  it('ถามเฉพาะคู่คาบกับนักศึกษาที่ต้องการ เฉพาะคนที่มาแล้ว ก้อนละไม่เกิน 40 คู่', async () => {
+    const calls: unknown[][] = [];
+    const row = { session_id: 's0', student_id: 'u0', status: 'present', first_seen_at: '2026-10-28T02:03:00Z' };
+    const from = vi.fn(() => query([row], calls));
+    const repo = new SupabaseLeaveRepo({ from } as unknown as SupabaseClient);
+    const pairs = Array.from({ length: 41 }, (_, i) => ({ sessionId: `s${i}`, studentId: `u${i}` }));
+
+    const found = await repo.checkIns(pairs);
+    expect(from).toHaveBeenCalledTimes(2);
+    expect(found[0]).toEqual({ sessionId: 's0', studentId: 'u0', status: 'present', firstSeenAt: '2026-10-28T02:03:00Z' });
+    expect(calls).toContainEqual(['in', 'status', ['present', 'late']]);
+    expect(calls).toContainEqual(['or', 'and(session_id.eq.s40,student_id.eq.u40)']);
+    expect(await repo.checkIns([])).toEqual([]);
+    expect(from).toHaveBeenCalledTimes(2);
+  });
+
+  it('ใบลาของวิชาอาจารย์คนอื่น ไม่บอกว่าเช็กชื่อแล้วหรือยัง', async () => {
+    const calls: unknown[][] = [];
+    const from = vi.fn(() => query(null, calls));
+    const repo = new SupabaseLeaveRepo({ from } as unknown as SupabaseClient);
+    await expect(repo.checkInOf('leave-1', 'teacher-2')).resolves.toBeNull();
+    expect(calls).toContainEqual(['eq', 'sessions.courses.teacher_id', 'teacher-2']);
+    expect(from).toHaveBeenCalledOnce();
+  });
+});
+
+it('ใบลาที่ส่งพร้อมกันเรียงลำดับเดิมเสมอ', async () => {
+  const orders: unknown[][] = [];
+  const q: Record<string, unknown> = { then: (done: (value: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(done) };
+  for (const name of ['select', 'eq', 'order']) q[name] = (...args: unknown[]) => (name === 'order' && orders.push(args), q);
+  await new SupabaseLeaveRepo({ from: () => q } as unknown as SupabaseClient).listByStudent('student-user');
+  expect(orders.map(([column]) => column)).toEqual(['created_at', 'id']);
 });

@@ -3,13 +3,14 @@ import { AppIcon } from '../ui/AppIcon';
 import { themed, useTheme } from '../ui/theme';
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Page } from '../ui/motion';
 import { Pressable, ScrollView, Text } from '../ui/primitives';
 import { TopBlur } from '../ui/TopBlur';
+import { errorMessage } from '../lib/errors';
 import { apiFetch } from '../lib/api';
 import type { Me } from '../lib/types';
 import { useT } from '../lib/preferences';
+import { useInsets } from '../ui/screen';
 
 // ใบหน้าเป็นข้อมูลอ่อนไหวตาม PDPA ต้องขอแยกต่างหากและบอกให้ครบก่อนเปิดกล้อง
 const PARAGRAPHS = [
@@ -37,7 +38,7 @@ export function ConsentScreen({ onAccepted, onContinueWithout, onSignOut }: Prop
   const t = useT();
   const styles = useStyles();
   const { colors, workspace } = useTheme();
-  const { top } = useSafeAreaInsets();
+  const { top } = useInsets();
   const [declined, setDeclined] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +49,7 @@ export function ConsentScreen({ onAccepted, onContinueWithout, onSignOut }: Prop
     try {
       onAccepted(await apiFetch<Me>('/me/consent', { method: 'POST' }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง');
+      setError(errorMessage(e, 'บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง'));
       setSaving(false);
     }
   }

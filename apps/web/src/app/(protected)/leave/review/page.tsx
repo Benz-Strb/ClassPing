@@ -109,17 +109,17 @@ function TeacherLeaveReviewPage() {
     window.dispatchEvent(new Event(LEAVE_REVIEWED));
   }
 
-  async function review(id: string, decision: "approved" | "rejected", note: string) {
+  async function review(id: string, decision: "approved" | "rejected", note: string, replaceCheckIn: boolean) {
     setError(null);
     // ใบที่เพิ่งตรวจยังเปิดค้างไว้ให้เห็นผล
     setSelectedId(id);
     setFilter(filter);
     written.current += 1;
     try {
-      await apiFetch(`/leave-requests/${id}/review`, { method: "POST", body: JSON.stringify({ decision, reviewNote: note.trim() || undefined }) });
+      await apiFetch(`/leave-requests/${id}/review`, { method: "POST", body: JSON.stringify({ decision, reviewNote: note.trim() || undefined, replaceCheckIn: replaceCheckIn || undefined }) });
       await refresh();
     } catch (e) {
-      // 409 คือใบนี้ถูกตรวจไปแล้ว ดึงใหม่ให้เห็นสถานะล่าสุด
+      // 409 คือใบนี้ถูกตรวจไปแล้วหรือเพิ่งเช็กชื่อ ดึงใหม่ให้เห็นข้อมูลล่าสุด
       if (e instanceof ApiError && e.status === 409) await refresh().catch(() => {});
       setError(await handleApiError(e, router));
     }
@@ -156,7 +156,12 @@ function TeacherLeaveReviewPage() {
                     <button type="button" aria-pressed={selected?.id === request.id} onClick={() => pick(request.id)} className="block w-full rounded-xl px-3.5 py-3 text-left font-normal hover:bg-cp-bg aria-pressed:bg-cp-selected">
                       <strong className="block font-semibold [overflow-wrap:anywhere]">{nameOf(request)}</strong>
                       <span className="block text-sm text-cp-muted">{request.session.courseCode}, {t(dayOf(request.session))}</span>
-                      {request.status === "pending" && Boolean(request.warnings?.length) && <span className={`${badgeClass("warning")} mt-1.5`}>{t("ตรวจเอกสาร")}</span>}
+                      {request.status === "pending" && (request.checkIn || Boolean(request.warnings?.length)) && (
+                        <span className="mt-1.5 flex flex-wrap gap-1.5">
+                          {request.checkIn && <span className={badgeClass("warning")}>{t("เช็กชื่อแล้ว")}</span>}
+                          {Boolean(request.warnings?.length) && <span className={badgeClass("warning")}>{t("ตรวจเอกสาร")}</span>}
+                        </span>
+                      )}
                       {request.status !== "pending" && filter !== "pending" && selected?.id !== request.id && <span className={`${badgeClass(TONE[request.status])} mt-1.5`}>{t(STATUS_LABEL[request.status])}</span>}
                     </button>
                   </li>
@@ -217,16 +222,16 @@ function LeaveSkeleton() {
   );
 }
 
-function LeaveDetail({ request, onReview, onError }: { request: LeaveRequest; onReview: (id: string, decision: "approved" | "rejected", note: string) => Promise<void>; onError: (message: string | null) => void }) {
+function LeaveDetail({ request, onReview, onError }: { request: LeaveRequest; onReview: (id: string, decision: "approved" | "rejected", note: string, replaceCheckIn: boolean) => Promise<void>; onError: (message: string | null) => void }) {
   const t = useT();
   const router = useRouter();
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const { session, documentDetails: details } = request;
+  const { session, documentDetails: details, checkIn } = request;
 
   async function decide(decision: "approved" | "rejected") {
     setBusy(true);
-    await onReview(request.id, decision, note);
+    await onReview(request.id, decision, note, Boolean(checkIn));
     setBusy(false);
   }
 
@@ -302,8 +307,13 @@ function LeaveDetail({ request, onReview, onError }: { request: LeaveRequest; on
             {t("หมายเหตุถึงนักศึกษา (ถ้ามี)")}
             <textarea rows={2} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} />
           </label>
+          {checkIn && (
+            <p role="status" className="rounded-xl bg-cp-warning-bg px-4 py-3 text-cp-warning">
+              {t(`เช็กชื่อคาบนี้แล้ว (${[t(checkIn.status === "present" ? "มา" : "สาย"), checkIn.firstSeenAt && formatTime(checkIn.firstSeenAt)].filter(Boolean).join(" ")}) ถ้าอนุมัติ ผลจะเปลี่ยนเป็นลาและแก้กลับไม่ได้`)}
+            </p>
+          )}
           <div className="flex flex-wrap gap-2.5">
-            <button type="button" className={ui.btnApprove} disabled={busy} onClick={() => void decide("approved")}>{t(request.status === "rejected" ? "เปลี่ยนเป็นอนุมัติ" : "อนุมัติ")}</button>
+            <button type="button" className={ui.btnApprove} disabled={busy} onClick={() => void decide("approved")}>{t(checkIn ? "อนุมัติและเปลี่ยนผลเป็นลา" : request.status === "rejected" ? "เปลี่ยนเป็นอนุมัติ" : "อนุมัติ")}</button>
             {request.status === "pending" && <button type="button" className={ui.btnDanger} disabled={busy} onClick={() => void decide("rejected")}>{t("ไม่อนุมัติ")}</button>}
           </div>
         </div>

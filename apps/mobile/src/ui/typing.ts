@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type C
 import { Keyboard, Platform, type ScrollView, type TextInput } from 'react-native';
 import { revealOffset } from '../lib/reveal';
 import { prefersStill } from './motion';
+import { measureOnScreen } from './screen';
 
 type Input = ComponentRef<typeof TextInput>;
 interface Typing { focus: (input: Input) => void; blur: (input: Input) => void; grow: (input: Input) => void }
@@ -23,7 +24,8 @@ export function useReveal(scroll: RefObject<ComponentRef<typeof ScrollView> | nu
     const content = view?.getInnerViewRef();
     const edge = keyboard.current;
     if (!view || !box || !content || edge === null) return;
-    view.getNativeScrollRef()?.measureInWindow((_x, start, _width, tall) => box.measureLayout(content, (_left, y, _w, height) => {
+    const native = view.getNativeScrollRef();
+    if (native) measureOnScreen(native, (_x, start, _width, tall) => box.measureLayout(content, (_left, y, _w, height) => {
       if (input.current !== box) return;
       const to = revealOffset({ y, height }, { offset: offset.current, top: header.current, bottom: Math.min(tall, edge - start) }, following);
       if (to !== null) view.scrollTo({ y: to, animated: !prefersStill() });
@@ -38,7 +40,8 @@ export function useReveal(scroll: RefObject<ComponentRef<typeof ScrollView> | nu
       if (!input.current) return;
       if (ios) { reveal(); return; }
       // Android บางรุ่นไม่ย่อหน้าจอให้ เว้นที่ท้ายหน้าเท่าส่วนที่โดนบัง
-      scroll.current?.getNativeScrollRef()?.measureInWindow((_x, start, _width, tall) => setCovered(Math.max(0, start + tall - endCoordinates.screenY)));
+      const native = scroll.current?.getNativeScrollRef();
+      if (native) measureOnScreen(native, (_x, start, _width, tall) => setCovered(Math.max(0, start + tall - endCoordinates.screenY)));
       setTimeout(reveal, 60);
     });
     const hidden = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => { keyboard.current = null; setCovered(0); });

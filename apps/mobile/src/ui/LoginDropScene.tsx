@@ -1,7 +1,8 @@
-import { Animated, Image, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, Image, StyleSheet, View } from 'react-native';
 import { classPingLogo } from './LoginClockIntro';
 import type { LoginDrop } from './login-drop';
 import { themes } from './theme';
+import { useScreenSize } from './screen';
 
 // หน้าเข้าสู่ระบบมีสีของตัวเอง ใช้เหมือนกันทั้งสองโหมด
 const { colors, workspace } = themes.light;
@@ -11,7 +12,7 @@ const SPLASHES = [[-74, -30, 13], [-46, -62, 9], [-14, -48, 7], [22, -70, 11], [
 
 // from คือจุดกึ่งกลางของโลโก้บนการ์ด tilt คือท่าเอนที่โลโก้ค้างอยู่
 export function LoginDropScene({ drop, from, tilt }: { drop: LoginDrop; from: { x: number; y: number }; tilt: ({ translateY: Animated.AnimatedInterpolation<number> } | { rotate: Animated.AnimatedInterpolation<string> })[] }) {
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useScreenSize();
   const full = Math.hypot(width, height) / SIZE * 1.08;
   const middle = { left: width / 2 - SIZE / 2, top: height / 2 - SIZE / 2 };
   const shrink = drop.fold.interpolate({ inputRange: [0, 1], outputRange: [1, REST] });

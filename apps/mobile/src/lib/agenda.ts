@@ -21,6 +21,8 @@ export interface AgendaItem {
   room: string | null;
   // วิชาในระบบใช้ id ส่วนวิชาที่มาจากตารางที่อัปโหลดใช้ key ของรายวิชานั้น
   course: { id: string } | { uploaded: string };
+  // ผลเช็กชื่อ at คือเวลาที่กล้องเห็น มีเฉพาะตอนมาเรียนหรือมาสาย
+  result?: { status: NonNullable<StudentStudies['sessions'][number]['attendance']>['status']; at: string | null };
 }
 
 export const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
@@ -46,6 +48,10 @@ export function monthWeeks(month: string): (string | null)[][] {
   return Array.from({ length: Math.ceil(cells.length / 7) }, (_, row) => Array.from({ length: 7 }, (_, at) => cells[row * 7 + at] ?? null));
 }
 
+function resultOf({ status, firstSeenAt }: NonNullable<StudentStudies['sessions'][number]['attendance']>): AgendaItem['result'] {
+  return { status, at: firstSeenAt && (status === 'present' || status === 'late') ? clock(Date.parse(firstSeenAt)) : null };
+}
+
 // คาบจริงในระบบ รวมกับวิชาที่มีแค่ในตารางที่นักศึกษาอัปโหลด เรียงตามเวลา
 export function buildAgenda(studies: StudentStudies, rows: TimetableEntry[]): AgendaItem[] {
   const items: AgendaItem[] = studies.sessions.map((session) => {
@@ -53,6 +59,7 @@ export function buildAgenda(studies: StudentStudies, rows: TimetableEntry[]): Ag
     return {
       key: session.id, onDate: session.onDate, start: Date.parse(session.startsAt), end: Date.parse(session.endsAt), kind: session.kind,
       code: course?.code ?? '', name: course?.name ?? '', section: course?.section ?? null, title: session.title, room: session.roomName, course: { id: session.courseId },
+      ...(session.attendance && { result: resultOf(session.attendance) }),
     };
   });
   const known = items.length;

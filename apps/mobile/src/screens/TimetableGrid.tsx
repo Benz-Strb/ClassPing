@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
 import { Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { SvgXml } from 'react-native-svg';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -10,9 +9,11 @@ import { Pressable, Text } from '../ui/primitives';
 import { useCover } from '../ui/swipe';
 import { themed, useTheme } from '../ui/theme';
 import { TopBlur } from '../ui/TopBlur';
+import { errorMessage } from '../lib/errors';
 import { dayOf, WEEKDAYS, WEEKDAYS_SHORT, weekdayOf } from '../lib/agenda';
 import { buildTimetableGrid, roomLabel, weekDays, type TimetableEntry } from '../lib/timetable-grid';
 import { useT } from '../lib/preferences';
+import { useInsets } from '../ui/screen';
 
 export function TimetableGrid({ rows, identity }: { rows: TimetableEntry[]; identity?: { fullName: string; studentId: string } }) {
   const t = useT();
@@ -26,7 +27,7 @@ export function TimetableGrid({ rows, identity }: { rows: TimetableEntry[]; iden
   const [open, setOpen] = useState(false);
   useCover(open);
   const [previewBounds, setPreviewBounds] = useState({ width: 1, height: 1 });
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const [headingHeight, setHeadingHeight] = useState(insets.top + 60);
   const today = weekdayOf(dayOf(Date.now()));
   // รูปสำหรับบันทึกต้องอยู่บนจอถึงจะสร้างได้ ย่อให้พอดีแล้ววางไว้หลังรายการ
@@ -67,7 +68,7 @@ export function TimetableGrid({ rows, identity }: { rows: TimetableEntry[]; iden
         } finally { context.release(); }
         await Sharing.shareAsync(rendered.uri, { mimeType: 'image/png', UTI: 'public.png', dialogTitle: t('บันทึกหรือแชร์ตารางเรียน') });
       }
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'บันทึกรูปไม่สำเร็จ กรุณาลองใหม่'); }
+    } catch (cause) { setError(errorMessage(cause, 'บันทึกรูปไม่สำเร็จ กรุณาลองใหม่')); }
     finally {
       for (const file of [output, rendered]) {
         try { if (file?.exists) file.delete(); } catch { /* best effort */ }

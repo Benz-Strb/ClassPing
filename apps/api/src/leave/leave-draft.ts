@@ -14,7 +14,7 @@ export const documentDetailsSchema = z.object({
 export type DocumentDetails = z.infer<typeof documentDetailsSchema>;
 
 const months = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
-const shortMonths = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+export const shortMonths = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 const englishMonths = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const digits = (text: string) => text.replace(/[๐-๙]/g, c => String('๐๑๒๓๔๕๖๗๘๙'.indexOf(c)));
 // OCR มักทำวรรณยุกต์หล่น เช่น ตั้งแต่ เป็น ตั้งแต จึงเทียบวันที่และป้ายแบบไม่มีวรรณยุกต์
@@ -166,6 +166,10 @@ const untilAdvice = (text: string) => clean(text.replace(
   .replace(/^(?:ข้าพเจ้า|ผม|กระผม|ดิฉัน|หนู).*?(?=ต้อง|มี(?:อาการ|ไข้|ธุระ|ความ|กิจ|นัด)|ป่วย|ไม่สบาย|เป็น|ติด|เดินทาง|ไป)/, ''));
 const notReason = /^(?:ชื่อ|รหัส|วันที่|แพทย์|โรงพยาบาล|คลินิก|ลงชื่อ|สรุป|ความเห็น|ขอรับรอง|Date|Doctor|Hospital|Name|Physician)/i;
 
+// หนังสือจากคณะหรือชมรมที่ขอตัวนักศึกษาไปกิจกรรม เช่น "เรื่อง ขอความอนุเคราะห์ให้นักศึกษาเข้าร่วมการแข่งขัน"
+export const STUDENT_REQUEST = /ขอ(?:ความอนุเคราะห์?|อนุญาต)\s*(?:ให้?|นำ|พา|ส่?ง)?\s*(?:นักศึกษา|นิสิต)/;
+const requestSubject = new RegExp(`^เรื่?อง\\s*[:：]?\\s*${STUDENT_REQUEST.source}\\s*(?!ลา)(.+)$`);
+
 function readReason(lines: string[]): string {
   const label = /^(?:\d+[.)]\s*)?(?:เหตุผล(?:การลา|ในการลา)?|สาเหตุ(?:การลา)?|เนื่องจาก|เนื่องด้วย|ขอลาเนื่องจาก|(?:ผล)?การวินิจฉัย(?:โรค)?|วินิจฉัย(?:โรค)?(?:ว่า)?(?:ป่วย)?(?:เป็น(?=โรค))?|(?:ปรากฏ|ปรากฎ)ว่า(?:ป่วย)?(?:เป็น|ด้วย)?|อาการ(?:สำคัญ|ป่วย)?(?:ที่พบ)?|โรคที่(?:ตรวจ)?พบ|ผลการตรวจ(?:ร่างกาย)?|โรค(?=[\s:：])|ป่วยเป็น|ป่วยด้วย|มีความจำเป็นต้อง|ตรวจพบ(?:ว่า)?(?:เป็น)?|พบ(?:ว่า)?(?:เป็น)?|(?:Provisional |Final |Clinical )?Diagnosis|Impression|Dx|Symptoms?|Reason)\s*(?:\/\s*[A-Za-z ]+|\([A-Za-z ./]+\))?\s*[:：\-–—.]?\s*(.*)$/i;
   const inline = /(?:ป่วยเป็น|ป่วยด้วย|พบว่า(?:ป่วย)?(?:เป็น)?|วินิจฉัย(?:โรค)?ว่า(?:เป็น)?|ขอลา.*?เนื่องจาก|เนื่องจาก(?=ป่วย|มีไข้|เป็น|ต้อง|มีธุระ)|ขอลา[^ ]*\s*(?:เพราะ|เพื่อ)|diagnosed (?:with|as)|suffering from)\s*[:：]?\s*(.+)$/i;
@@ -193,6 +197,10 @@ function readReason(lines: string[]): string {
     const opinion = /^(?:สรุป)?(?:ความเห็น|ความคิดเห็น)(?:ของ)?(?:แพทย์)?\s*[:：]?\s*(.+)$/.exec(line);
     const reason = opinion && !/^(?:และ|ของ)/.test(opinion[1]) ? untilAdvice(withoutHint(opinion[1])) : '';
     if (reason) return reason.slice(0, 1000);
+  }
+  for (const line of lines) {
+    const subject = requestSubject.exec(line)?.[1];
+    if (subject) return clean(subject).slice(0, 1000);
   }
   return lines.find(line => /(?:สมควรให้|เห็นควรให้|แนะนำให้|ให้)(?:หยุดพักรักษาตัว|พักรักษาตัว|หยุดเรียน|พักฟื้น|หยุดงาน)/.test(line))?.slice(0, 1000) ?? '';
 }
@@ -239,6 +247,9 @@ export function extractLeaveDraft(text: string, now = new Date()) {
       if (found[0] && found[1]) { period = found; break; }
     }
   }
+  // หนังสือขอตัวไม่ได้เขียนว่าลา ใช้วันที่จัดกิจกรรมแทน
+  const event = !period[0] && STUDENT_REQUEST.test(joined) && /(?:แขงขัน|กิจกรรม|ประกวด|อบรม|สัมมนา|ดูงาน|แสดง|จัด)[^\d]{0,60}วันที\s*/.exec(joined);
+  if (event) period = readPeriod(joined.slice(event.index + event[0].length, event.index + event[0].length + 200));
   const [leaveStartDate, periodEnd] = period;
   // ถ้าไม่ได้เขียนต่อจากวันเริ่ม ให้หาป้ายวันสิ้นสุดแยก
   const end = joined.match(/(?:(?:จน)?ถึง\s*วันที|วันสินสุด(?:ลา)?|สินสุดวันที|\bend date\b)\s*[:：]?\s*(.+)/i);

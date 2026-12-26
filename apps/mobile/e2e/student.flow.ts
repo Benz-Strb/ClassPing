@@ -80,6 +80,73 @@ test.describe('ตารางเรียน', () => {
   });
 });
 
+test.describe('ผลเช็กชื่อขึ้นเอง', () => {
+  const result = { status: 'present', firstSeenAt: '2026-12-24T09:02:00+07:00' };
+  const checkedIn = (attendance: object = result) => ({ from: '2026-12-20', to: '2026-12-30', courses, sessions: [{ ...sessions[0], attendance }, ...sessions.slice(1)] });
+  // นับว่าแต่ละหน้าถามเซิร์ฟเวอร์กี่ครั้ง
+  const counted = (api: Record<string, unknown>, key: string, reply: unknown) => {
+    const seen = { count: 0 };
+    api[key] = (route: Parameters<typeof json>[0]) => { seen.count++; return json(route, reply); };
+    return seen;
+  };
+
+  test('กล้องเช็กชื่อแล้ว หน้าแรกขึ้นผลพร้อมเวลา จากนั้นไม่ถามเซิร์ฟเวอร์อีก', async ({ page }) => {
+    const api = await start(page);
+    await expect(button(page, /คาบถัดไป/)).toBeVisible();
+    await page.clock.fastForward('26:00');
+    await expect(button(page, /กำลังเรียน/)).toBeVisible();
+    await expect(button(page, /มาเรียน/)).toHaveCount(0);
+    const asked = counted(api, 'GET /me/studies', checkedIn());
+    const report = counted(api, 'GET /me/reports/attendance', api['GET /me/reports/attendance']);
+    await page.clock.runFor(61_000);
+    await expect(button(page, /กำลังเรียน.*มาเรียน 09:02/)).toBeVisible();
+    await expect.poll(() => report.count).toBe(1);
+    await page.waitForTimeout(100);
+    const [studies, reports] = [asked.count, report.count];
+    await page.clock.runFor(180_000);
+    await page.waitForTimeout(100);
+    expect([asked.count, report.count]).toEqual([studies, reports]);
+  });
+
+  test('เปิดหน้าวิชาค้างไว้ ประวัติขึ้นผลเอง', async ({ page }) => {
+    const pending = { ...history[0], sessionId: 's1', onDate: '2026-12-24', startsAt: sessions[0].startsAt, endsAt: sessions[0].endsAt, status: 'unrecorded' };
+    const reportOf = (status: string) => ({ student: { counts: { present: 8, late: 2, absent: 1, leave: 1, pending: 0, total: 12 }, attendanceRate: 91.7, outOfRoomSeconds: 0, sessions: [{ ...pending, status }, ...history] } });
+    const api = await start(page, { api: replies({ 'GET /me/reports/attendance/c1': reportOf('unrecorded') }) });
+    await page.clock.fastForward('26:00');
+    await button(page, /กำลังเรียน/).click();
+    await expect(button(page, /24 ธ\.ค\..*ยังไม่มีผล/)).toBeVisible();
+    api['GET /me/studies'] = checkedIn();
+    api['GET /me/reports/attendance/c1'] = reportOf('present');
+    await page.clock.runFor(61_000);
+    await expect(button(page, /24 ธ\.ค\..*มาเรียน/)).toBeVisible();
+  });
+
+  test('ไม่มีคาบที่รอผล ไม่ถามเซิร์ฟเวอร์ซ้ำ', async ({ page }) => {
+    const api = await start(page);
+    await expect(button(page, /คาบถัดไป/)).toBeVisible();
+    const asked = counted(api, 'GET /me/studies', api['GET /me/studies']);
+    const leaves = counted(api, 'GET /leave-requests/mine', []);
+    await page.clock.runFor(180_000);
+    await page.waitForTimeout(100);
+    expect([asked.count, leaves.count]).toEqual([0, 0]);
+  });
+
+  test('อาจารย์ตรวจใบลาแล้ว สถานะเปลี่ยนเองโดยไม่ต้องดึงลง', async ({ page }) => {
+    const api = await start(page, { api: replies({ 'GET /leave-requests/mine': [leaveRequest('l1', 'pending')] }) });
+    await tab(page, 'การลา').click();
+    await expect(button(page, /CE360.*รอตรวจ/)).toBeVisible();
+    api['GET /leave-requests/mine'] = [leaveRequest('l1', 'approved')];
+    await page.clock.runFor(61_000);
+    await expect(button(page, /CE360.*อนุมัติแล้ว/)).toBeVisible();
+  });
+
+  test('คาบที่ผ่านไปแล้วบอกผลและเวลาที่เช็กชื่อ', async ({ page }) => {
+    await start(page, { api: replies({ 'GET /me/studies': checkedIn({ status: 'late', firstSeenAt: '2026-12-24T09:20:00+07:00' }) }) });
+    await page.clock.fastForward('04:00:00');
+    await expect(button(page, /09:00–12:00.*มาสาย 09:20/)).toBeVisible();
+  });
+});
+
 test.describe('เครื่องตั้งเวลาต่างประเทศ', () => {
   test.use({ timezoneId: 'America/New_York' });
   test('วันและเวลายังเป็นเวลาไทย', async ({ page }) => {
@@ -185,6 +252,8 @@ test('ประวัติเข้าเรียน ไม่มีคาบ�
   const rows = page.getByLabel(/09:00–12:00, (มาเรียน|มาสาย|ขาด)/).filter({ visible: true });
   await expect(rows).toHaveCount(history.length);
   await expect(page.getByLabel(/ยังไม่มีผล/)).toHaveCount(0);
+  await expect(text(page, 'คาบถัดไป')).toBeVisible();
+  await expect(text(page, 'พ. 30 ธ.ค. · 09:00–12:00')).toBeVisible();
   await button(page, 'ตัวกรอง').click();
   await page.getByRole('radio', { name: 'ขาด', exact: true }).click();
   await button(page, /12 ธันวาคม.*1 คาบ/).click();
@@ -206,6 +275,15 @@ test('ประวัติเข้าเรียน ไม่มีคาบ�
   await button(page, 'ตัวกรอง 1').click();
   await button(page, 'ล้างตัวกรอง').click();
   await button(page, 'ดู 3 คาบ').click();
+  await expect(rows).toHaveCount(history.length);
+  // แตะสองวันได้ทั้งช่วง แตะวันหลังก่อนก็ได้
+  await button(page, 'ตัวกรอง').click();
+  await button(page, /12 ธันวาคม.*1 คาบ/).click();
+  await expect(text(page, '12 ธ.ค. 2569 · แตะอีกวันเพื่อเลือกเป็นช่วง')).toBeVisible();
+  await button(page, /11 ธันวาคม.*1 คาบ/).click();
+  await button(page, 'ดู 2 คาบ').click();
+  await expect(rows).toHaveCount(2);
+  await button(page, 'เลิกกรอง 11–12 ธ.ค. 2569').click();
   await expect(rows).toHaveCount(history.length);
 });
 
@@ -312,24 +390,54 @@ test.describe('ท่าทางบนมือถือ', () => {
     await expect(text(page, 'เลือกคาบได้หลายวันและแนบหลักฐานครั้งเดียว')).toBeInViewport();
   });
 
-  test('ปัดบนแถบวันที่เปลี่ยนวัน สุดสัปดาห์แล้วอยู่ที่เดิม', async ({ page }) => {
+  for (const motion of ['reduce', 'no-preference'] as const) test(`ลากแถบวันที่ตามนิ้ว ปล่อยตรงวันไหนได้วันนั้น (${motion})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: motion });
     await start(page);
-    const day = (date: string) => expect(page.getByText(new RegExp(`ที่ ${date} ธันวาคม`)).filter({ visible: true }).first()).toBeVisible();
-    await day('24');
-    const box = (await page.getByRole('tab', { name: /24 ธันวาคม/ }).boundingBox())!;
-    const y = box.y + box.height / 2;
-    const left = () => swipe(page, [300, y], [120, y + 8]);
-    await day('24');
-    await left();
-    await day('25');
-    await left();
-    await left();
-    await day('26');
-    await swipe(page, [120, y], [300, y + 8]);
-    await day('25');
+    const day = (date: string) => page.getByRole('tab', { name: new RegExp(`ที่ ${date} ธันวาคม`) });
+    const middle = async (date: string): Promise<[number, number]> => { const box = (await day(date).boundingBox())!; return [box.x + box.width / 2, box.y + box.height / 2]; };
+    const picked = (date: string) => expect(page.getByText(new RegExp(`ที่ ${date} ธันวาคม`)).filter({ visible: true }).first()).toBeVisible();
+    await picked('24');
+    // กดได้แปลว่าหยดน้ำตอนเปิดแอปเล่นจบแล้ว
+    await day('24').click();
+    await page.waitForTimeout(100);
+    // นิ้วไปขวา วันที่ก็ไปขวา
+    await swipe(page, await middle('24'), await middle('26'));
+    await picked('26');
+    await swipe(page, await middle('26'), await middle('21'));
+    await picked('21');
+    // เริ่มลากจากวันอื่นที่ไม่ได้เลือกอยู่ และลากเลยขอบแถบ
+    const [, y] = await middle('22');
+    await swipe(page, await middle('22'), [389, y]);
+    await picked('26');
+    // ระหว่างลากยังไม่เปลี่ยน ลากกลับมาที่เดิมก็ไม่เปลี่ยน
+    await page.mouse.move(...await middle('26'));
+    await page.mouse.down();
+    await page.mouse.move(...await middle('23'), { steps: 8 });
+    await picked('26');
+    await page.mouse.move(...await middle('26'), { steps: 8 });
+    await page.mouse.up();
+    await picked('26');
+    // ไม่ได้พาไปแท็บข้างๆ และยังกดได้ตามเดิม
+    await page.waitForTimeout(500);
+    await expect(day('26')).toBeInViewport();
+    await day('25').click();
+    await picked('25');
     // เลื่อนขึ้นลงไม่ใช่การเปลี่ยนวัน
-    await swipe(page, [200, 900], [170, 700]);
-    await day('25');
+    const [x] = await middle('25');
+    await swipe(page, [x, y], [x - 30, y - 200]);
+    await picked('25');
+  });
+
+  test('ลากแถบภาษาเปลี่ยนภาษาตอนปล่อยนิ้ว', async ({ page }) => {
+    await start(page);
+    await tab(page, 'บัญชี').click();
+    const option = (name: string) => page.getByRole('radio', { name });
+    const middle = async (name: string): Promise<[number, number]> => { const box = (await option(name).boundingBox())!; return [box.x + box.width / 2, box.y + box.height / 2]; };
+    await swipe(page, await middle('ไทย'), await middle('中文'));
+    await expect(tab(page, '账号')).toBeVisible();
+    await expect(option('中文')).toBeInViewport();
+    await swipe(page, await middle('中文'), await middle('English'));
+    await expect(tab(page, 'Account')).toBeVisible();
   });
 
   for (const motion of ['reduce', 'no-preference'] as const) test(`ปัดซ้ายขวาเปลี่ยนแท็บ สุดแท็บแล้วอยู่ที่เดิม (${motion})`, async ({ page }) => {
@@ -496,6 +604,8 @@ test.describe('ท่าทางบนมือถือ', () => {
     await expect.poll(async () => (await title.boundingBox())!.x).toBeLessThan(70);
     await expect(bar).not.toBeInViewport();
     await expect(text(page, 'ประวัติเข้าเรียน')).toBeAttached();
+    // รอหน้าเลื่อนเข้ามาจนนิ่งก่อนค่อยจำตำแหน่ง
+    await page.waitForTimeout(500);
     const at = await title.boundingBox();
     await scroll(400);
     await page.waitForTimeout(500);
@@ -672,6 +782,24 @@ test.describe('ยื่นใบลา', () => {
     await expect(button(page, /28 ธ\.ค\. 2569/)).toBeVisible();
   });
 
+  test('บอกตามที่อ่านได้จริง ไม่บอกว่ากรอกให้ทั้งที่ยังว่าง', async ({ page }) => {
+    const api = await start(page, { api: replies({ 'POST /leave-requests/preview': read }) });
+    const filled = text(page, 'กรอกข้อมูลจากหลักฐานให้แล้ว ตรวจอีกครั้งก่อนส่ง');
+    await fill(page);
+    await expect(filled).toBeVisible();
+    for (const [answer, message] of [
+      [{ ...read, reason: '' }, 'ไม่พบเหตุผลการลาในหลักฐาน กรุณากรอกเอง'],
+      [{ ...read, text: '', reason: '' }, 'อ่านข้อความไม่ออก ถ่ายใหม่ให้ชัด หรือกรอกข้อมูลเอง'],
+    ] as const) {
+      api['POST /leave-requests/preview'] = answer;
+      await button(page, 'เปลี่ยน').click();
+      await attach(page);
+      await expect(text(page, message)).toBeVisible();
+      await expect(filled).toHaveCount(0);
+      await expect(page.getByRole('textbox', { name: 'เหตุผลการลา' })).toHaveValue('');
+    }
+  });
+
   test('อ่านหลักฐาน กรอกให้ ส่งแล้วขึ้นในรายการ', async ({ page }) => {
     let body = '';
     const api = await start(page, { api: replies({ 'POST /leave-requests/preview': read }) });
@@ -746,6 +874,29 @@ test.describe('ยื่นใบลา', () => {
     await page.getByRole('textbox', { name: 'เหตุผลการลา' }).fill('ท้องเสีย');
     await button(page, 'ส่งคำขอลา').click();
     await expect(text(page, 'ส่งคำขอลาแล้ว')).toBeVisible();
+  });
+
+  test('คาบไม่ตรงกับวันลาในหลักฐาน เตือนก่อนส่ง แก้วันแล้วคำเตือนหาย', async ({ page }) => {
+    const oneDay = { ...read, documentDetails: { ...read.documentDetails, leaveEndDate: '' } };
+    await start(page, { api: replies({ 'POST /leave-requests/preview': oneDay }) });
+    await fill(page);
+    const warning = text(page, 'คาบ ส. 26 ธ.ค. ไม่ตรงกับวันลาในหลักฐาน ตรวจอีกครั้งก่อนส่ง');
+    await expect(warning).toBeVisible();
+    await expect(button(page, 'ส่งคำขอลา')).toBeEnabled();
+    await button(page, /^วันสิ้นสุดลา/).click();
+    await button(page, /26 ธันวาคม/).click();
+    await expect(warning).toHaveCount(0);
+  });
+
+  test('เช็กชื่อคาบนั้นไปแล้ว ส่งไม่ได้ บอกเหตุผลและเอาคาบออกให้', async ({ page }) => {
+    const reason = 'มีคาบที่เช็กชื่อแล้ว จึงขอลาคาบนั้นไม่ได้ ถ้าผลเช็กชื่อไม่ถูกต้อง กรุณาแจ้งอาจารย์';
+    const api = await start(page, { api: replies({ 'POST /leave-requests/preview': read, 'POST /leave-requests': fail(409, 'ALREADY_CHECKED_IN', reason) }) });
+    await fill(page);
+    await expect(text(page, 'กรอกข้อมูลจากหลักฐานให้แล้ว ตรวจอีกครั้งก่อนส่ง')).toBeVisible();
+    api['GET /leave-requests/sessions'] = [];
+    await button(page, 'ส่งคำขอลา').click();
+    await expect(text(page, reason)).toBeVisible();
+    await expect(button(page, /^นำคาบออก/)).toHaveCount(0);
   });
 
   test('ออกไปหน้าอื่นแล้วกลับมา ฟอร์มเริ่มใหม่', async ({ page }) => {

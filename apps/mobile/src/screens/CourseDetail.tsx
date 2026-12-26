@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { RefreshControl, StyleSheet, View } from 'react-native';
-import { clock, dayOf, shortDate } from '../lib/agenda';
+import { errorMessage } from '../lib/errors';
 import { apiFetch, apiGet } from '../lib/api';
 import { expireResponses, recall } from '../lib/memory';
 import type { CourseRef } from '../lib/places';
@@ -50,7 +50,7 @@ export function CourseDetail({ course: ref, active, onBack, refreshTick, onRepla
       apiGet<StudentStudies>('/me/studies').then(value => { if (current) setData(value); }),
       apiGet<SavedRows | null>('/me/timetable').then(value => { if (current) setSaved(value); }),
     ]).then(() => { if (current) setChecked(true); }).catch((cause: unknown) => {
-      if (current) setError(cause instanceof Error ? cause.message : 'โหลดรายวิชาไม่สำเร็จ');
+      if (current) setError(errorMessage(cause, 'โหลดรายวิชาไม่สำเร็จ'));
     }).finally(() => { if (current) setPulling(false); });
     return () => { current = false; };
   }, [active, reload, refreshTick]);
@@ -62,8 +62,6 @@ export function CourseDetail({ course: ref, active, onBack, refreshTick, onRepla
   const ownershipProof = timetable?.ownershipProof;
   const heading = course ?? uploaded;
   const missing = checked && !connecting && !heading && !joined;
-  const today = dayOf(Date.now());
-  const sessions = data?.sessions.filter(({ courseId, onDate }) => courseId === course?.id && onDate >= today) ?? [];
   const loading = !heading && !missing && !error;
   const waited = useWaited(loading);
 
@@ -86,7 +84,7 @@ export function CourseDetail({ course: ref, active, onBack, refreshTick, onRepla
       await apiGet<StudentStudies>('/me/studies').then(setData, () => undefined);
       onReplace({ id: connected.courseId! });
     } catch (cause) {
-      setConnectError(cause instanceof Error ? cause.message : 'เข้าร่วมรายวิชาไม่สำเร็จ กรุณาลองใหม่');
+      setConnectError(errorMessage(cause, 'เข้าร่วมรายวิชาไม่สำเร็จ กรุณาลองใหม่'));
     } finally {
       setConnecting(false);
     }
@@ -100,20 +98,7 @@ export function CourseDetail({ course: ref, active, onBack, refreshTick, onRepla
     {error && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text><Pressable style={styles.retry} onPress={retry}><Text style={styles.link}>{t("ลองใหม่")}</Text></Pressable></View>}
     {missing && !error && <Text style={styles.empty}>{t("ไม่พบรายวิชา")}</Text>}
     {/* รู้รหัสวิชาอยู่แล้ว โหลดผลเข้าเรียนไปพร้อมกันได้ ไม่ต้องรอชื่อวิชา */}
-    {'id' in ref && (course || loading) && <>
-      <AttendanceCourseSection courseId={ref.id} refreshTick={refreshTick + reload}>
-        <Text accessibilityRole="header" style={styles.heading}>{t("คาบใน 7 วันนี้")}</Text>
-        {loading ? <Skeleton label={t("กำลังโหลดคาบเรียน")} style={styles.list}><View style={styles.session}>
-          <View style={styles.sessionText}><TextBone like={styles.day} width={92} /><TextBone like={styles.muted} width={132} /></View>
-        </View></Skeleton> : <Arrived waited={waited}><Reveal style={styles.list}>{sessions.length ? sessions.map((session, index) => <View key={session.id} style={[styles.session, index > 0 && styles.divided]}>
-          <View style={styles.sessionText}>
-            <Text style={styles.day}>{t(shortDate(session.onDate))}</Text>
-            <Text style={styles.muted}>{clock(Date.parse(session.startsAt))}–{clock(Date.parse(session.endsAt))} · {t(session.roomName ? roomLabel(session.roomName) : 'ยังไม่ระบุห้อง')}{session.title ? ` · ${session.title}` : ''}</Text>
-          </View>
-          {session.kind === 'exam' && <Text maxFontSizeMultiplier={1.4} style={styles.exam}>{t('สอบ')}</Text>}
-        </View>) : <Text style={[styles.muted, styles.none]}>{t('ยังไม่มีคาบใน 7 วันนี้')}</Text>}</Reveal></Arrived>}
-      </AttendanceCourseSection>
-    </>}
+    {'id' in ref && (course || loading) && <AttendanceCourseSection courseId={ref.id} refreshTick={refreshTick + reload} />}
     {'uploaded' in ref && loading && <Skeleton label={t("กำลังโหลดรายวิชา")} style={styles.rows}>
       <Text style={styles.heading}>{t('เวลาเรียน')}</Text>
       <View style={styles.list}><View style={styles.session}><View style={styles.sessionText}><TextBone like={styles.day} width={92} /><TextBone like={styles.muted} width={148} /><TextBone like={styles.muted} width={110} /></View></View></View>
@@ -153,8 +138,6 @@ const useStyles = themed(({ colors, typography, cardSurface, workspace }) => Sty
   divided: { borderTopWidth: 1, borderColor: colors.border },
   day: { fontSize: 16, lineHeight: 26, fontWeight: '500', color: colors.ink },
   sessionText: { flex: 1, minWidth: 0 },
-  exam: { fontSize: 13, lineHeight: 21, fontWeight: '500', borderRadius: 999, overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 3, color: colors.warning, backgroundColor: colors.warningBg },
-  none: { padding: 16 },
   empty: { ...cardSurface, paddingHorizontal: 14, paddingVertical: 32, fontSize: 16, lineHeight: 26, color: colors.muted, textAlign: 'center' },
   feedback: { gap: 8 },
   error: { fontSize: 16, lineHeight: 24, color: colors.danger },

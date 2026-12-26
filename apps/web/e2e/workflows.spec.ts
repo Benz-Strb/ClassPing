@@ -921,6 +921,29 @@ test('leave review warns about a wrong document but can still approve', async ({
   await page.screenshot({ path: test.info().outputPath('leave-warning.png') });
 });
 
+test('approving leave after a check-in says so first and sends the confirmation', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  const checkIn = { status: 'present', firstSeenAt: '2026-12-11T02:03:00.000Z' };
+  const sent: unknown[] = [];
+  let known = false;
+  await page.route(`${backend}/leave-requests/review`, (route) => route.fulfill({ json: { data: [{ ...leaveRequest, checkIn: known ? checkIn : null }] } }));
+  await page.route(`${backend}/leave-requests/leave-1/review`, (route) => {
+    sent.push(route.request().postDataJSON());
+    if (known) return route.fulfill({ json: { data: { id: 'leave-1', status: 'approved' } } });
+    known = true;
+    return route.fulfill({ status: 409, json: { error: { code: 'ALREADY_CHECKED_IN', message: 'นักศึกษาเช็กชื่อคาบนี้แล้ว ตรวจอีกครั้งก่อนอนุมัติ' } } });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/leave/review');
+  // นักศึกษาเช็กชื่อหลังอาจารย์เปิดหน้านี้ กดแล้วต้องไม่เปลี่ยนผลทันที
+  await page.getByRole('button', { name: 'อนุมัติ', exact: true }).click();
+  await expect(page.getByText('เช็กชื่อคาบนี้แล้ว (มา 09:03) ถ้าอนุมัติ ผลจะเปลี่ยนเป็นลาและแก้กลับไม่ได้')).toBeVisible();
+  await expect(page.getByText('เช็กชื่อแล้ว', { exact: true })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('leave-check-in.png') });
+  await page.getByRole('button', { name: 'อนุมัติและเปลี่ยนผลเป็นลา' }).click();
+  await expect.poll(() => sent).toEqual([{ decision: 'approved' }, { decision: 'approved', replaceCheckIn: true }]);
+});
+
 test('leave review shows the latest status after a conflict', async ({ context, page }) => {
   await setSession(context, 'teacher');
   let reviewed = false;
@@ -1331,6 +1354,12 @@ test('new leave requests appear without a reload and keep the note being typed',
   await expect(list.getByText('คนที่สอง')).toBeVisible();
   await expect(page.getByLabel('รอตรวจ 2 ใบ')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'นักศึกษาทดสอบ' })).toBeVisible();
+  await expect(note).toHaveValue('ขอใบตัวจริง');
+
+  // นักศึกษาเช็กชื่อระหว่างที่อาจารย์เปิดใบนี้ค้างไว้ คำเตือนขึ้นเอง หมายเหตุยังอยู่
+  requests = [requests[0], { ...leaveRequest, checkIn: { status: 'late', firstSeenAt: null } }];
+  await page.clock.runFor(10_000);
+  await expect(page.getByText('เช็กชื่อคาบนี้แล้ว (สาย) ถ้าอนุมัติ', { exact: false })).toBeVisible();
   await expect(note).toHaveValue('ขอใบตัวจริง');
 
   // ตรวจจากอีกแท็บแล้ว ใบนั้นหายจากรายการรอตรวจ

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, Animated, StyleSheet, View } from 'react-native';
 import { LoginScreen } from '../screens/LoginScreen';
 import { createLoginDrop, playLoginDrop } from './login-drop';
 import { themes } from './theme';
+import { useScreenSize } from './screen';
 
 // หน้าเข้าสู่ระบบมีสีของตัวเอง ใช้เหมือนกันทั้งสองโหมด
 const { colors } = themes.light;
@@ -15,7 +16,7 @@ export function AuthEntrance({ children }: Props) {
   const [ready, setReady] = useState<boolean | null>(null);
   const [finished, setFinished] = useState(false);
   const [reduced, setReduced] = useState<boolean | null>(null);
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useScreenSize();
   const [drop] = useState(createLoginDrop);
   const [reveal] = useState(() => new Animated.Value(0));
   // วงกลมที่ขยาย ข้างในขยายกลับเท่ากัน หน้าแอปจึงอยู่นิ่งและเห็นมากขึ้นเรื่อยๆ

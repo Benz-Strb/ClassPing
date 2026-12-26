@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
-import { Animated, Keyboard, Modal, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MOTION, SETTLE, useReducedMotion } from './motion';
+import { Animated, Keyboard, Modal, ScrollView, StyleSheet, View } from 'react-native';
+import { MOTION, ON_SCREEN, SETTLE, useReducedMotion } from './motion';
 import { Pressable } from './primitives';
 import { placePopover, type Box } from '../lib/popover';
 import { useCover } from './swipe';
 import { themed } from './theme';
+import { measureOnScreen, useInsets, useScreenSize } from './screen';
 
 interface Props {
   open: boolean;
@@ -21,8 +21,8 @@ interface Props {
 export function Popover({ open, anchor, onClose, minWidth, maxHeight, children }: Props) {
   const styles = useStyles();
   const still = useReducedMotion();
-  const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const insets = useInsets();
+  const { width, height } = useScreenSize();
   const [mounted, setMounted] = useState(open);
   if (open && !mounted) setMounted(true);
   // ตอนกำลังปิดคงรายการเดิมไว้ ไม่ให้เห็นรายการเปลี่ยนก่อนหาย
@@ -30,13 +30,14 @@ export function Popover({ open, anchor, onClose, minWidth, maxHeight, children }
   if (open && held !== children) setHeld(children);
   const [at, setAt] = useState<Box | null>(null);
   const [content, setContent] = useState(0);
+  const [displayed, setDisplayed] = useState(ON_SCREEN);
   const [unfold] = useState(() => new Animated.Value(0));
   useCover(mounted);
 
   // แป้นพิมพ์หุบแล้วหน้าอาจเลื่อน รอให้หุบก่อนค่อยวัด
   useEffect(() => {
     if (!open) return;
-    const measure = () => anchor.current?.measureInWindow((x, y, w, h) => setAt({ x, y, width: w, height: h }));
+    const measure = () => { if (anchor.current) measureOnScreen(anchor.current, (x, y, w, h) => setAt({ x, y, width: w, height: h })); };
     const typing = Keyboard.isVisible();
     const hidden = typing ? Keyboard.addListener('keyboardDidHide', measure) : null;
     Keyboard.dismiss();
@@ -46,9 +47,9 @@ export function Popover({ open, anchor, onClose, minWidth, maxHeight, children }
     return () => { hidden?.remove(); clearTimeout(late); };
   }, [anchor, height, open, width]);
 
-  const ready = at !== null && content > 0;
+  const ready = at !== null && content > 0 && displayed;
   const finish = useRef(() => {});
-  useEffect(() => { finish.current = () => { setMounted(false); setAt(null); setContent(0); }; });
+  useEffect(() => { finish.current = () => { setMounted(false); setAt(null); setContent(0); setDisplayed(ON_SCREEN); }; });
   useEffect(() => {
     if (!mounted || open && !ready) return;
     const animation = Animated.timing(unfold, { toValue: open ? 1 : 0, duration: still ? 0 : open ? MOTION.release : MOTION.press, easing: SETTLE, useNativeDriver: true });
@@ -58,7 +59,7 @@ export function Popover({ open, anchor, onClose, minWidth, maxHeight, children }
 
   const place = at && placePopover(at, { width, height, top: insets.top, bottom: insets.bottom }, { content: content + 2, minWidth, maxHeight });
   // เปิดหลังแป้นพิมพ์หุบแล้วเท่านั้น ไม่งั้นพอปิดรายการ iOS จะเรียกแป้นพิมพ์กลับมา
-  return <Modal visible={mounted && at !== null} transparent statusBarTranslucent navigationBarTranslucent animationType="none" onRequestClose={onClose}>
+  return <Modal visible={mounted && at !== null} transparent statusBarTranslucent navigationBarTranslucent animationType="none" onShow={() => setDisplayed(true)} onRequestClose={onClose}>
     <Pressable still accessible={false} tabIndex={-1} importantForAccessibility="no" onPress={onClose} style={StyleSheet.absoluteFill} />
     {place && <Animated.View accessibilityViewIsModal onAccessibilityEscape={onClose} pointerEvents={open ? 'auto' : 'none'} style={[styles.panel, { left: place.left, top: place.top, width: place.width, height: content ? place.height : undefined, transformOrigin: place.above ? 'bottom' : 'top' }, {
       opacity: unfold,

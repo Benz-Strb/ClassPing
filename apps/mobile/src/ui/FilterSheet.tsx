@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Modal, PanResponder, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Animated, Modal, PanResponder, Platform, ScrollView, StyleSheet, View, type PanResponderCallbacks } from 'react-native';
 import { useT } from '../lib/preferences';
 import { AppIcon } from './AppIcon';
-import { MOTION, SETTLE, useReducedMotion } from './motion';
+import { MOTION, ON_SCREEN, SETTLE, useReducedMotion } from './motion';
 import { Pressable, Text } from './primitives';
 import { useCover } from './swipe';
 import { themed, useTheme } from './theme';
+import { useInsets, useScreenSize } from './screen';
 
 // key คือช่องของตัวกรอง ค่า null คือไม่กรอง
 export type FilterGroup<F> = { key: keyof F & string; label: string } & (
@@ -72,46 +72,56 @@ function Sheet({ open, title, footer, onClose, children }: { open: boolean; titl
   const t = useT();
   const styles = useStyles();
   const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const still = useReducedMotion();
-  const { height: screen } = useWindowDimensions();
+  const { height: screen } = useScreenSize();
   const [mounted, setMounted] = useState(open);
   const [height, setHeight] = useState(0);
+  const [displayed, setDisplayed] = useState(ON_SCREEN);
   const [y] = useState(() => new Animated.Value(screen));
   if (open && !mounted) setMounted(true);
-  const ready = height > 0;
+  const ready = height > 0 && displayed;
 
   // รู้ความสูงแล้วค่อยเลื่อนขึ้น ปิดแล้วเลื่อนลงให้พ้นจอก่อนเอาออก
   const tall = useRef(0);
   useEffect(() => {
     if (!mounted || !ready) return;
     const animation = Animated.timing(y, { toValue: open ? 0 : tall.current, duration: still ? 0 : open ? MOTION.slide : MOTION.release, easing: SETTLE, useNativeDriver: true });
-    animation.start(({ finished }) => { if (finished && !open) { setMounted(false); setHeight(0); } });
+    animation.start(({ finished }) => { if (finished && !open) { setMounted(false); setHeight(0); setDisplayed(ON_SCREEN); } });
     return () => animation.stop();
   }, [mounted, open, ready, still, y]);
 
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; });
   useCover(mounted);
-  const [drag] = useState(() => {
+  // Android แย่งการลากไปเลื่อนก่อน เนื้อหาพอดีแผ่นแล้วจึงปิดการเลื่อน ให้ลากแผ่นลงได้
+  const [room, setRoom] = useState(0);
+  const [inside, setInside] = useState(0);
+  const fits = Platform.OS === 'android' && inside <= room + 1;
+  const pullable = useRef(fits);
+  useEffect(() => { pullable.current = fits; });
+  const [[drag, pull]] = useState(() => {
     const back = () => Animated.timing(y, { toValue: 0, duration: MOTION.release, easing: SETTLE, useNativeDriver: true }).start();
-    return PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: (_event, { dx, dy }) => dy > 6 && dy > Math.abs(dx),
+    const follow: PanResponderCallbacks = {
       onPanResponderMove: (_event, { dy }) => y.setValue(Math.max(0, dy)),
       onPanResponderRelease: (_event, { dy, vy }) => { if (dy > DRAG_CLOSE || vy > 0.6) close.current(); else back(); },
       onPanResponderTerminate: back,
-    });
+    };
+    return [
+      PanResponder.create({ ...follow, onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: (_event, { dx, dy }) => dy > 6 && dy > Math.abs(dx) }),
+      // Android ดึงเลยขอบบนไม่ได้ จึงลากทั้งแผ่นลงแทน
+      PanResponder.create({ ...follow, onStartShouldSetPanResponder: () => pullable.current, onMoveShouldSetPanResponder: (_event, { dx, dy }) => pullable.current && dy > 6 && dy > Math.abs(dx) }),
+    ];
   });
 
-  return <Modal visible={mounted} transparent statusBarTranslucent navigationBarTranslucent animationType="none" onRequestClose={onClose}>
+  return <Modal visible={mounted} transparent statusBarTranslucent navigationBarTranslucent animationType="none" onShow={() => setDisplayed(true)} onRequestClose={onClose}>
     <View style={styles.screen}>
       <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, { opacity: ready ? y.interpolate({ inputRange: [0, height], outputRange: [1, 0], extrapolate: 'clamp' }) : 0 }]}>
         <Pressable still accessible={false} importantForAccessibility="no" onPress={onClose} style={styles.fill} />
       </Animated.View>
       <Animated.View accessibilityViewIsModal onLayout={({ nativeEvent: { layout } }) => {
         tall.current = layout.height;
-        if (!ready && layout.height > 0) { y.setValue(layout.height); setHeight(layout.height); }
+        if (!height && layout.height > 0) { y.setValue(layout.height); setHeight(layout.height); }
       }} style={[styles.sheet, { maxHeight: screen - insets.top - 24, paddingBottom: Math.max(insets.bottom, 12), opacity: ready ? 1 : 0, transform: [{ translateY: y }] }]}>
         {/* iOS ยุบกล่องที่ไม่มีสีพื้น แล้วแตะที่ว่างไม่โดน */}
         <View collapsable={false} {...drag.panHandlers}>
@@ -122,7 +132,7 @@ function Sheet({ open, title, footer, onClose, children }: { open: boolean; titl
           </View>
         </View>
         {/* เนื้อหาอยู่บนสุดแล้วยังดึงลงต่อ คือจะปิดแผ่น */}
-        <ScrollView onScrollEndDrag={({ nativeEvent }) => { if (nativeEvent.contentOffset.y < -PULL_CLOSE) onClose(); }} style={styles.body} contentContainerStyle={styles.bodyContent}>{children}</ScrollView>
+        <View collapsable={false} {...pull.panHandlers} style={styles.body}><ScrollView scrollEnabled={!fits} onLayout={({ nativeEvent: { layout } }) => setRoom(layout.height)} onContentSizeChange={(_wide, high) => setInside(high)} onScrollEndDrag={({ nativeEvent }) => { if (nativeEvent.contentOffset.y < -PULL_CLOSE) onClose(); }} style={styles.body} contentContainerStyle={styles.bodyContent}>{children}</ScrollView></View>
         <View style={styles.footer}>{footer}</View>
       </Animated.View>
     </View>
@@ -163,7 +173,7 @@ const useStyles = themed(({ colors, workspace, typography }) => StyleSheet.creat
   group: { gap: 8 },
   label: { fontSize: 14, lineHeight: 22, fontWeight: '500', color: colors.muted },
   // เผื่อเดือนที่มี 6 แถว เปลี่ยนเดือนแล้วปุ่มลูกศรอยู่ที่เดิม
-  calendar: { minHeight: 348 },
+  calendar: { minHeight: 370 },
   footer: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 1, borderColor: colors.border },
   clear: { minHeight: 52, justifyContent: 'center', paddingHorizontal: 8 },
   clearText: { fontSize: 15, lineHeight: 23, fontWeight: '500', color: colors.action },
