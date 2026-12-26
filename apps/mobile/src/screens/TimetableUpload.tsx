@@ -11,6 +11,7 @@ import { Pressable, Text, TextInput } from '../ui/primitives';
 import { SelectField } from '../ui/SelectField';
 import { rowFade, Skeleton, TextBone, times, titleWidth } from '../ui/Skeleton';
 import { themed, useTheme } from '../ui/theme';
+import { errorMessage } from '../lib/errors';
 import { formatBuddhistDate } from '../lib/attendance';
 import { roomLabel } from '../lib/timetable-grid';
 import { courseKey } from '../lib/uploaded-courses';
@@ -83,7 +84,7 @@ export function TimetableUpload({ onImported, working }: { onImported: () => voi
       if (mounted.current && value) showSaved(value);
     } catch (cause) {
       if (!mounted.current) return;
-      setLoadFailed(true); setError(cause instanceof Error ? cause.message : 'โหลดตารางที่บันทึกไม่ได้');
+      setLoadFailed(true); setError(errorMessage(cause, 'โหลดตารางที่บันทึกไม่ได้'));
     } finally { if (mounted.current) setBusy(null); }
   }, [showSaved]);
   useEffect(() => { mounted.current = true; void load(); return () => { mounted.current = false; }; }, [load]);
@@ -130,7 +131,7 @@ export function TimetableUpload({ onImported, working }: { onImported: () => voi
     } catch (cause) {
       const value = await afterNetworkError(cause);
       if (value && value.savedAt !== savedAt.current) { showSaved(value); onImported(); return; }
-      setError(cause instanceof Error ? cause.message : 'บันทึกไม่สำเร็จ กรุณาลองใหม่');
+      setError(errorMessage(cause, 'บันทึกไม่สำเร็จ กรุณาลองใหม่'));
     }
     finally { setBusy(null); }
   }
@@ -143,7 +144,7 @@ export function TimetableUpload({ onImported, working }: { onImported: () => voi
       clearTimetable();
     } catch (cause) {
       if (await afterNetworkError(cause) === null) { clearTimetable(); return; }
-      setError(cause instanceof Error ? cause.message : 'ลบตารางเรียนไม่สำเร็จ กรุณาลองใหม่');
+      setError(errorMessage(cause, 'ลบตารางเรียนไม่สำเร็จ กรุณาลองใหม่'));
     } finally {
       setBusy(null);
     }
@@ -195,7 +196,7 @@ export function TimetableUpload({ onImported, working }: { onImported: () => voi
     } catch (cause) {
       const value = await afterNetworkError(cause);
       if (value && value.savedAt !== savedAt.current) { showSaved(value); onImported(); return; }
-      setError(cause instanceof Error ? cause.message : 'อ่านตารางเรียนไม่สำเร็จ');
+      setError(errorMessage(cause, 'อ่านตารางเรียนไม่สำเร็จ'));
     }
     finally {
       for (const cached of [file, pickedImage]) {
@@ -207,7 +208,7 @@ export function TimetableUpload({ onImported, working }: { onImported: () => voi
   async function match() {
     setBusy('กำลังค้นหารายวิชา…'); setError(null); setResults([]);
     try { setMatches(await apiFetch<Match[]>('/me/timetable/matches', { method: 'POST', body: JSON.stringify({ rows }) })); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : 'ค้นหารายวิชาไม่สำเร็จ'); }
+    catch (cause) { setError(errorMessage(cause, 'ค้นหารายวิชาไม่สำเร็จ')); }
     finally { setBusy(null); }
   }
   async function confirm() {
@@ -216,7 +217,7 @@ export function TimetableUpload({ onImported, working }: { onImported: () => voi
       const response = await apiFetch<{ results: Result[] }>('/me/timetable/enroll', { method: 'POST', body: JSON.stringify({ rows, ownershipProof }) });
       setResults(response.results);
       if (response.results.some(result => result.status === 'enrolled' || result.status === 'existing')) onImported();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'บันทึกไม่สำเร็จ'); }
+    } catch (cause) { setError(errorMessage(cause, 'บันทึกไม่สำเร็จ')); }
     finally { setBusy(null); }
   }
   const matchedCount = new Set(matches?.flatMap(item => item.status === 'matched' && item.course ? [item.course.id] : [])).size;

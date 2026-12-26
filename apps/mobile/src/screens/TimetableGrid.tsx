@@ -9,6 +9,7 @@ import { Pressable, Text } from '../ui/primitives';
 import { useCover } from '../ui/swipe';
 import { themed, useTheme } from '../ui/theme';
 import { TopBlur } from '../ui/TopBlur';
+import { errorMessage } from '../lib/errors';
 import { dayOf, WEEKDAYS, WEEKDAYS_SHORT, weekdayOf } from '../lib/agenda';
 import { buildTimetableGrid, roomLabel, weekDays, type TimetableEntry } from '../lib/timetable-grid';
 import { useT } from '../lib/preferences';
@@ -67,7 +68,7 @@ export function TimetableGrid({ rows, identity }: { rows: TimetableEntry[]; iden
         } finally { context.release(); }
         await Sharing.shareAsync(rendered.uri, { mimeType: 'image/png', UTI: 'public.png', dialogTitle: t('บันทึกหรือแชร์ตารางเรียน') });
       }
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'บันทึกรูปไม่สำเร็จ กรุณาลองใหม่'); }
+    } catch (cause) { setError(errorMessage(cause, 'บันทึกรูปไม่สำเร็จ กรุณาลองใหม่')); }
     finally {
       for (const file of [output, rendered]) {
         try { if (file?.exists) file.delete(); } catch { /* best effort */ }

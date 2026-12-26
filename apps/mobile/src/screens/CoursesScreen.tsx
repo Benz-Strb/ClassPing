@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errors';
 import { uploadedCourses } from '../lib/uploaded-courses';
 import type { TimetableEntry } from '../lib/timetable-grid';
 import { AppIcon } from '../ui/AppIcon';
@@ -71,7 +72,7 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onBack, onR
       if (!current) return;
       setData(result);
     }).catch((cause: unknown) => {
-      if (current) setError(cause instanceof Error ? cause.message : 'โหลดรายวิชาไม่สำเร็จ');
+      if (current) setError(errorMessage(cause, 'โหลดรายวิชาไม่สำเร็จ'));
     }).finally(() => { if (current) { setLoading(false); setPulled(false); } });
     return () => { current = false; };
   }, [active, reload, refreshTick]);

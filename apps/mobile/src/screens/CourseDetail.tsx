@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { RefreshControl, StyleSheet, View } from 'react-native';
+import { errorMessage } from '../lib/errors';
 import { apiFetch, apiGet } from '../lib/api';
 import { expireResponses, recall } from '../lib/memory';
 import type { CourseRef } from '../lib/places';
@@ -49,7 +50,7 @@ export function CourseDetail({ course: ref, active, onBack, refreshTick, onRepla
       apiGet<StudentStudies>('/me/studies').then(value => { if (current) setData(value); }),
       apiGet<SavedRows | null>('/me/timetable').then(value => { if (current) setSaved(value); }),
     ]).then(() => { if (current) setChecked(true); }).catch((cause: unknown) => {
-      if (current) setError(cause instanceof Error ? cause.message : 'โหลดรายวิชาไม่สำเร็จ');
+      if (current) setError(errorMessage(cause, 'โหลดรายวิชาไม่สำเร็จ'));
     }).finally(() => { if (current) setPulling(false); });
     return () => { current = false; };
   }, [active, reload, refreshTick]);
@@ -83,7 +84,7 @@ export function CourseDetail({ course: ref, active, onBack, refreshTick, onRepla
       await apiGet<StudentStudies>('/me/studies').then(setData, () => undefined);
       onReplace({ id: connected.courseId! });
     } catch (cause) {
-      setConnectError(cause instanceof Error ? cause.message : 'เข้าร่วมรายวิชาไม่สำเร็จ กรุณาลองใหม่');
+      setConnectError(errorMessage(cause, 'เข้าร่วมรายวิชาไม่สำเร็จ กรุณาลองใหม่'));
     } finally {
       setConnecting(false);
     }

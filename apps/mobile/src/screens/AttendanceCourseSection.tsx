@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, StyleSheet, View } from 'react-native';
+import { errorMessage } from '../lib/errors';
 import { clock, monthTitle, shortDate, weekdayOf, WEEKDAYS_SHORT } from '../lib/agenda';
 import { apiGet } from '../lib/api';
 import { byMonth, filterHistory, formatDays, formatOutOfRoom, HISTORY_STATUS, nextSession, NO_HISTORY_FILTER, startedSessions, type AttendedSession, type HistoryFilter } from '../lib/attendance';
@@ -47,7 +48,7 @@ export function AttendanceCourseSection({ courseId, refreshTick = 0 }: { courseI
     setError(null);
     apiGet<CourseAttendance>(path)
       .then(result => { if (active) setData(result); })
-      .catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : 'โหลดรายละเอียดไม่สำเร็จ'); });
+      .catch((cause: unknown) => { if (active) setError(errorMessage(cause, 'โหลดรายละเอียดไม่สำเร็จ')); });
     return () => { active = false; };
   }, [path, reload, refreshTick]);
 

@@ -6,6 +6,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Page } from '../ui/motion';
 import { Pressable, ScrollView, Text } from '../ui/primitives';
 import { TopBlur } from '../ui/TopBlur';
+import { errorMessage } from '../lib/errors';
 import { apiFetch } from '../lib/api';
 import type { Me } from '../lib/types';
 import { useT } from '../lib/preferences';
@@ -48,7 +49,7 @@ export function ConsentScreen({ onAccepted, onContinueWithout, onSignOut }: Prop
     try {
       onAccepted(await apiFetch<Me>('/me/consent', { method: 'POST' }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง');
+      setError(errorMessage(e, 'บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง'));
       setSaving(false);
     }
   }

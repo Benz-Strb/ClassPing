@@ -715,6 +715,24 @@ test.describe('ยื่นใบลา', () => {
     await expect(button(page, /28 ธ\.ค\. 2569/)).toBeVisible();
   });
 
+  test('บอกตามที่อ่านได้จริง ไม่บอกว่ากรอกให้ทั้งที่ยังว่าง', async ({ page }) => {
+    const api = await start(page, { api: replies({ 'POST /leave-requests/preview': read }) });
+    const filled = text(page, 'กรอกข้อมูลจากหลักฐานให้แล้ว ตรวจอีกครั้งก่อนส่ง');
+    await fill(page);
+    await expect(filled).toBeVisible();
+    for (const [answer, message] of [
+      [{ ...read, reason: '' }, 'ไม่พบเหตุผลการลาในหลักฐาน กรุณากรอกเอง'],
+      [{ ...read, text: '', reason: '' }, 'อ่านข้อความไม่ออก ถ่ายใหม่ให้ชัด หรือกรอกข้อมูลเอง'],
+    ] as const) {
+      api['POST /leave-requests/preview'] = answer;
+      await button(page, 'เปลี่ยน').click();
+      await attach(page);
+      await expect(text(page, message)).toBeVisible();
+      await expect(filled).toHaveCount(0);
+      await expect(page.getByRole('textbox', { name: 'เหตุผลการลา' })).toHaveValue('');
+    }
+  });
+
   test('อ่านหลักฐาน กรอกให้ ส่งแล้วขึ้นในรายการ', async ({ page }) => {
     let body = '';
     const api = await start(page, { api: replies({ 'POST /leave-requests/preview': read }) });

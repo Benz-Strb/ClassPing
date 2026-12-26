@@ -130,7 +130,8 @@ export function LoginScreen({ error: initialError, drop, preparing = false }: Pr
       if (error || !data.url) throw error ?? new Error('เปิดหน้า Google ไม่ได้');
       if (isWeb) return;
 
-      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+      // Android ถ้าแยกแท็บไว้นอกแอป แท็บเก่าจะค้างอยู่ เลือกบัญชีผิดแล้วกดใหม่จะเจอหน้าเดิมที่หมดอายุ เข้าไม่ได้สักที
+      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo, { useProxyActivity: false, showInRecents: true });
       if (result.type !== 'success') return; // ผู้ใช้ปิดหน้า login เอง
 
       const params = new URL(result.url).searchParams;
