@@ -1,4 +1,4 @@
-import { plain, tidyLeaveText } from './leave-draft.js';
+import { plain, STUDENT_REQUEST, tidyLeaveText } from './leave-draft.js';
 
 const LEAVE_TITLE = /^(?:(?:โรงพยาบาล|รพ\.|คลินิก)\S*\s+)?(?:แบบ(?:ฟอรม)?)?\s*(?:ใบ\s*รับรอง\s*แพทย|ใบรับรองการ(?:ตรวจ|เจ็บปวย)|ใบความเห็นแพทย|ใบลา(?!ออก)|จดหมายลา|หนังสือขอลา|คำรองขอลา|คำรองลา|(?:เรือง\s*[:：]?\s*)?ขอ(?:อนุญาต)?ลา|medical (?:certificate|report)|doctor'?s? note|sick leave)/i;
 const OTHER_TITLE = /^(?:ใบเสร็จ|ใบแจงหนี|ใบแจงคา|ใบสำคัญรับเงิน|ใบนัด|บัตรนัด|ใบสังยา|ใบแสดงผล|ผลการเรียน|ใบระเบียน|ใบรับรองผล|ประกาศ|ตารางเรียน|บัตรประจำตัว|receipt|invoice|tax invoice|appointment|transcript|prescription|official student)/i;
@@ -83,7 +83,8 @@ export function checkLeaveDocument(text: string, student: LeaveStudent): string[
   const title = lines.findIndex((line) => LEAVE_TITLE.test(line) && !/บาท|\d\.\d{2}$/.test(line));
   const other = lines.slice(0, 8).findIndex((line) => OTHER_TITLE.test(line));
   const isOther = other >= 0 && (title < 0 || other < title);
-  if (isOther || (title < 0 && !LEAVE_WORDS.test(lines.join(' ')))) warnings.push(NOT_LEAVE);
+  const body = lines.join(' ');
+  if (isOther || (title < 0 && !LEAVE_WORDS.test(body) && !STUDENT_REQUEST.test(body))) warnings.push(NOT_LEAVE);
   const name = checkLeaveName(text, student);
   if (name === 'mismatch') warnings.push(NAME_MISSING);
   if (name === 'unknown') warnings.push(NAME_UNCHECKED);
