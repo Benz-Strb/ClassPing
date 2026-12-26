@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Locator, type Page, type Route } from '@playwright/test';
 
 const backend = 'http://127.0.0.1:3211';
 const course = { id: 'course-1', code: 'CS101', name: 'วิชาทดสอบ', section: null };
@@ -175,6 +175,7 @@ for (const decision of ['approved', 'rejected'] as const) {
     });
 
     await page.goto('/leave/review');
+    await openLeave(page, student.fullName);
     await expect(page.getByRole('heading', { name: student.fullName })).toBeVisible();
     await page.getByRole('textbox', { name: /หมายเหตุถึงนักศึกษา/ }).fill('ตรวจเอกสารแล้ว');
     await page.getByRole('button', { name: decision === 'approved' ? 'อนุมัติ' : 'ไม่อนุมัติ', exact: true }).click();
@@ -883,6 +884,8 @@ const liveSession = {
   id: 'session-1', kind: 'class', title: null, courseCode: 'CS101', courseName: 'วิชาทดสอบชื่อยาวสำหรับจอมือถือ',
   roomName: '593', startsAt, endsAt, status: 'live', cameraOpen: true, hasCamera: true, hasDoorCamera: false, canDownload: false,
 };
+// เข้าหน้าใบลาแล้วยังไม่เปิดใบไหน อาจารย์ต้องกดเลือกเอง
+const openLeave = (page: Page, name: string) => page.getByRole('region', { name: 'รายการใบลา' }).getByRole('button', { name }).click();
 const leaveRequest = {
   id: 'leave-1', sessionId: 'session-1',
   session: { ...liveSession, courseId: 'course-1', section: null, onDate: '2026-12-11', cancelled: false },
@@ -907,6 +910,73 @@ test('home links to the chosen leave request', async ({ context, page }) => {
   await page.route(`${backend}/leave-requests/review`, (route) => route.fulfill({ json: { data: requests } }));
   await page.goto('/leave/review#request-leave-5');
   await expect(page.locator('#request-leave-5')).toBeInViewport();
+  await expect(page.locator('#request-leave-5').getByRole('button')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: leaveRequest.student.fullName })).toBeVisible();
+});
+
+test('leave review opens nothing until the teacher picks a request', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  const second = { ...leaveRequest, id: 'leave-2', student: { id: 'student-2', studentId: '66000002', fullName: 'คนที่สอง' } };
+  const done = { ...leaveRequest, id: 'leave-3', status: 'rejected', student: { id: 'student-3', studentId: '66000003', fullName: 'คนที่สาม' } };
+  await page.route(`${backend}/leave-requests/review`, (route) => route.fulfill({ json: { data: [leaveRequest, second, done] } }));
+  await page.route(`${backend}/leave-requests/pending`, (route) => route.fulfill({ json: { data: [leaveRequest, second] } }));
+  await page.goto('/leave/review');
+  const list = page.getByRole('region', { name: 'รายการใบลา' });
+  const hint = page.getByText('เลือกใบลาเพื่อดูรายละเอียด');
+  const open = page.locator('#leave-detail-title');
+  const pressed = list.locator('[aria-pressed="true"]');
+  await expect(list.getByRole('button')).toHaveCount(2);
+  await expect(hint).toBeVisible();
+  await expect(open).toHaveCount(0);
+  await expect(pressed).toHaveCount(0);
+
+  await openLeave(page, 'คนที่สอง');
+  await expect(open).toHaveText('คนที่สอง');
+  await expect(pressed).toHaveCount(1);
+  await expect(hint).toHaveCount(0);
+
+  // เปลี่ยนแท็บแล้วเริ่มเลือกใหม่ ไม่เปิดใบแรกของแท็บนั้นให้
+  await page.getByRole('button', { name: /^ตรวจแล้ว/ }).click();
+  await expect(list.getByText('คนที่สาม')).toBeVisible();
+  await expect(open).toHaveCount(0);
+  await expect(hint).toBeVisible();
+
+  // ออกแล้วกลับเข้ามาใหม่ก็ยังไม่เปิดใบไหน
+  await openLeave(page, 'คนที่สาม');
+  await expect(open).toHaveText('คนที่สาม');
+  await page.getByRole('link', { name: /กล้อง/ }).first().click();
+  await expect(page).toHaveURL('/live');
+  await page.getByRole('link', { name: /ใบลา/ }).first().click();
+  await expect(list.getByRole('button')).toHaveCount(2);
+  await expect(open).toHaveCount(0);
+
+  // ค้นหาไม่เจอ ไม่ชวนให้เลือก
+  await page.getByRole('searchbox').fill('ไม่มีชื่อนี้');
+  await expect(list.getByText('ไม่พบ')).toBeVisible();
+  await expect(hint).toHaveCount(0);
+});
+
+test('a leave request chosen on the home page opens right away', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  for (const path of ['/courses', '/live/sessions?*']) await page.route(`${backend}${path}`, (route) => route.fulfill({ json: { data: [] } }));
+  const requests = [leaveRequest, { ...leaveRequest, id: 'leave-2', student: { id: 'student-2', studentId: '66000002', fullName: 'คนที่สอง' } }];
+  let slow = false;
+  await page.route(`${backend}/leave-requests/pending`, (route) => route.fulfill({ json: { data: requests } }));
+  await page.route(`${backend}/leave-requests/review`, async (route) => {
+    if (slow) return; // ค้างไว้ ต้องเปิดได้จากรายการที่จำไว้
+    await route.fulfill({ json: { data: requests } });
+  });
+  await page.clock.install();
+  await page.goto('/leave/review');
+  await openLeave(page, leaveRequest.student.fullName);
+  await expect(page.locator('#leave-detail-title')).toHaveText(leaveRequest.student.fullName);
+  await page.getByRole('link', { name: 'วันนี้', exact: true }).first().click();
+  await expect(page).toHaveURL('/');
+  slow = true;
+  await page.clock.fastForward(31_000);
+  await page.getByRole('main').getByRole('link', { name: /คนที่สอง/ }).click();
+  await expect(page).toHaveURL('/leave/review#request-leave-2');
+  await expect(page.locator('#leave-detail-title')).toHaveText('คนที่สอง');
 });
 
 test('leave review warns about a wrong document but can still approve', async ({ context, page }) => {
@@ -916,6 +986,7 @@ test('leave review warns about a wrong document but can still approve', async ({
     route.fulfill({ json: { data: [{ ...leaveRequest, warnings: [warning] }] } }));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/leave/review');
+  await openLeave(page, leaveRequest.student.fullName);
   await expect(page.getByText(warning)).toBeVisible();
   await expect(page.getByRole('button', { name: 'อนุมัติ', exact: true })).toBeEnabled();
   await page.screenshot({ path: test.info().outputPath('leave-warning.png') });
@@ -935,6 +1006,7 @@ test('approving leave after a check-in says so first and sends the confirmation'
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/leave/review');
+  await openLeave(page, leaveRequest.student.fullName);
   // นักศึกษาเช็กชื่อหลังอาจารย์เปิดหน้านี้ กดแล้วต้องไม่เปลี่ยนผลทันที
   await page.getByRole('button', { name: 'อนุมัติ', exact: true }).click();
   await expect(page.getByText('เช็กชื่อคาบนี้แล้ว (มา 09:03) ถ้าอนุมัติ ผลจะเปลี่ยนเป็นลาและแก้กลับไม่ได้')).toBeVisible();
@@ -942,6 +1014,108 @@ test('approving leave after a check-in says so first and sends the confirmation'
   await page.screenshot({ path: test.info().outputPath('leave-check-in.png') });
   await page.getByRole('button', { name: 'อนุมัติและเปลี่ยนผลเป็นลา' }).click();
   await expect.poll(() => sent).toEqual([{ decision: 'approved' }, { decision: 'approved', replaceCheckIn: true }]);
+});
+
+// PDF เล็กสุดที่มีสองหน้า หน้าละหนึ่งกรอบสีน้ำเงินเต็มหน้า
+const twoPages = Buffer.from(`%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2/MediaBox[0 0 595 842]>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/Contents 5 0 R>>endobj
+4 0 obj<</Type/Page/Parent 2 0 R/Contents 5 0 R>>endobj
+5 0 obj<</Length 25>>stream
+0 0 1 rg 0 0 595 842 re f
+endstream endobj
+trailer<</Size 6/Root 1 0 R>>`);
+
+async function openEvidence(context: BrowserContext, page: Page, attachment: { fileName: string; mime: string }, send: (route: Route) => Promise<void>) {
+  await setSession(context, 'teacher');
+  const calls = { link: 0, file: 0 };
+  await page.route(`${backend}/leave-requests/review`, (route) =>
+    route.fulfill({ json: { data: [{ ...leaveRequest, attachments: [{ ...attachment, size: 1 }] }] } }));
+  await page.route(`${backend}/leave-requests/leave-1/evidence`, (route) => { calls.link += 1; return route.fulfill({ json: { data: { url: `${backend}/evidence-file` } } }); });
+  await page.route(`${backend}/evidence-file`, (route) => { calls.file += 1; return send(route); });
+  await page.goto('/leave/review');
+  await openLeave(page, leaveRequest.student.fullName);
+  await page.getByRole('button', { name: 'เปิดไฟล์' }).click();
+  return calls;
+}
+
+test('leave evidence photo opens in the page, zooms, downloads and is loaded once', async ({ context, page }) => {
+  await page.goto('/login');
+  const photo = await page.screenshot();
+  const calls = await openEvidence(context, page, { fileName: 'ใบรับรองแพทย์.png', mime: 'image/png' }, (route) => route.fulfill({ body: photo, contentType: 'image/png' }));
+  const viewer = page.getByRole('dialog', { name: 'หลักฐานการลาของ นักศึกษาทดสอบ' });
+  const picture = viewer.getByRole('img');
+  await expect(picture).toBeVisible();
+  expect(context.pages()).toHaveLength(1);
+
+  await expect(viewer.getByRole('button', { name: 'ย่อรูป' })).toBeDisabled();
+  const small = (await picture.boundingBox())!.width;
+  await viewer.getByRole('button', { name: 'ขยายรูป' }).click();
+  await expect.poll(async () => (await picture.boundingBox())!.width).toBeGreaterThan(small * 1.2);
+
+  const downloading = page.waitForEvent('download');
+  await viewer.getByRole('link', { name: 'ดาวน์โหลด' }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe('ใบรับรองแพทย์.png');
+  expect(await readFile(await download.path())).toEqual(photo);
+
+  // ปิดแล้วใบลาที่เลือกยังเปิดอยู่ เปิดซ้ำไม่โหลดใหม่
+  await page.keyboard.press('Escape');
+  await expect(viewer).not.toBeVisible();
+  await expect(page.getByRole('heading', { name: 'นักศึกษาทดสอบ' })).toBeVisible();
+  await page.getByRole('button', { name: 'เปิดไฟล์' }).click();
+  await expect(picture).toBeVisible();
+  await page.goBack();
+  await expect(viewer).not.toBeVisible();
+  await expect(page).toHaveURL('/leave/review');
+  await expect(page.getByRole('heading', { name: 'นักศึกษาทดสอบ' })).toBeVisible();
+  expect(calls).toEqual({ link: 1, file: 1 });
+});
+
+test('leave evidence PDF opens in the page with every page and stays sharp when zoomed', async ({ context, page }) => {
+  await openEvidence(context, page, { fileName: 'ใบลา.pdf', mime: 'application/pdf' }, (route) => route.fulfill({ body: twoPages, contentType: 'application/pdf' }));
+  const viewer = page.getByRole('dialog');
+  await expect(viewer.getByText('2 หน้า')).toBeVisible();
+  await expect(viewer.getByRole('img')).toHaveCount(2);
+  const canvas = viewer.getByRole('img', { name: 'หน้า 1' }).locator('canvas');
+  const middle = () => canvas.evaluate((el: HTMLCanvasElement) => [...el.getContext('2d')!.getImageData(el.width / 2, el.height / 2, 1, 1).data]);
+  await expect.poll(middle).toEqual([0, 0, 255, 255]);
+  const width = () => canvas.evaluate((el: HTMLCanvasElement) => el.width);
+  const before = await width();
+  await viewer.getByRole('button', { name: 'ขยายรูป' }).click();
+  await expect.poll(width).toBeGreaterThan(before * 1.2);
+  // พอดีจอคือเห็นครบหนึ่งหน้า
+  await viewer.getByRole('button', { name: 'พอดีจอ' }).click();
+  await expect.poll(async () => (await viewer.getByRole('img', { name: 'หน้า 1' }).boundingBox())!.height).toBeLessThan((await viewer.getByRole('region').boundingBox())!.height);
+  expect(context.pages()).toHaveLength(1);
+});
+
+test('leave evidence that fails to load can be retried, and a broken file can still be downloaded', async ({ context, page }) => {
+  let ok = false;
+  await openEvidence(context, page, { fileName: 'เสีย.html', mime: 'application/pdf' }, (route) => (ok ? route.fulfill({ body: 'ไม่ใช่ PDF', contentType: 'application/pdf' }) : route.abort('connectionreset')));
+  const viewer = page.getByRole('dialog');
+  await expect(viewer.getByRole('alert')).toHaveText('โหลดไฟล์ไม่ได้ ลองใหม่อีกครั้ง');
+  await expect(viewer.getByRole('link', { name: 'ดาวน์โหลด' })).toHaveCount(0);
+  ok = true;
+  await viewer.getByRole('button', { name: 'ลองใหม่' }).click();
+  await expect(viewer.getByRole('alert')).toHaveText('แสดงไฟล์นี้ไม่ได้ ลองดาวน์โหลดไปเปิดในเครื่อง');
+  await expect(viewer.getByRole('link', { name: 'ดาวน์โหลด' })).toHaveAttribute('download', 'เสีย.pdf');
+});
+
+test('closing the evidence before it arrives stops the download', async ({ context, page }) => {
+  let hold = true;
+  const calls = await openEvidence(context, page, { fileName: 'ใบลา.pdf', mime: 'application/pdf' }, async (route) => { if (!hold) await route.fulfill({ body: twoPages, contentType: 'application/pdf' }); });
+  const viewer = page.getByRole('dialog');
+  await expect(viewer.getByText('กำลังเปิดไฟล์...')).toBeAttached();
+  await expect.poll(() => calls.file).toBe(1);
+  const stopped = page.waitForEvent('requestfailed', (request) => request.url().endsWith('/evidence-file'));
+  await viewer.getByRole('button', { name: 'ปิด', exact: true }).click();
+  await stopped;
+  await expect(viewer).not.toBeVisible();
+  hold = false;
+  await page.getByRole('button', { name: 'เปิดไฟล์' }).click();
+  await expect(viewer.getByRole('img')).toHaveCount(2);
 });
 
 test('leave review shows the latest status after a conflict', async ({ context, page }) => {
@@ -954,6 +1128,7 @@ test('leave review shows the latest status after a conflict', async ({ context, 
     return route.fulfill({ status: 409, json: { error: { code: 'LEAVE_REQUEST_NOT_PENDING', message: 'คำขอลานี้ถูกตรวจไปแล้ว' } } });
   });
   await page.goto('/leave/review');
+  await openLeave(page, leaveRequest.student.fullName);
   await page.getByRole('button', { name: 'ไม่อนุมัติ' }).click();
   await expect(page.getByText('คำขอลานี้ถูกตรวจไปแล้ว')).toBeVisible();
   await expect(page.getByText('อนุมัติแล้ว', { exact: true })).toBeVisible();
@@ -1340,6 +1515,7 @@ test('new leave requests appear without a reload and keep the note being typed',
   await page.goto('/leave/review');
   const list = page.getByRole('region', { name: 'รายการใบลา' });
   const note = page.getByRole('textbox', { name: /หมายเหตุถึงนักศึกษา/ });
+  await openLeave(page, leaveRequest.student.fullName);
   await note.fill('ขอใบตัวจริง');
 
   // ไม่มีอะไรเปลี่ยน ไม่โหลดรายการเต็มซ้ำ

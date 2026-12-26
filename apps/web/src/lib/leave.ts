@@ -63,6 +63,18 @@ export const OCR_STATUS_LABEL: Record<OcrStatus, string> = {
   failed: "อ่านข้อความไม่สำเร็จ กรุณาตรวจหลักฐานโดยตรง",
 };
 
+const EVIDENCE_EXTENSION: Record<string, string> = {
+  "application/pdf": "pdf",
+  "image/jpeg": "jpg",
+  "image/png": "png",
+};
+
+// ชื่อไฟล์มาจากนักศึกษา นามสกุลจึงต้องมาจากชนิดไฟล์ที่ระบบตรวจแล้ว ไม่ให้เซฟเป็น .html หรือ .exe ได้
+export function evidenceFileName(fileName: string, mime: string) {
+  const name = fileName.replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\.[a-z0-9]{1,8}$/i, "").trim();
+  return `${name || "หลักฐานการลา"}.${EVIDENCE_EXTENSION[mime] ?? "bin"}`;
+}
+
 const dateTime = new Intl.DateTimeFormat("th-TH", {
   dateStyle: "medium",
   timeStyle: "short",
