@@ -175,6 +175,7 @@ for (const decision of ['approved', 'rejected'] as const) {
     });
 
     await page.goto('/leave/review');
+    await openLeave(page, student.fullName);
     await expect(page.getByRole('heading', { name: student.fullName })).toBeVisible();
     await page.getByRole('textbox', { name: /หมายเหตุถึงนักศึกษา/ }).fill('ตรวจเอกสารแล้ว');
     await page.getByRole('button', { name: decision === 'approved' ? 'อนุมัติ' : 'ไม่อนุมัติ', exact: true }).click();
@@ -883,6 +884,8 @@ const liveSession = {
   id: 'session-1', kind: 'class', title: null, courseCode: 'CS101', courseName: 'วิชาทดสอบชื่อยาวสำหรับจอมือถือ',
   roomName: '593', startsAt, endsAt, status: 'live', cameraOpen: true, hasCamera: true, hasDoorCamera: false, canDownload: false,
 };
+// เข้าหน้าใบลาแล้วยังไม่เปิดใบไหน อาจารย์ต้องกดเลือกเอง
+const openLeave = (page: Page, name: string) => page.getByRole('region', { name: 'รายการใบลา' }).getByRole('button', { name }).click();
 const leaveRequest = {
   id: 'leave-1', sessionId: 'session-1',
   session: { ...liveSession, courseId: 'course-1', section: null, onDate: '2026-12-11', cancelled: false },
@@ -907,6 +910,73 @@ test('home links to the chosen leave request', async ({ context, page }) => {
   await page.route(`${backend}/leave-requests/review`, (route) => route.fulfill({ json: { data: requests } }));
   await page.goto('/leave/review#request-leave-5');
   await expect(page.locator('#request-leave-5')).toBeInViewport();
+  await expect(page.locator('#request-leave-5').getByRole('button')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: leaveRequest.student.fullName })).toBeVisible();
+});
+
+test('leave review opens nothing until the teacher picks a request', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  const second = { ...leaveRequest, id: 'leave-2', student: { id: 'student-2', studentId: '66000002', fullName: 'คนที่สอง' } };
+  const done = { ...leaveRequest, id: 'leave-3', status: 'rejected', student: { id: 'student-3', studentId: '66000003', fullName: 'คนที่สาม' } };
+  await page.route(`${backend}/leave-requests/review`, (route) => route.fulfill({ json: { data: [leaveRequest, second, done] } }));
+  await page.route(`${backend}/leave-requests/pending`, (route) => route.fulfill({ json: { data: [leaveRequest, second] } }));
+  await page.goto('/leave/review');
+  const list = page.getByRole('region', { name: 'รายการใบลา' });
+  const hint = page.getByText('เลือกใบลาเพื่อดูรายละเอียด');
+  const open = page.locator('#leave-detail-title');
+  const pressed = list.locator('[aria-pressed="true"]');
+  await expect(list.getByRole('button')).toHaveCount(2);
+  await expect(hint).toBeVisible();
+  await expect(open).toHaveCount(0);
+  await expect(pressed).toHaveCount(0);
+
+  await openLeave(page, 'คนที่สอง');
+  await expect(open).toHaveText('คนที่สอง');
+  await expect(pressed).toHaveCount(1);
+  await expect(hint).toHaveCount(0);
+
+  // เปลี่ยนแท็บแล้วเริ่มเลือกใหม่ ไม่เปิดใบแรกของแท็บนั้นให้
+  await page.getByRole('button', { name: /^ตรวจแล้ว/ }).click();
+  await expect(list.getByText('คนที่สาม')).toBeVisible();
+  await expect(open).toHaveCount(0);
+  await expect(hint).toBeVisible();
+
+  // ออกแล้วกลับเข้ามาใหม่ก็ยังไม่เปิดใบไหน
+  await openLeave(page, 'คนที่สาม');
+  await expect(open).toHaveText('คนที่สาม');
+  await page.getByRole('link', { name: /กล้อง/ }).first().click();
+  await expect(page).toHaveURL('/live');
+  await page.getByRole('link', { name: /ใบลา/ }).first().click();
+  await expect(list.getByRole('button')).toHaveCount(2);
+  await expect(open).toHaveCount(0);
+
+  // ค้นหาไม่เจอ ไม่ชวนให้เลือก
+  await page.getByRole('searchbox').fill('ไม่มีชื่อนี้');
+  await expect(list.getByText('ไม่พบ')).toBeVisible();
+  await expect(hint).toHaveCount(0);
+});
+
+test('a leave request chosen on the home page opens right away', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  for (const path of ['/courses', '/live/sessions?*']) await page.route(`${backend}${path}`, (route) => route.fulfill({ json: { data: [] } }));
+  const requests = [leaveRequest, { ...leaveRequest, id: 'leave-2', student: { id: 'student-2', studentId: '66000002', fullName: 'คนที่สอง' } }];
+  let slow = false;
+  await page.route(`${backend}/leave-requests/pending`, (route) => route.fulfill({ json: { data: requests } }));
+  await page.route(`${backend}/leave-requests/review`, async (route) => {
+    if (slow) return; // ค้างไว้ ต้องเปิดได้จากรายการที่จำไว้
+    await route.fulfill({ json: { data: requests } });
+  });
+  await page.clock.install();
+  await page.goto('/leave/review');
+  await openLeave(page, leaveRequest.student.fullName);
+  await expect(page.locator('#leave-detail-title')).toHaveText(leaveRequest.student.fullName);
+  await page.getByRole('link', { name: 'วันนี้', exact: true }).first().click();
+  await expect(page).toHaveURL('/');
+  slow = true;
+  await page.clock.fastForward(31_000);
+  await page.getByRole('main').getByRole('link', { name: /คนที่สอง/ }).click();
+  await expect(page).toHaveURL('/leave/review#request-leave-2');
+  await expect(page.locator('#leave-detail-title')).toHaveText('คนที่สอง');
 });
 
 test('leave review warns about a wrong document but can still approve', async ({ context, page }) => {
@@ -916,6 +986,7 @@ test('leave review warns about a wrong document but can still approve', async ({
     route.fulfill({ json: { data: [{ ...leaveRequest, warnings: [warning] }] } }));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/leave/review');
+  await openLeave(page, leaveRequest.student.fullName);
   await expect(page.getByText(warning)).toBeVisible();
   await expect(page.getByRole('button', { name: 'อนุมัติ', exact: true })).toBeEnabled();
   await page.screenshot({ path: test.info().outputPath('leave-warning.png') });
@@ -935,6 +1006,7 @@ test('approving leave after a check-in says so first and sends the confirmation'
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/leave/review');
+  await openLeave(page, leaveRequest.student.fullName);
   // นักศึกษาเช็กชื่อหลังอาจารย์เปิดหน้านี้ กดแล้วต้องไม่เปลี่ยนผลทันที
   await page.getByRole('button', { name: 'อนุมัติ', exact: true }).click();
   await expect(page.getByText('เช็กชื่อคาบนี้แล้ว (มา 09:03) ถ้าอนุมัติ ผลจะเปลี่ยนเป็นลาและแก้กลับไม่ได้')).toBeVisible();
@@ -954,6 +1026,7 @@ test('leave review shows the latest status after a conflict', async ({ context, 
     return route.fulfill({ status: 409, json: { error: { code: 'LEAVE_REQUEST_NOT_PENDING', message: 'คำขอลานี้ถูกตรวจไปแล้ว' } } });
   });
   await page.goto('/leave/review');
+  await openLeave(page, leaveRequest.student.fullName);
   await page.getByRole('button', { name: 'ไม่อนุมัติ' }).click();
   await expect(page.getByText('คำขอลานี้ถูกตรวจไปแล้ว')).toBeVisible();
   await expect(page.getByText('อนุมัติแล้ว', { exact: true })).toBeVisible();
@@ -1340,6 +1413,7 @@ test('new leave requests appear without a reload and keep the note being typed',
   await page.goto('/leave/review');
   const list = page.getByRole('region', { name: 'รายการใบลา' });
   const note = page.getByRole('textbox', { name: /หมายเหตุถึงนักศึกษา/ });
+  await openLeave(page, leaveRequest.student.fullName);
   await note.fill('ขอใบตัวจริง');
 
   // ไม่มีอะไรเปลี่ยน ไม่โหลดรายการเต็มซ้ำ

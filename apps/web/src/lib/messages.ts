@@ -389,6 +389,7 @@ export const MESSAGES: Record<string, [en: string, zh: string]> = {
   // ใบลา
   "เอกสาร": ["Documents", "文件"],
   "ประเภทเอกสาร": ["Document types", "文件类型"],
+  "เลือกใบลาเพื่อดูรายละเอียด": ["Choose a request to see the details", "选择一条申请查看详情"],
   "ตรวจใบลาของนักศึกษา": ["Review students' leave requests", "审核学生的请假申请"],
   "ไฟล์หลักฐานต้องมีขนาดไม่เกิน 25 MB": ["The document must be 25 MB or smaller", "证明文件不能超过 25 MB"],
   "กรุณาเลือกคาบที่ต้องการลา": ["Choose the session you need leave for", "请选择要请假的课次"],
