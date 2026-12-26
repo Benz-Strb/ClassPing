@@ -1093,7 +1093,7 @@ test('leave evidence PDF opens in the page with every page and stays sharp when 
 
 test('leave evidence that fails to load can be retried, and a broken file can still be downloaded', async ({ context, page }) => {
   let ok = false;
-  await openEvidence(context, page, { fileName: 'เสีย.pdf', mime: 'application/pdf' }, (route) => (ok ? route.fulfill({ body: 'ไม่ใช่ PDF', contentType: 'application/pdf' }) : route.abort('connectionreset')));
+  await openEvidence(context, page, { fileName: 'เสีย.html', mime: 'application/pdf' }, (route) => (ok ? route.fulfill({ body: 'ไม่ใช่ PDF', contentType: 'application/pdf' }) : route.abort('connectionreset')));
   const viewer = page.getByRole('dialog');
   await expect(viewer.getByRole('alert')).toHaveText('โหลดไฟล์ไม่ได้ ลองใหม่อีกครั้ง');
   await expect(viewer.getByRole('link', { name: 'ดาวน์โหลด' })).toHaveCount(0);

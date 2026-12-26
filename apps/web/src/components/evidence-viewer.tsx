@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, apiFetch } from "@/lib/api";
 import { handleApiError } from "@/lib/auth-error";
 import { useT } from "@/lib/i18n";
-import type { LeaveRequest } from "@/lib/leave";
+import { evidenceFileName, type LeaveRequest } from "@/lib/leave";
 import type { Drawing, PdfFile, PdfPage } from "@/lib/pdf";
 import { ui } from "@/lib/ui";
 import { Icon } from "./icon";
@@ -83,7 +83,7 @@ export function EvidenceButton({ request }: { request: LeaveRequest }) {
     <>
       <button type="button" className={ui.btnSecondarySm} onClick={show}>{t("เปิดไฟล์")}</button>
       <ViewerDialog open={open} title={title} onClose={hide} actions={file && (
-        <a href={file.url} download={fileName} className={ui.btnSecondarySm}><Icon name="download" className="size-4.5" /><span className="cp-wide-label">{t("ดาวน์โหลด")}</span></a>
+        <a href={file.url} download={evidenceFileName(fileName, mime)} className={ui.btnSecondarySm}><Icon name="download" className="size-4.5" /><span className="cp-wide-label">{t("ดาวน์โหลด")}</span></a>
       )}>
         {error ? (
           <div className="grid flex-1 place-content-center justify-items-center gap-4 text-center">
