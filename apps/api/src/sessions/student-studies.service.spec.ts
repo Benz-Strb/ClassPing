@@ -41,7 +41,18 @@ describe('Student studies', () => {
     expect(sessionQuery.lte).toHaveBeenCalledWith('on_date', '2026-11-10');
     expect(result.from).toBe('2026-11-01');
     expect(result.courses).toEqual([course]);
-    expect(result.sessions).toEqual([{ id: 'session-a', courseId: course.id, kind: 'exam', title: 'Final', onDate: '2026-11-04', startsAt: session.starts_at, endsAt: session.ends_at, roomName: 'A101' }]);
+    expect(result.sessions).toEqual([{ id: 'session-a', courseId: course.id, kind: 'exam', title: 'Final', onDate: '2026-11-04', startsAt: session.starts_at, endsAt: session.ends_at, roomName: 'A101', attendance: null }]);
+  });
+
+  it('บอกผลเช็กชื่อของตัวเองในแต่ละคาบ โดยไม่ถามฐานเพิ่ม', async () => {
+    const { service, db, sessionQuery } = setup(undefined, [
+      { ...session, attendance: [{ status: 'late', first_seen_at: '2026-11-04T02:20:00Z' }] },
+      { ...session, id: 'session-b', attendance: [] },
+    ]);
+    const { sessions } = await service.get(student);
+    expect(sessionQuery.eq).toHaveBeenCalledWith('attendance.student_id', 'user-a');
+    expect(sessions.map((item) => item.attendance)).toEqual([{ status: 'late', firstSeenAt: '2026-11-04T02:20:00Z' }, null]);
+    expect(db.from).toHaveBeenCalledTimes(2);
   });
 
   it.each([

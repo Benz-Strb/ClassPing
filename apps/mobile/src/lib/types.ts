@@ -95,5 +95,7 @@ export interface StudentStudies {
     startsAt: string;
     endsAt: string;
     roomName: string | null;
+    // ผลเช็กชื่อของตัวเอง ยังไม่มีผลเป็น null
+    attendance?: { status: 'present' | 'late' | 'absent' | 'leave' | 'pending'; firstSeenAt: string | null } | null;
   }[];
 }

@@ -16,6 +16,7 @@ import { useInsets, useScreenSize } from '../ui/screen';
 import { BarsProvider, useHidingBars } from '../ui/Bars';
 import { Covered, Scene, SceneDragContext, useDirection } from '../ui/motion';
 import { useBackSwipe, useTabSwipe } from '../ui/swipe';
+import { hasNews, LIVE_MS } from '../lib/live';
 import { close, courseAt, goBack, goTo, open, replaceCourse, startAt, type CourseRef, type Opened, type Place, type Tab } from '../lib/places';
 import { useT } from '../lib/preferences';
 import { prepareTabs } from '../lib/prepare';
@@ -54,6 +55,17 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
   }, []);
   const [place, setPlace] = useState(() => startAt(startTab));
   const { tab, opened } = place;
+  // กล้องเช็กชื่อหรืออาจารย์ตรวจใบลาแล้ว หน้าที่เปิดอยู่ขึ้นผลเอง
+  const writing = opened.leave === 'form' && tab === 'leave';
+  useEffect(() => {
+    if (writing) return;
+    let current = true;
+    const timer = setInterval(() => {
+      if (AppState.currentState !== 'active') return;
+      void hasNews(tab).then((news) => { if (current && news) setFocusTick((value) => value + 1); });
+    }, LIVE_MS);
+    return () => { current = false; clearInterval(timer); };
+  }, [tab, writing]);
   // หน้าที่เปิดซ้อนอยู่ลึกกว่าแท็บของมันครึ่งขั้น เปิดเลื่อนจากขวา กลับเลื่อนจากซ้าย
   const from = useDirection(TABS.findIndex(({ key }) => key === tab) + (opened[tab] ? 0.5 : 0));
   const [visited, setVisited] = useState<Set<Tab>>(() => new Set([startTab]));

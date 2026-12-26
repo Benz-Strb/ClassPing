@@ -15,6 +15,7 @@ import { Fold } from '../ui/Fold';
 import { Arrived, Reveal, useSlide, useWaited } from '../ui/motion';
 import { Pressable, Text } from '../ui/primitives';
 import { Bone, rowFade, Skeleton, TextBone, times } from '../ui/Skeleton';
+import { ResultChip } from '../ui/ResultChip';
 import { AttendanceOverview, AttendanceOverviewSkeleton } from '../ui/StudyFeedback';
 import { themed, useTheme } from '../ui/theme';
 
@@ -156,7 +157,7 @@ function HistoryRow({ session, before, onRefresh }: { session: AttendedSession; 
   const summary = <>
     <View style={styles.date}>{before !== session.onDate && <><Text maxFontSizeMultiplier={1.3} style={styles.dateNumber}>{Number(session.onDate.slice(8))}</Text><Text maxFontSizeMultiplier={1.3} style={styles.dateName}>{t(WEEKDAYS_SHORT[weekdayOf(session.onDate)])}</Text></>}</View>
     <View style={styles.rowText}><Text style={styles.time}>{time}</Text>{!!note && <Text style={styles.muted}>{note}</Text>}</View>
-    <Text maxFontSizeMultiplier={1.4} style={[styles.status, styles[session.status]]}>{status}</Text>
+    <ResultChip status={session.status} />
     {hasMore ? <Animated.View style={{ transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ['90deg', '270deg'] }) }] }}><AppIcon name="chevron" size={18} color={colors.muted} /></Animated.View> : <View style={styles.noChevron} />}
   </>;
   return <View style={before !== undefined && before !== session.onDate && styles.divided}>
@@ -207,14 +208,6 @@ const useStyles = themed(({ typography, cardSurface, colors }) => StyleSheet.cre
   dateName: { fontSize: 12, lineHeight: 16, color: colors.muted },
   time: { fontSize: 16, lineHeight: 26, fontWeight: '500', color: colors.ink, fontVariant: ['tabular-nums'] },
   muted: { fontSize: 14, lineHeight: 22, color: colors.muted },
-  status: { fontSize: 13, lineHeight: 21, fontWeight: '500', borderRadius: 999, overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 3 },
-  present: { color: colors.onSelected, backgroundColor: colors.selected },
-  late: { color: colors.warning, backgroundColor: colors.warningBg },
-  absent: { color: colors.danger, backgroundColor: colors.dangerBg },
-  leave: { color: colors.muted, backgroundColor: colors.border },
-  pending: { color: colors.ink, backgroundColor: colors.background },
-  // ยังไม่มีผลไม่ต้องเด่นเท่าผลจริง
-  unrecorded: { color: colors.muted, fontWeight: '400', paddingHorizontal: 0 },
   statusBone: { width: 66, height: 27, borderRadius: 14 },
   noChevron: { width: 18 },
   details: { gap: 8, marginLeft: 66, marginRight: 16, paddingBottom: 14 },

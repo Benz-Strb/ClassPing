@@ -80,6 +80,73 @@ test.describe('ตารางเรียน', () => {
   });
 });
 
+test.describe('ผลเช็กชื่อขึ้นเอง', () => {
+  const result = { status: 'present', firstSeenAt: '2026-12-24T09:02:00+07:00' };
+  const checkedIn = (attendance: object = result) => ({ from: '2026-12-20', to: '2026-12-30', courses, sessions: [{ ...sessions[0], attendance }, ...sessions.slice(1)] });
+  // นับว่าแต่ละหน้าถามเซิร์ฟเวอร์กี่ครั้ง
+  const counted = (api: Record<string, unknown>, key: string, reply: unknown) => {
+    const seen = { count: 0 };
+    api[key] = (route: Parameters<typeof json>[0]) => { seen.count++; return json(route, reply); };
+    return seen;
+  };
+
+  test('กล้องเช็กชื่อแล้ว หน้าแรกขึ้นผลพร้อมเวลา จากนั้นไม่ถามเซิร์ฟเวอร์อีก', async ({ page }) => {
+    const api = await start(page);
+    await expect(button(page, /คาบถัดไป/)).toBeVisible();
+    await page.clock.fastForward('26:00');
+    await expect(button(page, /กำลังเรียน/)).toBeVisible();
+    await expect(button(page, /มาเรียน/)).toHaveCount(0);
+    const asked = counted(api, 'GET /me/studies', checkedIn());
+    const report = counted(api, 'GET /me/reports/attendance', api['GET /me/reports/attendance']);
+    await page.clock.runFor(61_000);
+    await expect(button(page, /กำลังเรียน.*มาเรียน 09:02/)).toBeVisible();
+    await expect.poll(() => report.count).toBe(1);
+    await page.waitForTimeout(100);
+    const [studies, reports] = [asked.count, report.count];
+    await page.clock.runFor(180_000);
+    await page.waitForTimeout(100);
+    expect([asked.count, report.count]).toEqual([studies, reports]);
+  });
+
+  test('เปิดหน้าวิชาค้างไว้ ประวัติขึ้นผลเอง', async ({ page }) => {
+    const pending = { ...history[0], sessionId: 's1', onDate: '2026-12-24', startsAt: sessions[0].startsAt, endsAt: sessions[0].endsAt, status: 'unrecorded' };
+    const reportOf = (status: string) => ({ student: { counts: { present: 8, late: 2, absent: 1, leave: 1, pending: 0, total: 12 }, attendanceRate: 91.7, outOfRoomSeconds: 0, sessions: [{ ...pending, status }, ...history] } });
+    const api = await start(page, { api: replies({ 'GET /me/reports/attendance/c1': reportOf('unrecorded') }) });
+    await page.clock.fastForward('26:00');
+    await button(page, /กำลังเรียน/).click();
+    await expect(button(page, /24 ธ\.ค\..*ยังไม่มีผล/)).toBeVisible();
+    api['GET /me/studies'] = checkedIn();
+    api['GET /me/reports/attendance/c1'] = reportOf('present');
+    await page.clock.runFor(61_000);
+    await expect(button(page, /24 ธ\.ค\..*มาเรียน/)).toBeVisible();
+  });
+
+  test('ไม่มีคาบที่รอผล ไม่ถามเซิร์ฟเวอร์ซ้ำ', async ({ page }) => {
+    const api = await start(page);
+    await expect(button(page, /คาบถัดไป/)).toBeVisible();
+    const asked = counted(api, 'GET /me/studies', api['GET /me/studies']);
+    const leaves = counted(api, 'GET /leave-requests/mine', []);
+    await page.clock.runFor(180_000);
+    await page.waitForTimeout(100);
+    expect([asked.count, leaves.count]).toEqual([0, 0]);
+  });
+
+  test('อาจารย์ตรวจใบลาแล้ว สถานะเปลี่ยนเองโดยไม่ต้องดึงลง', async ({ page }) => {
+    const api = await start(page, { api: replies({ 'GET /leave-requests/mine': [leaveRequest('l1', 'pending')] }) });
+    await tab(page, 'การลา').click();
+    await expect(button(page, /CE360.*รอตรวจ/)).toBeVisible();
+    api['GET /leave-requests/mine'] = [leaveRequest('l1', 'approved')];
+    await page.clock.runFor(61_000);
+    await expect(button(page, /CE360.*อนุมัติแล้ว/)).toBeVisible();
+  });
+
+  test('คาบที่ผ่านไปแล้วบอกผลและเวลาที่เช็กชื่อ', async ({ page }) => {
+    await start(page, { api: replies({ 'GET /me/studies': checkedIn({ status: 'late', firstSeenAt: '2026-12-24T09:20:00+07:00' }) }) });
+    await page.clock.fastForward('04:00:00');
+    await expect(button(page, /09:00–12:00.*มาสาย 09:20/)).toBeVisible();
+  });
+});
+
 test.describe('เครื่องตั้งเวลาต่างประเทศ', () => {
   test.use({ timezoneId: 'America/New_York' });
   test('วันและเวลายังเป็นเวลาไทย', async ({ page }) => {
