@@ -1,6 +1,7 @@
 "use client";
 
 import { SearchInput } from "@/components/controls";
+import { EvidenceButton } from "@/components/evidence-viewer";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { LeaveAccess } from "@/components/leave-access";
@@ -182,7 +183,7 @@ function TeacherLeaveReviewPage() {
           </section>
           <div ref={detail} className="grid min-w-0 scroll-mt-4 gap-5">
             {!selected && shown.length > 0 && <p className={EMPTY_DETAIL}>{t("เลือกใบลาเพื่อดูรายละเอียด")}</p>}
-            {selected && <LeaveDetail key={selected.id} request={selected} onReview={review} onError={setError} />}
+            {selected && <LeaveDetail key={selected.id} request={selected} onReview={review} />}
             {selected && <History request={selected} requests={requests} onOpen={(request) => { setFilter("all"); setQuery(""); pick(request.id); }} />}
           </div>
         </div>
@@ -209,9 +210,8 @@ function LeaveSkeleton() {
   );
 }
 
-function LeaveDetail({ request, onReview, onError }: { request: LeaveRequest; onReview: (id: string, decision: "approved" | "rejected", note: string, replaceCheckIn: boolean) => Promise<void>; onError: (message: string | null) => void }) {
+function LeaveDetail({ request, onReview }: { request: LeaveRequest; onReview: (id: string, decision: "approved" | "rejected", note: string, replaceCheckIn: boolean) => Promise<void> }) {
   const t = useT();
-  const router = useRouter();
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const { session, documentDetails: details, checkIn } = request;
@@ -220,23 +220,6 @@ function LeaveDetail({ request, onReview, onError }: { request: LeaveRequest; on
     setBusy(true);
     await onReview(request.id, decision, note, Boolean(checkIn));
     setBusy(false);
-  }
-
-  async function openEvidence() {
-    const tab = window.open("", "_blank");
-    if (tab) tab.opener = null;
-    setBusy(true);
-    onError(null);
-    try {
-      const { url } = await apiFetch<{ url: string }>(`/leave-requests/${request.id}/evidence`);
-      if (tab) tab.location.replace(url);
-      else window.location.assign(url);
-    } catch (e) {
-      tab?.close();
-      onError(await handleApiError(e, router));
-    } finally {
-      setBusy(false);
-    }
   }
 
   const facts: [string, string][] = [
@@ -272,7 +255,7 @@ function LeaveDetail({ request, onReview, onError }: { request: LeaveRequest; on
           {request.attachments.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="min-w-0 [overflow-wrap:anywhere]">{request.attachments[0].fileName}</span>
-              <button type="button" disabled={busy} className={ui.btnSecondarySm} onClick={() => void openEvidence()}>{t("เปิดไฟล์")}</button>
+              <EvidenceButton request={request} />
             </div>
           )}
           {request.ocrStatus !== "completed" && <p className="mt-1 text-sm text-cp-muted">{t(OCR_STATUS_LABEL[request.ocrStatus])}</p>}

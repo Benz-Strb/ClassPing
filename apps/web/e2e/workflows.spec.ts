@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Locator, type Page, type Route } from '@playwright/test';
 
 const backend = 'http://127.0.0.1:3211';
 const course = { id: 'course-1', code: 'CS101', name: 'วิชาทดสอบ', section: null };
@@ -1014,6 +1014,108 @@ test('approving leave after a check-in says so first and sends the confirmation'
   await page.screenshot({ path: test.info().outputPath('leave-check-in.png') });
   await page.getByRole('button', { name: 'อนุมัติและเปลี่ยนผลเป็นลา' }).click();
   await expect.poll(() => sent).toEqual([{ decision: 'approved' }, { decision: 'approved', replaceCheckIn: true }]);
+});
+
+// PDF เล็กสุดที่มีสองหน้า หน้าละหนึ่งกรอบสีน้ำเงินเต็มหน้า
+const twoPages = Buffer.from(`%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2/MediaBox[0 0 595 842]>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/Contents 5 0 R>>endobj
+4 0 obj<</Type/Page/Parent 2 0 R/Contents 5 0 R>>endobj
+5 0 obj<</Length 25>>stream
+0 0 1 rg 0 0 595 842 re f
+endstream endobj
+trailer<</Size 6/Root 1 0 R>>`);
+
+async function openEvidence(context: BrowserContext, page: Page, attachment: { fileName: string; mime: string }, send: (route: Route) => Promise<void>) {
+  await setSession(context, 'teacher');
+  const calls = { link: 0, file: 0 };
+  await page.route(`${backend}/leave-requests/review`, (route) =>
+    route.fulfill({ json: { data: [{ ...leaveRequest, attachments: [{ ...attachment, size: 1 }] }] } }));
+  await page.route(`${backend}/leave-requests/leave-1/evidence`, (route) => { calls.link += 1; return route.fulfill({ json: { data: { url: `${backend}/evidence-file` } } }); });
+  await page.route(`${backend}/evidence-file`, (route) => { calls.file += 1; return send(route); });
+  await page.goto('/leave/review');
+  await openLeave(page, leaveRequest.student.fullName);
+  await page.getByRole('button', { name: 'เปิดไฟล์' }).click();
+  return calls;
+}
+
+test('leave evidence photo opens in the page, zooms, downloads and is loaded once', async ({ context, page }) => {
+  await page.goto('/login');
+  const photo = await page.screenshot();
+  const calls = await openEvidence(context, page, { fileName: 'ใบรับรองแพทย์.png', mime: 'image/png' }, (route) => route.fulfill({ body: photo, contentType: 'image/png' }));
+  const viewer = page.getByRole('dialog', { name: 'หลักฐานการลาของ นักศึกษาทดสอบ' });
+  const picture = viewer.getByRole('img');
+  await expect(picture).toBeVisible();
+  expect(context.pages()).toHaveLength(1);
+
+  await expect(viewer.getByRole('button', { name: 'ย่อรูป' })).toBeDisabled();
+  const small = (await picture.boundingBox())!.width;
+  await viewer.getByRole('button', { name: 'ขยายรูป' }).click();
+  await expect.poll(async () => (await picture.boundingBox())!.width).toBeGreaterThan(small * 1.2);
+
+  const downloading = page.waitForEvent('download');
+  await viewer.getByRole('link', { name: 'ดาวน์โหลด' }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe('ใบรับรองแพทย์.png');
+  expect(await readFile(await download.path())).toEqual(photo);
+
+  // ปิดแล้วใบลาที่เลือกยังเปิดอยู่ เปิดซ้ำไม่โหลดใหม่
+  await page.keyboard.press('Escape');
+  await expect(viewer).not.toBeVisible();
+  await expect(page.getByRole('heading', { name: 'นักศึกษาทดสอบ' })).toBeVisible();
+  await page.getByRole('button', { name: 'เปิดไฟล์' }).click();
+  await expect(picture).toBeVisible();
+  await page.goBack();
+  await expect(viewer).not.toBeVisible();
+  await expect(page).toHaveURL('/leave/review');
+  await expect(page.getByRole('heading', { name: 'นักศึกษาทดสอบ' })).toBeVisible();
+  expect(calls).toEqual({ link: 1, file: 1 });
+});
+
+test('leave evidence PDF opens in the page with every page and stays sharp when zoomed', async ({ context, page }) => {
+  await openEvidence(context, page, { fileName: 'ใบลา.pdf', mime: 'application/pdf' }, (route) => route.fulfill({ body: twoPages, contentType: 'application/pdf' }));
+  const viewer = page.getByRole('dialog');
+  await expect(viewer.getByText('2 หน้า')).toBeVisible();
+  await expect(viewer.getByRole('img')).toHaveCount(2);
+  const canvas = viewer.getByRole('img', { name: 'หน้า 1' }).locator('canvas');
+  const middle = () => canvas.evaluate((el: HTMLCanvasElement) => [...el.getContext('2d')!.getImageData(el.width / 2, el.height / 2, 1, 1).data]);
+  await expect.poll(middle).toEqual([0, 0, 255, 255]);
+  const width = () => canvas.evaluate((el: HTMLCanvasElement) => el.width);
+  const before = await width();
+  await viewer.getByRole('button', { name: 'ขยายรูป' }).click();
+  await expect.poll(width).toBeGreaterThan(before * 1.2);
+  // พอดีจอคือเห็นครบหนึ่งหน้า
+  await viewer.getByRole('button', { name: 'พอดีจอ' }).click();
+  await expect.poll(async () => (await viewer.getByRole('img', { name: 'หน้า 1' }).boundingBox())!.height).toBeLessThan((await viewer.getByRole('region').boundingBox())!.height);
+  expect(context.pages()).toHaveLength(1);
+});
+
+test('leave evidence that fails to load can be retried, and a broken file can still be downloaded', async ({ context, page }) => {
+  let ok = false;
+  await openEvidence(context, page, { fileName: 'เสีย.pdf', mime: 'application/pdf' }, (route) => (ok ? route.fulfill({ body: 'ไม่ใช่ PDF', contentType: 'application/pdf' }) : route.abort('connectionreset')));
+  const viewer = page.getByRole('dialog');
+  await expect(viewer.getByRole('alert')).toHaveText('โหลดไฟล์ไม่ได้ ลองใหม่อีกครั้ง');
+  await expect(viewer.getByRole('link', { name: 'ดาวน์โหลด' })).toHaveCount(0);
+  ok = true;
+  await viewer.getByRole('button', { name: 'ลองใหม่' }).click();
+  await expect(viewer.getByRole('alert')).toHaveText('แสดงไฟล์นี้ไม่ได้ ลองดาวน์โหลดไปเปิดในเครื่อง');
+  await expect(viewer.getByRole('link', { name: 'ดาวน์โหลด' })).toHaveAttribute('download', 'เสีย.pdf');
+});
+
+test('closing the evidence before it arrives stops the download', async ({ context, page }) => {
+  let hold = true;
+  const calls = await openEvidence(context, page, { fileName: 'ใบลา.pdf', mime: 'application/pdf' }, async (route) => { if (!hold) await route.fulfill({ body: twoPages, contentType: 'application/pdf' }); });
+  const viewer = page.getByRole('dialog');
+  await expect(viewer.getByText('กำลังเปิดไฟล์...')).toBeAttached();
+  await expect.poll(() => calls.file).toBe(1);
+  const stopped = page.waitForEvent('requestfailed', (request) => request.url().endsWith('/evidence-file'));
+  await viewer.getByRole('button', { name: 'ปิด', exact: true }).click();
+  await stopped;
+  await expect(viewer).not.toBeVisible();
+  hold = false;
+  await page.getByRole('button', { name: 'เปิดไฟล์' }).click();
+  await expect(viewer.getByRole('img')).toHaveCount(2);
 });
 
 test('leave review shows the latest status after a conflict', async ({ context, page }) => {
