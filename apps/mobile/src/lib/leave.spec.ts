@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { discardCached } from './face';
-import { coversSessions, EMPTY_DOCUMENT_DETAILS, filterLeaves, NO_LEAVE_FILTER, normalizeDocumentDates, fillDetails, readableDetails, setDocumentDate, previewLeave, sentOn, submitLeave } from './leave';
+import { coversSessions, EMPTY_DOCUMENT_DETAILS, filterLeaves, NO_LEAVE_FILTER, normalizeDocumentDates, outsideLeave, fillDetails, readableDetails, setDocumentDate, previewLeave, sentOn, submitLeave } from './leave';
 import type { LeaveRequest } from './types';
 
 const remove = vi.hoisted(() => vi.fn());
@@ -164,4 +164,14 @@ it('เติมจากหลักฐานเฉพาะช่องที�
   // API ไม่รับวันสิ้นสุดที่อยู่ก่อนวันเริ่ม หรือไม่มีวันเริ่ม
   expect(fillDetails({ ...EMPTY_DOCUMENT_DETAILS, leaveStartDate: '2026-12-24' }, read)).toMatchObject({ leaveStartDate: '2026-12-24', leaveEndDate: '' });
   expect(fillDetails(EMPTY_DOCUMENT_DETAILS, { ...read, leaveStartDate: 'อ่านไม่ออก' })).toMatchObject({ leaveStartDate: '', leaveEndDate: '' });
+});
+
+it.each([
+  ['2026-12-25', '2026-12-27', ['2026-12-24', '2026-12-28']],
+  // ไม่บอกวันสิ้นสุด นับเป็นลาวันเดียว
+  ['2026-12-25', '', ['2026-12-24', '2026-12-27', '2026-12-28']],
+  ['', '', []],
+])('คาบที่อยู่นอกวันลา %s ถึง %s', (leaveStartDate, leaveEndDate, outside) => {
+  const sessions = ['2026-12-24', '2026-12-25', '2026-12-27', '2026-12-28'].map(onDate => ({ onDate }));
+  expect(outsideLeave({ ...EMPTY_DOCUMENT_DETAILS, leaveStartDate, leaveEndDate }, sessions).map(({ onDate }) => onDate)).toEqual(outside);
 });

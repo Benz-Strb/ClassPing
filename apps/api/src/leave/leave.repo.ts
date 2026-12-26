@@ -2,6 +2,7 @@ import { AppError } from '../common/app-error.js';
 import type { DocumentDetails } from './leave-draft.js';
 import { Inject, Injectable } from '@nestjs/common';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { chunk } from '../common/chunk.js';
 import { dbError } from '../common/db-error.js';
 import { SUPABASE_ADMIN } from '../supabase/supabase.module.js';
 
@@ -48,6 +49,13 @@ export interface LeaveStudentView {
   fullName: string | null;
 }
 
+export interface CheckIn {
+  sessionId: string;
+  studentId: string;
+  status: 'present' | 'late';
+  firstSeenAt: string | null;
+}
+
 export interface LeaveRequestView {
   id: string;
   sessionId: string;
@@ -63,9 +71,16 @@ export interface LeaveRequestView {
   reviewNote: string | null;
   createdAt: string;
   attachments: { fileName: string; mime: string; size: number }[];
+  warnings?: string[];
+  // เช็กชื่อคาบนี้แล้ว อนุมัติแล้วผลจะเปลี่ยนเป็นลา
+  checkIn?: CheckIn | null;
 }
 
 export interface LeaveRepo {
+  // เฉพาะคู่ที่มาเรียนหรือมาสาย
+  checkIns(pairs: { sessionId: string; studentId: string }[]): Promise<CheckIn[]>;
+  // ใบลาของวิชาอาจารย์คนอื่นคืน null
+  checkInOf(requestId: string, teacherId: string): Promise<CheckIn | null>;
   listEligibleSessions(studentId: string): Promise<LeaveSessionOption[]>;
   studentCanRequest(studentId: string, sessionId: string): Promise<boolean>;
   hasActiveRequest(studentId: string, sessionId: string): Promise<boolean>;
@@ -172,6 +187,9 @@ const toRequestView = (row: LeaveRelationRow): LeaveRequestView => ({
 });
 
 const PAGE = 1000;
+const ATTENDED: string[] = ['present', 'late'];
+// คู่ละราว 100 ตัวอักษรใน URL
+const PAIRS = 40;
 
 @Injectable()
 export class SupabaseLeaveRepo implements LeaveRepo {
@@ -201,14 +219,48 @@ export class SupabaseLeaveRepo implements LeaveRepo {
     const { data, error } = await this.db
       .from('sessions')
       .select(
-        'id, course_id, kind, title, on_date, starts_at, ends_at, cancelled_at, courses(id, code, name, section), rooms(name)',
+        'id, course_id, kind, title, on_date, starts_at, ends_at, cancelled_at, courses(id, code, name, section), rooms(name), attendance(status)',
       )
       .in('course_id', courseIds)
       .is('cancelled_at', null)
+      .eq('attendance.student_id', studentId)
       .order('starts_at', { ascending: false })
       .limit(100);
     if (error) throw dbError();
-    return (data as unknown as SessionRelationRow[]).map(toSessionOption);
+    // มาเรียนแล้วไม่ต้องลา
+    return (data as unknown as (SessionRelationRow & { attendance: { status: string }[] })[])
+      .filter(({ attendance }) => !attendance.some(({ status }) => ATTENDED.includes(status)))
+      .map(toSessionOption);
+  }
+
+  async checkIns(pairs: { sessionId: string; studentId: string }[]): Promise<CheckIn[]> {
+    const found: CheckIn[] = [];
+    for (const batch of chunk(pairs, PAIRS)) {
+      const { data, error } = await this.db
+        .from('attendance')
+        .select('session_id, student_id, status, first_seen_at')
+        .in('status', ATTENDED)
+        .or(batch.map(({ sessionId, studentId }) => `and(session_id.eq.${sessionId},student_id.eq.${studentId})`).join(','));
+      if (error) throw dbError();
+      found.push(...data.map((row) => ({
+        sessionId: row.session_id as string, studentId: row.student_id as string,
+        status: row.status as CheckIn['status'], firstSeenAt: row.first_seen_at as string | null,
+      })));
+    }
+    return found;
+  }
+
+  async checkInOf(requestId: string, teacherId: string): Promise<CheckIn | null> {
+    const { data, error } = await this.db
+      .from('leave_requests')
+      .select('session_id, student_id, sessions!inner(courses!inner(teacher_id))')
+      .eq('id', requestId)
+      .eq('sessions.courses.teacher_id', teacherId)
+      .maybeSingle();
+    if (error) throw dbError();
+    if (!data) return null;
+    const [checkIn] = await this.checkIns([{ sessionId: data.session_id as string, studentId: data.student_id as string }]);
+    return checkIn ?? null;
   }
 
   async studentCanRequest(
@@ -375,7 +427,9 @@ export class SupabaseLeaveRepo implements LeaveRepo {
         'id, student_id, session_id, reason, document_details, status, ocr_text, ocr_status, reviewed_by, reviewed_at, review_note, created_at, leave_attachments(file_name, mime_type, file_size), sessions!inner(id, course_id, kind, title, on_date, starts_at, ends_at, cancelled_at, courses(id, code, name, section), rooms(name)), users!leave_requests_student_id_fkey(id, student_id, full_name)',
       )
       .eq('student_id', studentId)
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      // ใบที่ส่งพร้อมกันเวลาเท่ากัน ลำดับต้องไม่สลับเมื่อสถานะเปลี่ยน
+      .order('id');
     if (error) throw dbError();
 
     return (data as unknown as LeaveRelationRow[]).map(toRequestView);

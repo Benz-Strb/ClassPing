@@ -14,7 +14,7 @@ export const documentDetailsSchema = z.object({
 export type DocumentDetails = z.infer<typeof documentDetailsSchema>;
 
 const months = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
-const shortMonths = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+export const shortMonths = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 const englishMonths = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const digits = (text: string) => text.replace(/[๐-๙]/g, c => String('๐๑๒๓๔๕๖๗๘๙'.indexOf(c)));
 // OCR มักทำวรรณยุกต์หล่น เช่น ตั้งแต่ เป็น ตั้งแต จึงเทียบวันที่และป้ายแบบไม่มีวรรณยุกต์
@@ -247,6 +247,9 @@ export function extractLeaveDraft(text: string, now = new Date()) {
       if (found[0] && found[1]) { period = found; break; }
     }
   }
+  // หนังสือขอตัวไม่ได้เขียนว่าลา ใช้วันที่จัดกิจกรรมแทน
+  const event = !period[0] && STUDENT_REQUEST.test(joined) && /(?:แขงขัน|กิจกรรม|ประกวด|อบรม|สัมมนา|ดูงาน|แสดง|จัด)[^\d]{0,60}วันที\s*/.exec(joined);
+  if (event) period = readPeriod(joined.slice(event.index + event[0].length, event.index + event[0].length + 200));
   const [leaveStartDate, periodEnd] = period;
   // ถ้าไม่ได้เขียนต่อจากวันเริ่ม ให้หาป้ายวันสิ้นสุดแยก
   const end = joined.match(/(?:(?:จน)?ถึง\s*วันที|วันสินสุด(?:ลา)?|สินสุดวันที|\bend date\b)\s*[:：]?\s*(.+)/i);

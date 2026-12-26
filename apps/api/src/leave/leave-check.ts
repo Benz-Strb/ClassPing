@@ -1,4 +1,4 @@
-import { plain, STUDENT_REQUEST, tidyLeaveText } from './leave-draft.js';
+import { type DocumentDetails, extractLeaveDraft, plain, shortMonths, STUDENT_REQUEST, tidyLeaveText } from './leave-draft.js';
 
 const LEAVE_TITLE = /^(?:(?:โรงพยาบาล|รพ\.|คลินิก)\S*\s+)?(?:แบบ(?:ฟอรม)?)?\s*(?:ใบ\s*รับรอง\s*แพทย|ใบรับรองการ(?:ตรวจ|เจ็บปวย)|ใบความเห็นแพทย|ใบลา(?!ออก)|จดหมายลา|หนังสือขอลา|คำรองขอลา|คำรองลา|(?:เรือง\s*[:：]?\s*)?ขอ(?:อนุญาต)?ลา|medical (?:certificate|report)|doctor'?s? note|sick leave)/i;
 const OTHER_TITLE = /^(?:ใบเสร็จ|ใบแจงหนี|ใบแจงคา|ใบสำคัญรับเงิน|ใบนัด|บัตรนัด|ใบสังยา|ใบแสดงผล|ผลการเรียน|ใบระเบียน|ใบรับรองผล|ประกาศ|ตารางเรียน|บัตรประจำตัว|receipt|invoice|tax invoice|appointment|transcript|prescription|official student)/i;
@@ -89,4 +89,21 @@ export function checkLeaveDocument(text: string, student: LeaveStudent): string[
   if (name === 'mismatch') warnings.push(NAME_MISSING);
   if (name === 'unknown') warnings.push(NAME_UNCHECKED);
   return warnings;
+}
+
+const thaiDay = (date: string, year = true) => {
+  const [y, m, d] = date.split('-').map(Number);
+  return `${d} ${shortMonths[m - 1]}${year ? ` ${y + 543}` : ''}`;
+};
+const thaiDays = (from: string, to: string) => from === to ? thaiDay(from)
+  : from.slice(0, 7) === to.slice(0, 7) ? `${Number(from.slice(8))}–${thaiDay(to)}`
+    : `${thaiDay(from, from.slice(0, 4) !== to.slice(0, 4))} – ${thaiDay(to)}`;
+
+// ดูจากเอกสารก่อน เพราะวันที่ในฟอร์มนักศึกษาแก้เองได้ ไม่บอกวันสิ้นสุดนับเป็นลาวันเดียว ไม่บอกวันลาเลยเทียบไม่ได้
+export function checkLeaveDates(text: string, details: DocumentDetails | undefined, onDate: string, sentAt: string): string | null {
+  const read = extractLeaveDraft(text, new Date(sentAt)).documentDetails;
+  const { leaveStartDate: from, leaveEndDate } = read.leaveStartDate ? read : { leaveStartDate: '', leaveEndDate: '', ...details };
+  const to = leaveEndDate || from;
+  if (!from || (onDate >= from && onDate <= to)) return null;
+  return `วันลาในเอกสารคือ ${thaiDays(from, to)} ไม่ตรงกับวันของคาบนี้ กรุณาตรวจเอกสาร`;
 }

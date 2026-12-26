@@ -24,7 +24,7 @@ export const DOCUMENT_FIELDS = [
 ] as const;
 
 import { shortDate } from "./agenda";
-import { inDays, parseFilterDate, type DayRange } from "./attendance";
+import { formatBuddhistDate, inDays, parseFilterDate, type DayRange } from "./attendance";
 import { File } from "expo-file-system";
 import { apiFetch } from "./api";
 import type { LeaveRequest, LeaveSession } from "./types";
@@ -61,11 +61,8 @@ export const sentOn = (createdAt: string) => new Date(Date.parse(createdAt) + 7 
 export function formatLeaveSession(session: LeaveSession) {
   const section = session.section ? ` กลุ่ม ${session.section}` : "";
   const room = session.roomName ? ` · ${session.roomName.startsWith('ห้อง') ? '' : 'ห้อง '}${session.roomName}` : "";
-  const startsAt = new Date(session.startsAt).toLocaleString("th-TH", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "Asia/Bangkok",
-  });
+  // แอนดรอยด์ใส่ปีเป็น ค.ศ. ให้ จึงเขียนวันที่เอง
+  const startsAt = `${formatBuddhistDate(session.onDate)} ${bangkokClock(session.startsAt)}`;
   const cancelled = session.cancelled ? "\nคาบนี้ถูกลบแล้ว" : "";
   return `${session.courseCode}${section} · ${session.courseName}\n${startsAt}${room}${cancelled}`;
 }
@@ -111,6 +108,10 @@ export function normalizeDocumentDates(
   }
   return { ok: true, value };
 }
+
+// คาบที่ไม่อยู่ในวันลา ไม่มีวันสิ้นสุดนับเป็นลาวันเดียว ไม่บอกวันลาเลยเทียบไม่ได้
+export const outsideLeave = <T extends { onDate: string }>({ leaveStartDate: from, leaveEndDate }: DocumentDetails, sessions: T[]) =>
+  from ? sessions.filter(({ onDate }) => onDate < from || onDate > (leaveEndDate || from)) : [];
 
 // คำขอที่ยังไม่ถูกปฏิเสธครอบคลุมทุกคาบที่เลือกแล้ว แปลว่าส่งถึงแล้ว
 export function coversSessions(

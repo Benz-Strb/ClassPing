@@ -29,8 +29,9 @@ it.each([
 it('คาบที่ขอลาแปลคำของระบบ แต่ชื่อวิชาคงเดิม', () => {
   const text = formatLeaveSession({
     courseCode: 'CS101', section: '01', courseName: 'การเขียนโปรแกรม', roomName: '593', cancelled: true,
-    startsAt: '2026-12-24T03:00:00Z',
+    onDate: '2026-12-24', startsAt: '2026-12-24T03:00:00Z',
   } as Parameters<typeof formatLeaveSession>[0]);
+  expect(text).toContain('24 ธ.ค. 2569 10:00');
   const en = translate(text, 'en');
   expect(en).toContain('CS101 Section 01 · การเขียนโปรแกรม\n24 Dec 2026');
   expect(en).toContain('Room 593\nThis session was deleted');

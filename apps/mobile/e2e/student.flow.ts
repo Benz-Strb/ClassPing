@@ -809,6 +809,29 @@ test.describe('ยื่นใบลา', () => {
     await expect(text(page, 'ส่งคำขอลาแล้ว')).toBeVisible();
   });
 
+  test('คาบไม่ตรงกับวันลาในหลักฐาน เตือนก่อนส่ง แก้วันแล้วคำเตือนหาย', async ({ page }) => {
+    const oneDay = { ...read, documentDetails: { ...read.documentDetails, leaveEndDate: '' } };
+    await start(page, { api: replies({ 'POST /leave-requests/preview': oneDay }) });
+    await fill(page);
+    const warning = text(page, 'คาบ ส. 26 ธ.ค. ไม่ตรงกับวันลาในหลักฐาน ตรวจอีกครั้งก่อนส่ง');
+    await expect(warning).toBeVisible();
+    await expect(button(page, 'ส่งคำขอลา')).toBeEnabled();
+    await button(page, /^วันสิ้นสุดลา/).click();
+    await button(page, /26 ธันวาคม/).click();
+    await expect(warning).toHaveCount(0);
+  });
+
+  test('เช็กชื่อคาบนั้นไปแล้ว ส่งไม่ได้ บอกเหตุผลและเอาคาบออกให้', async ({ page }) => {
+    const reason = 'มีคาบที่เช็กชื่อแล้ว จึงขอลาคาบนั้นไม่ได้ ถ้าผลเช็กชื่อไม่ถูกต้อง กรุณาแจ้งอาจารย์';
+    const api = await start(page, { api: replies({ 'POST /leave-requests/preview': read, 'POST /leave-requests': fail(409, 'ALREADY_CHECKED_IN', reason) }) });
+    await fill(page);
+    await expect(text(page, 'กรอกข้อมูลจากหลักฐานให้แล้ว ตรวจอีกครั้งก่อนส่ง')).toBeVisible();
+    api['GET /leave-requests/sessions'] = [];
+    await button(page, 'ส่งคำขอลา').click();
+    await expect(text(page, reason)).toBeVisible();
+    await expect(button(page, /^นำคาบออก/)).toHaveCount(0);
+  });
+
   test('ออกไปหน้าอื่นแล้วกลับมา ฟอร์มเริ่มใหม่', async ({ page }) => {
     await start(page, { api: replies({ 'POST /leave-requests/preview': read }) });
     await fill(page);

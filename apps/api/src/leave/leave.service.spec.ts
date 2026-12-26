@@ -3,7 +3,7 @@ import { AppError } from '../common/app-error.js';
 import type { LeaveOcrClient } from './leave-ocr.client.js';
 import type { AppUser } from '../users/users.service.js';
 import { LeaveController } from './leave.controller.js';
-import type { LeaveRepo, LeaveSessionOption } from './leave.repo.js';
+import type { CheckIn, LeaveRepo, LeaveSessionOption } from './leave.repo.js';
 import { nameMismatchMessage, NOT_LEAVE } from './leave-check.js';
 import { extractLeaveDraft, documentDetailsSchema } from './leave-draft.js';
 import { LeaveService } from './leave.service.js';
@@ -61,6 +61,8 @@ function setup() {
     reviewRequest: vi.fn(async () => undefined),
     listByStudent: vi.fn(async () => []),
     listForTeacher: vi.fn(async () => []),
+    checkIns: vi.fn(async (): Promise<CheckIn[]> => []),
+    checkInOf: vi.fn(async (): Promise<CheckIn | null> => null),
     signedEvidenceUrl: vi.fn(async () => 'https://example.test/evidence'),
   } satisfies LeaveRepo;
   const ocr = {
@@ -138,9 +140,32 @@ describe('LeaveService', () => {
   it('หน้าอาจารย์ได้คำเตือนเมื่อแนบเอกสารผิด', async () => {
     const { service, repo } = setup();
     vi.mocked(repo.listForTeacher).mockResolvedValue([
-      { ocrText: 'ใบเสร็จรับเงิน\n66000001', student: { studentId: '66000001', fullName: 'สมมติ ตัวอย่าง' } },
+      { ocrText: 'ใบเสร็จรับเงิน\n66000001', student: { studentId: '66000001', fullName: 'สมมติ ตัวอย่าง' }, session, createdAt: '2026-10-28T01:00:00Z' },
     ] as never);
     await expect(service.listForTeacher(teacher)).resolves.toMatchObject([{ warnings: [NOT_LEAVE] }]);
+  });
+
+  it('หน้าอาจารย์เห็นว่าวันลาไม่ตรงคาบ และใครเช็กชื่อคาบนั้นแล้ว', async () => {
+    const { service, repo } = setup();
+    const request = (id: string, status: string, studentId: string) => ({
+      id, status, sessionId: SESSION_ID, session, createdAt: '2026-10-28T01:00:00Z', ocrText: 'ใบลาป่วย\nสมมติ ตัวอย่าง\nขอลาวันที่ 25 ตุลาคม 2569',
+      student: { id: studentId, studentId: null, fullName: 'สมมติ ตัวอย่าง' },
+    });
+    vi.mocked(repo.listForTeacher).mockResolvedValue([request('a', 'pending', 'u1'), request('b', 'pending', 'u2'), request('c', 'approved', 'u3')] as never);
+    const checkIn: CheckIn = { sessionId: SESSION_ID, studentId: 'u1', status: 'present', firstSeenAt: '2026-10-28T02:03:00Z' };
+    repo.checkIns.mockResolvedValue([checkIn]);
+
+    const rows = await service.listForTeacher(teacher);
+    expect(rows.map((row) => row.checkIn)).toEqual([checkIn, null, null]);
+    expect(rows[0].warnings).toEqual(['วันลาในเอกสารคือ 25 ต.ค. 2569 ไม่ตรงกับวันของคาบนี้ กรุณาตรวจเอกสาร']);
+    // ใบที่อนุมัติแล้วเปลี่ยนไม่ได้อีก ไม่ต้องถามฐาน
+    expect(repo.checkIns).toHaveBeenCalledWith([{ sessionId: SESSION_ID, studentId: 'u1' }, { sessionId: SESSION_ID, studentId: 'u2' }]);
+  });
+
+  it('ไม่มีใบที่ยังตรวจได้ ไม่ถามผลเช็กชื่อ', async () => {
+    const { service, repo } = setup();
+    await expect(service.listPending(teacher)).resolves.toEqual([]);
+    expect(repo.checkIns).not.toHaveBeenCalled();
   });
 
   it('บันทึกฟิลด์ที่ผู้ใช้ตรวจแก้แล้วแยกจากข้อความ OCR', async () => {
@@ -290,6 +315,18 @@ describe('LeaveService', () => {
     expect(repo.hasActiveRequest).toHaveBeenCalledWith('student-user', SESSION_ID);
     expect(ocr.readLeaveDocument).not.toHaveBeenCalled();
     expect(repo.createRequest).not.toHaveBeenCalled();
+  });
+
+  it('คาบที่เช็กชื่อแล้วขอลาไม่ได้ ไม่เรียก OCR และไม่สร้างคำขอ', async () => {
+    const { service, repo, ocr } = setup();
+    const other = '11111111-1111-4111-8111-111111111112';
+    repo.checkIns.mockResolvedValue([{ sessionId: other, studentId: 'student-user', status: 'late', firstSeenAt: null }]);
+
+    await expect(service.submit(student, [SESSION_ID, other], 'ป่วย', evidence))
+      .rejects.toMatchObject({ status: 409, code: 'ALREADY_CHECKED_IN' });
+    expect(repo.checkIns).toHaveBeenCalledWith([{ sessionId: SESSION_ID, studentId: 'student-user' }, { sessionId: other, studentId: 'student-user' }]);
+    expect(ocr.readLeaveDocument).not.toHaveBeenCalled();
+    expect(repo.createBatch).not.toHaveBeenCalled();
   });
 
   it('อ่านร่างกับยื่นลามีเพดานของตัวเอง ไม่นับรวมกัน', () => {
@@ -470,6 +507,28 @@ describe('LeaveService.review หมายเหตุ', () => {
     await service.review(teacher, id, 'rejected', '   ');
     await service.review(teacher, id, 'rejected');
     expect((repo.reviewRequest.mock.calls as unknown[][]).map((c) => c[3])).toEqual(['ok', null, null]);
+  });
+});
+
+describe('LeaveService.review คาบที่เช็กชื่อแล้ว', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  const checkIn: CheckIn = { sessionId: SESSION_ID, studentId: 'student-user', status: 'present', firstSeenAt: null };
+
+  it('อนุมัติโดยยังไม่รู้ว่าเช็กชื่อแล้วไม่ได้ ยืนยันแล้วจึงอนุมัติ', async () => {
+    const { service, repo } = setup();
+    repo.checkInOf.mockResolvedValue(checkIn);
+    for (const confirm of [undefined, false, 'true'])
+      await expect(service.review(teacher, id, 'approved', null, confirm)).rejects.toMatchObject({ status: 409, code: 'ALREADY_CHECKED_IN' });
+    expect(repo.checkInOf).toHaveBeenCalledWith(id, 'teacher-user');
+    expect(repo.reviewRequest).not.toHaveBeenCalled();
+    await expect(service.review(teacher, id, 'approved', null, true)).resolves.toEqual({ id, status: 'approved' });
+  });
+
+  it('ไม่อนุมัติไม่ต้องดูผลเช็กชื่อ', async () => {
+    const { service, repo } = setup();
+    await service.review(teacher, id, 'rejected');
+    expect(repo.checkInOf).not.toHaveBeenCalled();
+    expect(repo.reviewRequest).toHaveBeenCalledOnce();
   });
 });
 

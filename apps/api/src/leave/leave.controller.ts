@@ -109,6 +109,7 @@ export class LeaveController {
     @Param('id') id: string,
     @Body('decision') decision: 'approved' | 'rejected',
     @Body('reviewNote') reviewNote?: unknown,
+    @Body('replaceCheckIn') replaceCheckIn?: unknown,
   ) {
     if (decision !== 'approved' && decision !== 'rejected') {
       throw new AppError(
@@ -117,6 +118,6 @@ export class LeaveController {
         'decision ต้องเป็น approved หรือ rejected',
       );
     }
-    return this.leave.review(user, id, decision, reviewNote);
+    return this.leave.review(user, id, decision, reviewNote, replaceCheckIn);
   }
 }

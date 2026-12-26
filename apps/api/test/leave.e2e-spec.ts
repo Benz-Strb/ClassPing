@@ -17,6 +17,7 @@ import { LeaveController } from './../src/leave/leave.controller.js';
 import { PreviewLimitGuard, SubmitLimitGuard } from './../src/leave/preview-limit.guard.js';
 import {
   LEAVE_REPO,
+  type CheckIn,
   type LeaveRepo,
   type LeaveBatchInput,
   type LeaveRequestInput,
@@ -75,6 +76,18 @@ class MemoryLeaveRepo implements LeaveRepo {
 
   async listEligibleSessions() {
     return [SESSION];
+  }
+
+  async checkIns(pairs: { sessionId: string; studentId: string }[]) {
+    return pairs.flatMap(({ sessionId, studentId }): CheckIn[] => {
+      const status = this.attendance.get(`${sessionId}:${studentId}`);
+      return status === 'present' || status === 'late' ? [{ sessionId, studentId, status, firstSeenAt: '2026-10-28T02:03:00.000Z' }] : [];
+    });
+  }
+
+  async checkInOf(requestId: string) {
+    const item = this.requests.find(({ id }) => id === requestId);
+    return item ? (await this.checkIns([{ sessionId: item.sessionId, studentId: item.student.id }]))[0] ?? null : null;
   }
 
   async studentCanRequest(_studentId: string, sessionId: string) {
@@ -501,6 +514,28 @@ describe('ระบบลา (e2e)', () => {
     await review('approved').expect(200);
     expect(repo.attendance.get(key)).toBe('leave');
     await review('rejected').expect(409);
+    expect(repo.attendance.get(key)).toBe('leave');
+  });
+
+  it('เช็กชื่อแล้วขอลาไม่ได้ ส่งไว้ก่อนแล้วมาเรียน อาจารย์เห็นและต้องยืนยันก่อนอนุมัติ', async () => {
+    const server = app.getHttpServer();
+    const submit = (sessionId: string) => request(server).post('/leave-requests').set('x-role', 'student')
+      .field('sessionId', sessionId).field('reason', 'sick')
+      .attach('evidence', PNG, { filename: 'leave.png', contentType: 'image/png' });
+    const key = `${SESSION.id}:student-user`;
+    await submit(SESSION.id).expect(201);
+    repo.attendance.set(key, 'present');
+    repo.attendance.set(`${NEXT_SESSION.id}:student-user`, 'late');
+    const refused = await submit(NEXT_SESSION.id).expect(409);
+    expect(refused.body.error.code).toBe('ALREADY_CHECKED_IN');
+
+    const { body } = await request(server).get('/leave-requests/pending').set('x-role', 'teacher').expect(200);
+    expect(body.data[0].checkIn).toMatchObject({ status: 'present', firstSeenAt: '2026-10-28T02:03:00.000Z' });
+    const approve = (more = {}) => request(server).post(`/leave-requests/${body.data[0].id}/review`).set('x-role', 'teacher')
+      .send({ decision: 'approved', ...more });
+    await approve().expect(409);
+    expect(repo.attendance.get(key)).toBe('present');
+    await approve({ replaceCheckIn: true }).expect(200);
     expect(repo.attendance.get(key)).toBe('leave');
   });
 

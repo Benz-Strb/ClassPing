@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { checkLeaveDocument, checkLeaveName, NAME_MISSING, nameMismatchMessage, readDocumentName } from './leave-check.js';
+import { checkLeaveDates, checkLeaveDocument, checkLeaveName, NAME_MISSING, nameMismatchMessage, readDocumentName } from './leave-check.js';
 import { documentDetailsSchema, extractLeaveDraft } from './leave-draft.js';
 import { parseBody } from '../common/validate.js';
 import { createHash, randomUUID } from 'node:crypto';
@@ -184,6 +184,10 @@ export class LeaveService {
       }
     }
 
+    if ((await this.repo.checkIns(sessionIds.map(id => ({ sessionId: id, studentId: user.id })))).length) {
+      throw new AppError(409, 'ALREADY_CHECKED_IN', 'มีคาบที่เช็กชื่อแล้ว จึงขอลาคาบนั้นไม่ได้ ถ้าผลเช็กชื่อไม่ถูกต้อง กรุณาแจ้งอาจารย์');
+    }
+
     // ชื่อไม่ตรงส่งไม่ได้ ถ้าตัวอ่านล่มยังให้ส่งได้ แล้วอ่านต่อเบื้องหลังให้อาจารย์เห็นคำเตือน
     const text = await this.evidenceText(user, evidence);
     if (text !== null && checkLeaveName(text, user) === 'mismatch')
@@ -304,6 +308,7 @@ export class LeaveService {
     requestId: string,
     decision: 'approved' | 'rejected',
     rawNote?: unknown,
+    replaceCheckIn?: unknown,
   ) {
     if (user.role !== 'teacher') {
       throw new AppError(403, 'FORBIDDEN', 'ไม่มีสิทธิ์ตรวจคำขอลา');
@@ -311,6 +316,9 @@ export class LeaveService {
     const reviewNote = parseReviewNote(rawNote);
     if (!UUID.test(requestId))
       throw new AppError(404, 'LEAVE_REQUEST_NOT_FOUND', 'ไม่พบคำขอลา');
+    // อนุมัติแล้วผลเช็กชื่อเปลี่ยนเป็นลาและแก้กลับไม่ได้ อาจารย์ต้องเห็นผลเดิมก่อน
+    if (decision === 'approved' && replaceCheckIn !== true && await this.repo.checkInOf(requestId, user.id))
+      throw new AppError(409, 'ALREADY_CHECKED_IN', 'นักศึกษาเช็กชื่อคาบนี้แล้ว ตรวจอีกครั้งก่อนอนุมัติ');
     try {
       await this.repo.reviewRequest(
         requestId,
@@ -357,7 +365,19 @@ export class LeaveService {
       throw new AppError(403, 'FORBIDDEN', 'ดูคิวตรวจคำขอลาได้เฉพาะอาจารย์');
     }
     const requests = await this.repo.listForTeacher(user.id, status);
-    return requests.map((request) => ({ ...request, warnings: checkLeaveDocument(request.ocrText, request.student) }));
+    // อนุมัติแล้วเปลี่ยนไม่ได้อีก จึงดูผลเช็กชื่อเฉพาะใบที่ยังตรวจได้
+    const open = requests.filter(({ status: is }) => is !== 'approved').map(({ sessionId, student }) => ({ sessionId, studentId: student.id }));
+    const checkIns = open.length ? await this.repo.checkIns(open) : [];
+    return requests.map((request) => {
+      const { ocrText, student, documentDetails, session, createdAt } = request;
+      const dates = checkLeaveDates(ocrText, documentDetails, session.onDate, createdAt);
+      return {
+        ...request,
+        warnings: [...checkLeaveDocument(ocrText, student), ...(dates ? [dates] : [])],
+        checkIn: request.status === 'approved' ? null
+          : checkIns.find((item) => item.sessionId === request.sessionId && item.studentId === student.id) ?? null,
+      };
+    });
   }
 
   // เว็บถามซ้ำทุกไม่กี่วินาที จึงให้ฐานส่งมาเฉพาะใบที่รอตรวจ

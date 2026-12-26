@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkLeaveDocument, checkLeaveName, NAME_MISSING, NAME_UNCHECKED, nameMismatchMessage, NOT_LEAVE, readDocumentName } from './leave-check.js';
+import { checkLeaveDates, checkLeaveDocument, checkLeaveName, NAME_MISSING, NAME_UNCHECKED, nameMismatchMessage, NOT_LEAVE, readDocumentName } from './leave-check.js';
 
 const student = { studentId: '66000001', fullName: 'สมมติ ตัวอย่าง' };
 const check = (text: string, who = student) => checkLeaveDocument(text, who);
@@ -72,5 +72,37 @@ describe('readDocumentName', () => {
   it('ข้อความบอกทั้งสองชื่อ หรือบอกว่าไม่พบชื่อ', () => {
     expect(nameMismatchMessage('นายมานะ รักเรียน', student)).toContain('“มานะ รักเรียน” ไม่ตรงกับชื่อบัญชี “สมมติ ตัวอย่าง”');
     expect(nameMismatchMessage('ใบลาป่วย', student)).toContain('ไม่พบชื่อ “สมมติ ตัวอย่าง”');
+  });
+});
+
+describe('checkLeaveDates', () => {
+  const at = '2026-12-25T03:00:00Z';
+  const none = { facility: '', documentDate: '', leaveStartDate: '', leaveEndDate: '' };
+  const cert = 'ใบรับรองแพทย์\nวันที่ 25 ธันวาคม 2569\nควรหยุดพัก ตั้งแต่วันที่ 25 ธันวาคม 2569 ถึงวันที่ 27 ธันวาคม 2569';
+  const oneDay = 'ใบลากิจ\nขอลากิจในวันที่ 25 ธันวาคม 2569';
+  const warned = (days: string) => `วันลาในเอกสารคือ ${days} ไม่ตรงกับวันของคาบนี้ กรุณาตรวจเอกสาร`;
+
+  it.each([
+    [cert, '2026-12-25', null],
+    [cert, '2026-12-27', null],
+    [cert, '2026-12-28', '25–27 ธ.ค. 2569'],
+    [cert, '2026-12-24', '25–27 ธ.ค. 2569'],
+    [oneDay, '2026-12-25', null],
+    [oneDay, '2026-12-28', '25 ธ.ค. 2569'],
+    ['ใบรับรองแพทย์\nควรหยุดพัก ตั้งแต่วันที่ 30 ธันวาคม 2569 ถึงวันที่ 2 มกราคม 2570', '2027-01-03', '30 ธ.ค. 2569 – 2 ม.ค. 2570'],
+    // ไม่บอกวันลา บอกแค่วันที่ออกเอกสาร เทียบไม่ได้
+    ['ใบรับรองแพทย์\nวันที่ 25 ธันวาคม 2569', '2026-12-28', null],
+  ])('%s กับคาบวันที่ %s', (text, onDate, days) => {
+    expect(checkLeaveDates(text, none, onDate, at)).toBe(days && warned(days));
+  });
+
+  it('นักศึกษาแก้วันลาเองให้ตรงคาบ ยังเตือนตามที่อ่านได้จากเอกสาร', () => {
+    const edited = { ...none, leaveStartDate: '2026-12-28', leaveEndDate: '2026-12-28' };
+    expect(checkLeaveDates(oneDay, edited, '2026-12-28', at)).toBe(warned('25 ธ.ค. 2569'));
+  });
+
+  it('อ่านเอกสารไม่ออก ใช้วันลาที่นักศึกษากรอก', () => {
+    expect(checkLeaveDates('', { ...none, leaveStartDate: '2026-12-25' }, '2026-12-28', at)).toBe(warned('25 ธ.ค. 2569'));
+    expect(checkLeaveDates('', undefined, '2026-12-28', at)).toBeNull();
   });
 });
