@@ -7,26 +7,38 @@ export interface TimetableIdentity { studentId: string; fullName: string }
 export { readTimetableIdentity } from './timetable-draft.js';
 import { normalizeCode, normalizeSection } from './timetable-draft.js';
 
-// รายวิชาที่ OCR อ่านได้จากเอกสาร (รหัส + กลุ่ม) เซ็นไว้ในหลักฐาน
+// รายวิชาที่ OCR อ่านได้จากเอกสาร (รหัส + กลุ่ม + ผู้สอน) เซ็นไว้ในหลักฐาน
 // ตอนเพิ่มชื่อเข้ารายวิชาจะรับเฉพาะวิชาในเอกสารนี้ แก้แถวเพิ่มวิชาอื่นเองไม่ได้
-export interface DocumentCourse { code: string; section: string }
+export interface DocumentCourse { code: string; section: string; teachers?: string[] }
 
-export function documentCourses(rows: { courseCode: string; section: string | null }[]): DocumentCourse[] {
+export function documentCourses(rows: { courseCode: string; section: string | null; teacherName?: string }[]): DocumentCourse[] {
   const seen = new Map<string, DocumentCourse>();
   for (const row of rows) {
     const code = normalizeCode(row.courseCode);
     if (!code) continue;
-    const course = { code, section: normalizeSection(row.section ?? '') };
-    seen.set(`${course.code}|${course.section}`, course);
+    const section = normalizeSection(row.section ?? '');
+    const key = `${code}|${section}`;
+    const teachers = new Set(seen.get(key)?.teachers);
+    if (row.teacherName) teachers.add(row.teacherName);
+    seen.set(key, { code, section, teachers: [...teachers] });
   }
   return [...seen.values()];
 }
 
 // เอกสารไม่ระบุกลุ่มของวิชานี้ = รับได้ทุกกลุ่มของรหัสนั้น
-export function inDocument(courses: DocumentCourse[], code: string, section: string | null): boolean {
+function sameCourse(courses: DocumentCourse[], code: string, section: string | null): DocumentCourse[] {
   const c = normalizeCode(code);
   const s = normalizeSection(section ?? '');
-  return courses.some((d) => normalizeCode(d.code) === c && (!d.section || normalizeSection(d.section) === s));
+  return courses.filter((d) => normalizeCode(d.code) === c && (!d.section || normalizeSection(d.section) === s));
+}
+
+export function inDocument(courses: DocumentCourse[], code: string, section: string | null): boolean {
+  return sameCourse(courses, code, section).length > 0;
+}
+
+// ชื่อผู้สอนตามเอกสาร ชื่อในตารางที่นักศึกษาแก้เองใช้ตัดสินไม่ได้
+export function documentTeachers(courses: DocumentCourse[], code: string, section: string | null): string[] {
+  return sameCourse(courses, code, section).flatMap((d) => d.teachers ?? []);
 }
 
 // ใช้เลขนักศึกษาอย่างเดียว ชื่อในบัญชีอาจเป็นภาษาอังกฤษหรือสะกดต่างจากเอกสารได้

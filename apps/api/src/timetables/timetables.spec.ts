@@ -44,7 +44,7 @@ const student = {
 } as AppUser;
 const identity = { studentId: student.studentId!, fullName: student.fullName! };
 // หลักฐานจากเอกสารที่มีวิชา CE360 กลุ่ม 001
-const ownershipProof = signTimetableIdentity(student.id, identity, '2099-01-01T00:00:00Z', 'test-secret', [{ code: 'CE360', section: '001' }]);
+const ownershipProof = signTimetableIdentity(student.id, identity, '2099-01-01T00:00:00Z', 'test-secret', [{ code: 'CE360', section: '001', teachers: ['อ. สมชาย ใจดี'] }]);
 const teacher = { id: 'teacher-1', role: 'teacher' } as AppUser;
 
 describe('timetable extraction', () => {
@@ -169,7 +169,8 @@ describe('student timetable matching', () => {
     expect(matchTimetableRow({ ...row, ...patch }, [course]).status).toBe('unmatched');
   });
   it('does not need the teacher name or room to match', () => {
-    expect(matchTimetableRow({ ...row, teacherName: 'ดร.ใครก็ได้', roomName: '' } as typeof row, [course]).status).toBe('matched');
+    expect(matchTimetableRow(row, [course], ['ดร.ใครก็ได้']).status).toBe('matched');
+    expect(matchTimetableRow(row, [course]).status).toBe('matched');
   });
   it('does not enroll into a course that has no schedule yet', () => {
     expect(matchTimetableRow(row, [{ ...course, schedules: [] }]).status).toBe('unmatched');
@@ -179,13 +180,17 @@ describe('student timetable matching', () => {
   });
   it('ใช้ชื่ออาจารย์เลือกเมื่อมีวิชาซ้ำกัน ไม่สนคำนำหน้า', () => {
     const other = { ...course, id: 'other', teacherName: 'สมหญิง ดีใจ' };
-    expect(matchTimetableRow(row, [other, course]).course?.id).toBe(course.id);
+    expect(matchTimetableRow(row, [other, course], ['อ. สมชาย ใจดี']).course?.id).toBe(course.id);
     for (const teacherName of ['ผศ.ดร.สมหญิง  ดีใจ', 'นางสาวสมหญิง ดีใจ', 'อาจารย์ ดร. สมหญิง ดีใจ', 'อ.คนอื่น มาด้วย / อ.สมหญิง ดีใจ'])
-      expect(matchTimetableRow({ ...row, teacherName }, [other, course]).course?.id, teacherName).toBe('other');
+      expect(matchTimetableRow(row, [other, course], [teacherName]).course?.id, teacherName).toBe('other');
   });
   it.each(['', 'อ.คนอื่น มาสอน', 'สมหญิง'])('ชื่ออาจารย์ไม่ช่วยให้ชัด (%j) ไม่เดาให้', teacherName => {
     const other = { ...course, id: 'other', teacherName: 'สมหญิง ดีใจ' };
-    expect(matchTimetableRow({ ...row, teacherName }, [other, course]).status).toBe('ambiguous');
+    expect(matchTimetableRow(row, [other, course], [teacherName]).status).toBe('ambiguous');
+  });
+  it('ชื่ออาจารย์ที่ติดมากับแถวไม่มีผล ใช้เฉพาะชื่อจากเอกสาร', () => {
+    const other = { ...course, id: 'other', teacherName: 'สมหญิง ดีใจ' };
+    expect(matchTimetableRow({ ...row, teacherName: 'สมหญิง ดีใจ' } as typeof row, [other, course]).status).toBe('ambiguous');
   });
 });
 
@@ -435,10 +440,10 @@ describe('timetable import and enrollment', () => {
     ).toBe('unmatched');
     expect(roster.addCodes).not.toHaveBeenCalled();
   });
-  const upload = async () => {
+  const upload = async (teacherName = '') => {
     ocr.readTimetableDocument.mockResolvedValue({ lines: [
       { text: 'เลขทะเบียน : 65000001 นายสมชาย ใจดี' },
-      { text: '<table><tr><th>รหัสวิชา</th><th>ชื่อวิชา</th><th>กลุ่มเรียน</th><th>ห้องเรียน/วันเวลาเรียน</th><th>อาจารย์ผู้สอน</th></tr><tr><td>CE360</td><td>Software</td><td>001</td><td>จ. 09:00-12:00 ห้อง 101</td><td></td></tr></table>' },
+      { text: `<table><tr><th>รหัสวิชา</th><th>ชื่อวิชา</th><th>กลุ่มเรียน</th><th>ห้องเรียน/วันเวลาเรียน</th><th>อาจารย์ผู้สอน</th></tr><tr><td>CE360</td><td>Software</td><td>001</td><td>จ. 09:00-12:00 ห้อง 101</td><td>${teacherName}</td></tr></table>` },
     ] });
     const buffer = Buffer.from('%PDF-test');
     return service.preview(student, { buffer, size: buffer.length, mimetype: 'application/pdf' });
@@ -462,6 +467,26 @@ describe('timetable import and enrollment', () => {
     const saved = await service.save(student, { ownershipProof, rows: [row] });
     expect(roster.addCodes).toHaveBeenCalledExactlyOnceWith(course.id, [student.studentId]);
     expect(saved.results.map(r => r.status)).toEqual(['enrolled']);
+  });
+  describe('มีสองวิชาที่รหัส กลุ่ม วัน และเวลาตรงกันหมด', () => {
+    const edited = { ...row, teacherName: 'สมหญิง ดีใจ' };
+    beforeEach(() => {
+      repo.save.mockImplementation(async (_id, value) => value);
+      repo.candidates.mockResolvedValue([{ ...course, id: 'someone-else', teacherName: 'สมหญิง ดีใจ' }, course]);
+    });
+    it.each(['save', 'enroll'] as const)('แก้ชื่ออาจารย์เองแล้วยังเข้าวิชาตามเอกสาร (%s)', async (method) => {
+      expect((await service[method](student, { ownershipProof, rows: [edited] })).results[0].status).toBe('enrolled');
+      expect(roster.addCodes).toHaveBeenCalledExactlyOnceWith(course.id, [student.studentId]);
+    });
+    it('อ่านชื่ออาจารย์จากเอกสารไม่ได้ ไม่เดาให้แม้พิมพ์ชื่อมาเอง', async () => {
+      const unnamed = signTimetableIdentity(student.id, identity, '2099-01-01T00:00:00Z', 'test-secret', [{ code: 'CE360', section: '001' }]);
+      expect((await service.enroll(student, { ownershipProof: unnamed, rows: [edited] })).results[0].status).toBe('ambiguous');
+      expect(roster.addCodes).not.toHaveBeenCalled();
+    });
+    it('อัปโหลดแล้วใช้ชื่ออาจารย์ที่อ่านได้จากเอกสาร', async () => {
+      const draft = await upload('ดร.สมชาย ใจดี');
+      expect(draft.results.map(r => r.courseId)).toEqual([course.id]);
+    });
   });
   it('วิชาที่เรียนสองวันต่อสัปดาห์ บอกว่าเข้าร่วมแล้วเหมือนกันทั้งสองคาบ', async () => {
     const { results } = await service.enroll(student, { ownershipProof, rows: [row, { ...row, roomName: 'อีกห้อง' }] });
@@ -524,6 +549,11 @@ describe('timetable import and enrollment', () => {
       repo.candidates.mockResolvedValue([{ ...course, id: 'someone-else', teacherName: 'สมหญิง ดีใจ' }, course]);
       repo.savedWith.mockResolvedValue([saved()]);
       expect((await service.importTeaching(teacher, { rows: [row] })).joined).toBe(1);
+      expect(roster.addCodes).toHaveBeenCalledExactlyOnceWith(course.id, [student.studentId]);
+      // แก้ชื่ออาจารย์ในตารางที่บันทึกไว้ ก็ยังเข้าวิชาตามเอกสาร
+      roster.addCodes.mockClear();
+      repo.savedWith.mockResolvedValue([saved({ rows: [{ ...row, teacherName: 'สมหญิง ดีใจ' }] })]);
+      await service.importTeaching(teacher, { rows: [row] });
       expect(roster.addCodes).toHaveBeenCalledExactlyOnceWith(course.id, [student.studentId]);
     });
     it('ดึงไม่สำเร็จ ตารางของอาจารย์ต้องยังบันทึกได้', async () => {

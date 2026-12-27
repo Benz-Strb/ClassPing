@@ -6,8 +6,7 @@ export interface MatchResult {
   message: string;
   course: Omit<MatchCourse, 'schedules'> | null;
 }
-export type MatchRow = Pick<TimetableRow, 'courseCode' | 'section' | 'weekday' | 'startTime' | 'endTime'> &
-  Partial<Pick<TimetableRow, 'teacherName'>>;
+export type MatchRow = Pick<TimetableRow, 'courseCode' | 'section' | 'weekday' | 'startTime' | 'endTime'>;
 
 const TITLE = /^(?:อาจารย์|อ\.|รศ\.|ผศ\.|ศ\.|ดร\.|นางสาว|น\.ส\.|นาง|นาย|(?:mrs?|ms|miss|dr|prof|asst|assoc|ajarn|aj)[.\s])\s*/iu;
 
@@ -18,13 +17,14 @@ function plainName(name: string) {
 }
 
 // วิชาหนึ่งอาจมีผู้สอนหลายคนในช่องเดียว
-function taughtBy(names: string, course: MatchCourse) {
+function taughtBy(names: string[], course: MatchCourse) {
   const teacher = plainName(course.teacherName);
-  return !!teacher && names.split(/[,/;\n]|\sและ\s/).some(name => plainName(name) === teacher);
+  return !!teacher && names.flatMap(name => name.split(/[,/;\n]|\sและ\s/)).some(name => plainName(name) === teacher);
 }
 
 // รหัสวิชาและกลุ่มเดาได้ง่าย จึงต้องให้วันและเวลาเรียนตรงกับคาบในระบบด้วย
-export function matchTimetableRow(row: MatchRow, candidates: MatchCourse[]): MatchResult {
+// teachers คือชื่อผู้สอนที่อ่านได้จากเอกสาร
+export function matchTimetableRow(row: MatchRow, candidates: MatchCourse[], teachers: string[] = []): MatchResult {
   const code = normalizeCode(row.courseCode);
   const section = normalizeSection(row.section);
   if (!code || !section)
@@ -40,7 +40,7 @@ export function matchTimetableRow(row: MatchRow, candidates: MatchCourse[]): Mat
   ));
   // ชื่ออาจารย์ใช้เลือกเฉพาะตอนซ้ำกัน เพราะชื่อในบัญชีกับในตารางอาจเขียนคนละภาษา
   if (matches.length > 1) {
-    const named = matches.filter(course => taughtBy(row.teacherName ?? '', course));
+    const named = matches.filter(course => taughtBy(teachers, course));
     if (named.length === 1) matches = named;
   }
   if (matches.length !== 1)

@@ -3,7 +3,7 @@ import { AppError } from '../common/app-error.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { ROSTER_REPO, type RosterRepo } from '../courses/roster.repo.js';
 import { normalizeCode } from './timetable-draft.js';
-import { inDocument, readTimetableProof, type DocumentCourse } from './timetable-identity.js';
+import { documentTeachers, inDocument, readTimetableProof, type DocumentCourse } from './timetable-identity.js';
 import { matchTimetableRow, type MatchRow } from './timetable-match.js';
 import { TimetablesRepo, type SavedStudent } from './timetables.repo.js';
 
@@ -30,7 +30,7 @@ export class AutoEnrollService {
   // documentCourses คือวิชาในเอกสารที่ตรวจเจ้าของแล้ว พิมพ์วิชาอื่นเพิ่มเองเข้าไม่ได้
   async joinStudent(studentCode: string, rows: MatchRow[], documentCourses: DocumentCourse[]): Promise<JoinResult[]> {
     const candidates = await this.repo.candidates(rows.map(row => row.courseCode));
-    const matches = rows.map(row => matchTimetableRow(row, candidates));
+    const matches = rows.map(row => matchTimetableRow(row, candidates, documentTeachers(documentCourses, row.courseCode, row.section)));
     const [enrolled, removed] = matches.some(match => match.course)
       ? (await Promise.all([this.roster.courseIdsOf(studentCode), this.roster.removedCourseIds(studentCode)])).map(ids => new Set(ids))
       : [new Set<string>(), new Set<string>()];
@@ -84,7 +84,7 @@ export class AutoEnrollService {
     for (const student of students) {
       const documentCourses = this.documentCourses(student);
       for (const row of student.rows) {
-        const { course } = matchTimetableRow(row, candidates);
+        const { course } = matchTimetableRow(row, candidates, documentTeachers(documentCourses, row.courseCode, row.section));
         if (!course || !courseIds.has(course.id) || !inDocument(documentCourses, course.code, course.section)) continue;
         joining.set(course.id, (joining.get(course.id) ?? new Set()).add(student.studentCode));
       }

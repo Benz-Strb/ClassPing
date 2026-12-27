@@ -13,7 +13,10 @@ const reviewedRow = draftRowSchema.extend({
   endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'กรุณาตรวจเวลาสิ้นสุดเรียน'),
 }).refine(row => row.startTime < row.endTime, 'เวลาสิ้นสุดต้องหลังเวลาเริ่มเรียน');
 
-export const saveTimetableSchema = z.object({ rows: z.array(reviewedRow).min(1).max(100), ownershipProof: z.string().min(1).max(4096) });
+// ในใบยืนยันมีชื่อผู้สอนภาษาไทยทุกวิชา ตัวอักษรละ 4 ไบต์หลังเข้ารหัส
+const MAX_PROOF = 16_384;
+
+export const saveTimetableSchema = z.object({ rows: z.array(reviewedRow).min(1).max(100), ownershipProof: z.string().min(1).max(MAX_PROOF) });
 export interface SavedTimetable {
   rows: TimetableRow[];
   savedAt: string;

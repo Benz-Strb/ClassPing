@@ -40,7 +40,7 @@ export interface TimetableFile {
 }
 const matchSchema = importSchema.extend({
   rows: draftRowSchema
-    .pick({ courseCode: true, section: true, weekday: true, startTime: true, endTime: true, teacherName: true })
+    .pick({ courseCode: true, section: true, weekday: true, startTime: true, endTime: true })
     .array().min(1).max(100),
 });
 
