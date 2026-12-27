@@ -1090,7 +1090,8 @@ test.describe('อัปโหลดตารางเรียน', () => {
     await (await chooser).setFiles({ name: 'ตาราง.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
   };
   const empty = { 'GET /me/studies': { from: '2026-12-20', to: '2026-12-30', courses: [], sessions: [] }, 'GET /me/timetable': null };
-  const draft = { identity: timetable.identity, ownershipProof: 'proof', rows: timetable.rows, matches: [{ status: 'unmatched', message: 'ยังไม่พบรายวิชานี้ในระบบ', course: null }], warnings: [] };
+  const draft = { identity: timetable.identity, ownershipProof: 'proof', rows: timetable.rows, results: [{ index: 0, status: 'unmatched', message: 'ยังไม่พบรายวิชาที่มีรหัสและกลุ่มเรียนตรงกัน' }], warnings: [] };
+  const enrolled = { index: 0, status: 'enrolled', message: 'เข้าร่วมรายวิชาแล้ว', courseId: 'g1' };
 
   test('อ่านแล้วบันทึกให้ คาบขึ้นในตารางเรียนทันที', async ({ page }) => {
     const api = await start(page, { api: replies(empty) });
@@ -1100,6 +1101,57 @@ test.describe('อัปโหลดตารางเรียน', () => {
     await expect(text(page, /บันทึกแล้ว เก็บถึง 1 พ\.ค\. 2570/)).toBeVisible();
     await button(page, 'ย้อนกลับ').click();
     await expect(button(page, /คาบถัดไป.*วันศุกร์ที่ 25 ธันวาคม.*GE101/)).toBeVisible();
+  });
+
+  test('อัปโหลดแล้วเข้าวิชาที่ตรงกันให้เลย ไม่ต้องกดเข้าร่วม', async ({ page }) => {
+    const api = await start(page, { api: replies(empty) });
+    let asked = 0;
+    api['POST /me/timetable/enroll'] = (route: Parameters<typeof json>[0]) => { asked++; return json(route, { results: [enrolled] }); };
+    api['POST /me/timetable/preview'] = (route: Parameters<typeof json>[0]) => {
+      api['GET /me/timetable'] = timetable; api['GET /me/studies'] = joinedStudies;
+      return json(route, { ...draft, results: [enrolled], savedTimetable: timetable, saveError: null });
+    };
+    await upload(page);
+    await expect(text(page, 'เข้าร่วมครบทุกวิชาแล้ว')).toBeVisible();
+    await expect(button(page, /ค้นหารายวิชา/)).toHaveCount(0);
+    expect(asked).toBe(0);
+    // ออกแล้วกลับเข้ามา ไม่ชวนให้เข้าร่วมซ้ำ
+    await button(page, 'ย้อนกลับ').click();
+    await tab(page, 'บัญชี').click();
+    await button(page, 'จัดการตารางเรียน').click();
+    await expect(text(page, 'เข้าร่วมครบทุกวิชาแล้ว')).toBeVisible();
+  });
+
+  test('วิชายังไม่มีในระบบ บอกว่าจะเข้าให้เอง และค้นหาอีกครั้งได้', async ({ page }) => {
+    const api = await start(page, { api: replies(empty) });
+    api['POST /me/timetable/preview'] = (route: Parameters<typeof json>[0]) => { api['GET /me/timetable'] = timetable; return json(route, { ...draft, savedTimetable: timetable, saveError: null }); };
+    await upload(page);
+    await expect(text(page, 'ยังไม่พบรายวิชาที่มีรหัสและกลุ่มเรียนตรงกัน')).toBeVisible();
+    await expect(text(page, 'อาจารย์เพิ่มวิชาเมื่อไร ระบบจะพาเข้าวิชาให้เอง')).toBeVisible();
+    api['POST /me/timetable/enroll'] = (route: Parameters<typeof json>[0]) => { api['GET /me/studies'] = joinedStudies; return json(route, { results: [enrolled] }); };
+    await button(page, 'ค้นหารายวิชาอีกครั้ง').click();
+    await expect(text(page, 'เข้าร่วมครบทุกวิชาแล้ว')).toBeVisible();
+    await expect(page.getByText('อาจารย์เพิ่มวิชาเมื่อไร ระบบจะพาเข้าวิชาให้เอง')).toHaveCount(0);
+  });
+
+  test('อาจารย์เอาชื่อออกแล้ว บอกให้ติดต่ออาจารย์ ไม่บอกว่าเข้าร่วมแล้ว', async ({ page }) => {
+    const message = 'อาจารย์เอาชื่อออกจากวิชานี้แล้ว ติดต่ออาจารย์ให้เพิ่มชื่อ';
+    await start(page, { api: replies({ 'POST /me/timetable/enroll': { results: [{ index: 0, status: 'removed', message }] } }) });
+    await tab(page, 'บัญชี').click();
+    await button(page, 'จัดการตารางเรียน').click();
+    await button(page, 'ค้นหารายวิชาเพื่อเข้าร่วม').click();
+    await expect(text(page, message)).toBeVisible();
+    await expect(page.getByText('เข้าร่วมครบทุกวิชาแล้ว')).toHaveCount(0);
+  });
+
+  test('แก้ตารางแล้วบันทึก เข้าวิชาที่ตรงกันให้เลย', async ({ page }) => {
+    const api = await start(page);
+    api['PUT /me/timetable'] = (route: Parameters<typeof json>[0]) => { api['GET /me/studies'] = joinedStudies; return json(route, { ...timetable, results: [enrolled] }); };
+    await tab(page, 'บัญชี').click();
+    await button(page, 'จัดการตารางเรียน').click();
+    await button(page, 'แก้ไข').click();
+    await button(page, 'บันทึก').click();
+    await expect(text(page, 'เข้าร่วมครบทุกวิชาแล้ว')).toBeVisible();
   });
 
   test('เน็ตหลุดระหว่างอ่าน แต่เซิร์ฟเวอร์บันทึกไว้แล้ว ขึ้นตารางที่บันทึก', async ({ page }) => {
