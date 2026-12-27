@@ -30,7 +30,8 @@ export function Dialog({ open, title, onClose, className = "", wide = false, act
       className={`cp-dialog ${className}`}
       data-wide={wide}
       aria-labelledby={titleId}
-      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      // ช่องเลือกไฟล์ก็ส่ง cancel ขึ้นมาถึงนี่ตอนกดไม่เลือกไฟล์ ปิดเฉพาะที่มาจากหน้าต่างเอง
+      onCancel={(event) => { if (event.target !== event.currentTarget) return; event.preventDefault(); onClose(); }}
       onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
     >
       {mounted && (

@@ -1257,6 +1257,29 @@ test('student and user tables fit a phone without sideways scrolling', async ({ 
     page.getByRole('button', { name: 'รีเซ็ตใบหน้า' }), page.getByRole('button', { name: 'ถอนความยินยอม' }));
 });
 
+test('buttons at the end of a table row are not cut off at the edge', async ({ context, page }) => {
+  await mockCourse(page);
+  await page.route(`${backend}/courses/${course.id}/students`, (route) =>
+    route.fulfill({ json: { data: [{ ...student, hasLoggedIn: true, faceEnrolled: false, faceImageUrl: null }] } }));
+  await page.route(`${backend}/admin/users`, (route) => route.fulfill({ json: { data: [{
+    id: 'student-1', email: 'student@example.test', fullName: student.fullName, role: 'student', studentId: student.studentCode, hasFace: true,
+  }] } }));
+  const inside = async (name: string) => {
+    const button = page.getByRole('button', { name, exact: true });
+    await expect(button).toBeVisible();
+    expect(await button.evaluate((element) => {
+      const table = element.closest('table')!.parentElement!;
+      return { cut: Math.max(0, Math.round(element.getBoundingClientRect().right - table.getBoundingClientRect().right)), scroll: table.scrollWidth - table.clientWidth };
+    }), name).toEqual({ cut: 0, scroll: 0 });
+  };
+  await setSession(context, 'teacher');
+  await page.goto(`/courses/${course.id}/students`);
+  await inside('เอาออก');
+  await setSession(context, 'admin');
+  await page.goto('/admin/users');
+  await inside('ถอนความยินยอม');
+});
+
 test('a long course code stays inside a short class and the tooltip tells only what is cut', async ({ context, page }) => {
   await setSession(context, 'teacher');
   await page.clock.install({ time: new Date('2026-12-11T09:30:00+07:00') });
@@ -1564,7 +1587,8 @@ test('the home page shows new leave requests without a reload', async ({ context
 });
 
 test('the home page left open moves to the new week by itself', async ({ context, page }) => {
-  await setSession(context, 'teacher');
+  // นาฬิกาในหน้าเดินไปถึงวันจันทร์ ถ้ารันวันอาทิตย์ บัตร 1 ชั่วโมงจะหมดอายุก่อน
+  await setSession(context, 'teacher', 2 * 86_400);
   await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [course] } }));
   for (const path of [`/courses/${course.id}/sessions?*`, `/courses/${course.id}/schedules`, `/courses/${course.id}/overrides?*`, '/live/sessions?*', '/leave-requests/pending']) {
     await page.route(backend + path, (route) => route.fulfill({ json: { data: [] } }));
@@ -1659,7 +1683,13 @@ test('a teacher adds students by pasting a whole table or choosing an Excel file
   await file.setInputFiles('e2e/fixtures/students.xlsx');
   await expect(list).toHaveValue('66000001 นายสมมติ ทดลองเรียน\n66000002 นางสาวตัวอย่าง ใจดี\n66000003 นายทดสอบ ระบบ');
   await expect(dialog.getByRole('alert')).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'ยกเลิก' }).click();
+
+  // เปิดเลือกไฟล์แล้วกดยกเลิก เบราว์เซอร์ส่ง cancel ขึ้นมาจากช่องไฟล์ หน้าต่างต้องยังอยู่พร้อมรายชื่อเดิม
+  await file.dispatchEvent('cancel', { bubbles: true });
+  await page.waitForTimeout(300);
+  await expect(dialog).toBeVisible();
+  await expect(list).toHaveValue(/^66000001 /);
+  await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await open.click();
   await expect(list).toHaveValue('');

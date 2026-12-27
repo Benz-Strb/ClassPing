@@ -98,7 +98,7 @@ export function StudentsView() {
             <>
               <td className="!py-2"><div className="flex items-center gap-3"><Bone className="size-10 shrink-0 !rounded-xl" /><p className="flex flex-wrap gap-x-2.5"><TextBone className={titleWidth(index)} /><TextBone className="w-18" /></p></div></td>
               <td className={BELOW_NAME}><TextBone className="w-24" /></td>
-              <td className="!py-1 text-right"><TextBone className="w-10" /></td>
+              <td className="!py-1 text-right"><TextBone className="w-10 sm:mr-2.5" /></td>
             </>
           )}
         />
@@ -163,7 +163,7 @@ export function StudentsView() {
                     </span>
                   </td>
                   <td className="!py-1 text-right">
-                    <button type="button" className={`${ui.link} -mr-2.5`} data-tone="quiet" onClick={() => void remove(student)}>{t("เอาออก")}</button>
+                    <button type="button" className={`${ui.link} max-sm:-mr-2.5`} data-tone="quiet" onClick={() => void remove(student)}>{t("เอาออก")}</button>
                   </td>
                 </tr>
               ))}

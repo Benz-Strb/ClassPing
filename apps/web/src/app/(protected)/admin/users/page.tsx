@@ -168,7 +168,7 @@ export default function AdminUsersPage() {
                         </td>
                         <td className={user.hasFace ? "" : "text-cp-muted"}>{t(user.hasFace ? "ลงทะเบียนแล้ว" : "ยังไม่ลงทะเบียน")}</td>
                         <td>
-                          <div className="-mr-2.5 flex justify-end">
+                          <div className="flex justify-end max-sm:-mr-2.5">
                             {user.hasFace && <button type="button" disabled={busyIds.has(user.id)} onClick={() => void resetFace(user)} className={ui.link}>{t("รีเซ็ตใบหน้า")}</button>}
                             <button type="button" disabled={busyIds.has(user.id)} onClick={() => void withdrawConsent(user)} className={ui.link} data-tone="quiet">{t("ถอนความยินยอม")}</button>
                           </div>
