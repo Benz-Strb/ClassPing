@@ -19,6 +19,13 @@ describe('parseStudentCodes', () => {
     expect(parseStudentCodes('  \n , ')).toEqual({ valid: [], invalid: [] });
   });
 
+  it('เลขลำดับหรือเลขที่ไม่ครบ 8 หลัก ไม่ใช่รหัสนักศึกษา', () => {
+    expect(parseStudentCodes('1 66112106 2 6611212 661121260')).toEqual({
+      valid: ['66112106'],
+      invalid: ['1', '2', '6611212', '661121260'],
+    });
+  });
+
   it('รหัสที่มีตัวอักษร หรือยาวเกิน 20 หลัก ไม่ถูกต้อง และตัดซ้ำด้วย', () => {
     expect(parseStudentCodes('6611210a 1234567890123456789012 6611210a')).toEqual({
       valid: [],

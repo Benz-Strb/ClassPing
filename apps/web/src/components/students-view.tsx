@@ -10,8 +10,8 @@ import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
 import { PHOTO_LINK_MS } from "@/lib/memory";
 import { ui } from "@/lib/ui";
-import type { AddStudentsResult, RosterEntry } from "@/lib/types";
-import { Dialog } from "./dialog";
+import type { RosterEntry } from "@/lib/types";
+import { AddStudents } from "./add-students";
 import { Icon } from "./icon";
 import { Photo } from "./photo";
 import { Bone, TableSkeleton, TextBone, titleWidth } from "./skeleton";
@@ -130,7 +130,10 @@ export function StudentsView() {
       </div>
       {error && <p role="alert" className="mb-3">{t(error)}</p>}
       {roster.length === 0 ? (
-        <p className="text-cp-muted">{t("ยังไม่มีนักศึกษาในวิชานี้")}</p>
+        <div className="text-cp-muted">
+          <p>{t("ยังไม่มีนักศึกษาในวิชานี้")}</p>
+          <p>{t("นักศึกษาที่อัปโหลดตารางเรียนตรงกับวิชานี้จะเข้ามาเอง")}</p>
+        </div>
       ) : rows.length === 0 ? (
         <p className="text-cp-muted">{t("ไม่พบ")}</p>
       ) : (
@@ -168,62 +171,7 @@ export function StudentsView() {
           </table>
         </div>
       )}
-      <AddStudents courseId={id} open={adding} onClose={() => setAdding(false)} onAdded={() => setVersion((v) => v + 1)} />
+      <AddStudents courseId={id} enrolled={roster.map((student) => student.studentCode)} open={adding} onClose={() => setAdding(false)} onAdded={() => setVersion((v) => v + 1)} />
     </section>
-  );
-}
-
-function AddStudents({ courseId, open, onClose, onAdded }: { courseId: string; open: boolean; onClose: () => void; onAdded: () => void }) {
-  const t = useT();
-  const router = useRouter();
-  const [codes, setCodes] = useState("");
-  const [invalid, setInvalid] = useState<string[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  function close() {
-    if (saving) return;
-    setError(null);
-    setInvalid([]);
-    onClose();
-  }
-
-  async function add(event: React.FormEvent) {
-    event.preventDefault();
-    setSaving(true);
-    setError(null);
-    setInvalid([]);
-    try {
-      const result = await apiFetch<AddStudentsResult>(`/courses/${courseId}/students`, { method: "POST", body: JSON.stringify({ codes }) });
-      const existing = result.alreadyEnrolled.length;
-      notify(`เพิ่มแล้ว ${result.added.length} คน${existing ? `, มีอยู่แล้ว ${existing} คน` : ""}`);
-      onAdded();
-      // เหลือรหัสที่ผิดไว้ในช่อง ให้แก้ต่อได้เลย
-      setCodes(result.invalid.join("\n"));
-      setInvalid(result.invalid);
-      if (!result.invalid.length) onClose();
-    } catch (e) {
-      setError(await handleApiError(e, router));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Dialog open={open} title={t("เพิ่มนักศึกษา")} onClose={close}>
-      <form onSubmit={add} className="grid gap-4">
-        <label className={ui.fieldLabel}>
-          {t("รหัสนักศึกษา")}
-          <textarea required rows={6} value={codes} onChange={(event) => setCodes(event.target.value)} placeholder={"66000001\n66000002"} />
-          <span className="text-sm font-normal text-cp-muted">{t("ใส่ได้หลายรหัส เว้นวรรคหรือขึ้นบรรทัดใหม่")}</span>
-        </label>
-        {invalid.length > 0 && <p role="alert">{t(`ไม่ใช่รหัสนักศึกษา ${invalid.length} รายการ แก้แล้วกดเพิ่มอีกครั้ง`)}</p>}
-        {error && <p role="alert">{t(error)}</p>}
-        <div className="flex flex-wrap justify-end gap-2.5">
-          <button type="button" className={ui.btnSecondary} disabled={saving} onClick={close}>{t("ยกเลิก")}</button>
-          <button className={ui.btnPrimary} disabled={saving}>{t(saving ? "กำลังเพิ่ม..." : "เพิ่ม")}</button>
-        </div>
-      </form>
-    </Dialog>
   );
 }

@@ -611,7 +611,7 @@ test('teacher reviews OCR on the courses page, then edits an imported course', a
   await page.route(backend + '/teacher/timetable/preview', route => route.fulfill({ json: { data: { rows: [row], warnings: [] } } }));
   await page.route(backend + '/teacher/timetable/import', route => {
     expect(route.request().postDataJSON().rows).toEqual([{ ...row, courseName: course.name }]);
-    return route.fulfill({ json: { data: { results: [{ index: 0, status: 'imported', message: 'สร้างวิชาแล้ว' }] } } });
+    return route.fulfill({ json: { data: { results: [{ index: 0, status: 'imported', message: 'สร้างวิชาแล้ว' }], joined: 12 } } });
   });
   await page.route(backend + '/courses', route => route.fulfill({ json: { data: [imported] } }));
   await page.route(backend + '/courses/' + course.id, route => {
@@ -626,6 +626,7 @@ test('teacher reviews OCR on the courses page, then edits an imported course', a
   await page.getByLabel('ชื่อวิชา').fill(course.name);
   await page.getByRole('button', { name: 'ยืนยันสร้างวิชาและบันทึกคาบ' }).click();
   await expect(page.getByText('สร้างวิชาแล้ว', { exact: true })).toBeVisible();
+  await expect(page.getByText('เพิ่มนักศึกษาที่ตารางเรียนตรงกันให้แล้ว 12 คน')).toBeVisible();
   await page.getByRole('link', { name: 'ดูรายวิชาของฉัน' }).click();
   await page.getByRole('button', { name: 'แก้ไขวิชา CS101' }).click();
   await page.getByRole('textbox', { name: 'ชื่อวิชา', exact: true }).fill('ชื่อใหม่');
@@ -1601,6 +1602,76 @@ test('the camera list left open moves to the new day by itself', async ({ contex
   await expect.poll(() => asked.at(-1)).toBe(new Date(night.getTime() + 8 * 3600_000).toISOString().slice(0, 10));
   await expect(page.getByText('วันนี้ไม่มีคาบ')).toBeVisible();
   await expect(page.getByRole('button', { name: 'วันถัดไป' })).toBeDisabled();
+});
+
+test('a teacher adds students by pasting a whole table or choosing an Excel file', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  const entry = { ...student, hasLoggedIn: true, faceEnrolled: true, faceImageUrl: null };
+  const roster = [entry];
+  const sent: string[][] = [];
+  await page.route(`${backend}/courses/${course.id}/students`, (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { data: roster } });
+    const codes: string[] = route.request().postDataJSON().codes.split('\n');
+    sent.push(codes);
+    const added = codes.filter((code) => !roster.some((item) => item.studentCode === code));
+    roster.push(...added.map((studentCode) => ({ ...entry, studentCode, fullName: '', hasLoggedIn: false })));
+    return route.fulfill({ json: { data: { added, alreadyEnrolled: codes.filter((code) => !added.includes(code)), invalid: [] } } });
+  });
+  await page.goto(`/courses/${course.id}/students`);
+  const open = page.getByRole('button', { name: 'เพิ่มนักศึกษา', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'เพิ่มนักศึกษา' });
+  const list = dialog.getByRole('textbox', { name: 'รายชื่อนักศึกษา' });
+  const add = (count: number) => dialog.getByRole('button', { name: `เพิ่ม ${count} คน`, exact: true });
+
+  // วางทั้งตาราง เหลือเฉพาะรหัสกับชื่อ รหัสที่ผิดหลักไม่ถูกส่งไป
+  await open.click();
+  await expect(dialog.getByRole('button', { name: 'เพิ่ม', exact: true })).toBeDisabled();
+  await list.evaluate((element, text) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', text);
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+  }, 'ลำดับ\tรหัสนักศึกษา\tชื่อ - สกุล\n1\t66000001\tนายสมมติ ทดลองเรียน\n2\t66000002\tนางสาวตัวอย่าง ใจดี\n3\t6600003\tนายทดสอบ ระบบ\n');
+  await expect(list).toHaveValue('66000001 นายสมมติ ทดลองเรียน\n66000002 นางสาวตัวอย่าง ใจดี\n6600003 นายทดสอบ ระบบ');
+  await expect(dialog.getByRole('status')).toHaveText('อยู่ในวิชาแล้ว 1 คน');
+  await expect(dialog.getByText('รหัสไม่ใช่ 8 หลัก 1 รายการ: 6600003')).toBeVisible();
+  await add(1).click();
+  await expect(page.getByRole('heading', { name: 'นักศึกษา 2 คน' })).toBeVisible();
+  expect(sent).toEqual([['66000002']]);
+
+  // ที่ยังผิดเหลือไว้ให้แก้ แก้แล้วเพิ่มต่อได้เลย
+  await expect(list).toHaveValue('6600003');
+  await list.fill('66000003');
+  await add(1).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'นักศึกษา 3 คน' })).toBeVisible();
+
+  // เปิดใหม่ต้องว่าง ไฟล์ที่ไม่ใช่ Excel บอกเหตุผล เลือกไฟล์ถูกแล้วรายชื่อขึ้นในช่อง
+  roster.splice(1);
+  await page.reload();
+  await open.click();
+  await expect(list).toHaveValue('');
+  const file = dialog.getByLabel('ไฟล์รายชื่อนักศึกษา');
+  await file.setInputFiles({ name: 'รายชื่อ.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-') });
+  await expect(dialog.getByRole('alert')).toHaveText('เลือกไฟล์ .xlsx ขนาดไม่เกิน 5 MB');
+  await file.setInputFiles({ name: 'เสีย.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('not a workbook') });
+  await expect(dialog.getByRole('alert')).toHaveText('เปิดไฟล์ Excel ไม่ได้ กรุณาตรวจไฟล์แล้วเลือกใหม่');
+  await file.setInputFiles('e2e/fixtures/students.xlsx');
+  await expect(list).toHaveValue('66000001 นายสมมติ ทดลองเรียน\n66000002 นางสาวตัวอย่าง ใจดี\n66000003 นายทดสอบ ระบบ');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'ยกเลิก' }).click();
+  await expect(dialog).toBeHidden();
+  await open.click();
+  await expect(list).toHaveValue('');
+  await expect(dialog.getByText('students.xlsx')).toHaveCount(0);
+});
+
+test('an empty course tells the teacher that students come in by themselves', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  await page.route(`${backend}/courses/${course.id}/students`, (route) => route.fulfill({ json: { data: [] } }));
+  await page.goto(`/courses/${course.id}/students`);
+  await expect(page.getByText('นักศึกษาที่อัปโหลดตารางเรียนตรงกับวิชานี้จะเข้ามาเอง')).toBeVisible();
 });
 
 test('students who upload a timetable appear in the roster without a reload', async ({ context, page }) => {
