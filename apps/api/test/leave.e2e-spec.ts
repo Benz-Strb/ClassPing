@@ -309,6 +309,21 @@ describe('ระบบลา (e2e)', () => {
     expect(repo.requests[0].attachments[0].fileName).toBe('ใบรับรองแพทย์.png');
   });
 
+  // แอปส่งชื่อในช่องของไฟล์เป็นรหัส %E0… หรือชื่อไฟล์ชั่วคราว จึงแนบชื่อที่นักศึกษาเห็นมาด้วย
+  it.each([
+    ['ใบรับรอง แพทย์.png', 'ใบรับรอง แพทย์.png'],
+    ['../../etc/ใบลา.png', 'ใบลา.png'],
+    ['ใบ\u0000ลา\u202Egnp.png', 'ใบลาgnp.png'],
+    [`${'ก'.repeat(300)}.png`, `${'ก'.repeat(251)}.png`],
+    ['   ', 'document-1.png'],
+  ])('ใช้ชื่อไฟล์ที่แอปบอกมา (%j)', async (fileName, saved) => {
+    await request(app.getHttpServer()).post('/leave-requests').set('x-role', 'student')
+      .field('sessionId', SESSION.id).field('reason', 'ลาป่วย').field('fileName', fileName)
+      .attach('evidence', PNG, { filename: 'document-1.png', contentType: 'image/png' })
+      .expect(201);
+    expect(repo.requests[0].attachments[0].fileName).toBe(saved);
+  });
+
   it('ยื่นลาสองวันในคำขอเดียวและปฏิเสธทั้งชุดเมื่อมีคาบซ้ำ', async () => {
     const submit = () => request(app.getHttpServer()).post('/leave-requests')
       .set('x-role', 'student').field('sessionIds', JSON.stringify([SESSION.id, NEXT_SESSION.id]))

@@ -9,11 +9,11 @@ import { StackedPage } from '../ui/StackedPage';
 import { Arrived, Reveal, Scene, useDirection, useWaited } from "../ui/motion";
 import { Pressable, ScrollView, Text, TextInput } from '../ui/primitives';
 import * as ImagePicker from "expo-image-picker";
-import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import { ApiError, apiGet } from "../lib/api";
 import { discardCached, prepareDocument } from "../lib/face";
 import { expireResponses, recall } from "../lib/memory";
+import { pickDocument } from "../lib/pick-document";
 import { errorMessage, previewErrorMessage } from "../lib/errors";
 import {
   coversSessions,
@@ -183,15 +183,10 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
     try {
       let fileName: string;
       if (source === "files") {
-        const result = await DocumentPicker.getDocumentAsync({
-          type: ["application/pdf", "image/jpeg", "image/png"],
-          copyToCacheDirectory: true,
-          multiple: false,
-        });
-        if (result.canceled) return;
-        const asset = result.assets[0];
-        candidateUri = asset.uri;
-        fileName = asset.name;
+        const picked = await pickDocument();
+        if (!picked) return;
+        candidateUri = picked.uri;
+        fileName = picked.name;
         if (!/\.(pdf|jpe?g|png)$/i.test(fileName)) {
           setOcrError("กรุณาเลือกไฟล์ PDF, JPG หรือ PNG");
           return;
@@ -318,7 +313,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
     setError(null);
     setSent(false);
     try {
-      await submitLeave(sessionIds, reason.trim(), evidence.uri, details.value);
+      await submitLeave(sessionIds, reason.trim(), evidence, details.value);
       clearForm();
       // ส่งสำเร็จแล้ว โหลดรายการใหม่ไม่ได้ไม่ใช่การส่งล้มเหลว
       await refresh();

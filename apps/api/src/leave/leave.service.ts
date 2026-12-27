@@ -30,6 +30,15 @@ export interface LeaveEvidence {
   size: number;
 }
 
+// ชื่อที่นักศึกษาเห็นในแอป ชื่อในช่องของไฟล์อาจเป็นไฟล์ชั่วคราวหรือถูกแปลงเป็นรหัส
+export function evidenceName(shown: unknown, uploaded: string): string {
+  if (typeof shown !== 'string') return uploaded;
+  const name = shown.replace(/\p{C}/gu, '').split(/[\\/]/).at(-1)!.trim();
+  if (!name) return uploaded;
+  const extension = name.match(/\.[a-z]{3,4}$/i)?.[0] ?? '';
+  return name.length > 255 ? name.slice(0, 255 - extension.length) + extension : name;
+}
+
 const MAX_REVIEW_NOTE = 1000;
 
 // หมายเหตุเป็นข้อความเท่านั้น ว่างถือว่าไม่มี
