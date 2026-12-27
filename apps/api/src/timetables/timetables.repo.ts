@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { SUPABASE_ADMIN } from '../supabase/supabase.module.js';
 import { dbError } from '../common/db-error.js';
-import { normalizeCode } from './timetable-draft.js';
+import { normalizeCode, type TimetableRow } from './timetable-draft.js';
 import type { SavedTimetable } from './saved-timetable.js';
 
 export interface MatchCourse {
@@ -13,6 +13,12 @@ export interface MatchCourse {
   teacherName: string;
   schedules: { weekday: number; startTime: string; endTime: string }[];
 }
+export interface SavedStudent {
+  userId: string;
+  studentCode: string;
+  rows: TimetableRow[];
+  ownershipProof: string;
+}
 interface CandidateRow {
   id: string;
   code: string;
@@ -21,6 +27,9 @@ interface CandidateRow {
   users: { full_name: string | null } | null;
   schedules: { weekday: number; start_time: string; end_time: string }[];
 }
+// Supabase คืนได้ไม่เกิน 1000 แถวต่อครั้ง
+const PAGE = 500;
+
 @Injectable()
 export class TimetablesRepo {
   constructor(@Inject(SUPABASE_ADMIN) private readonly db: SupabaseClient) {}
@@ -72,17 +81,38 @@ export class TimetablesRepo {
     })));
   }
 
+  async courseCodes(courseIds: string[]): Promise<string[]> {
+    const { data, error } = await this.db.from('courses').select('code').in('id', courseIds);
+    if (error) throw dbError();
+    return data.map(course => course.code as string);
+  }
+
+  // นักศึกษาที่ตารางยังไม่หมดอายุและมีวิชาเหล่านี้ codes ต้องผ่าน normalizeCode แล้ว
+  async savedWith(codes: string[]): Promise<SavedStudent[]> {
+    const students: SavedStudent[] = [];
+    for (let offset = 0; ; offset += PAGE) {
+      const { data, error } = await this.db.rpc('saved_timetables_with', { p_codes: codes })
+        .order('user_id').range(offset, offset + PAGE - 1);
+      if (error) throw dbError();
+      const rows = data as { user_id: string; student_code: string; rows: TimetableRow[]; ownership_proof: string }[];
+      students.push(...rows.map(row => ({
+        userId: row.user_id, studentCode: row.student_code, rows: row.rows, ownershipProof: row.ownership_proof,
+      })));
+      if (rows.length < PAGE) return students;
+    }
+  }
+
   async candidates(codes: string[]): Promise<MatchCourse[]> {
     const wanted = new Set(codes.map(normalizeCode));
     const matches: MatchCourse[] = [];
-    for (let offset = 0; ; offset += 500) {
+    for (let offset = 0; ; offset += PAGE) {
       const { data, error } = await this.db
         .from('courses')
         .select(
           'id, code, name, section, users!teacher_id(full_name), schedules(weekday, start_time, end_time)',
         )
         .order('id')
-        .range(offset, offset + 499);
+        .range(offset, offset + PAGE - 1);
       if (error) throw dbError();
       const rows = data as unknown as CandidateRow[];
       for (const row of rows) {
@@ -100,7 +130,7 @@ export class TimetablesRepo {
           })),
         });
       }
-      if (rows.length < 500) return matches;
+      if (rows.length < PAGE) return matches;
     }
   }
 }

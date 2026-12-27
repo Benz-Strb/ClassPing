@@ -30,7 +30,7 @@ export function inDocument(courses: DocumentCourse[], code: string, section: str
 }
 
 // ใช้เลขนักศึกษาอย่างเดียว ชื่อในบัญชีอาจเป็นภาษาอังกฤษหรือสะกดต่างจากเอกสารได้
-export function checkTimetableIdentity(user: AppUser, identity: TimetableIdentity | null): asserts identity is TimetableIdentity {
+export function checkTimetableIdentity(user: Pick<AppUser, 'studentId'>, identity: TimetableIdentity | null): asserts identity is TimetableIdentity {
   if (!identity) throw new AppError(400, 'TIMETABLE_IDENTITY_MISSING', 'ไม่พบเลขนักศึกษาและชื่อในช่องเลขทะเบียน กรุณาอัปโหลดเอกสารที่เห็นส่วนหัวครบ');
   if (identity.studentId !== user.studentId)
     throw new AppError(403, 'TIMETABLE_OWNER_MISMATCH', 'เลขนักศึกษาในเอกสารไม่ตรงกับบัญชี กรุณาใช้ตารางเรียนของคุณเอง');
@@ -46,7 +46,7 @@ export function verifyTimetableIdentity(user: AppUser, proof: string, secret: st
 }
 
 // หลักฐานรุ่นเก่าไม่มีรายวิชา ได้ courses เป็นรายการว่าง ต้องอัปโหลดใหม่ก่อนเพิ่มชื่อเข้าวิชา
-export function readTimetableProof(user: AppUser, proof: string, secret: string, allowExpired = false): { identity: TimetableIdentity; courses: DocumentCourse[]; expiresAt: string | null } {
+export function readTimetableProof(user: Pick<AppUser, 'id' | 'studentId'>, proof: string, secret: string, allowExpired = false): { identity: TimetableIdentity; courses: DocumentCourse[]; expiresAt: string | null } {
   try {
     const [payload, signature, extra] = proof.split('.');
     const expected = createHmac('sha256', secret).update(`timetable:${payload}`).digest();

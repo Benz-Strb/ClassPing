@@ -18,7 +18,11 @@ export interface RosterRepo {
   // เวลาที่เพิ่มเข้ารายชื่อ key = รหัสนักศึกษา
   addedDates(courseId: string): Promise<Map<string, Date>>;
   addCodes(courseId: string, codes: string[]): Promise<void>;
+  // เอาออกแล้วจำไว้ด้วย ระบบจะไม่ดึงคนนี้กลับเข้าวิชาเอง
   removeCode(courseId: string, code: string): Promise<boolean>;
+  removedCodes(courseId: string): Promise<string[]>;
+  courseIdsOf(code: string): Promise<string[]>;
+  removedCourseIds(code: string): Promise<string[]>;
   accountsByCodes(codes: string[]): Promise<StudentAccount[]>;
   faceEnrolledUserIds(userIds: string[]): Promise<string[]>;
   // URL ชั่วคราวของรูปหน้าตรง (ท่าที่เทียบกับบัตรแล้ว) key = userId
@@ -68,14 +72,35 @@ export class SupabaseRosterRepo implements RosterRepo {
   }
 
   async removeCode(courseId: string, code: string): Promise<boolean> {
-    const { data, error } = await this.db
-      .from('enrollments')
-      .delete()
-      .eq('course_id', courseId)
-      .eq('student_code', code)
-      .select('student_code');
+    const { data, error } = await this.db.rpc('remove_enrollment', {
+      p_course_id: courseId,
+      p_student_code: code,
+    });
     if (error) throw dbError();
-    return data.length > 0;
+    return data === true;
+  }
+
+  async removedCodes(courseId: string): Promise<string[]> {
+    const { data, error } = await this.db
+      .from('enrollment_removals')
+      .select('student_code')
+      .eq('course_id', courseId);
+    if (error) throw dbError();
+    return data.map((r) => r.student_code as string);
+  }
+
+  courseIdsOf(code: string): Promise<string[]> {
+    return this.courseIds('enrollments', code);
+  }
+
+  removedCourseIds(code: string): Promise<string[]> {
+    return this.courseIds('enrollment_removals', code);
+  }
+
+  private async courseIds(table: string, code: string): Promise<string[]> {
+    const { data, error } = await this.db.from(table).select('course_id').eq('student_code', code);
+    if (error) throw dbError();
+    return data.map((r) => r.course_id as string);
   }
 
   async accountsByCodes(codes: string[]): Promise<StudentAccount[]> {

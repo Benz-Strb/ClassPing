@@ -20,6 +20,7 @@ import { RoomsController } from '../src/rooms/rooms.controller.js';
 import { RoomsRepo } from '../src/rooms/rooms.repo.js';
 import { SchedulesController } from '../src/schedules/schedules.controller.js';
 import { SchedulesService } from '../src/schedules/schedules.service.js';
+import { AutoEnrollService } from '../src/timetables/auto-enroll.service.js';
 import { SessionsController } from '../src/sessions/sessions.controller.js';
 import { SessionsService } from '../src/sessions/sessions.service.js';
 import { StudentStudiesController } from '../src/sessions/student-studies.controller.js';
@@ -52,7 +53,7 @@ const staff = ['teacher', 'admin'] as const;
 const students = ['student'] as const;
 type Role = (typeof staff)[number] | (typeof students)[number];
 type Method = 'get' | 'post' | 'patch' | 'put' | 'delete';
-type Service = (typeof modules)[number][1];
+type Service = (typeof modules)[number][1] | typeof AutoEnrollService;
 type Route = {
   method: Method;
   path: string;
@@ -111,7 +112,6 @@ const routes: Route[] = [
   { method: 'get', path: '/me/timetable', service: TimetablesService, handler: 'saved', roles: students },
   { method: 'put', path: '/me/timetable', service: TimetablesService, handler: 'save', roles: students, body },
   { method: 'post', path: '/me/timetable/preview', service: TimetablesService, handler: 'preview', roles: students, upload: true },
-  { method: 'post', path: '/me/timetable/matches', service: TimetablesService, handler: 'matches', roles: students, body },
   { method: 'post', path: '/me/timetable/verify-owner', service: TimetablesService, handler: 'verifyOwner', roles: students, body },
   { method: 'post', path: '/me/timetable/enroll', service: TimetablesService, handler: 'enroll', roles: students, body },
   { method: 'post', path: `/courses/${course}/timetable/preview`, service: TimetablesService, handler: 'preview', args: [course], upload: true },
@@ -133,6 +133,8 @@ describe('Course, timetable, and profile HTTP routes', () => {
       service[route.handler] = vi.fn(async () => result);
       handlers.set(route.service, service);
     }
+
+    handlers.set(AutoEnrollService, { pullStudents: vi.fn(async () => 0) });
 
     const testModule = await Test.createTestingModule({
       controllers: [...new Set(modules.map(([controller]) => controller)), MeController],
@@ -181,6 +183,23 @@ describe('Course, timetable, and profile HTTP routes', () => {
         expect(handlers.get(route.service)?.[route.handler]).not.toHaveBeenCalled();
       });
     }
+  });
+
+  it.each([
+    ['post', `/courses/${course}/schedules`],
+    ['patch', `/schedules/${schedule}`],
+  ] as const)('%s %s ดึงนักศึกษาที่ตารางตรงกับคาบนั้นเข้าวิชา', async (method, path) => {
+    handlers.get(SchedulesService)?.[method === 'post' ? 'create' : 'update'].mockResolvedValueOnce({ id: schedule, courseId: course });
+    await request(app.getHttpServer())[method](path).set('x-role', 'teacher').send(body)
+      .expect(method === 'post' ? 201 : 200, { data: { id: schedule, courseId: course } });
+    expect(handlers.get(AutoEnrollService)?.pullStudents).toHaveBeenCalledExactlyOnceWith([course]);
+  });
+
+  it('แก้รหัสหรือกลุ่มของวิชาแล้ว ดึงนักศึกษาที่ตารางตรงกันเข้าวิชา', async () => {
+    handlers.get(CoursesService)?.update.mockResolvedValueOnce({ id: course, section: '511' });
+    await request(app.getHttpServer()).patch(`/courses/${course}`).set('x-role', 'teacher').send({ section: '511' })
+      .expect(200, { data: { id: course, section: '511' } });
+    expect(handlers.get(AutoEnrollService)?.pullStudents).toHaveBeenCalledExactlyOnceWith([course]);
   });
 
   it.each(['student', 'teacher', 'admin'])('GET /me returns the active %s profile', async (role) => {

@@ -6,7 +6,6 @@ import { RoomsModule } from '../rooms/rooms.module.js';
 import { LeaveOcrClient } from '../leave/leave-ocr.client.js';
 import { TimetablesController } from './timetables.controller.js';
 import { TimetablesService } from './timetables.service.js';
-import { TimetablesRepo } from './timetables.repo.js';
 import { TimetablePreviewLimitGuard } from './timetable-limit.guard.js';
 
 @Module({
@@ -14,7 +13,6 @@ import { TimetablePreviewLimitGuard } from './timetable-limit.guard.js';
   controllers: [TimetablesController],
   providers: [
     TimetablesService,
-    TimetablesRepo,
     LeaveOcrClient,
     TimetablePreviewLimitGuard,
     { provide: CLOCK, useValue: () => new Date() },

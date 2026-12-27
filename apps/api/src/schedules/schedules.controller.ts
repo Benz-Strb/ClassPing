@@ -1,13 +1,17 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { CurrentUser, Roles } from '../auth/auth.decorators.js';
 import type { AppUser } from '../users/users.service.js';
+import { AutoEnrollService } from '../timetables/auto-enroll.service.js';
 import type { Override, Schedule } from './schedules.repo.js';
 import { SchedulesService } from './schedules.service.js';
 
 @Controller()
 @Roles('teacher', 'admin')
 export class SchedulesController {
-  constructor(private readonly schedules: SchedulesService) {}
+  constructor(
+    private readonly schedules: SchedulesService,
+    private readonly autoEnroll: AutoEnrollService,
+  ) {}
 
   @Get('courses/:id/schedules')
   list(@CurrentUser() user: AppUser, @Param('id') courseId: string): Promise<Schedule[]> {
@@ -15,21 +19,25 @@ export class SchedulesController {
   }
 
   @Post('courses/:id/schedules')
-  create(
+  async create(
     @CurrentUser() user: AppUser,
     @Param('id') courseId: string,
     @Body() body: unknown,
   ): Promise<Schedule> {
-    return this.schedules.create(user, courseId, body);
+    const schedule = await this.schedules.create(user, courseId, body);
+    await this.autoEnroll.pullStudents([schedule.courseId]);
+    return schedule;
   }
 
   @Patch('schedules/:id')
-  update(
+  async update(
     @CurrentUser() user: AppUser,
     @Param('id') id: string,
     @Body() body: unknown,
   ): Promise<Schedule> {
-    return this.schedules.update(user, id, body);
+    const schedule = await this.schedules.update(user, id, body);
+    await this.autoEnroll.pullStudents([schedule.courseId]);
+    return schedule;
   }
 
   @Delete('schedules/:id')

@@ -5,7 +5,9 @@ import {
   extractTimetable,
   type TimetableRow,
 } from './timetable-draft.js';
-import { matchTimetableRow, TimetablesService } from './timetables.service.js';
+import { AutoEnrollService } from './auto-enroll.service.js';
+import { matchTimetableRow } from './timetable-match.js';
+import { TimetablesService } from './timetables.service.js';
 import { signTimetableIdentity } from './timetable-identity.js';
 import type { AppConfig } from '../config/config.js';
 import type { MatchCourse, TimetablesRepo } from './timetables.repo.js';
@@ -175,6 +177,16 @@ describe('student timetable matching', () => {
   it('does not choose between duplicate code and section pairs', () => {
     expect(matchTimetableRow(row, [course, { ...course, id: 'other' }]).status).toBe('ambiguous');
   });
+  it('ใช้ชื่ออาจารย์เลือกเมื่อมีวิชาซ้ำกัน ไม่สนคำนำหน้า', () => {
+    const other = { ...course, id: 'other', teacherName: 'สมหญิง ดีใจ' };
+    expect(matchTimetableRow(row, [other, course]).course?.id).toBe(course.id);
+    for (const teacherName of ['ผศ.ดร.สมหญิง  ดีใจ', 'นางสาวสมหญิง ดีใจ', 'อาจารย์ ดร. สมหญิง ดีใจ', 'อ.คนอื่น มาด้วย / อ.สมหญิง ดีใจ'])
+      expect(matchTimetableRow({ ...row, teacherName }, [other, course]).course?.id, teacherName).toBe('other');
+  });
+  it.each(['', 'อ.คนอื่น มาสอน', 'สมหญิง'])('ชื่ออาจารย์ไม่ช่วยให้ชัด (%j) ไม่เดาให้', teacherName => {
+    const other = { ...course, id: 'other', teacherName: 'สมหญิง ดีใจ' };
+    expect(matchTimetableRow({ ...row, teacherName }, [other, course]).status).toBe('ambiguous');
+  });
 });
 
 describe('timetable import and enrollment', () => {
@@ -182,22 +194,28 @@ describe('timetable import and enrollment', () => {
   const courses = { getOwned: vi.fn(), listFor: vi.fn(), create: vi.fn() };
   const schedules = { sync: vi.fn(), list: vi.fn(), create: vi.fn() };
   const rooms = { list: vi.fn() };
-  const repo = { clearSchedules: vi.fn(), teachingRows: vi.fn(), candidates: vi.fn(), saved: vi.fn(), reset: vi.fn(), save: vi.fn() };
-  const roster = { listCodes: vi.fn(), addCodes: vi.fn() };
+  const repo = { clearSchedules: vi.fn(), teachingRows: vi.fn(), candidates: vi.fn(), saved: vi.fn(), reset: vi.fn(), save: vi.fn(), courseCodes: vi.fn(), savedWith: vi.fn() };
+  const roster = { listCodes: vi.fn(), addCodes: vi.fn(), courseIdsOf: vi.fn(), removedCourseIds: vi.fn(), removedCodes: vi.fn() };
+  const config = { supabaseServiceRoleKey: 'test-secret' } as AppConfig;
   const service = new TimetablesService(
     ocr as unknown as LeaveOcrClient,
     courses as unknown as CoursesService,
     schedules as unknown as SchedulesService,
     rooms as unknown as RoomsRepo,
     repo as unknown as TimetablesRepo,
-    roster as unknown as RosterRepo,
-    { supabaseServiceRoleKey: 'test-secret' } as AppConfig,
+    new AutoEnrollService(repo as unknown as TimetablesRepo, roster as unknown as RosterRepo, config),
+    config,
   );
   beforeEach(() => {
     vi.resetAllMocks();
     repo.candidates.mockResolvedValue([course]);
     roster.listCodes.mockResolvedValue([]);
     roster.addCodes.mockResolvedValue(undefined);
+    roster.courseIdsOf.mockResolvedValue([]);
+    roster.removedCourseIds.mockResolvedValue([]);
+    roster.removedCodes.mockResolvedValue([]);
+    repo.courseCodes.mockResolvedValue([course.code]);
+    repo.savedWith.mockResolvedValue([]);
     courses.getOwned.mockResolvedValue({
       id: course.id,
       code: course.code,
@@ -283,13 +301,14 @@ describe('timetable import and enrollment', () => {
 
   it('saves reviewed rows against the authenticated user even without a course match', async () => {
     repo.save.mockImplementation(async (_id, value) => value);
-    const saved = await service.save(student, { ownershipProof,
+    repo.candidates.mockResolvedValue([]);
+    const { results, ...saved } = await service.save(student, { ownershipProof,
       rows: [row], userId: 'another-user', expiresAt: '2099-01-01',
     });
     expect(repo.save).toHaveBeenCalledWith(student.id, saved);
     expect(saved.rows).toEqual([row]);
     expect(saved.expiresAt).toBe(timetableExpiry(new Date(saved.savedAt)));
-    expect(repo.candidates).not.toHaveBeenCalled();
+    expect(results.map(r => r.status)).toEqual(['unmatched']);
     expect(roster.addCodes).not.toHaveBeenCalled();
   });
   it('does not return an expired saved timetable', async () => {
@@ -319,6 +338,7 @@ describe('timetable import and enrollment', () => {
     expect(repo.save).toHaveBeenCalledWith(student.id, expect.objectContaining({ rows: draft.rows, expiresAt: timetableExpiry(new Date(draft.savedTimetable!.savedAt)) }));
     expect(draft.savedTimetable?.rows).toEqual(draft.rows);
     expect(draft.saveError).toBeNull();
+    roster.addCodes.mockClear();
     repo.save.mockRejectedValue(new Error('database unavailable'));
     const failed = await service.preview(student, { buffer, size: buffer.length, mimetype: 'application/pdf' });
     expect(failed.rows).toEqual(draft.rows);
@@ -383,14 +403,11 @@ describe('timetable import and enrollment', () => {
   it('needs day and time besides code and section, but ignores teacher name and room', async () => {
     const keys = { courseCode: 'CE360', section: '1' };
     const slot = { weekday: 1, startTime: '09:00', endTime: '12:00' };
-    const matches = await service.matches(student, { rows: [
+    const result = await service.enroll(student, { ownershipProof, rows: [
       { ...keys, ...slot, courseName: '', teacherName: 'คนอื่น', roomName: '' },
       { ...keys, weekday: null, startTime: '', endTime: '' },
     ] });
-    expect(matches.map(m => m.status)).toEqual(['matched', 'unmatched']);
-    expect(matches[1].course).toBeNull();
-    const result = await service.enroll(student, { ownershipProof, rows: [{ ...keys, ...slot }] });
-    expect(result.results[0].status).toBe('enrolled');
+    expect(result.results.map(r => r.status)).toEqual(['enrolled', 'unmatched']);
     await expect(service.enroll(student, { ownershipProof, rows: [keys] })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     const wrongTime = await service.enroll(student, { ownershipProof, rows: [{ ...keys, ...slot, weekday: 3 }] });
     expect(wrongTime.results[0].status).toBe('unmatched');
@@ -404,22 +421,121 @@ describe('timetable import and enrollment', () => {
   it('handles duplicate rows and previously enrolled students without duplicate inserts', async () => {
     await service.enroll(student, { ownershipProof, rows: [row, row] });
     expect(roster.addCodes).toHaveBeenCalledTimes(1);
-    roster.listCodes.mockResolvedValue([student.studentId]);
+    roster.courseIdsOf.mockResolvedValue([course.id]);
     roster.addCodes.mockClear();
     expect(
       (await service.enroll(student, { ownershipProof, rows: [row] })).results[0].status,
     ).toBe('existing');
     expect(roster.addCodes).not.toHaveBeenCalled();
   });
-  it('revalidates against changed sections at confirmation', async () => {
-    expect((await service.matches(student, { rows: [row] }))[0].status).toBe(
-      'matched',
-    );
+  it('does not enroll when the section has changed since the upload', async () => {
     repo.candidates.mockResolvedValue([{ ...course, section: '002' }]);
     expect(
       (await service.enroll(student, { ownershipProof, rows: [row] })).results[0].status,
     ).toBe('unmatched');
     expect(roster.addCodes).not.toHaveBeenCalled();
+  });
+  const upload = async () => {
+    ocr.readTimetableDocument.mockResolvedValue({ lines: [
+      { text: 'เลขทะเบียน : 65000001 นายสมชาย ใจดี' },
+      { text: '<table><tr><th>รหัสวิชา</th><th>ชื่อวิชา</th><th>กลุ่มเรียน</th><th>ห้องเรียน/วันเวลาเรียน</th><th>อาจารย์ผู้สอน</th></tr><tr><td>CE360</td><td>Software</td><td>001</td><td>จ. 09:00-12:00 ห้อง 101</td><td></td></tr></table>' },
+    ] });
+    const buffer = Buffer.from('%PDF-test');
+    return service.preview(student, { buffer, size: buffer.length, mimetype: 'application/pdf' });
+  };
+  it('อัปโหลดแล้วเข้าวิชาที่ตรงกันให้เลย', async () => {
+    repo.save.mockImplementation(async (_id, value) => value);
+    const draft = await upload();
+    expect(roster.addCodes).toHaveBeenCalledExactlyOnceWith(course.id, [student.studentId]);
+    expect(draft.results).toEqual([{ index: 0, courseId: course.id, status: 'enrolled', message: 'เข้าร่วมรายวิชาแล้ว' }]);
+  });
+  it('เข้าวิชาไม่สำเร็จ ตารางที่อ่านได้ต้องยังบันทึกอยู่', async () => {
+    repo.save.mockImplementation(async (_id, value) => value);
+    repo.candidates.mockRejectedValue(new Error('database unavailable'));
+    const draft = await upload();
+    expect(draft.savedTimetable?.rows).toEqual(draft.rows);
+    expect(draft.saveError).toBeNull();
+    expect(draft.results).toEqual([]);
+  });
+  it('แก้ตารางแล้วบันทึก เข้าวิชาที่เพิ่งตรงกันให้ด้วย', async () => {
+    repo.save.mockImplementation(async (_id, value) => value);
+    const saved = await service.save(student, { ownershipProof, rows: [row] });
+    expect(roster.addCodes).toHaveBeenCalledExactlyOnceWith(course.id, [student.studentId]);
+    expect(saved.results.map(r => r.status)).toEqual(['enrolled']);
+  });
+  it('วิชาที่เรียนสองวันต่อสัปดาห์ บอกว่าเข้าร่วมแล้วเหมือนกันทั้งสองคาบ', async () => {
+    const { results } = await service.enroll(student, { ownershipProof, rows: [row, { ...row, roomName: 'อีกห้อง' }] });
+    expect(results.map(r => r.message)).toEqual(['เข้าร่วมรายวิชาแล้ว', 'เข้าร่วมรายวิชาแล้ว']);
+    expect(roster.addCodes).toHaveBeenCalledOnce();
+  });
+  it('อาจารย์เอาออกแล้ว นักศึกษาเข้าเองไม่ได้', async () => {
+    roster.removedCourseIds.mockResolvedValue([course.id]);
+    const { results } = await service.enroll(student, { ownershipProof, rows: [row] });
+    expect(results).toEqual([{ index: 0, status: 'removed', message: 'อาจารย์เอาชื่อออกจากวิชานี้แล้ว ติดต่ออาจารย์ให้เพิ่มชื่อ' }]);
+    expect(roster.addCodes).not.toHaveBeenCalled();
+    // อาจารย์เพิ่มกลับแล้ว ประวัติที่เคยเอาออกไม่มีผล
+    roster.courseIdsOf.mockResolvedValue([course.id]);
+    expect((await service.enroll(student, { ownershipProof, rows: [row] })).results[0].status).toBe('existing');
+  });
+  describe('อาจารย์บันทึกตารางทีหลังนักศึกษา', () => {
+    const saved = (patch = {}) => ({ userId: student.id, studentCode: student.studentId!, rows: [row], ownershipProof, ...patch });
+    beforeEach(() => {
+      courses.listFor.mockResolvedValue([course]);
+    });
+    it('ดึงนักศึกษาที่ตารางตรงกันเข้ามา และบอกจำนวน', async () => {
+      repo.savedWith.mockResolvedValue([saved()]);
+      const result = await service.importTeaching(teacher, { rows: [row] });
+      expect(repo.savedWith).toHaveBeenCalledExactlyOnceWith(['CE360']);
+      expect(roster.addCodes).toHaveBeenCalledExactlyOnceWith(course.id, [student.studentId]);
+      expect(result.joined).toBe(1);
+    });
+    it('อัปโหลดเข้าวิชาเดียวก็ดึงเหมือนกัน', async () => {
+      repo.savedWith.mockResolvedValue([saved()]);
+      expect((await service.importCourse(teacher, course.id, { rows: [row] })).joined).toBe(1);
+    });
+    it('หลายวิชาถามฐานข้อมูลครั้งเดียว', async () => {
+      const other = { ...course, id: 'other', section: '002' };
+      courses.listFor.mockResolvedValue([course, other]);
+      courses.getOwned.mockImplementation(async (_, id) => id === other.id ? other : course);
+      schedules.list.mockImplementation(async () => []);
+      await service.importTeaching(teacher, { rows: [row, { ...row, section: '002', weekday: 2 }] });
+      expect(repo.savedWith).toHaveBeenCalledTimes(1);
+    });
+    it.each([
+      ['เวลาไม่ตรง', { rows: [{ ...row, startTime: '13:00', endTime: '16:00' }] }],
+      ['ใบยืนยันเจ้าของปลอม', { ownershipProof: 'forged' }],
+      ['ใบยืนยันเป็นของคนอื่น', { userId: 'student-2' }],
+      ['เพิ่มวิชาเองทีหลัง ไม่อยู่ในเอกสาร', { ownershipProof: signTimetableIdentity(student.id, identity, null, 'test-secret', [{ code: 'CE999', section: '001' }]) }],
+    ])('ไม่ดึงเมื่อ%s', async (_, patch) => {
+      repo.savedWith.mockResolvedValue([saved(patch)]);
+      expect((await service.importTeaching(teacher, { rows: [row] })).joined).toBe(0);
+      expect(roster.addCodes).not.toHaveBeenCalled();
+    });
+    it('ไม่ดึงคนที่อาจารย์เอาออกแล้ว และไม่นับคนที่อยู่แล้ว', async () => {
+      repo.savedWith.mockResolvedValue([saved()]);
+      roster.removedCodes.mockResolvedValue([student.studentId]);
+      expect((await service.importTeaching(teacher, { rows: [row] })).joined).toBe(0);
+      roster.removedCodes.mockResolvedValue([]);
+      roster.listCodes.mockResolvedValue([student.studentId]);
+      expect((await service.importTeaching(teacher, { rows: [row] })).joined).toBe(0);
+      expect(roster.addCodes).not.toHaveBeenCalled();
+    });
+    it('มีอาจารย์อีกคนสร้างวิชาเดียวกัน เข้าเฉพาะวิชาของอาจารย์ในตาราง', async () => {
+      repo.candidates.mockResolvedValue([{ ...course, id: 'someone-else', teacherName: 'สมหญิง ดีใจ' }, course]);
+      repo.savedWith.mockResolvedValue([saved()]);
+      expect((await service.importTeaching(teacher, { rows: [row] })).joined).toBe(1);
+      expect(roster.addCodes).toHaveBeenCalledExactlyOnceWith(course.id, [student.studentId]);
+    });
+    it('ดึงไม่สำเร็จ ตารางของอาจารย์ต้องยังบันทึกได้', async () => {
+      repo.savedWith.mockRejectedValue(new Error('database unavailable'));
+      const result = await service.importTeaching(teacher, { rows: [row] });
+      expect(result.results[0].status).toBe('imported');
+      expect(result.joined).toBe(0);
+    });
+    it('บันทึกไม่ได้สักคาบ ไม่ต้องค้นหานักศึกษา', async () => {
+      await service.importTeaching(teacher, { rows: [{ ...row, roomName: 'ไม่มีห้องนี้' }] });
+      expect(repo.savedWith).not.toHaveBeenCalled();
+    });
   });
   it('checks ownership before reading teacher uploads', async () => {
     courses.getOwned.mockRejectedValue(new Error('not owned'));
