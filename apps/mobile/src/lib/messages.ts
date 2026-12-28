@@ -250,6 +250,7 @@ export const MESSAGES: Messages = {
   "ส่งคำขอลาแล้ว": ["Leave request sent", "请假申请已提交"],
   "เปิดหน้า Google ไม่ได้": ["Couldn't open the Google page", "无法打开 Google 页面"],
   "เข้าสู่ระบบไม่สำเร็จ": ["Couldn't sign in", "登录失败"],
+  "เปิดแอปด้วยเลข IP เข้าสู่ระบบไม่ได้ ใช้ลิงก์แชร์หรือชื่อเครื่องแทน": ["You can't sign in when the app is opened by IP address. Use the share link or computer name.", "用 IP 地址打开应用无法登录，请改用分享链接或电脑名称。"],
   "กำลังเข้าสู่ระบบ…": ["Signing in…", "正在登录…"],
   "สำหรับบัญชี": ["For accounts ending in", "仅限账号"],
   "โหลดตารางเรียนที่บันทึกไม่สำเร็จ": ["Couldn't load your saved schedule", "无法加载已保存的课表"],
