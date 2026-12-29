@@ -1017,6 +1017,44 @@ test.describe('เข้าและออกจากระบบ', () => {
   });
 });
 
+for (const [lang, names] of [
+  ['en', { courses: 'Courses', leave: 'Leave', account: 'Account', ask: 'Request leave', course: 'Course', section: 'Section 001', manage: 'Manage schedule', back: 'Back' }],
+  ['zh', { courses: '课程', leave: '请假', account: '账号', ask: '提交请假申请', course: '课程', section: '001 班', manage: '管理课表', back: '返回' }],
+] as const) {
+  test(`ใช้ภาษา ${lang} แล้วไม่มีคำไทยของระบบค้างอยู่`, async ({ page }) => {
+    await start(page, { lang, api: replies({ 'GET /leave-requests/mine': [leaveRequest('l1', 'pending', sessions[0])] }) });
+    // ชื่อคน ชื่อวิชา ชื่อสอบ และปุ่มเลือกภาษาไทยเป็นไทยได้
+    const data = ['นักศึกษา ตัวอย่าง', 'อ. ทดสอบ', 'ภาษาอังกฤษ', 'กลางภาค', 'มีไข้สูง', 'ไทย', ...courses.map(course => course.name)];
+    const leftover = async () => {
+      const shown = await page.locator('body').innerText();
+      return data.reduce((rest, name) => rest.replaceAll(name, ''), shown).split('\n').filter(line => /[\u0e01-\u0e7f]{2}/.test(line));
+    };
+    const clean = () => expect.poll(leftover).toEqual([]);
+    await expect(tab(page, names.courses)).toBeVisible();
+    await clean();
+    await tab(page, names.courses).click();
+    await button(page, /CE360/).click();
+    await expect(text(page, new RegExp(names.section))).toBeVisible();
+    await clean();
+    await button(page, names.back).click();
+    await tab(page, names.leave).click();
+    await clean();
+    await button(page, names.ask).click();
+    await page.getByRole('combobox', { name: names.course }).click();
+    const course = page.getByText(`CE360 · ${courses[0].name}`);
+    await expect(course).toBeVisible();
+    await clean();
+    await course.click();
+    await clean();
+    await button(page, names.back).click();
+    await tab(page, names.account).click();
+    await clean();
+    await button(page, names.manage).click();
+    await expect(text(page, /GE101/)).toBeVisible();
+    await clean();
+  });
+}
+
 test('เปลี่ยนภาษาแล้วเปิดใหม่ยังเป็นภาษาเดิม', async ({ page }) => {
   await start(page, { lang: 'en' });
   await expect(tab(page, 'Schedule')).toBeVisible();

@@ -144,8 +144,8 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
 
   const courses = useMemo(() => Array.from(new Map(availableSessions.map(session => [session.courseId, {
     value: session.courseId,
-    label: `${session.courseCode} · ${session.courseName}${session.section ? ` · กลุ่ม ${session.section}` : ''}`,
-  }])).values()), [availableSessions]);
+    label: [session.courseCode, session.courseName, session.section && t(`กลุ่ม ${session.section}`)].filter(Boolean).join(' · '),
+  }])).values()), [availableSessions, t]);
   const courseSessions = availableSessions.filter(session =>
     session.courseId === courseId && !sessionIds.includes(session.id),
   );
