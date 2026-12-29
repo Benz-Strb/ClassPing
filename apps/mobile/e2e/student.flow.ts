@@ -1253,19 +1253,16 @@ test.describe('อัปโหลดตารางเรียน', () => {
 });
 
 test.describe('กางและพับในหน้า', () => {
-  // ตำแหน่งของชิ้นที่อยู่ข้างล่างทุกเฟรม ระหว่างที่กด
+  // ตำแหน่งของชิ้นที่อยู่ข้างล่างทุกเฟรมหลังกด เดินเวลาเองทีละเฟรม เครื่องช้าหรือเร็วได้ผลเท่ากัน
   async function follow(page: Page, below: Locator, act: () => Promise<unknown>) {
-    const element = await below.elementHandle();
-    await page.evaluate((item) => {
-      const seen: number[] = [];
-      (window as unknown as { seen: number[] }).seen = seen;
-      const until = performance.now() + 900;
-      const look = () => { seen.push(item!.getBoundingClientRect().top); if (performance.now() < until) requestAnimationFrame(look); else seen.push(NaN); };
-      look();
-    }, element);
+    const element = (await below.elementHandle())!;
+    const top = () => element.evaluate((item) => item.getBoundingClientRect().top);
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000);
+    const seen = [await top()];
     await act();
-    await page.waitForFunction(() => Number.isNaN((window as unknown as { seen: number[] }).seen.at(-1)));
-    return page.evaluate(() => (window as unknown as { seen: number[] }).seen.slice(0, -1));
+    for (let frame = 0; frame < 56; frame += 1) { await page.clock.runFor(16); seen.push(await top()); }
+    await page.clock.resume();
+    return seen;
   }
   const between = (seen: number[]) => new Set(seen.map(Math.round).filter((y) => Math.abs(y - seen[0]) > 2 && Math.abs(y - seen.at(-1)!) > 2)).size;
   const openHistory = async (page: Page) => {
