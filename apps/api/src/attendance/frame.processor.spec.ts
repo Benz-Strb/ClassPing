@@ -103,6 +103,7 @@ function setup(
   const uploads: string[] = [];
   const removed: string[] = [];
   const unknowns: string[] = [];
+  let failUnknown = false;
   let faces: DetectedFace[] = [];
   let failWrite = false;
   let failFind = false;
@@ -169,7 +170,10 @@ function setup(
       });
       return true;
     },
-    insertUnknown: async (_s, path) => void unknowns.push(path),
+    insertUnknown: async (_s, path) => {
+      if (failUnknown) throw new Error('db down');
+      unknowns.push(path);
+    },
     unknownBefore: async () => [],
     deleteUnknown: async () => undefined,
     uploadCapture: async (path) => {
@@ -277,6 +281,7 @@ function setup(
     show: (list: DetectedFace[]) => (faces = list),
     breakWrites: () => (failWrite = true),
     breakUploads: (value: boolean) => (failUpload = value),
+    breakUnknowns: (value: boolean) => (failUnknown = value),
     breakFind: () => (failFind = true),
     finds,
     teacherEdits: (userId: string) => {
@@ -635,6 +640,18 @@ describe('FrameProcessor', () => {
     expect(t.rows.get('b')).toMatchObject({ status: 'present', imagePath: null });
     expect(t.unknowns).toEqual([]);
     t.breakUploads(false);
+    await t.processor.process(job(6));
+    expect(t.unknowns).toHaveLength(1);
+  });
+
+  it('จดคนที่ไม่รู้จักไม่สำเร็จ ลบรูปที่เพิ่งเก็บทิ้ง แล้วเก็บใหม่ภาพถัดไป', async () => {
+    const t = setup();
+    t.breakUnknowns(true);
+    t.show([face(stranger)]);
+    await t.processor.process(job(5)).catch(() => undefined);
+    expect(t.uploads).toHaveLength(1);
+    expect(t.removed).toEqual(t.uploads);
+    t.breakUnknowns(false);
     await t.processor.process(job(6));
     expect(t.unknowns).toHaveLength(1);
   });

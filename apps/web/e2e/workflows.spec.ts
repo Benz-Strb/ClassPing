@@ -345,7 +345,21 @@ test('export preview closed twice stays on the page and shows download errors on
   // กดได้จริง แปลว่าไม่ได้อยู่ใต้กล่อง
   const toast = dialog.getByRole('alert');
   await page.waitForTimeout(300);
-  expect(steps(await heights(page, toast, () => toast.getByRole('button', { name: 'ปิดการแจ้งเตือน' }).click()))).toBeGreaterThan(2);
+  // หยุดดูระหว่างพับ (ช่วงต้นพับเร็วที่สุด) ไม่นับเฟรม เพราะเครื่องช้าได้เฟรมน้อย
+  const folding = toast.evaluate((element) => new Promise<number>((resolve) => {
+    const full = element.getBoundingClientRect().height;
+    new MutationObserver(() => {
+      const [leaving] = element.getAnimations();
+      if (!leaving) return resolve(-1);
+      leaving.pause();
+      leaving.currentTime = 25;
+      resolve(element.getBoundingClientRect().height / full);
+    }).observe(element, { attributeFilter: ['data-leaving'] });
+  }));
+  await toast.getByRole('button', { name: 'ปิดการแจ้งเตือน' }).click();
+  const height = await folding;
+  expect(height).toBeGreaterThan(0.05);
+  expect(height).toBeLessThan(0.9);
   await expect(dialog.getByRole('alert')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'ปิดตัวอย่าง' }).evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
   await expect(dialog).toHaveCount(0);

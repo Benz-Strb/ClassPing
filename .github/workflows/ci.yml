@@ -1,0 +1,145 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+# push ซ้ำ ยกเลิกรอบเก่าที่ยังไม่เสร็จ
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      redis:
+        image: redis:7.4-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+        working-directory: .
+      - run: npx tsc --noEmit
+      - run: npm run lint
+      - name: Unit tests
+        run: npm run test:cov
+      - name: API tests
+        run: npm run test:e2e
+        env: { TEST_REDIS_PORT: 6379 }
+      - run: npm run build
+      # เทสต์ไม่ได้เปิดแอปผ่าน main.ts ต้องลองเปิดจริงว่าประกอบกันได้ ค่าทั้งหมดเป็นค่าปลอม
+      - name: Start the built API
+        env:
+          PORT: 3001
+          SUPABASE_URL: http://127.0.0.1:9
+          SUPABASE_SERVICE_ROLE_KEY: test-key
+          FACE_SERVICE_TOKEN: test-token-only-for-ci-0123456789abcdef
+        run: |
+          node dist/main > api.log 2>&1 &
+          if ! curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:3001/health; then
+            cat api.log
+            exit 1
+          fi
+
+  web:
+    name: Web
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+        working-directory: .
+      # สร้างชนิดข้อมูลของแต่ละหน้าก่อน ไม่งั้น tsc หา PageProps ไม่เจอ
+      - run: npx next typegen
+      - run: npx tsc --noEmit
+      - run: npm run lint
+      - run: npm test
+      - run: npx playwright install --with-deps --only-shell chromium
+      - name: Browser tests
+        run: npm run test:e2e -- --forbid-only --retries=1 --trace=retain-on-failure --reporter=github,list
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with: { name: web-test-results, path: apps/web/test-results, retention-days: 7, if-no-files-found: ignore }
+
+  mobile:
+    name: Mobile
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+        working-directory: .
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx playwright install --with-deps --only-shell chromium
+      - name: Browser tests
+        run: npm run test:e2e -- --forbid-only --retries=1 --trace=retain-on-failure --reporter=github,list
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with: { name: mobile-test-results, path: apps/mobile/e2e/test-results, retention-days: 7, if-no-files-found: ignore }
+
+  python:
+    name: Python (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [camera, face]
+    defaults:
+      run:
+        working-directory: services/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: services/${{ matrix.service }}/uv.lock
+      - run: uv sync --locked
+      - run: uv run --no-sync ruff check
+      - run: uv run --no-sync pytest -q
+      # OCR ใช้แพ็กเกจชุดเดียวกับบริการใบหน้า
+      - name: OCR
+        if: matrix.service == 'face'
+        working-directory: services/ocr
+        run: ../face/.venv/bin/python -m unittest test_worker
+
+  database:
+    name: Database
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      # ฐานข้อมูลเปล่าบนเครื่องของ GitHub รัน migration ทุกไฟล์ตั้งแต่ต้น ไม่แตะของจริง
+      - run: npx supabase db start
+      - run: npm run test:db

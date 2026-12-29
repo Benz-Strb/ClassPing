@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { test } from 'vitest';
-import { backTo, nextOrigins } from './back.ts';
+import { test, vi } from 'vitest';
+import { backTo, nextOrigins, recordPage } from './back.ts';
 
 const visit = (...pages: string[]) => pages.reduce(nextOrigins, { course: null, live: null } as ReturnType<typeof nextOrigins>);
 const courses = { href: '/courses', label: 'รายวิชา' };
@@ -23,4 +23,16 @@ test('เปิดลิงก์ตรงๆ หรือค้างมาจ�
   assert.deepEqual(backTo(visit('/courses/c1/checkin').course, 'teacher', courses), courses);
   assert.deepEqual(backTo('/admin/users', 'teacher', courses), courses);
   assert.deepEqual(backTo('/', 'admin', { href: '/admin/courses', label: 'รายวิชา' }), { href: '/admin/courses', label: 'รายวิชา' });
+});
+test('จำหน้าที่ผ่านมาไว้ในแท็บ เบราว์เซอร์ที่ไม่ให้เก็บก็ยังใช้เว็บต่อได้', () => {
+  const saved = new Map<string, string>([['classping:origins', 'ข้อมูลเสีย']]);
+  vi.stubGlobal('window', { dispatchEvent: vi.fn() });
+  vi.stubGlobal('sessionStorage', { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value) });
+  recordPage('/leave/review');
+  recordPage('/courses/c1/checkin');
+  assert.deepEqual(JSON.parse(saved.get('classping:origins')!), { course: '/leave/review', live: '/courses/c1/checkin' });
+  const blocked = () => { throw new Error('SecurityError'); };
+  vi.stubGlobal('sessionStorage', { getItem: blocked, setItem: blocked });
+  assert.doesNotThrow(() => recordPage('/'));
+  vi.unstubAllGlobals();
 });

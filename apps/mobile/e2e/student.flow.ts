@@ -214,11 +214,11 @@ test.describe('รายวิชาจากตารางที่อัป�
     await page.clock.fastForward('01:00');
     api['GET /me/studies'] = joinedStudies;
     await page.evaluate(() => {
-      const places: number[] = [];
-      (window as unknown as { places: number[] }).places = places;
+      const places: [number, number][] = [];
+      (window as unknown as { places: [number, number][] }).places = places;
       const look = () => {
         const back = document.querySelector<HTMLElement>('[aria-label=ย้อนกลับ]');
-        if (back) places.push(back.getBoundingClientRect().x);
+        if (back) places.push([back.getBoundingClientRect().x, performance.now()]);
         if (places.length < 60) requestAnimationFrame(look);
       };
       look();
@@ -226,10 +226,11 @@ test.describe('รายวิชาจากตารางที่อัป�
     await button(page, /GE101/).click();
     await expect(text(page, 'ประวัติเข้าเรียน')).toBeVisible();
     await page.waitForFunction(() => (window as unknown as { places: number[] }).places.length >= 60);
-    const places = await page.evaluate(() => (window as unknown as { places: number[] }).places);
-    const jumps = places.slice(1).map((x, index) => places[index] - x);
-    expect(Math.max(...jumps), `${places.map(Math.round)}`).toBeLessThan(120);
-    expect(places[places.length - 1]).toBeLessThan(20);
+    const places = await page.evaluate(() => (window as unknown as { places: [number, number][] }).places);
+    // คิดต่อเฟรม 16 ms เครื่องช้าข้ามเฟรมไปแล้วขยับทีละไกลๆ ไม่ใช่การกระโดด
+    const jumps = places.slice(1).map(([x, at], index) => (places[index][0] - x) / Math.max(1, (at - places[index][1]) / 16));
+    expect(Math.max(...jumps), places.map((place) => place.map(Math.round).join('@')).join(' ')).toBeLessThan(120);
+    expect(places[places.length - 1][0]).toBeLessThan(20);
   });
 
   test('เข้าร่วมไม่ได้ บอกเหตุผลและอยู่หน้าเดิม', async ({ page }) => {
