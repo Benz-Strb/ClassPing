@@ -11,13 +11,14 @@ it('แลก OAuth code ฝั่ง server และกลับหน้า�
   exchange.mockResolvedValue({ error: null });
   const response = await GET(new NextRequest('http://localhost:3000/auth/callback?code=test-code'));
   expect(exchange).toHaveBeenCalledWith('test-code');
-  expect(response.headers.get('location')).toBe('http://localhost:3000/');
+  expect(response.headers.get('location')).toBe('/');
   expect(response.headers.get('cache-control')).toContain('no-store');
 });
 
 it.each(['', '?error=access_denied'])('ไม่มี code หรือ OAuth ถูกปฏิเสธกลับ login: %s', async (query) => {
   const response = await GET(new NextRequest(`http://localhost:3000/auth/callback${query}`));
-  expect(response.headers.get('location')).toContain('/login?error=');
+  // ตอนใช้งานจริง request.url เป็น localhost ของเครื่องเซิร์ฟเวอร์ ใส่ที่อยู่เต็มแล้วผู้ใช้จะถูกส่งไปผิดที่
+  expect(response.headers.get('location')).toMatch(/^\/login\?error=/);
   expect(exchange).not.toHaveBeenCalled();
 });
 
@@ -34,7 +35,7 @@ it.each([false, true])('popup กลับไปแจ้งหน้าต่�
     headers: { Cookie: `classping-oauth-popup=${attempt}` },
   });
   const response = await GET(request);
-  expect(response.headers.get('location')).toBe(`http://localhost:3000/auth/popup?attempt=${attempt}${failed ? '&error=oauth' : ''}`);
+  expect(response.headers.get('location')).toBe(`/auth/popup?attempt=${attempt}${failed ? '&error=oauth' : ''}`);
   expect(response.cookies.get('classping-oauth-popup')?.maxAge).toBe(0);
   expect(response.headers.get('cache-control')).toContain('no-store');
 });
