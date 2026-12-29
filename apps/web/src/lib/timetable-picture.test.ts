@@ -1,6 +1,6 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { buildTimetableGrid } from "../../../mobile/src/lib/timetable-grid";
-import { drawTable, fullPicture, pictureScale, tableOnly } from "./timetable-picture";
+import { drawTable, fullPicture, pictureFonts, pictureScale, tableOnly } from "./timetable-picture";
 
 const row = { courseCode: "CE360", courseName: "บล็อกเชน", section: "511", roomName: "51106", teacherName: "ผู้สอน", weekday: 1, startTime: "09:00", endTime: "10:30" };
 
@@ -25,4 +25,20 @@ test("คมสองเท่า แต่ตารางใหญ่มาก�
   expect(pictureScale(1996, 1000)).toBe(2);
   const scale = pictureScale(4400, 3000);
   expect(4400 * 3000 * scale ** 2).toBeLessThanOrEqual(16_000_001);
+});
+
+test("โหลดฟอนต์ไม่ได้ก็ยังบันทึกรูปได้ และครั้งต่อไปลองโหลดใหม่", async () => {
+  vi.stubGlobal("FileReader", class {
+    result = "data:font/ttf;base64,AA";
+    onload = () => {};
+    readAsDataURL() { this.onload(); }
+  });
+  const fetchFont = vi.fn(async () => ({ ok: false, blob: async () => new Blob() }));
+  vi.stubGlobal("fetch", fetchFont);
+  expect(await pictureFonts()).toBe("");
+  fetchFont.mockImplementation(async () => ({ ok: true, blob: async () => new Blob() }));
+  expect(await pictureFonts()).toMatch(/^<style>@font-face.*font-weight:400.*font-weight:600.*<\/style>$/);
+  await pictureFonts();
+  expect(fetchFont).toHaveBeenCalledTimes(4);
+  vi.unstubAllGlobals();
 });

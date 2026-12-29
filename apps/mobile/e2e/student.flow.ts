@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
-import { allowFiles, attach, button, courses, fail, history, json, leaveRequest, offline, raw, replies, sessions, start, tab, text, timetable } from './app';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
+import { NOW, allowFiles, attach, button, courses, fail, history, json, leaveRequest, offline, raw, replies, sessions, start, tab, text, timetable } from './app';
 
 const joined = { id: 'g1', code: 'ge 101', name: 'ภาษาอังกฤษ', section: '2' };
 const joinedStudies = { from: '2026-12-20', to: '2026-12-30', courses: [...courses, joined], sessions };
@@ -211,22 +211,20 @@ test.describe('รายวิชาจากตารางที่อัป�
     await tab(page, 'รายวิชา').click();
     await expect(button(page, /GE101/)).toBeInViewport({ ratio: 1 });
     await page.waitForTimeout(600);
-    await page.clock.fastForward('01:00');
-    api['GET /me/studies'] = joinedStudies;
-    await page.evaluate(() => {
-      const places: number[] = [];
-      (window as unknown as { places: number[] }).places = places;
-      const look = () => {
-        const back = document.querySelector<HTMLElement>('[aria-label=ย้อนกลับ]');
-        if (back) places.push(back.getBoundingClientRect().x);
-        if (places.length < 60) requestAnimationFrame(look);
-      };
-      look();
-    });
+    let arrive = () => {};
+    const waiting = new Promise<void>(resolve => { arrive = resolve; });
+    api['GET /me/studies'] = async (route: Route) => { await waiting; return json(route, joinedStudies); };
+    // เดินเวลาเองทีละเฟรม เครื่องช้าหรือเร็วได้ผลเท่ากัน
+    await page.clock.pauseAt(Date.parse(NOW) + 120_000);
     await button(page, /GE101/).click();
-    await expect(text(page, 'ประวัติเข้าเรียน')).toBeVisible();
-    await page.waitForFunction(() => (window as unknown as { places: number[] }).places.length >= 60);
-    const places = await page.evaluate(() => (window as unknown as { places: number[] }).places);
+    const back = button(page, 'ย้อนกลับ');
+    const places: number[] = [];
+    for (let frame = 0; frame < 60; frame += 1) {
+      if (frame === 5) { arrive(); await expect(text(page, 'ประวัติเข้าเรียน')).toBeVisible(); }
+      places.push((await back.boundingBox())!.x);
+      await page.clock.runFor(16);
+    }
+    expect(places[5], 'วิชาจริงมาตอนหน้ายังเลื่อนอยู่').toBeGreaterThan(40);
     const jumps = places.slice(1).map((x, index) => places[index] - x);
     expect(Math.max(...jumps), `${places.map(Math.round)}`).toBeLessThan(120);
     expect(places[places.length - 1]).toBeLessThan(20);
@@ -366,7 +364,8 @@ test.describe('ท่าทางบนมือถือ', () => {
       await page.waitForTimeout(500);
       await page.mouse.move(6, 500);
       await page.mouse.down();
-      await page.mouse.move(200, 505, { steps: 8 });
+      // เลยครึ่งจอ ไม่ต้องอาศัยความเร็วนิ้ว
+      await page.mouse.move(260, 505, { steps: 8 });
       if (!round) await page.screenshot({ path: test.info().outputPath('mid.png') });
       await page.mouse.up();
       await expect(button(page, 'ย้อนกลับ')).toHaveCount(0);
@@ -1254,19 +1253,16 @@ test.describe('อัปโหลดตารางเรียน', () => {
 });
 
 test.describe('กางและพับในหน้า', () => {
-  // ตำแหน่งของชิ้นที่อยู่ข้างล่างทุกเฟรม ระหว่างที่กด
+  // ตำแหน่งของชิ้นที่อยู่ข้างล่างทุกเฟรมหลังกด เดินเวลาเองทีละเฟรม เครื่องช้าหรือเร็วได้ผลเท่ากัน
   async function follow(page: Page, below: Locator, act: () => Promise<unknown>) {
-    const element = await below.elementHandle();
-    await page.evaluate((item) => {
-      const seen: number[] = [];
-      (window as unknown as { seen: number[] }).seen = seen;
-      const until = performance.now() + 900;
-      const look = () => { seen.push(item!.getBoundingClientRect().top); if (performance.now() < until) requestAnimationFrame(look); else seen.push(NaN); };
-      look();
-    }, element);
+    const element = (await below.elementHandle())!;
+    const top = () => element.evaluate((item) => item.getBoundingClientRect().top);
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000);
+    const seen = [await top()];
     await act();
-    await page.waitForFunction(() => Number.isNaN((window as unknown as { seen: number[] }).seen.at(-1)));
-    return page.evaluate(() => (window as unknown as { seen: number[] }).seen.slice(0, -1));
+    for (let frame = 0; frame < 56; frame += 1) { await page.clock.runFor(16); seen.push(await top()); }
+    await page.clock.resume();
+    return seen;
   }
   const between = (seen: number[]) => new Set(seen.map(Math.round).filter((y) => Math.abs(y - seen[0]) > 2 && Math.abs(y - seen.at(-1)!) > 2)).size;
   const openHistory = async (page: Page) => {

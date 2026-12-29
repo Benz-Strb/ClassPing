@@ -37,8 +37,8 @@ export function redisConnection(config: AppConfig) {
   return {
     host: config.redisHost,
     port: config.redisPort,
-    maxRetriesPerRequest: null,
-    // Redis ล่มให้ error ทันที ไม่ค้างรอจนกล้องส่งภาพถัดไป
+    // Redis ล่มหรือหลุดกลางทางให้ error ทันที ไม่ค้างรอจนกล้องส่งภาพถัดไป
+    maxRetriesPerRequest: 0,
     enableOfflineQueue: false,
   };
 }
@@ -50,6 +50,8 @@ const unavailable = () =>
 export class BullFrameQueue implements FrameQueue, OnModuleDestroy {
   private readonly logger = new Logger(BullFrameQueue.name);
   private readonly queue: Queue<FrameJob>;
+  // ก่อนต่อ Redis ได้ครั้งแรก BullMQ จะรอไปเรื่อย ๆ ไม่ error คำขอจากกล้องจะค้าง
+  private connected = false;
 
   constructor(@Inject(APP_CONFIG) config: AppConfig) {
     this.queue = new Queue<FrameJob>(FRAMES_QUEUE_NAME, {
@@ -59,9 +61,14 @@ export class BullFrameQueue implements FrameQueue, OnModuleDestroy {
     });
     // ไม่ให้ error ของ connection ทำ API ล้ม
     this.queue.on('error', (error) => this.logger.warn(`Redis: ${error.message}`));
+    this.queue.waitUntilReady().then(
+      () => (this.connected = true),
+      () => undefined,
+    );
   }
 
   async add(job: FrameJob): Promise<void> {
+    if (!this.connected) throw unavailable();
     try {
       await this.queue.add('frame', job);
     } catch (error) {
@@ -71,6 +78,7 @@ export class BullFrameQueue implements FrameQueue, OnModuleDestroy {
   }
 
   async waiting(): Promise<number> {
+    if (!this.connected) throw unavailable();
     try {
       return await this.queue.getWaitingCount();
     } catch (error) {

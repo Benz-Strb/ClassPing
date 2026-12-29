@@ -73,6 +73,12 @@ export async function start(page: Page, { api = replies(), signedIn = true, toke
     const reply = api[key];
     return typeof reply === 'function' ? reply(route) : route.fulfill({ json: { data: reply }, headers: CORS });
   });
+  // ในแอปจริงใช้นิ้วปัด ไม่มีการลากคลุมข้อความแบบเมาส์ ปล่อยไว้การลากครั้งต่อไปจะกลายเป็นลากข้อความ
+  await page.addInitScript(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync('*:not(input, textarea) { user-select: none !important; }');
+    document.adoptedStyleSheets.push(sheet);
+  });
   await page.addInitScript(([signedIn, expiresAt, lang]) => {
     if (sessionStorage.getItem('prepared')) return;
     sessionStorage.setItem('prepared', '1');

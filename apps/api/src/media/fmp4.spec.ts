@@ -65,4 +65,20 @@ describe('fmp4', () => {
   it('ไฟล์ขาดกลางกล่องได้ error', () => {
     expect(() => splitInit(init().subarray(0, 20))).toThrow();
   });
+
+  it('กล่องขนาด 64 บิตและกล่องสุดท้ายที่ไม่บอกขนาดก็อ่านได้', () => {
+    const head = Buffer.alloc(16);
+    head.writeUInt32BE(1);
+    head.write('ftyp', 4, 'latin1');
+    head.writeBigUInt64BE(20n, 8);
+    const big = Buffer.concat([head, Buffer.from('iso5')]);
+    const last = Buffer.concat([Buffer.alloc(4), Buffer.from('mdatxxxx')]);
+    const media = Buffer.concat([box('moof'), last]);
+    expect(splitInit(Buffer.concat([big, media]))).toEqual({ init: big, media });
+  });
+
+  it('ยังไม่มีท่อนวิดีโอ ได้แค่ init และไฟล์ขาดกลางทางไม่ถูกส่งต่อ', () => {
+    expect(splitInit(init())).toEqual({ init: init(), media: Buffer.alloc(0) });
+    expect(() => splitInit(fragment(1n).subarray(0, 20))).toThrow('fMP4 ไม่ครบ');
+  });
 });

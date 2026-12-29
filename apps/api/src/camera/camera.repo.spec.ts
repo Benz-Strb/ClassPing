@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { SupabaseCameraRepo } from './camera.repo.js';
+import { fakeDb as realDb } from '../../test/fixtures/fake-db.js';
 
 // ของปลอมที่จดทุก filter ที่ถูกเรียก แล้วคืนผลที่กำหนดตอน await
 function recordingDb(result: { data: unknown; error?: unknown }) {
@@ -117,5 +118,38 @@ describe('SupabaseCameraRepo.sessionRules', () => {
   it('ไม่มีคาบได้ null', async () => {
     const { db } = recordingDb({ data: null });
     await expect(new SupabaseCameraRepo(db).sessionRules('s1')).resolves.toBeNull();
+  });
+});
+
+describe('กล้องกับฐานข้อมูล', () => {
+  it('หากล้องจากโทเคนหรือ id โทเคนผิดได้ null', async () => {
+    const { db } = realDb(({ query }) => (query.token_hash === 'eq.ถูก' || query.id ? [{ id: 'cam1', room_id: 'r1', kind: 'door' }] : []));
+    const repo = new SupabaseCameraRepo(db);
+    const camera = { id: 'cam1', roomId: 'r1', kind: 'door' };
+    expect(await repo.findByTokenHash('ถูก')).toEqual(camera);
+    expect(await repo.findByTokenHash('ผิด')).toBeNull();
+    expect(await repo.findById('cam1')).toEqual(camera);
+  });
+
+  it.each([[[{ id: 'cam2' }], true], [[], false]])('ห้องมีกล้องภาพรวมไหม %o', async (rows, expected) => {
+    const { db, requests } = realDb(() => rows);
+    expect(await new SupabaseCameraRepo(db).roomHasOverview('r1')).toBe(expected);
+    expect(requests[0].query).toMatchObject({ room_id: 'eq.r1', kind: 'eq.overview' });
+  });
+
+  it('บันทึกเวลาที่เห็นล่าสุดเฉพาะกล้องตัวนั้น', async () => {
+    const { db, requests } = realDb(() => new Response(null, { status: 204 }));
+    await new SupabaseCameraRepo(db).touch('cam1', new Date('2027-01-04T02:00:00Z'));
+    expect(requests[0]).toMatchObject({ method: 'PATCH', query: { id: 'eq.cam1' }, body: { last_seen_at: '2027-01-04T02:00:00.000Z' } });
+  });
+
+  it('คาบที่กำลังเรียนไม่นับคาบที่ลบแล้ว', async () => {
+    const row = { id: 's1', starts_at: '2027-01-04T02:00:00Z', ends_at: '2027-01-04T05:00:00Z', courses: null };
+    const { db, requests } = realDb(() => [row]);
+    const at = new Date('2027-01-04T02:10:00Z');
+    expect(await new SupabaseCameraRepo(db).liveSession('r1', at, at)).toEqual({
+      id: 's1', courseCode: '', courseName: '', startsAt: new Date(row.starts_at), endsAt: new Date(row.ends_at),
+    });
+    expect(requests[0].query).toMatchObject({ room_id: 'eq.r1', cancelled_at: 'is.null', order: 'starts_at.asc', limit: '1' });
   });
 });

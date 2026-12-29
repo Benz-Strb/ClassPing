@@ -418,6 +418,32 @@ describe('ExamsService ห้องและเวลาชน', () => {
   });
 });
 
+describe('ExamsService เมื่อบางส่วนทำไม่สำเร็จ', () => {
+  it('บันทึกคาบสอบแล้วสร้างคาบต่อไม่สำเร็จ คาบสอบยังอยู่ รอบทุกชั่วโมงทำต่อเอง', async () => {
+    const t = setup();
+    t.sessions.syncCourse = async () => {
+      throw new Error('db down');
+    };
+    const exam = await t.service.create(t.owner, t.cs101.id, t.body());
+    expect(await t.service.list(t.owner, t.cs101.id)).toEqual([exam]);
+  });
+
+  it('แก้หรือลบคาบสอบของวิชาคนอื่น ได้ว่าไม่พบคาบสอบ ไม่บอกว่ามีวิชานี้', async () => {
+    const t = setup();
+    const exam = await t.service.create(t.owner, t.cs101.id, t.body());
+    for (const id of [exam.id, randomUUID(), 'ไม่ใช่รหัส']) {
+      await expect(t.service.remove(t.other, id)).rejects.toMatchObject({ status: 404, code: 'EXAM_NOT_FOUND' });
+    }
+  });
+
+  it('ย้อนหลังหรือล่วงหน้าเกิน 1 ปีไม่ได้', async () => {
+    const t = setup();
+    const create = (date: string) => rejection(t.service.create(t.owner, t.cs101.id, t.body({ date })));
+    expect(await create('2026-10-19')).toMatchObject({ code: 'DATE_IN_PAST' });
+    expect(await create('2028-01-03')).toMatchObject({ code: 'BAD_REQUEST' });
+  });
+});
+
 describe('ExamsService หลังกล้องเปิด', () => {
   // กล้องเปิดก่อน 20 นาที คาบ 10:15 วันนี้ เปิดไปแล้วตอน 09:55
   it('แก้รายละเอียดหรือลบไม่ได้ แต่เปลี่ยนคนคุมสอบได้', async () => {

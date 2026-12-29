@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { SupabaseCleanupRepo } from './cleanup.repo.js';
+import { fakeDb as realDb } from '../../test/fixtures/fake-db.js';
 
 const SID = '11111111-1111-4111-8111-111111111111';
 
@@ -83,5 +84,28 @@ describe('SupabaseCleanupRepo.referenced', () => {
     const { db, tables } = recordingDb({});
     await new SupabaseCleanupRepo(db).referenced('faces', ['u/x.jpg']);
     expect(tables).toEqual(['face_profiles']);
+  });
+});
+
+describe('เก็บกวาดไฟล์กับฐานข้อมูล', () => {
+  it('โฟลเดอร์แยกจากไฟล์ และหาเจ้าของจากตารางของแต่ละที่เก็บ', async () => {
+    const { db, requests } = realDb(({ path }) =>
+      path.startsWith('object/list') ? [{ id: null, name: 'u1' }, { id: 'f1', name: 'หลงมา.jpg' }] : [{ id: 'u1' }],
+    );
+    const repo = new SupabaseCleanupRepo(db);
+    expect(await repo.folders('faces')).toEqual(['u1']);
+    expect(await repo.existingOwners('faces', ['u1', 'u2'])).toEqual(new Set(['u1']));
+    await repo.existingOwners('captures', ['s1']);
+    await repo.existingOwners('leave-evidence', ['u1']);
+    expect(requests.slice(1).map(({ path }) => path)).toEqual(['users', 'sessions', 'users']);
+  });
+
+  it('ลบทีละ 100 ไฟล์ ไม่มีไฟล์ก็ไม่ยิง', async () => {
+    const { db, requests } = realDb(() => []);
+    const repo = new SupabaseCleanupRepo(db);
+    await repo.remove('faces', []);
+    expect(requests).toEqual([]);
+    await repo.remove('faces', Array.from({ length: 150 }, (_, n) => `u1/${n}.jpg`));
+    expect(requests.map(({ body }) => (body as { prefixes: string[] }).prefixes.length)).toEqual([100, 50]);
   });
 });

@@ -846,3 +846,17 @@ describe('TripsService.report', () => {
     expect(out.map((r) => r.studentCode)).toEqual(['66000001']);
   });
 });
+
+it('อีกแท็บจัดการรอบนี้ไปก่อนระหว่างที่กำลังบันทึก บอกตามจริง ไม่ตอบว่าสำเร็จ', async () => {
+  const code = async (status: StoredTrip['status'], act: (t: ReturnType<typeof setup>) => Promise<unknown>) => {
+    const t = setup();
+    t.door.trips = [trip({ id: TRIP_ID, status })];
+    t.door.setBack = async () => false;
+    t.door.identify = async () => false;
+    t.door.deleteTrip = async () => false;
+    return act(t).then(() => 'สำเร็จ', (error: { code: string }) => error.code);
+  };
+  expect(await code('confirmed', (t) => t.service.setBack(teacher, SESSION_ID, TRIP_ID, { backAt: at(25).toISOString() }))).toBe('TRIP_NOT_CONFIRMED');
+  expect(await code('pending', (t) => t.service.review(teacher, SESSION_ID, TRIP_ID, { action: 'confirm' }))).toBe('TRIP_NOT_REVIEWABLE');
+  expect(await code('pending', (t) => t.service.review(teacher, SESSION_ID, TRIP_ID, { action: 'reject' }))).toBe('TRIP_NOT_FOUND');
+});

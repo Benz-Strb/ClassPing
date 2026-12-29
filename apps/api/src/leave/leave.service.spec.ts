@@ -584,3 +584,47 @@ ClassPing • หน้า 1 / 1`;
     expect(extractLeaveDraft(text).reason).toBe('อาหารเป็นพิษเฉียบพลัน (Acute Gastroenteritis)');
   });
 });
+
+describe('ข้อความที่ผู้ใช้เห็นเมื่อทำไม่ได้', () => {
+  const ID = '33333333-3333-4333-8333-333333333333';
+
+  it.each([
+    ['LEAVE_REQUEST_NOT_FOUND', 404, 'LEAVE_REQUEST_NOT_FOUND'],
+    ['LEAVE_REQUEST_NOT_PENDING', 409, 'LEAVE_REQUEST_NOT_PENDING'],
+    ['LEAVE_REQUEST_FORBIDDEN', 403, 'FORBIDDEN'],
+  ])('ตรวจใบลา: %s ได้ %i', async (message, status, code) => {
+    const { service, repo } = setup();
+    repo.reviewRequest.mockRejectedValue(new Error(message));
+    await expect(service.review(teacher, ID, 'rejected')).rejects.toMatchObject({ status, code });
+  });
+
+  it.each([
+    ['LEAVE_REQUEST_NOT_FOUND', 404, 'LEAVE_REQUEST_NOT_FOUND'],
+    ['LEAVE_REQUEST_FORBIDDEN', 403, 'FORBIDDEN'],
+    ['EVIDENCE_NOT_FOUND', 404, 'EVIDENCE_NOT_FOUND'],
+  ])('เปิดหลักฐาน: %s ได้ %i', async (message, status, code) => {
+    const { service, repo } = setup();
+    repo.signedEvidenceUrl.mockRejectedValue(new Error(message));
+    await expect(service.evidenceUrl(student, ID)).rejects.toMatchObject({ status, code });
+  });
+
+  it('ระบบล่มไม่ถูกบอกว่าไม่พบ', async () => {
+    const { service, repo } = setup();
+    const down = new AppError(503, 'DB_UNAVAILABLE', 'ล่ม');
+    repo.reviewRequest.mockRejectedValue(down);
+    repo.signedEvidenceUrl.mockRejectedValue(down);
+    await expect(service.review(teacher, ID, 'rejected')).rejects.toBe(down);
+    await expect(service.evidenceUrl(student, ID)).rejects.toBe(down);
+  });
+
+  it('ใช้ผิดบทบาทไม่ถึงฐานข้อมูล', async () => {
+    const { service, repo } = setup();
+    const admin: AppUser = { ...teacher, role: 'admin' };
+    const forbidden = { status: 403 };
+    await expect(service.review(student, ID, 'approved')).rejects.toMatchObject(forbidden);
+    await expect(service.listForTeacher(student)).rejects.toMatchObject(forbidden);
+    await expect(service.evidenceUrl(admin, ID)).rejects.toMatchObject(forbidden);
+    await expect(async () => service.listMine(teacher)).rejects.toMatchObject(forbidden);
+    for (const call of [repo.reviewRequest, repo.listForTeacher, repo.signedEvidenceUrl, repo.listByStudent]) expect(call).not.toHaveBeenCalled();
+  });
+});

@@ -43,9 +43,12 @@ def document_frames(data: bytes, max_pages: int = MAX_PDF_PAGES):
                     if not (0 < width <= MAX_PAGE_POINTS and 0 < height <= MAX_PAGE_POINTS):
                         raise too_large('หน้า PDF ใหญ่เกินไป')
         for index in range(page_count):
-            with PDF_LOCK, closing(document[index]) as page:
-                with closing(page.render(scale=page_scale(*page.get_size()))) as bitmap:
-                    pixels = np.array(bitmap.to_pil().convert('RGB'))
+            with (
+                PDF_LOCK,
+                closing(document[index]) as page,
+                closing(page.render(scale=page_scale(*page.get_size()))) as bitmap,
+            ):
+                pixels = np.array(bitmap.to_pil().convert('RGB'))
             yield cv2.cvtColor(pixels, cv2.COLOR_RGB2BGR)
     except pdfium.PdfiumError:
         raise invalid() from None

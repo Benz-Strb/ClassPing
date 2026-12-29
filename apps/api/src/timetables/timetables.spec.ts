@@ -603,6 +603,18 @@ describe('timetable import and enrollment', () => {
     ).rejects.toMatchObject({ code: 'DOCUMENT_TYPE' });
     expect(ocr.readTimetableDocument).not.toHaveBeenCalled();
   });
+  it('ไม่มีไฟล์ ไฟล์ว่าง ไฟล์ใหญ่เกิน หรือขนาดไม่ตรง ไม่ส่งไปอ่าน', async () => {
+    const pdf = (size: number) => ({ size, buffer: Buffer.from('%PDF-'), mimetype: 'application/pdf' });
+    await expect(service.preview(student, undefined)).rejects.toMatchObject({ code: 'DOCUMENT_REQUIRED' });
+    for (const size of [0, 6, 10 * 1024 * 1024 + 1]) {
+      await expect(service.preview(student, pdf(size))).rejects.toMatchObject({ code: 'DOCUMENT_SIZE' });
+    }
+    expect(ocr.readTimetableDocument).not.toHaveBeenCalled();
+  });
+  it('ยืนยันเจ้าของตารางได้เฉพาะหลักฐานของตัวเอง', async () => {
+    expect(await service.verifyOwner(student, { ownershipProof })).toEqual({ identity, ownershipProof });
+    await expect(service.verifyOwner({ ...student, id: 'student-2' }, { ownershipProof })).rejects.toMatchObject({ code: 'TIMETABLE_VERIFICATION_REQUIRED' });
+  });
   it('rejects student access to teacher imports', async () => {
     await expect(
       service.importCourse(student, course.id, { rows: [row] }),

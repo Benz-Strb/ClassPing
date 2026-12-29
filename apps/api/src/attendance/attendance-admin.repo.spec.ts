@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { SupabaseAttendanceAdminRepo } from './attendance-admin.repo.js';
+import { dbFails, fakeDb as realDb } from '../../test/fixtures/fake-db.js';
+import { DEFAULT_RULES } from '../courses/courses.service.js';
 
 function fakeDb(rows: unknown[] = []) {
   const writes: Record<string, unknown>[] = [];
@@ -105,4 +107,50 @@ it('signCaptures ใช้ URL เดิมของรูปเดิมจน�
   vi.advanceTimersByTime(300_000);
   const third = await repo.signCaptures(['a'], 600);
   expect(third.get('a')).not.toBe(first.get('a'));
+});
+
+describe('หน้าเช็กชื่อกับฐานข้อมูล', () => {
+  it('คาบที่ลบแล้วยังอ่านได้แต่บอกว่าลบแล้ว ไม่มีคาบได้ null', async () => {
+    const row = {
+      id: 's1', kind: 'class', title: null, course_id: 'c1', schedule_id: null, room_id: 'r1', on_date: '2027-01-04',
+      starts_at: '2027-01-04T02:00:00Z', ends_at: '2027-01-04T05:00:00Z', late_after_min: null, absent_after_min: null,
+      out_of_room_limit_min: null, cancelled_at: '2027-01-03T00:00:00Z', rooms: { name: '593' },
+    };
+    const find = (rows: unknown[]) => new SupabaseAttendanceAdminRepo(realDb(() => rows).db).session('s1');
+    expect(await find([row])).toMatchObject({ id: 's1', courseId: 'c1', roomName: '593', startsAt: new Date(row.starts_at), cancelled: true });
+    expect(await find([{ ...row, cancelled_at: null }])).toMatchObject({ cancelled: false });
+    expect(await find([])).toBeNull();
+  });
+
+  it('วิชาที่ยังไม่ตั้งเกณฑ์ใช้ค่าเริ่มต้น', async () => {
+    const rules = (rows: unknown[]) => new SupabaseAttendanceAdminRepo(realDb(() => rows).db).rules('c1');
+    expect(await rules([])).toEqual(DEFAULT_RULES);
+    expect(await rules([{ late_after_min: 5, absent_after_min: null, out_of_room_limit_min: 9 }])).toEqual({
+      lateAfterMin: 5, absentAfterMin: null, outOfRoomLimitMin: 9,
+    });
+  });
+
+  it('คนที่ไม่รู้จักเรียงใหม่สุดก่อน ไม่เกินจำนวนที่ขอ', async () => {
+    const { db, requests } = realDb(() => [{ image_path: 'a.jpg', seen_at: '2027-01-04T02:00:00Z' }]);
+    const repo = new SupabaseAttendanceAdminRepo(db);
+    expect(await repo.recentUnknown('s1', 5)).toEqual([{ imagePath: 'a.jpg', seenAt: new Date('2027-01-04T02:00:00Z') }]);
+    expect(requests[0].query).toMatchObject({ session_id: 'eq.s1', order: 'seen_at.desc', limit: '5' });
+  });
+
+  it('คาบที่อนุมัติลาแล้วแก้ผลไม่ได้ และย้ายไปหาคนที่มีผลแล้วไม่ได้', async () => {
+    const repo = (code: string, message: string) => new SupabaseAttendanceAdminRepo(realDb(() => dbFails(code, message, 400)).db);
+    await expect(repo('P0001', 'ATTENDANCE_HAS_APPROVED_LEAVE').setStatus('s1', 'u1', 'present', 't1'))
+      .rejects.toMatchObject({ code: 'ATTENDANCE_HAS_APPROVED_LEAVE' });
+    await expect(repo('23505', 'dup').moveRow('s1', 'u1', 'u2', 'present', 't1')).rejects.toMatchObject({ code: 'ALREADY_RECORDED' });
+  });
+
+  it('รูปที่เซ็นไม่ได้ข้ามไป ไม่มีรูปก็ไม่ยิง', async () => {
+    const { db, requests } = realDb(() => [
+      { path: 'a.jpg', signedURL: null, error: 'missing' }, { path: 'b.jpg', signedURL: '/object/sign/captures/b.jpg?token=x', error: null },
+    ]);
+    const repo = new SupabaseAttendanceAdminRepo(db);
+    expect((await repo.signCaptures([], 60)).size).toBe(0);
+    expect(requests).toEqual([]);
+    expect([...(await repo.signCaptures(['a.jpg', 'b.jpg'], 60)).keys()]).toEqual(['b.jpg']);
+  });
 });

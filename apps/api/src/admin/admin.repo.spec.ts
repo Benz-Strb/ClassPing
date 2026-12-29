@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { mergeViews, SupabaseAdminRepo } from './admin.repo.js';
+import { dbFails, fakeDb as realDb } from '../../test/fixtures/fake-db.js';
 
 describe('admin database safety boundaries', () => {
   it('maps last-admin rejection from the locking database function to 409', async () => {
@@ -260,5 +261,47 @@ describe('replaceZones (เขียนทั้งชุด ล้มกลา�
     });
     expect(db.zones.map((z) => z.name)).toEqual(['เดิม']);
     expect(db.zooms).toHaveLength(1);
+  });
+});
+
+describe('หน้าผู้ดูแลกับฐานข้อมูล', () => {
+  const row = { id: 'u1', email: 'a@x', full_name: 'ก', role: 'teacher', student_id: null, face_profiles: [] };
+  const user = { id: 'u1', email: 'a@x', fullName: 'ก', role: 'teacher', studentId: null, hasFace: false };
+
+  it('ผู้ใช้หนึ่งคน และคนที่ไม่มี', async () => {
+    const find = (rows: unknown[]) => new SupabaseAdminRepo(realDb(() => rows).db).findUser('u1');
+    expect(await find([row])).toEqual(user);
+    expect(await find([{ ...row, face_profiles: [{ id: 'f1' }] }])).toEqual({ ...user, hasFace: true });
+    expect(await find([])).toBeNull();
+  });
+
+  it('เปลี่ยนบทบาทแล้วได้ข้อมูลใหม่ คนที่ไม่มีได้ null', async () => {
+    const { db, requests } = realDb(({ path }) => (path === 'users' ? [row] : null));
+    expect(await new SupabaseAdminRepo(db).updateUserRole('u1', 'teacher')).toEqual(user);
+    expect(requests[0]).toMatchObject({ path: 'rpc/admin_change_user_role', body: { target_id: 'u1', next_role: 'teacher' } });
+    const missing = realDb(() => dbFails('P0002', 'USER_NOT_FOUND', 400));
+    expect(await new SupabaseAdminRepo(missing.db).updateUserRole('u9', 'teacher')).toBeNull();
+  });
+
+  it('จำนวนวิชาที่สอน นับจากฐานข้อมูลโดยไม่ดึงแถวมา', async () => {
+    const { db, requests } = realDb(() => new Response(null, { headers: { 'content-range': '*/3' } }));
+    expect(await new SupabaseAdminRepo(db).countTaughtCourses('u1')).toBe(3);
+    expect(requests[0]).toMatchObject({ method: 'HEAD', query: { teacher_id: 'eq.u1' } });
+  });
+
+  it('ห้อง: ชื่อซ้ำบอกว่ามีแล้ว นำเข้าหลายห้องข้ามชื่อที่มี', async () => {
+    await expect(new SupabaseAdminRepo(realDb(() => dbFails('23505', 'dup', 409)).db).createRoom('593')).rejects.toMatchObject({ code: 'ROOM_EXISTS' });
+    const { db, requests } = realDb(({ body }) => (Array.isArray(body) ? [{ id: 'r2', name: '594' }] : { id: 'r1', name: '593' }));
+    const repo = new SupabaseAdminRepo(db);
+    expect(await repo.createRoom('593')).toEqual({ id: 'r1', name: '593' });
+    expect(await repo.importRooms(['593', '594'])).toEqual([{ id: 'r2', name: '594' }]);
+    expect(requests[1]).toMatchObject({ query: { on_conflict: 'name' }, body: [{ name: '593' }, { name: '594' }] });
+    expect(requests[1].prefer).toContain('resolution=ignore-duplicates');
+  });
+
+  it('รายการกล้องบอกแค่ว่ามีโทเคน ไม่ส่งโทเคนออกไป', async () => {
+    const { db } = realDb(() => [{ id: 'cam1', room_id: 'r1', kind: 'front', token_hash: 'ความลับ', last_seen_at: null, rooms: null }]);
+    const cameras = await new SupabaseAdminRepo(db).listCameras();
+    expect(cameras).toEqual([{ id: 'cam1', roomId: 'r1', roomName: '', kind: 'front', lastSeenAt: null, hasToken: true }]);
   });
 });

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { SupabaseLiveRepo } from './live.repo.js';
+import { fakeDb as realDb } from '../../test/fixtures/fake-db.js';
 
 const sessionRow = {
   id: 's1',
@@ -48,5 +49,30 @@ describe('SupabaseLiveRepo กล้องของคาบ', () => {
       doorCameraId: null,
       hasOverview: false,
     });
+  });
+});
+
+describe('วิดีโอกับฐานข้อมูล', () => {
+  it('ไม่มีคาบได้ null และวันนั้นไม่มีคาบไม่ถามกล้อง', async () => {
+    const { db, requests } = realDb(() => []);
+    const repo = new SupabaseLiveRepo(db);
+    expect(await repo.session('s1')).toBeNull();
+    expect(await repo.sessionsOnDate('2027-01-04')).toEqual([]);
+    expect(requests.map(({ path }) => path)).toEqual(['sessions', 'sessions']);
+    expect(requests[1].query).toMatchObject({ on_date: 'eq.2027-01-04', cancelled_at: 'is.null' });
+  });
+
+  it('คาบก่อนหน้าในห้องที่ถูกลบกลางทาง นับถึงเวลาที่ลบ', async () => {
+    const { db } = realDb(() => [
+      { ends_at: '2027-01-04T05:00:00Z', cancelled_at: '2027-01-04T03:00:00Z' }, { ends_at: '2027-01-04T04:00:00Z', cancelled_at: null },
+    ]);
+    const at = new Date('2027-01-04T06:00:00Z');
+    expect(await new SupabaseLiveRepo(db).previousEndInRoom('r1', at, at)).toEqual(new Date('2027-01-04T04:00:00Z'));
+  });
+
+  it('จดว่าใครเปิดดู', async () => {
+    const { db, requests } = realDb(() => new Response(null, { status: 201 }));
+    await new SupabaseLiveRepo(db).logView('s1', 'u1', 'download');
+    expect(requests[0]).toMatchObject({ path: 'video_views', body: { session_id: 's1', user_id: 'u1', kind: 'download' } });
   });
 });

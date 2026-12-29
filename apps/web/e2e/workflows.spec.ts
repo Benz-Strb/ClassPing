@@ -345,7 +345,21 @@ test('export preview closed twice stays on the page and shows download errors on
   // กดได้จริง แปลว่าไม่ได้อยู่ใต้กล่อง
   const toast = dialog.getByRole('alert');
   await page.waitForTimeout(300);
-  expect(steps(await heights(page, toast, () => toast.getByRole('button', { name: 'ปิดการแจ้งเตือน' }).click()))).toBeGreaterThan(2);
+  // หยุดดูระหว่างพับ (ช่วงต้นพับเร็วที่สุด) ไม่นับเฟรม เพราะเครื่องช้าได้เฟรมน้อย
+  const folding = toast.evaluate((element) => new Promise<number>((resolve) => {
+    const full = element.getBoundingClientRect().height;
+    new MutationObserver(() => {
+      const [leaving] = element.getAnimations();
+      if (!leaving) return resolve(-1);
+      leaving.pause();
+      leaving.currentTime = 25;
+      resolve(element.getBoundingClientRect().height / full);
+    }).observe(element, { attributeFilter: ['data-leaving'] });
+  }));
+  await toast.getByRole('button', { name: 'ปิดการแจ้งเตือน' }).click();
+  const height = await folding;
+  expect(height).toBeGreaterThan(0.05);
+  expect(height).toBeLessThan(0.9);
   await expect(dialog.getByRole('alert')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'ปิดตัวอย่าง' }).evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
   await expect(dialog).toHaveCount(0);
@@ -1886,18 +1900,28 @@ test('teacher clears the timetable from the courses page after confirming', asyn
   expect(cleared).toBe(1);
 });
 
-// ความสูงของกล่องทุกเฟรมหลังกด
+// ความสูงของกล่องทุกเฟรมหลังกด เล่นแอนิเมชันช้าลง 5 เท่า เครื่องที่ข้ามเฟรมก็ยังเห็นครบทุกช่วง
 async function heights(page: Page, box: Locator, act: () => Promise<unknown>) {
+  const motion = await page.context().newCDPSession(page);
+  await motion.send('Animation.enable');
+  await motion.send('Animation.setPlaybackRate', { playbackRate: 0.2 });
   await box.evaluate((element) => {
     const seen: number[] = [];
-    (window as unknown as { seen: number[] }).seen = seen;
-    const until = performance.now() + 800;
-    const look = () => { seen.push(element.getBoundingClientRect().height); if (performance.now() < until) requestAnimationFrame(look); else seen.push(-1); };
+    const watch = { seen, on: true };
+    (window as unknown as { watch: typeof watch }).watch = watch;
+    const look = () => { seen.push(element.getBoundingClientRect().height); if (watch.on) requestAnimationFrame(look); };
     look();
   });
   await act();
-  await page.waitForFunction(() => (window as unknown as { seen: number[] }).seen.at(-1) === -1);
-  return page.evaluate(() => (window as unknown as { seen: number[] }).seen.slice(0, -1));
+  await page.waitForTimeout(1600);
+  const seen = await page.evaluate(() => {
+    const { watch } = window as unknown as { watch: { seen: number[]; on: boolean } };
+    watch.on = false;
+    return watch.seen;
+  });
+  await motion.send('Animation.setPlaybackRate', { playbackRate: 1 });
+  await motion.detach();
+  return seen;
 }
 const steps = (seen: number[]) => new Set(seen.map(Math.round).filter((height) => Math.abs(height - seen[0]) > 2 && Math.abs(height - seen.at(-1)!) > 2)).size;
 

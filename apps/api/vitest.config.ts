@@ -8,5 +8,11 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.spec.ts'],
+    coverage: {
+      include: ['src/**/*.ts'],
+      reporter: ['text-summary', 'json'],
+      // ต่ำกว่านี้ถือว่าโค้ดใหม่ไม่มีเทสต์ ส่วนที่เหลือมีเทสต์ API ครอบอยู่
+      thresholds: { lines: 90, branches: 88, functions: 82 },
+    },
   },
 });
