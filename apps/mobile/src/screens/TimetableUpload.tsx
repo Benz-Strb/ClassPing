@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { ActivityIndicator, Alert, Animated, Keyboard, Platform, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { File } from 'expo-file-system';
 import { AppIcon } from '../ui/AppIcon';
@@ -14,21 +13,20 @@ import { themed, useTheme } from '../ui/theme';
 import { errorMessage } from '../lib/errors';
 import { formatBuddhistDate } from '../lib/attendance';
 import { roomLabel } from '../lib/timetable-grid';
-import { courseKey } from '../lib/uploaded-courses';
+import type { StudentStudies } from '../lib/types';
+import { courseKey, uploadedCourses } from '../lib/uploaded-courses';
 import { ApiError, apiFetch, apiGet } from '../lib/api';
 import { prepareDocument } from '../lib/face';
 import { recall } from '../lib/memory';
+import { pickDocument } from '../lib/pick-document';
 import { useT } from '../lib/preferences';
 
 interface Row {
   courseCode: string; courseName: string; section: string; teacherName: string;
   weekday: number | null; startTime: string; endTime: string; roomName: string;
 }
-interface Match {
-  status: 'matched' | 'unmatched' | 'ambiguous'; message: string;
-  course: { id: string; code: string; name: string; section: string | null; teacherName: string } | null;
-}
 interface Result { index: number; status: string; message: string }
+const inCourse = ({ status }: Result) => status === 'enrolled' || status === 'existing';
 interface TimetableIdentity { studentId: string; fullName: string }
 interface SavedTimetable { identity: TimetableIdentity; ownershipProof: string; rows: Row[]; savedAt: string; expiresAt: string | null }
 const days = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
@@ -55,7 +53,6 @@ export function TimetableUpload({ onImported, working }: { onImported: () => voi
   const [hasRead, setHasRead] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
-  const [matches, setMatches] = useState<Match[] | null>(null);
   const [results, setResults] = useState<Result[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [busy, setBusy] = useState<string | null>(LOADING);
@@ -102,17 +99,16 @@ export function TimetableUpload({ onImported, working }: { onImported: () => voi
     setHasRead(false);
     setEditing(null);
     setRows([]);
-    setMatches(null);
     setResults([]);
     setWarnings([]);
     setExpiresAt(null);
     setPersisted(false);
     onImported();
   }
-  function edit(value: Row[]) { if (persisted || busy) return; setRows(value); setMatches(null); setResults([]); setError(null); }
+  function edit(value: Row[]) { if (persisted || busy) return; setRows(value); setResults([]); setError(null); }
   function cancelEdit() {
     if (!saved || busy) return;
-    showSaved(saved); setMatches(null); setResults([]); setWarnings([]); setError(null);
+    showSaved(saved); setResults([]); setWarnings([]); setError(null);
   }
   async function saveTimetable() {
     if (busy || persisted) return;
@@ -126,8 +122,8 @@ export function TimetableUpload({ onImported, working }: { onImported: () => voi
     }
     setBusy('กำลังบันทึกตารางเรียน…'); setError(null);
     try {
-      const value = await apiFetch<SavedTimetable>('/me/timetable', { method: 'PUT', body: JSON.stringify({ rows, ownershipProof }) });
-      showSaved(value); onImported();
+      const { results: joining, ...value } = await apiFetch<SavedTimetable & { results: Result[] }>('/me/timetable', { method: 'PUT', body: JSON.stringify({ rows, ownershipProof }) });
+      showSaved(value); setResults(joining); onImported();
     } catch (cause) {
       const value = await afterNetworkError(cause);
       if (value && value.savedAt !== savedAt.current) { showSaved(value); onImported(); return; }
@@ -182,16 +178,16 @@ export function TimetableUpload({ onImported, working }: { onImported: () => voi
         pickedImage = new File(picked.assets[0].uri);
         file = new File(await prepareDocument(picked.assets[0]));
       } else {
-        const picked = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/jpeg', 'image/png'], copyToCacheDirectory: true, multiple: false });
-        if (picked.canceled) return;
-        file = new File(picked.assets[0].uri);
+        const picked = await pickDocument();
+        if (!picked) return;
+        file = new File(picked.uri);
       }
       if (file.size > 10 * 1024 * 1024) throw new Error('ไฟล์ต้องไม่เกิน 10 MB กรุณาเลือกรูปหรือไฟล์ที่เล็กลง');
       setEditing(null);
       setBusy('กำลังอ่านตารางเรียน…');
       const body = new FormData(); body.append('document', file);
-      const draft = await apiFetch<{ identity: TimetableIdentity | null; ownershipProof: string | null; rows: Row[]; matches: Match[]; warnings: string[]; savedTimetable?: SavedTimetable | null; saveError?: string | null }>('/me/timetable/preview', { method: 'POST', body }, 120_000);
-      setIdentity(draft.identity); setOwnershipProof(draft.ownershipProof); setRows(draft.rows); setMatches(draft.matches); setWarnings(draft.warnings); setResults([]); setHasRead(true); setPersisted(!!draft.savedTimetable); setExpiresAt(draft.savedTimetable?.expiresAt ?? null); setError(draft.saveError ?? null);
+      const draft = await apiFetch<{ identity: TimetableIdentity | null; ownershipProof: string | null; rows: Row[]; results: Result[]; warnings: string[]; savedTimetable?: SavedTimetable | null; saveError?: string | null }>('/me/timetable/preview', { method: 'POST', body }, 120_000);
+      setIdentity(draft.identity); setOwnershipProof(draft.ownershipProof); setRows(draft.rows); setResults(draft.results); setWarnings(draft.warnings); setHasRead(true); setPersisted(!!draft.savedTimetable); setExpiresAt(draft.savedTimetable?.expiresAt ?? null); setError(draft.saveError ?? null);
       if (draft.savedTimetable) { savedAt.current = draft.savedTimetable.savedAt; setSaved(draft.savedTimetable); onImported(); }
     } catch (cause) {
       const value = await afterNetworkError(cause);
@@ -205,23 +201,18 @@ export function TimetableUpload({ onImported, working }: { onImported: () => voi
       setBusy(null);
     }
   }
-  async function match() {
-    setBusy('กำลังค้นหารายวิชา…'); setError(null); setResults([]);
-    try { setMatches(await apiFetch<Match[]>('/me/timetable/matches', { method: 'POST', body: JSON.stringify({ rows }) })); }
-    catch (cause) { setError(errorMessage(cause, 'ค้นหารายวิชาไม่สำเร็จ')); }
-    finally { setBusy(null); }
-  }
-  async function confirm() {
-    setBusy('กำลังเพิ่มเข้ารายวิชา…'); setError(null);
+  // อัปโหลดหรือบันทึกแล้วเข้าให้เองอยู่แล้ว ใช้ตอนรอบนั้นยังไม่พบวิชา
+  async function join() {
+    setBusy('กำลังค้นหารายวิชา…'); setError(null);
     try {
       const response = await apiFetch<{ results: Result[] }>('/me/timetable/enroll', { method: 'POST', body: JSON.stringify({ rows, ownershipProof }) });
       setResults(response.results);
-      if (response.results.some(result => result.status === 'enrolled' || result.status === 'existing')) onImported();
-    } catch (cause) { setError(errorMessage(cause, 'บันทึกไม่สำเร็จ')); }
+      if (response.results.some(inCourse)) onImported();
+    } catch (cause) { setError(errorMessage(cause, 'ค้นหารายวิชาไม่สำเร็จ')); }
     finally { setBusy(null); }
   }
-  const matchedCount = new Set(matches?.flatMap(item => item.status === 'matched' && item.course ? [item.course.id] : [])).size;
-  const joined = results.length > 0 && !results.some(result => result.status === 'failed');
+  const studies = recall<StudentStudies>('/me/studies');
+  const joined = results.length ? results.every(inCourse) : !!studies && uploadedCourses(rows, studies.courses).length === 0;
   // รู้อยู่แล้วว่ายังไม่เคยอัปโหลดก็ไม่ต้องขึ้นโครงของรายวิชา
   if (busy === LOADING && !hasRead && recall('/me/timetable') !== null) return <SavedSkeleton />;
   // อยู่ใกล้ปุ่มที่กด หน้าที่มีรายวิชาแล้วปุ่มอยู่ด้านล่าง
@@ -263,7 +254,6 @@ export function TimetableUpload({ onImported, working }: { onImported: () => voi
     {!rows.length && <View style={styles.start}><Text style={styles.startText}>{t('ยังไม่พบรายวิชาในไฟล์นี้')}</Text><Text style={styles.note}>{t('ลองอัปโหลดรูปที่ชัดขึ้น ให้เห็นรหัสวิชาและรายละเอียดครบทั้งตาราง')}</Text></View>}
     {rows.length > 0 && <View style={styles.list}>{rows.map((row, index) => {
       const result = results.find(item => item.index === index);
-      const match = matches?.[index];
       const open = !persisted && editing === index;
       const change = (next: Partial<Row>) => edit(rows.map((item, i) => i === index ? { ...item, ...next } : item));
       const course = <CourseText row={row} />;
@@ -274,8 +264,7 @@ export function TimetableUpload({ onImported, working }: { onImported: () => voi
           <SelectField label={t('วันเรียน')} placeholder={t('เลือกวัน')} value={row.weekday === null ? null : String(row.weekday)} disabled={!!busy} options={days.map((label, value) => ({ label: t(label), value: String(value) }))} onChange={value => change({ weekday: Number(value) })} />
           <Pressable bare accessibilityLabel={t(`ลบวิชา ${row.courseCode || index + 1}`)} disabled={!!busy} style={styles.link} onPress={() => { edit(rows.filter((_, i) => i !== index)); setEditing(null); }}><Text style={[styles.linkText, styles.danger]}>{t('ลบวิชา')}</Text></Pressable>
         </Fold>
-        {result ? <Text accessibilityRole="alert" style={result.status === 'failed' ? styles.error : result.status === 'enrolled' || result.status === 'existing' ? styles.found : styles.missing}>{t(result.message)}</Text>
-          : match && <Text style={match.status === 'matched' ? styles.found : styles.missing}>{t(match.status === 'matched' ? 'พบรายวิชาแล้ว' : match.message)}</Text>}
+        {result && !joined && <Text accessibilityRole="alert" style={result.status === 'failed' ? styles.error : inCourse(result) ? styles.found : styles.missing}>{t(result.message)}</Text>}
       </View>;
     })}</View>}
 
@@ -284,9 +273,11 @@ export function TimetableUpload({ onImported, working }: { onImported: () => voi
       {!persisted ? <>
         {!saved && (!rows.length || !ownershipProof) ? primary('อัปโหลดใหม่', upload) : rows.length > 0 && !!ownershipProof && primary('บันทึก', () => void saveTimetable())}
         {saved && <Pressable disabled={!!busy} style={styles.secondary} onPress={cancelEdit}><Text style={styles.linkText}>{t('ยกเลิก')}</Text></Pressable>}
-      </> : joined ? <Text accessibilityRole="alert" style={styles.done}>{t('เข้าร่วมรายวิชาแล้ว')}</Text>
-        : matchedCount > 0 ? primary(`เข้าร่วม ${matchedCount} วิชาที่พบ`, () => void confirm())
-          : rows.length > 0 && primary(matches ? 'ค้นหารายวิชาอีกครั้ง' : 'ค้นหารายวิชาเพื่อเข้าร่วม', () => void match())}
+      </> : joined ? <Text accessibilityRole="alert" style={styles.done}>{t('เข้าร่วมครบทุกวิชาแล้ว')}</Text>
+        : rows.length > 0 && <>
+          {results.some(result => result.status === 'unmatched') && <Text style={styles.note}>{t('อาจารย์เพิ่มวิชาเมื่อไร ระบบจะพาเข้าวิชาให้เอง')}</Text>}
+          {primary(results.length ? 'ค้นหารายวิชาอีกครั้ง' : 'ค้นหารายวิชาเพื่อเข้าร่วม', () => void join())}
+        </>}
       {(persisted || (!saved && rows.length > 0 && !!ownershipProof)) && <View style={styles.links}>
         <Pressable bare disabled={!!busy} style={styles.link} onPress={upload}><Text style={styles.linkText}>{t('อัปโหลดใหม่')}</Text></Pressable>
         <Pressable bare disabled={!!busy} style={styles.link} onPress={confirmReset}><Text style={[styles.linkText, styles.danger]}>{t('ลบตารางเรียน')}</Text></Pressable>

@@ -37,6 +37,7 @@ import {
   type ZoneRect,
 } from "@/lib/zone-setup";
 import { Bone, Skeleton, TextBone } from "./skeleton";
+import { LoadError } from "./retry-button";
 import { useT } from "@/lib/i18n";
 
 // บอร์ดถามงานทุก 2 วิระหว่างตั้งค่า หน้าเว็บถามสถานะถี่เท่ากัน
@@ -339,7 +340,7 @@ export function ZoneEditor() {
       <h1>{t(`ตั้งโซน${camera ? ` ${roomLabel(camera.roomName)}` : ""}`)}</h1>
       <p className="text-cp-on-band">{t("กล้องหมุนตามลำดับโซน แต่ละโซนมีมุมกว้าง 1 จุดและซูมได้หลายจุด")}</p>
     </header>
-    {loadError && <p role="alert" className="text-cp-danger">{t(loadError)}</p>}
+    {loadError && <LoadError message={loadError} />}
     {!draft ? !loadError && <ZonesSkeleton /> : <>
       <div className="flex flex-wrap items-center gap-3 rounded-[18px] bg-cp-surface px-5 py-3 shadow-cp-card" aria-live="polite">
         <span className={presetState.tone === "bad" ? "text-cp-danger" : presetState.tone === "wait" ? "text-cp-warning" : "text-cp-ink"}>{t(presetState.text)}</span>

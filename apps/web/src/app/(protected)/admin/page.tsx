@@ -22,6 +22,7 @@ import { addDays, bangkokDate, formatTime } from "@/lib/time";
 import type { AdminUser, Course, LiveSession, Room, Schedule } from "@/lib/types";
 import { ui } from "@/lib/ui";
 import { useCourseReports } from "@/lib/use-course-reports";
+import { LoadError } from "@/components/retry-button";
 import { useT } from "@/lib/i18n";
 
 const LIST_MAX = 8;
@@ -129,7 +130,7 @@ export default function AdminOverviewPage() {
           <button type="button" className={ui.btnSecondary} disabled={!overview?.courses.length} onClick={exportCsv}>{t("ส่งออก CSV")}</button>
         </div>
       </header>
-      {error && <p role="alert">{t(error)}</p>}
+      {error && (base ? <p role="alert">{t(error)}</p> : <LoadError message={error} />)}
       {(base || !error) && (
         <>
           {failed > 0 && <p role="alert">{t(`โหลดรายงานไม่ได้ ${failed} วิชา ตัวเลขนี้ยังไม่ครบ`)}</p>}

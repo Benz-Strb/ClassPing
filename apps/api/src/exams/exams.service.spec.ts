@@ -118,7 +118,7 @@ function setup(openBeforeMin = 20) {
       save: () => Promise<void>,
     ) => {
       if (sessions.opened)
-        throw new AppError(400, 'SESSION_STARTED', 'คาบเรียนที่ทับเริ่มเช็คชื่อแล้ว');
+        throw new AppError(400, 'SESSION_STARTED', 'คาบเรียนที่ทับเริ่มเช็กชื่อแล้ว');
       sessionCalls.push(`clear ${courseId === cs101.id ? 'CS101' : 'CS102'} ${slot.onDate}`);
       await save();
     },

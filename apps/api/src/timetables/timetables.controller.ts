@@ -113,11 +113,6 @@ export class TimetablesController {
   ) {
     return this.timetables.preview(user, file);
   }
-  @Post('me/timetable/matches')
-  @Roles('student')
-  matches(@CurrentUser() user: AppUser, @Body() body: unknown) {
-    return this.timetables.matches(user, body);
-  }
   @Post('me/timetable/verify-owner')
   @Roles('student')
   verifyOwner(@CurrentUser() user: AppUser, @Body() body: unknown) {

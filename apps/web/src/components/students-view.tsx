@@ -10,11 +10,12 @@ import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
 import { PHOTO_LINK_MS } from "@/lib/memory";
 import { ui } from "@/lib/ui";
-import type { AddStudentsResult, RosterEntry } from "@/lib/types";
-import { Dialog } from "./dialog";
+import type { RosterEntry } from "@/lib/types";
+import { AddStudents } from "./add-students";
 import { Icon } from "./icon";
 import { Photo } from "./photo";
 import { Bone, TableSkeleton, TextBone, titleWidth } from "./skeleton";
+import { LoadError } from "./retry-button";
 import { useT } from "@/lib/i18n";
 
 const REFRESH_MS = 30_000;
@@ -77,10 +78,7 @@ export function StudentsView() {
 
   if (roster === null) {
     return error ? (
-      <div role="alert">
-        <p>{t(error)}</p>
-        <button type="button" className={`${ui.btnSecondarySm} mt-2`} onClick={() => { setError(null); setVersion((v) => v + 1); }}>{t("ลองใหม่")}</button>
-      </div>
+      <LoadError message={error} />
     ) : (
       <section className={ui.surface} aria-label={t("นักศึกษา")}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
@@ -98,7 +96,7 @@ export function StudentsView() {
             <>
               <td className="!py-2"><div className="flex items-center gap-3"><Bone className="size-10 shrink-0 !rounded-xl" /><p className="flex flex-wrap gap-x-2.5"><TextBone className={titleWidth(index)} /><TextBone className="w-18" /></p></div></td>
               <td className={BELOW_NAME}><TextBone className="w-24" /></td>
-              <td className="!py-1 text-right"><TextBone className="w-10" /></td>
+              <td className="!py-1 text-right"><TextBone className="w-10 sm:mr-2.5" /></td>
             </>
           )}
         />
@@ -130,7 +128,10 @@ export function StudentsView() {
       </div>
       {error && <p role="alert" className="mb-3">{t(error)}</p>}
       {roster.length === 0 ? (
-        <p className="text-cp-muted">{t("ยังไม่มีนักศึกษาในวิชานี้")}</p>
+        <div className="text-cp-muted">
+          <p>{t("ยังไม่มีนักศึกษาในวิชานี้")}</p>
+          <p>{t("นักศึกษาที่อัปโหลดตารางเรียนตรงกับวิชานี้จะเข้ามาเอง")}</p>
+        </div>
       ) : rows.length === 0 ? (
         <p className="text-cp-muted">{t("ไม่พบ")}</p>
       ) : (
@@ -160,7 +161,7 @@ export function StudentsView() {
                     </span>
                   </td>
                   <td className="!py-1 text-right">
-                    <button type="button" className={`${ui.link} -mr-2.5`} data-tone="quiet" onClick={() => void remove(student)}>{t("เอาออก")}</button>
+                    <button type="button" className={`${ui.link} max-sm:-mr-2.5`} data-tone="quiet" onClick={() => void remove(student)}>{t("เอาออก")}</button>
                   </td>
                 </tr>
               ))}
@@ -168,62 +169,7 @@ export function StudentsView() {
           </table>
         </div>
       )}
-      <AddStudents courseId={id} open={adding} onClose={() => setAdding(false)} onAdded={() => setVersion((v) => v + 1)} />
+      <AddStudents courseId={id} enrolled={roster.map((student) => student.studentCode)} open={adding} onClose={() => setAdding(false)} onAdded={() => setVersion((v) => v + 1)} />
     </section>
-  );
-}
-
-function AddStudents({ courseId, open, onClose, onAdded }: { courseId: string; open: boolean; onClose: () => void; onAdded: () => void }) {
-  const t = useT();
-  const router = useRouter();
-  const [codes, setCodes] = useState("");
-  const [invalid, setInvalid] = useState<string[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  function close() {
-    if (saving) return;
-    setError(null);
-    setInvalid([]);
-    onClose();
-  }
-
-  async function add(event: React.FormEvent) {
-    event.preventDefault();
-    setSaving(true);
-    setError(null);
-    setInvalid([]);
-    try {
-      const result = await apiFetch<AddStudentsResult>(`/courses/${courseId}/students`, { method: "POST", body: JSON.stringify({ codes }) });
-      const existing = result.alreadyEnrolled.length;
-      notify(`เพิ่มแล้ว ${result.added.length} คน${existing ? `, มีอยู่แล้ว ${existing} คน` : ""}`);
-      onAdded();
-      // เหลือรหัสที่ผิดไว้ในช่อง ให้แก้ต่อได้เลย
-      setCodes(result.invalid.join("\n"));
-      setInvalid(result.invalid);
-      if (!result.invalid.length) onClose();
-    } catch (e) {
-      setError(await handleApiError(e, router));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Dialog open={open} title={t("เพิ่มนักศึกษา")} onClose={close}>
-      <form onSubmit={add} className="grid gap-4">
-        <label className={ui.fieldLabel}>
-          {t("รหัสนักศึกษา")}
-          <textarea required rows={6} value={codes} onChange={(event) => setCodes(event.target.value)} placeholder={"66000001\n66000002"} />
-          <span className="text-sm font-normal text-cp-muted">{t("ใส่ได้หลายรหัส เว้นวรรคหรือขึ้นบรรทัดใหม่")}</span>
-        </label>
-        {invalid.length > 0 && <p role="alert">{t(`ไม่ใช่รหัสนักศึกษา ${invalid.length} รายการ แก้แล้วกดเพิ่มอีกครั้ง`)}</p>}
-        {error && <p role="alert">{t(error)}</p>}
-        <div className="flex flex-wrap justify-end gap-2.5">
-          <button type="button" className={ui.btnSecondary} disabled={saving} onClick={close}>{t("ยกเลิก")}</button>
-          <button className={ui.btnPrimary} disabled={saving}>{t(saving ? "กำลังเพิ่ม..." : "เพิ่ม")}</button>
-        </div>
-      </form>
-    </Dialog>
   );
 }

@@ -25,6 +25,15 @@ class InMemoryRosterRepo implements RosterRepo {
   async removeCode(courseId: string, code: string) {
     return this.enrollments.get(courseId)?.delete(code) ?? false;
   }
+  async courseIdsOf() {
+    return [];
+  }
+  async removedCourseIds() {
+    return [];
+  }
+  async removedCodes() {
+    return [];
+  }
   async accountsByCodes(codes: string[]) {
     return this.accounts.filter((a) => codes.includes(a.studentCode));
   }

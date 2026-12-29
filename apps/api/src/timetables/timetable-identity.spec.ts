@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { checkTimetableIdentity, documentCourses, inDocument, readTimetableIdentity, readTimetableProof, signTimetableIdentity, verifyTimetableIdentity } from './timetable-identity.js';
+import { saveTimetableSchema } from './saved-timetable.js';
+import { checkTimetableIdentity, documentCourses, documentTeachers, inDocument, readTimetableIdentity, readTimetableProof, signTimetableIdentity, verifyTimetableIdentity } from './timetable-identity.js';
 import type { AppUser } from '../users/users.service.js';
 
 const user = { id: 'user-1', studentId: '66112126', fullName: 'กิตตินันท์ บุญคุ้ม' } as AppUser;
@@ -68,5 +69,23 @@ describe('timetable owner verification', () => {
     expect(inDocument(read, 'CE452', '001')).toBe(false);
     // เอกสารไม่ระบุกลุ่ม รับทุกกลุ่มของรหัสนั้น
     expect(inDocument(read, 'CE498', '315')).toBe(true);
+  });
+  it('เซ็นชื่ออาจารย์ที่อ่านได้ไปด้วย วิชาเดียวมีหลายคนได้', () => {
+    const courses = documentCourses([
+      { courseCode: 'CE360', section: '001', teacherName: 'อ.สมชาย ใจดี' },
+      { courseCode: 'ce 360', section: '1', teacherName: 'อ.สมหญิง ดีใจ' },
+      { courseCode: 'CE360', section: '001', teacherName: 'อ.สมชาย ใจดี' },
+      { courseCode: 'CE452', section: '001', teacherName: '' },
+    ]);
+    const read = readTimetableProof(user, signTimetableIdentity(user.id, identity, null, 'secret', courses), 'secret').courses;
+    expect(documentTeachers(read, 'CE360', '001')).toEqual(['อ.สมชาย ใจดี', 'อ.สมหญิง ดีใจ']);
+    expect(documentTeachers(read, 'CE452', '001')).toEqual([]);
+    expect(documentTeachers(read, 'CE999', '001')).toEqual([]);
+  });
+  it('ตารางที่มีหลายวิชาและชื่ออาจารย์ยาว ใบยืนยันยังบันทึกได้', () => {
+    const courses = documentCourses(Array.from({ length: 15 }, (_, i) => (
+      { courseCode: `CE${300 + i}`, section: '001', teacherName: `ผศ.ดร.${'ก'.repeat(190)}${i}` })));
+    const ownershipProof = signTimetableIdentity(user.id, identity, null, 'secret', courses);
+    expect(saveTimetableSchema.shape.ownershipProof.safeParse(ownershipProof).success).toBe(true);
   });
 });

@@ -75,7 +75,6 @@ describe('API (e2e)', () => {
     ['get', '/me/timetable'],
     ['put', '/me/timetable'],
     ['post', '/me/timetable/preview'],
-    ['post', '/me/timetable/matches'],
     ['post', '/me/timetable/verify-owner'],
     ['post', '/me/timetable/enroll'],
     ['post', '/courses/x/timetable/preview'],

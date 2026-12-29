@@ -125,7 +125,7 @@ export function coversSessions(
 export async function submitLeave(
   sessionIds: string[],
   reason: string,
-  evidenceUri: string,
+  evidence: { uri: string; fileName: string },
   documentDetails: DocumentDetails = EMPTY_DOCUMENT_DETAILS,
 ) {
   const form = new FormData();
@@ -136,7 +136,9 @@ export async function submitLeave(
   }
   form.append("reason", reason);
   form.append("documentDetails", JSON.stringify(documentDetails));
-  form.append("evidence", new File(evidenceUri));
+  form.append("evidence", new File(evidence.uri));
+  // ชื่อที่ติดไปกับไฟล์เป็นชื่อในแคช และชื่อไทยถูกแปลงเป็นรหัส จึงส่งชื่อจริงแยก
+  form.append("fileName", evidence.fileName);
   return apiFetch<{
     id: string;
     status: "pending";

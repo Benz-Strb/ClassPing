@@ -17,6 +17,7 @@ import { ExamBadge } from "./exam-badge";
 import { Icon } from "./icon";
 import { Bone, Skeleton, TextBone, times, titleWidth } from "./skeleton";
 import { useWebUser } from "./web-access";
+import { LoadError } from "./retry-button";
 import { useT } from "@/lib/i18n";
 
 // กล้องตรวจหน้าวินาทีละครั้ง
@@ -141,7 +142,7 @@ export function LiveViewer() {
         </div>
       </header>
 
-      {error && <p role="alert">{t(error)}</p>}
+      {error && <LoadError message={error} />}
       {info === null ? (
         !error && <ViewerSkeleton />
       ) : info.cameras.length === 0 ? (

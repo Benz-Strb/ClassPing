@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { apiGet } from "@/lib/api";
 import { useBack } from "@/lib/back";
+import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
 import { ui } from "@/lib/ui";
@@ -13,6 +14,8 @@ import { useWebUser } from "./web-access";
 import type { Course } from "@/lib/types";
 import { Skeleton, TextBone } from "./skeleton";
 import { useT } from "@/lib/i18n";
+
+const RETRY_MS = 15_000;
 
 const TABS = [
   { path: "checkin", label: "เช็กชื่อ" },
@@ -32,13 +35,15 @@ export function CourseHeader() {
   const back = useBack("course", me?.role ?? null, { href: me?.role === "admin" ? "/admin/courses" : "/courses", label: "รายวิชา" });
   const tabs = useRef<HTMLElement>(null);
   const [course, setCourse] = useRemembered<Course>(`course:${id}`);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     apiGet<Course>(`/courses/${id}`)
       .then(setCourse)
-      .catch(async (e: unknown) => setError(await handleApiError(e, router)));
+      .catch(async (e: unknown) => { await handleApiError(e, router); setFailed(true); });
   }, [id, router, setCourse]);
+  // เนื้อหาด้านล่างบอกสาเหตุแล้ว หัวแค่รอโหลดชื่อวิชาใหม่เอง
+  useAutoRefresh(async () => setCourse(await apiGet<Course>(`/courses/${id}`, 0)), RETRY_MS, failed && !course);
 
   // จอแคบแท็บเลื่อนได้ เลื่อนให้เห็นแท็บที่เปิดอยู่
   useEffect(() => {
@@ -53,19 +58,15 @@ export function CourseHeader() {
           <Icon name="left" className="size-4" />
           {t(back.label)}
         </Link>
-        {error && !course ? (
-          <p role="alert">{t(error)}</p>
-        ) : (
-          <div className="flex flex-wrap items-baseline gap-x-4">
-            {course ? <h1>{course.name}</h1> : (
-              <Skeleton className="cp-bone-band flex flex-wrap items-baseline gap-x-4">
-                <p className="font-display text-[clamp(1.56rem,2.4vw,1.94rem)] leading-[1.35]"><TextBone className="w-64" /></p>
-                <p className="text-base max-sm:hidden"><TextBone className="w-28" /></p>
-              </Skeleton>
-            )}
-            {course && <p className="text-base text-cp-on-band">{course.code}{course.section && t(` กลุ่ม ${course.section}`)}</p>}
-          </div>
-        )}
+        <div className="flex flex-wrap items-baseline gap-x-4">
+          {course || failed ? <h1>{course?.name ?? t("รายวิชา")}</h1> : (
+            <Skeleton className="cp-bone-band flex flex-wrap items-baseline gap-x-4">
+              <p className="font-display text-[clamp(1.56rem,2.4vw,1.94rem)] leading-[1.35]"><TextBone className="w-64" /></p>
+              <p className="text-base max-sm:hidden"><TextBone className="w-28" /></p>
+            </Skeleton>
+          )}
+          {course && <p className="text-base text-cp-on-band">{course.code}{course.section && t(` กลุ่ม ${course.section}`)}</p>}
+        </div>
       </div>
       <nav ref={tabs} aria-label={t("เมนูรายวิชา")} className="cp-tabs relative -mx-4 px-4 sm:mx-0 sm:px-0">
         {TABS.map((tab) => {

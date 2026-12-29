@@ -15,6 +15,7 @@ import { DateInput } from "./controls";
 import { Icon } from "./icon";
 import { SESSION_STATUS } from "./today-agenda";
 import { Bone, ListSkeleton, TextBone } from "./skeleton";
+import { LoadError } from "./retry-button";
 import { useT } from "@/lib/i18n";
 
 // กล้องเปิดและคาบเปลี่ยนสถานะเองตามเวลา
@@ -76,7 +77,7 @@ export function LiveSessions() {
         </div>
       </header>
 
-      {error && <p role="alert">{t(error)}</p>}
+      {error && (sessions ? <p role="alert">{t(error)}</p> : <LoadError message={error} />)}
       {sessions === null ? (
         !error && <div className={ui.surface}><ListSkeleton rows={4} lead={<span className="w-13 shrink-0"><TextBone className="w-11" /></span>} tail={<Bone className="h-11 w-26 !rounded-xl" />} /></div>
       ) : sessions.length === 0 ? (

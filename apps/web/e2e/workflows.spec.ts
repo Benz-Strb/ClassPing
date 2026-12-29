@@ -611,7 +611,7 @@ test('teacher reviews OCR on the courses page, then edits an imported course', a
   await page.route(backend + '/teacher/timetable/preview', route => route.fulfill({ json: { data: { rows: [row], warnings: [] } } }));
   await page.route(backend + '/teacher/timetable/import', route => {
     expect(route.request().postDataJSON().rows).toEqual([{ ...row, courseName: course.name }]);
-    return route.fulfill({ json: { data: { results: [{ index: 0, status: 'imported', message: 'สร้างวิชาแล้ว' }] } } });
+    return route.fulfill({ json: { data: { results: [{ index: 0, status: 'imported', message: 'สร้างวิชาแล้ว' }], joined: 12 } } });
   });
   await page.route(backend + '/courses', route => route.fulfill({ json: { data: [imported] } }));
   await page.route(backend + '/courses/' + course.id, route => {
@@ -626,6 +626,7 @@ test('teacher reviews OCR on the courses page, then edits an imported course', a
   await page.getByLabel('ชื่อวิชา').fill(course.name);
   await page.getByRole('button', { name: 'ยืนยันสร้างวิชาและบันทึกคาบ' }).click();
   await expect(page.getByText('สร้างวิชาแล้ว', { exact: true })).toBeVisible();
+  await expect(page.getByText('เพิ่มนักศึกษาที่ตารางเรียนตรงกันให้แล้ว 12 คน')).toBeVisible();
   await page.getByRole('link', { name: 'ดูรายวิชาของฉัน' }).click();
   await page.getByRole('button', { name: 'แก้ไขวิชา CS101' }).click();
   await page.getByRole('textbox', { name: 'ชื่อวิชา', exact: true }).fill('ชื่อใหม่');
@@ -886,6 +887,60 @@ const liveSession = {
 };
 // เข้าหน้าใบลาแล้วยังไม่เปิดใบไหน อาจารย์ต้องกดเลือกเอง
 const openLeave = (page: Page, name: string) => page.getByRole('region', { name: 'รายการใบลา' }).getByRole('button', { name }).click();
+const camera = '00000000-0000-4000-8000-000000000001';
+for (const [account, paths] of [
+  ['teacher', ['/courses', '/courses/course-1/checkin', '/courses/course-1/checkin/session-1', '/courses/course-1/students', '/courses/course-1/schedule', '/courses/course-1/exams', '/courses/course-1/rules', '/courses/course-1/reports', '/live', '/live/session-1']],
+  ['admin', ['/admin', '/admin/users', '/admin/courses', '/admin/rooms', '/admin/cameras', `/admin/cameras/${camera}/zones`, '/admin/video-views']],
+] as const) for (const path of paths) {
+  test(`server down: ${path} says it once and can be retried`, async ({ context, page }) => {
+    await setSession(context, account);
+    const asked: string[] = [];
+    await page.route((url) => url.origin === backend && url.pathname !== '/me' && !url.pathname.startsWith('/auth/'), (route) => {
+      if (route.request().method() !== 'OPTIONS') asked.push(new URL(route.request().url()).pathname);
+      return route.fulfill({ status: 503, json: { error: { code: 'DB_DOWN', message: 'ระบบขัดข้อง' } } });
+    });
+    await page.goto(path);
+    const alert = page.locator('main').getByRole('alert');
+    await expect(alert).toContainText('ระบบขัดข้อง');
+    await expect(alert).toHaveCount(1);
+    const before = [...new Set(asked)];
+    asked.length = 0;
+    await page.locator('main').getByRole('button', { name: 'ลองใหม่', exact: true }).click();
+    await expect.poll(() => before.filter((item) => !path.endsWith('/reports') && !asked.includes(item))).toEqual([]);
+    expect(asked.length).toBeGreaterThan(0);
+  });
+}
+
+test('course pages recover after the server comes back', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  let down = true;
+  const answer = (data: unknown) => (route: Route) => down
+    ? route.fulfill({ status: 503, json: { error: { code: 'DB_DOWN', message: 'ระบบขัดข้อง' } } })
+    : route.fulfill({ json: { data } });
+  await page.route(`${backend}/courses/${course.id}`, answer(course));
+  await page.route(`${backend}/courses/${course.id}/rules`, answer({ lateAfterMin: 15, absentAfterMin: 30, outOfRoomLimitMin: 15 }));
+  await page.goto(`/courses/${course.id}/rules`);
+  await expect(page.getByRole('heading', { level: 1, name: 'รายวิชา' })).toBeVisible();
+  down = false;
+  await page.getByRole('button', { name: 'ลองใหม่', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: course.name })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'เกณฑ์เช็กชื่อ' })).toBeVisible();
+  await expect(page.locator('main').getByRole('alert')).toHaveCount(0);
+});
+
+test('home retries every part that failed with one press', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  let down = true;
+  await page.route((url) => url.origin === backend && url.pathname !== '/me' && !url.pathname.startsWith('/auth/'), (route) => down
+    ? route.fulfill({ status: 503, json: { error: { code: 'DB_DOWN', message: 'ระบบขัดข้อง' } } })
+    : route.fulfill({ json: { data: [] } }));
+  await page.goto('/');
+  await expect(page.getByText('โหลดข้อมูลไม่สำเร็จ').first()).toBeVisible();
+  down = false;
+  await page.getByRole('button', { name: 'ลองใหม่', exact: true }).first().click();
+  await expect(page.getByText('โหลดข้อมูลไม่สำเร็จ')).toHaveCount(0);
+});
+
 const leaveRequest = {
   id: 'leave-1', sessionId: 'session-1',
   session: { ...liveSession, courseId: 'course-1', section: null, onDate: '2026-12-11', cancelled: false },
@@ -1230,6 +1285,24 @@ test('course names stay readable on a phone', async ({ context, page }) => {
   expect((await page.getByText(liveSession.courseName).boundingBox())!.width).toBeGreaterThan(150);
 });
 
+test('report totals line up on a phone', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockCourse(page);
+  await page.route(`${backend}/courses/${course.id}/reports/attendance*`, (route) => route.fulfill({ json: { data: emptyReport } }));
+  await page.goto(`/courses/${course.id}/reports`);
+  const totals = page.locator('section[aria-labelledby="report-title"] dl > div');
+  await expect(totals).toHaveCount(7);
+  await expect(totals.last()).toBeVisible();
+  // อัตราเข้าเรียนอยู่บรรทัดแรก ที่เหลือแถวละสาม ไม่มีเส้นคั่นค้างหน้าแถว
+  const boxes = await totals.evaluateAll((items) => items.map((item) => ({
+    bottom: Math.round(item.getBoundingClientRect().bottom), line: getComputedStyle(item).borderLeftWidth,
+  })));
+  const rows = [...new Set(boxes.map((box) => box.bottom))];
+  expect(rows.map((bottom) => boxes.filter((box) => box.bottom === bottom).length)).toEqual([1, 3, 3]);
+  expect(boxes.map((box) => box.line)).toEqual(Array(7).fill('0px'));
+});
+
 test('student and user tables fit a phone without sideways scrolling', async ({ context, page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockCourse(page);
@@ -1256,6 +1329,29 @@ test('student and user tables fit a phone without sideways scrolling', async ({ 
     page.getByRole('button', { name: 'รีเซ็ตใบหน้า' }), page.getByRole('button', { name: 'ถอนความยินยอม' }));
 });
 
+test('buttons at the end of a table row are not cut off at the edge', async ({ context, page }) => {
+  await mockCourse(page);
+  await page.route(`${backend}/courses/${course.id}/students`, (route) =>
+    route.fulfill({ json: { data: [{ ...student, hasLoggedIn: true, faceEnrolled: false, faceImageUrl: null }] } }));
+  await page.route(`${backend}/admin/users`, (route) => route.fulfill({ json: { data: [{
+    id: 'student-1', email: 'student@example.test', fullName: student.fullName, role: 'student', studentId: student.studentCode, hasFace: true,
+  }] } }));
+  const inside = async (name: string) => {
+    const button = page.getByRole('button', { name, exact: true });
+    await expect(button).toBeVisible();
+    expect(await button.evaluate((element) => {
+      const table = element.closest('table')!.parentElement!;
+      return { cut: Math.max(0, Math.round(element.getBoundingClientRect().right - table.getBoundingClientRect().right)), scroll: table.scrollWidth - table.clientWidth };
+    }), name).toEqual({ cut: 0, scroll: 0 });
+  };
+  await setSession(context, 'teacher');
+  await page.goto(`/courses/${course.id}/students`);
+  await inside('เอาออก');
+  await setSession(context, 'admin');
+  await page.goto('/admin/users');
+  await inside('ถอนความยินยอม');
+});
+
 test('a long course code stays inside a short class and the tooltip tells only what is cut', async ({ context, page }) => {
   await setSession(context, 'teacher');
   await page.clock.install({ time: new Date('2026-12-11T09:30:00+07:00') });
@@ -1280,6 +1376,9 @@ test('a long course code stays inside a short class and the tooltip tells only w
     }));
     expect(outside, `${width}`).toEqual([]);
   }
+  // จอมือถือช่องกว้างเต็มแถว ชื่อยาวต้องไม่ชิดขอบสี
+  const gap = await page.locator('.cp-block').first().evaluate((block) => block.querySelector('span')!.getBoundingClientRect().left - block.getBoundingClientRect().left);
+  expect(gap).toBeGreaterThanOrEqual(8);
   await page.setViewportSize({ width: 1440, height: 900 });
   const tip = page.locator('.cp-tip');
   await page.locator('.cp-block').nth(1).hover();
@@ -1563,7 +1662,8 @@ test('the home page shows new leave requests without a reload', async ({ context
 });
 
 test('the home page left open moves to the new week by itself', async ({ context, page }) => {
-  await setSession(context, 'teacher');
+  // นาฬิกาในหน้าเดินไปถึงวันจันทร์ ถ้ารันวันอาทิตย์ บัตร 1 ชั่วโมงจะหมดอายุก่อน
+  await setSession(context, 'teacher', 2 * 86_400);
   await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [course] } }));
   for (const path of [`/courses/${course.id}/sessions?*`, `/courses/${course.id}/schedules`, `/courses/${course.id}/overrides?*`, '/live/sessions?*', '/leave-requests/pending']) {
     await page.route(backend + path, (route) => route.fulfill({ json: { data: [] } }));
@@ -1601,6 +1701,82 @@ test('the camera list left open moves to the new day by itself', async ({ contex
   await expect.poll(() => asked.at(-1)).toBe(new Date(night.getTime() + 8 * 3600_000).toISOString().slice(0, 10));
   await expect(page.getByText('วันนี้ไม่มีคาบ')).toBeVisible();
   await expect(page.getByRole('button', { name: 'วันถัดไป' })).toBeDisabled();
+});
+
+test('a teacher adds students by pasting a whole table or choosing an Excel file', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  const entry = { ...student, hasLoggedIn: true, faceEnrolled: true, faceImageUrl: null };
+  const roster = [entry];
+  const sent: string[][] = [];
+  await page.route(`${backend}/courses/${course.id}/students`, (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { data: roster } });
+    const codes: string[] = route.request().postDataJSON().codes.split('\n');
+    sent.push(codes);
+    const added = codes.filter((code) => !roster.some((item) => item.studentCode === code));
+    roster.push(...added.map((studentCode) => ({ ...entry, studentCode, fullName: '', hasLoggedIn: false })));
+    return route.fulfill({ json: { data: { added, alreadyEnrolled: codes.filter((code) => !added.includes(code)), invalid: [] } } });
+  });
+  await page.goto(`/courses/${course.id}/students`);
+  const open = page.getByRole('button', { name: 'เพิ่มนักศึกษา', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'เพิ่มนักศึกษา' });
+  const list = dialog.getByRole('textbox', { name: 'รายชื่อนักศึกษา' });
+  const add = (count: number) => dialog.getByRole('button', { name: `เพิ่ม ${count} คน`, exact: true });
+
+  // วางทั้งตาราง เหลือเฉพาะรหัสกับชื่อ รหัสที่ผิดหลักไม่ถูกส่งไป
+  await open.click();
+  await expect(dialog.getByRole('button', { name: 'เพิ่ม', exact: true })).toBeDisabled();
+  await list.evaluate((element, text) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', text);
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+  }, 'ลำดับ\tรหัสนักศึกษา\tชื่อ - สกุล\n1\t66000001\tนายสมมติ ทดลองเรียน\n2\t66000002\tนางสาวตัวอย่าง ใจดี\n3\t6600003\tนายทดสอบ ระบบ\n');
+  await expect(list).toHaveValue('66000001 นายสมมติ ทดลองเรียน\n66000002 นางสาวตัวอย่าง ใจดี\n6600003 นายทดสอบ ระบบ');
+  await expect(dialog.getByRole('status')).toHaveText('อยู่ในวิชาแล้ว 1 คน');
+  await expect(dialog.getByText('รหัสไม่ใช่ 8 หลัก 1 รายการ: 6600003')).toBeVisible();
+  await add(1).click();
+  await expect(page.getByRole('heading', { name: 'นักศึกษา 2 คน' })).toBeVisible();
+  expect(sent).toEqual([['66000002']]);
+
+  // ที่ยังผิดเหลือไว้ให้แก้ แก้แล้วเพิ่มต่อได้เลย
+  await expect(list).toHaveValue('6600003');
+  await list.fill('66000003');
+  await add(1).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'นักศึกษา 3 คน' })).toBeVisible();
+
+  // เปิดใหม่ต้องว่าง ไฟล์ที่ไม่ใช่ Excel บอกเหตุผล เลือกไฟล์ถูกแล้วรายชื่อขึ้นในช่อง
+  roster.splice(1);
+  await page.reload();
+  await open.click();
+  await expect(list).toHaveValue('');
+  const file = dialog.getByLabel('ไฟล์รายชื่อนักศึกษา');
+  await file.setInputFiles({ name: 'รายชื่อ.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-') });
+  await expect(dialog.getByRole('alert')).toHaveText('เลือกไฟล์ .xlsx ขนาดไม่เกิน 5 MB');
+  await file.setInputFiles({ name: 'เสีย.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('not a workbook') });
+  await expect(dialog.getByRole('alert')).toHaveText('เปิดไฟล์ Excel ไม่ได้ กรุณาตรวจไฟล์แล้วเลือกใหม่');
+  await file.setInputFiles('e2e/fixtures/students.xlsx');
+  await expect(list).toHaveValue('66000001 นายสมมติ ทดลองเรียน\n66000002 นางสาวตัวอย่าง ใจดี\n66000003 นายทดสอบ ระบบ');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+
+  // เปิดเลือกไฟล์แล้วกดยกเลิก เบราว์เซอร์ส่ง cancel ขึ้นมาจากช่องไฟล์ หน้าต่างต้องยังอยู่พร้อมรายชื่อเดิม
+  await file.dispatchEvent('cancel', { bubbles: true });
+  await page.waitForTimeout(300);
+  await expect(dialog).toBeVisible();
+  await expect(list).toHaveValue(/^66000001 /);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await open.click();
+  await expect(list).toHaveValue('');
+  await expect(dialog.getByText('students.xlsx')).toHaveCount(0);
+});
+
+test('an empty course tells the teacher that students come in by themselves', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  await page.route(`${backend}/courses/${course.id}/students`, (route) => route.fulfill({ json: { data: [] } }));
+  await page.goto(`/courses/${course.id}/students`);
+  await expect(page.getByText('นักศึกษาที่อัปโหลดตารางเรียนตรงกับวิชานี้จะเข้ามาเอง')).toBeVisible();
 });
 
 test('students who upload a timetable appear in the roster without a reload', async ({ context, page }) => {

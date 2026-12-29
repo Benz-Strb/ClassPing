@@ -15,7 +15,7 @@ import { AppError } from '../common/app-error.js';
 import { EvidenceUploadErrorsInterceptor } from '../enrollment/upload-errors.interceptor.js';
 import type { AppUser } from '../users/users.service.js';
 import { PreviewLimitGuard, SubmitLimitGuard } from './preview-limit.guard.js';
-import { LeaveService, MAX_EVIDENCE_BYTES, type LeaveEvidence } from './leave.service.js';
+import { LeaveService, MAX_EVIDENCE_BYTES, evidenceName, type LeaveEvidence } from './leave.service.js';
 
 @Controller('leave-requests')
 @Roles('student')
@@ -81,6 +81,7 @@ export class LeaveController {
     @UploadedFile() evidence?: LeaveEvidence,
     @Body('documentDetails') rawDetails?: string,
     @Body('sessionIds') rawSessionIds?: string,
+    @Body('fileName') fileName?: unknown,
   ) {
     let documentDetails: unknown;
     if (rawDetails !== undefined) {
@@ -98,7 +99,8 @@ export class LeaveController {
         throw new AppError(400, 'BAD_REQUEST', 'รายการคาบเรียนไม่ถูกต้อง');
       }
     }
-    return this.leave.submit(user, selection, reason, evidence, documentDetails);
+    const named = evidence && { ...evidence, originalname: evidenceName(fileName, evidence.originalname) };
+    return this.leave.submit(user, selection, reason, named, documentDetails);
   }
 
   @Post(':id/review')

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet } from 'react-native';
 import { useFonts } from 'expo-font';
 import { fontAssets, themed, useTheme } from './src/ui/theme';
 import { LookStage } from './src/ui/LookChange';
@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './src/lib/supabase';
 import { onSessionEnded, savedSession } from './src/lib/session';
+import { watchSignInReturn } from './src/lib/sign-in-return';
 import { forgetAll } from './src/lib/memory';
 import { loadPreferences, useScheme } from './src/lib/preferences';
 import { LoginScreen } from './src/screens/LoginScreen';
@@ -22,6 +23,8 @@ export default function App() {
   const [fontsLoaded, fontError] = useFonts(fontAssets);
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [loginError, setLoginError] = useState<string | null>(null);
+  // กลับมาจากหน้า Google แล้ว กำลังแลกรหัส
+  const [returning, setReturning] = useState(false);
 
   const userId = useRef<string | null>(null);
 
@@ -51,6 +54,12 @@ export default function App() {
     return () => { stop(); data.subscription.unsubscribe(); };
   }, []);
 
+  // บนเว็บ supabase อ่านรหัสจากที่อยู่หน้าเว็บให้เอง
+  useEffect(() => Platform.OS === 'web' ? undefined : watchSignInReturn({
+    onStart: () => { setLoginError(null); setReturning(true); },
+    onEnd: (message) => { setReturning(false); setLoginError(message); },
+  }), []);
+
   return (
     <SafeAreaProvider>
     <LookStage style={[styles.root, session === null && styles.login]}>
@@ -60,7 +69,7 @@ export default function App() {
       ) : session ? (
         <AuthEntrance key={session.user.id}>{onReady => <SafeAreaView edges={['left', 'right']} style={styles.authenticatedScreen}><MeScreen onReady={onReady} /></SafeAreaView>}</AuthEntrance>
       ) : (
-        <LoginScreen key={loginError ?? ''} error={loginError} />
+        <LoginScreen key={loginError ?? ''} error={loginError} returning={returning} />
       )}
       <StatusBar style={session === null || scheme === 'dark' ? 'light' : 'dark'} />
     </SafeAreaView>

@@ -1,9 +1,8 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { AppError } from '../common/app-error.js';
 import { looksLike } from '../common/image-type.js';
 import { parseBody } from '../common/validate.js';
 import { CoursesService } from '../courses/courses.service.js';
-import { ROSTER_REPO, type RosterRepo } from '../courses/roster.repo.js';
 import { LeaveOcrClient } from '../leave/leave-ocr.client.js';
 import { writeOcrTextLog } from '../common/ocr-text-log.js';
 import { RoomsRepo } from '../rooms/rooms.repo.js';
@@ -20,16 +19,18 @@ import {
   normalizeSection,
   type TimetableRow,
 } from './timetable-draft.js';
-import { TimetablesRepo, type MatchCourse } from './timetables.repo.js';
+import { TimetablesRepo } from './timetables.repo.js';
+import { AutoEnrollService, type JoinResult } from './auto-enroll.service.js';
 import { saveTimetableSchema, timetableExpiry } from './saved-timetable.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import type { MatchRow } from './timetable-match.js';
 import {
   checkTimetableIdentity,
   documentCourses,
-  inDocument,
   readTimetableProof,
   signTimetableIdentity,
   verifyTimetableIdentity,
+  type DocumentCourse,
 } from './timetable-identity.js';
 
 export interface TimetableFile {
@@ -37,64 +38,23 @@ export interface TimetableFile {
   size: number;
   mimetype: string;
 }
-export interface MatchResult {
-  status: 'matched' | 'unmatched' | 'ambiguous';
-  message: string;
-  course: {
-    id: string;
-    code: string;
-    name: string;
-    section: string | null;
-    teacherName: string;
-  } | null;
-}
 const matchSchema = importSchema.extend({
   rows: draftRowSchema
     .pick({ courseCode: true, section: true, weekday: true, startTime: true, endTime: true })
     .array().min(1).max(100),
 });
 
-// รหัสวิชาและกลุ่มเดาได้ง่าย จึงต้องให้วันและเวลาเรียนตรงกับคาบในระบบด้วย
-export function matchTimetableRow(
-  row: Pick<TimetableRow, 'courseCode' | 'section' | 'weekday' | 'startTime' | 'endTime'>,
-  candidates: MatchCourse[],
-): MatchResult {
-  const code = normalizeCode(row.courseCode);
-  const section = normalizeSection(row.section);
-  if (!code || !section)
-    return { status: 'unmatched', message: 'กรุณาระบุรหัสวิชาและเลขกลุ่มเรียนให้ครบ', course: null };
-  if (row.weekday === null || !/^\d{2}:\d{2}$/.test(row.startTime) || !/^\d{2}:\d{2}$/.test(row.endTime))
-    return { status: 'unmatched', message: 'กรุณาระบุวันและเวลาเรียนให้ครบ', course: null };
-
-  const sameKey = candidates.filter(course =>
-    normalizeCode(course.code) === code && normalizeSection(course.section ?? '') === section,
-  );
-  const matches = sameKey.filter(course => course.schedules.some(slot =>
-    slot.weekday === row.weekday && slot.startTime === row.startTime && slot.endTime === row.endTime,
-  ));
-  if (matches.length !== 1)
-    return {
-      status: matches.length ? 'ambiguous' : 'unmatched',
-      message: matches.length
-        ? 'พบหลายรายวิชาที่มีรหัสและกลุ่มเดียวกัน กรุณาติดต่ออาจารย์'
-        : sameKey.length
-          ? 'พบรายวิชาแล้ว แต่วันหรือเวลาเรียนไม่ตรงกับตารางของอาจารย์'
-          : 'ยังไม่พบรายวิชาที่มีรหัสและกลุ่มเรียนตรงกัน',
-      course: null,
-    };
-  const { schedules: _schedules, ...course } = matches[0];
-  return { status: 'matched', message: 'รหัสวิชา กลุ่ม วันและเวลาเรียนตรงกัน', course };
-}
-
 @Injectable()
 export class TimetablesService {
+  private readonly logger = new Logger(TimetablesService.name);
+
   constructor(
     private readonly ocr: LeaveOcrClient,
     private readonly courses: CoursesService,
     private readonly schedules: SchedulesService,
     private readonly rooms: RoomsRepo,
     private readonly repo: TimetablesRepo,
-    @Inject(ROSTER_REPO) private readonly roster: RosterRepo,
+    private readonly autoEnroll: AutoEnrollService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -130,17 +90,27 @@ export class TimetablesService {
     };
   }
   async save(user: AppUser, body: unknown) {
-    this.student(user);
+    const studentCode = this.student(user);
     const { rows, ownershipProof } = parseBody(saveTimetableSchema, body);
     const { identity, courses, expiresAt: proofExpiry } = readTimetableProof(user, ownershipProof, this.config.supabaseServiceRoleKey);
     const savedAt = new Date();
     const maximumExpiry = timetableExpiry(savedAt);
     const expiresAt = proofExpiry && Date.parse(proofExpiry) < Date.parse(maximumExpiry) ? proofExpiry : maximumExpiry;
     // Preserve signed document courses when saving reviewed rows.
-    return this.repo.save(user.id, {
+    const saved = await this.repo.save(user.id, {
       rows, savedAt: savedAt.toISOString(), expiresAt, identity,
       ownershipProof: signTimetableIdentity(user.id, identity, expiresAt, this.config.supabaseServiceRoleKey, courses),
     });
+    return { ...saved, results: await this.join(studentCode, rows, courses) };
+  }
+  // ตารางบันทึกแล้ว เข้าวิชาไม่สำเร็จก็กดค้นหาเองได้ทีหลัง
+  private async join(studentCode: string, rows: MatchRow[], courses: DocumentCourse[]): Promise<JoinResult[]> {
+    try {
+      return await this.autoEnroll.joinStudent(studentCode, rows, courses);
+    } catch (error) {
+      this.logger.warn(`พาเข้าวิชาหลังบันทึกตารางไม่สำเร็จ: ${String(error)}`);
+      return [];
+    }
   }
   async verifyOwner(user: AppUser, body: unknown) {
     this.student(user);
@@ -223,7 +193,7 @@ export class TimetablesService {
         const course = matches[0] ?? await this.courses.create(user, { code, name, section });
         courseId = course.id;
         const prefix = matches.length ? 'ใช้วิชาเดิม' : 'สร้างวิชาแล้ว';
-        const { results: slots } = await this.importCourse(user, course.id, { rows: group });
+        const slots = await this.importSlots(user, course.id, group);
         for (const slot of slots) {
           results.push({ ...slot, index: indices[slot.index], courseId, message: prefix + ' · ' + slot.message });
         }
@@ -233,7 +203,7 @@ export class TimetablesService {
         for (const index of indices) results.push({ index, status: 'failed', courseId, message });
       }
     }
-    return { results: results.sort((a, b) => a.index - b.index) };
+    return { results: results.sort((a, b) => a.index - b.index), joined: await this.pullStudents(results) };
   }
 
   async preview(user: AppUser, file?: TimetableFile, courseId?: string) {
@@ -248,11 +218,11 @@ export class TimetablesService {
       draft.ocrText,
     );
     if (!courseId) checkTimetableIdentity(user, draft.identity);
-    const matches = courseId ? [] : await this.matches(user, { rows: draft.rows }, true);
     const savedAt = new Date();
     const expiresAt = timetableExpiry(savedAt);
+    const courses = documentCourses(draft.rows);
     const ownershipProof = !courseId && draft.identity
-      ? signTimetableIdentity(user.id, draft.identity, expiresAt, this.config.supabaseServiceRoleKey, documentCourses(draft.rows))
+      ? signTimetableIdentity(user.id, draft.identity, expiresAt, this.config.supabaseServiceRoleKey, courses)
       : null;
     let savedTimetable = null;
     let saveError: string | null = null;
@@ -267,70 +237,30 @@ export class TimetablesService {
         saveError = 'อ่านตารางแล้ว แต่บันทึกอัตโนมัติไม่สำเร็จ กรุณากดบันทึกอีกครั้ง';
       }
     }
-    return { ...draft, ownershipProof, matches, savedTimetable, saveError };
+    const results = savedTimetable && user.studentId ? await this.join(user.studentId, savedTimetable.rows, courses) : [];
+    return { ...draft, ownershipProof, results, savedTimetable, saveError };
   }
 
-  async matches(user: AppUser, body: unknown, allowEmpty = false) {
-    this.student(user);
-    if (allowEmpty && (body as { rows: unknown[] }).rows.length === 0)
-      return [];
-    const { rows } = parseBody(matchSchema, body);
-    const candidates = await this.repo.candidates(
-      rows.map((row) => row.courseCode),
-    );
-    return rows.map((row) => matchTimetableRow(row, candidates));
-  }
   async enroll(user: AppUser, body: unknown) {
     const studentCode = this.student(user);
     const { ownershipProof } = parseBody(saveTimetableSchema.pick({ ownershipProof: true }), body);
     const { courses } = readTimetableProof(user, ownershipProof, this.config.supabaseServiceRoleKey);
-    const matches = await this.matches(user, body);
-    const completed = new Set<string>();
-    const results: {
-      index: number;
-      status: string;
-      message: string;
-      courseId?: string;
-    }[] = [];
-    for (const [index, match] of matches.entries()) {
-      if (!match.course) {
-        results.push({ index, status: match.status, message: match.message });
-        continue;
-      }
-      if (!inDocument(courses, match.course.code, match.course.section)) {
-        results.push({
-          index,
-          status: 'failed',
-          message: 'วิชานี้ไม่อยู่ในตารางเรียนที่อัปโหลด กรุณาอัปโหลดตารางเรียนใหม่',
-        });
-        continue;
-      }
-      const courseId = match.course.id;
-      try {
-        const exists =
-          completed.has(courseId) ||
-          (await this.roster.listCodes(courseId)).includes(studentCode);
-        if (!exists) await this.roster.addCodes(courseId, [studentCode]);
-        completed.add(courseId);
-        results.push({
-          index,
-          courseId,
-          status: exists ? 'existing' : 'enrolled',
-          message: exists
-            ? 'มีชื่อในรายวิชานี้แล้ว'
-            : 'เพิ่มชื่อเข้ารายวิชาแล้ว',
-        });
-      } catch (error) {
-        if (!(error instanceof AppError)) throw error;
-        results.push({ index, status: 'failed', message: error.message });
-      }
-    }
-    return { results };
+    const { rows } = parseBody(matchSchema, body);
+    return { results: await this.autoEnroll.joinStudent(studentCode, rows, courses) };
   }
   async importCourse(user: AppUser, courseId: string, body: unknown) {
     this.staff(user);
-    const course = await this.courses.getOwned(user, courseId);
     const { rows } = parseBody(importSchema, body);
+    const results = await this.importSlots(user, courseId, rows);
+    return { results, joined: await this.pullStudents(results.map(result => ({ ...result, courseId }))) };
+  }
+  // นักศึกษาที่อัปโหลดตารางไว้ก่อนแล้วเข้าวิชาให้เลย
+  private pullStudents(results: { status: string; courseId?: string }[]) {
+    const saved = results.flatMap(({ status, courseId }) => status !== 'failed' && courseId ? [courseId] : []);
+    return this.autoEnroll.pullStudents([...new Set(saved)]);
+  }
+  private async importSlots(user: AppUser, courseId: string, rows: TimetableRow[]) {
+    const course = await this.courses.getOwned(user, courseId);
     const rooms = await this.rooms.list();
     const existing = await this.schedules.list(user, courseId);
     const results: { index: number; status: string; message: string }[] = [];
@@ -393,6 +323,6 @@ export class TimetablesService {
         results.push({ index, status: 'failed', message: error.message });
       }
     }
-    return { results };
+    return results;
   }
 }

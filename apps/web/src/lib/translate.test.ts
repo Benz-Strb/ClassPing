@@ -54,6 +54,10 @@ it("คำแปลครบทั้งสองภาษาและใช้�
   }
 });
 
+it("สะกดคำว่า เช็กชื่อ แบบเดียวกันทุกข้อความ", () => {
+  expect(Object.keys(MESSAGES).filter((key) => key.includes("เช็ค"))).toEqual([]);
+});
+
 // ข้อความที่ไม่ได้แสดงบนเว็บหรือแปลด้วยวิธีอื่น
 const SKIP_FILES = /messages\.ts$|translate\.ts$|\.(test|spec)\.tsx?$/;
 const NOT_TEXT = new Set([

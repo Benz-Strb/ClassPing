@@ -19,6 +19,7 @@ import { TripChip } from "./trip-chip";
 import { TripDialog, type TripResult } from "./trip-dialog";
 import { useAttendance, useRegisteredFaces } from "./use-attendance";
 import { CheckinSkeleton, SessionLineSkeleton } from "./checkin-skeleton";
+import { LoadError } from "./retry-button";
 import { useT } from "@/lib/i18n";
 
 const STATUS: Record<AttendanceStatus, { label: string; dot: string }> = {
@@ -63,7 +64,7 @@ function Session({ courseId, sessionId }: { courseId: string; sessionId: string 
         )}
       </div>
       {data ? <Loaded courseId={courseId} attendance={attendance} data={data} error={error} />
-        : error ? <p role="alert">{t(error)}</p> : <CheckinSkeleton />}
+        : error ? <LoadError message={error} /> : <CheckinSkeleton />}
     </>
   );
 }

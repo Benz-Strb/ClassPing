@@ -521,7 +521,7 @@ a.cp-block:hover { box-shadow: inset 0 0 0 1.5px rgb(from var(--color-cp-ink) r 
   .cp-week-hours, .cp-track::before, .cp-track > i { display: none; }
   .cp-day { --label: 76px; }
   .cp-track { height: auto; min-height: 28px; margin: 5px 6px; display: grid; gap: 5px; }
-  .cp-track > .cp-block { position: relative; inset: auto !important; width: 100% !important; height: 46px !important; }
+  .cp-track > .cp-block { position: relative; inset: auto !important; width: 100% !important; height: 46px !important; padding: 0 8px; }
 }
 
 /* โครงระหว่างรอข้อมูล สีเทากลางเข้มกว่าพื้นที่วางอยู่ */

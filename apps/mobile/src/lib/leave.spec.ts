@@ -73,7 +73,7 @@ it.each([
   const pending = { id: 'leave-one', status: 'pending', ocrStatus: 'pending' };
   const fetch = stubApi(201, { data: pending });
 
-  await expect(submitLeave(sessions, 'ลาป่วย', evidenceUri, details)).resolves.toEqual(pending);
+  await expect(submitLeave(sessions, 'ลาป่วย', { uri: evidenceUri, fileName: 'ใบรับรอง แพทย์.pdf' }, details)).resolves.toEqual(pending);
 
   expect(fetch).toHaveBeenCalledOnce();
   const [url, request] = fetch.mock.calls[0];
@@ -84,6 +84,7 @@ it.each([
   expect(form.has(otherField)).toBe(false);
   expect(form.get('reason')).toBe('ลาป่วย');
   expect(form.get('documentDetails')).toBe(JSON.stringify(details));
+  expect(form.get('fileName')).toBe('ใบรับรอง แพทย์.pdf');
   expect(form.get('evidence')).toMatchObject({ name: 'หลักฐาน.pdf', type: 'application/pdf' });
 });
 
@@ -95,7 +96,7 @@ it.each([
 ])('keeps a failed submission available to retry (%i %s)', async (status, code) => {
   const fetch = stubApi(status, { error: { code, message: 'ส่งคำขอลาไม่สำเร็จ' } });
 
-  await expect(submitLeave(['session-one'], 'ลาป่วย', evidenceUri)).rejects.toMatchObject({
+  await expect(submitLeave(['session-one'], 'ลาป่วย', { uri: evidenceUri, fileName: 'หลักฐาน.pdf' })).rejects.toMatchObject({
     status, code, message: 'ส่งคำขอลาไม่สำเร็จ',
   });
   expect(fetch).toHaveBeenCalledOnce();

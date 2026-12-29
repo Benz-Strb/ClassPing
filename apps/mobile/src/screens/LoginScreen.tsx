@@ -11,6 +11,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { supabase } from '../lib/supabase';
 import { loginErrorMessage } from '../lib/errors';
 import { getMobileAuthRedirectUri } from '../lib/auth-redirect';
+import { finishSignIn, GOOGLE_PARAMS, openSignIn } from '../lib/sign-in-return';
 import type { LoginDrop } from '../ui/login-drop';
 import { LoginDropScene } from '../ui/LoginDropScene';
 import { LanguageMenu } from '../ui/LanguageMenu';
@@ -28,13 +29,16 @@ interface Props {
   // ส่งมาเมื่อเข้าสู่ระบบแล้ว หน้านี้กำลังเปลี่ยนเป็นหน้าแอป
   drop?: LoginDrop;
   preparing?: boolean;
+  // แอปเพิ่งกลับมาจากหน้า Google กำลังเข้าสู่ระบบให้
+  returning?: boolean;
 }
 
-export function LoginScreen({ error: initialError, drop, preparing = false }: Props) {
+export function LoginScreen({ error: initialError, drop, preparing = false, returning = false }: Props) {
   const t = useT();
   const lang = useLang();
   const insets = useInsets();
-  const [signingIn, setLoading] = useState(false);
+  const [opened, setLoading] = useState(false);
+  const signingIn = opened || returning;
   const loading = signingIn || !!drop;
   const [error, setError] = useState(initialError);
   const screenRef = useRef<ComponentRef<typeof View>>(null);
@@ -114,34 +118,22 @@ export function LoginScreen({ error: initialError, drop, preparing = false }: Pr
     setLoading(true);
     setError(null);
     try {
-      const isWeb = Platform.OS === 'web';
-      const redirectTo = isWeb
-        ? `${window.location.origin}${window.location.pathname}`
-        : getMobileAuthRedirectUri(isRunningInExpoGo(), Constants.expoConfig?.hostUri);
-
-      const { data, error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo,
-          skipBrowserRedirect: !isWeb,
-          queryParams: { hd: 'dpu.ac.th', prompt: 'select_account' },
-        },
-      });
-      if (error || !data.url) throw error ?? new Error('เปิดหน้า Google ไม่ได้');
-      if (isWeb) return;
-
-      // Android ถ้าแยกแท็บไว้นอกแอป แท็บเก่าจะค้างอยู่ เลือกบัญชีผิดแล้วกดใหม่จะเจอหน้าเดิมที่หมดอายุ เข้าไม่ได้สักที
-      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo, { useProxyActivity: false, showInRecents: true });
-      if (result.type !== 'success') return; // ผู้ใช้ปิดหน้า login เอง
-
-      const params = new URL(result.url).searchParams;
-      const code = params.get('code');
-      if (!code) {
-        throw new Error(params.get('error_description') ?? 'เข้าสู่ระบบไม่สำเร็จ');
+      if (Platform.OS === 'web') {
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo: `${window.location.origin}${window.location.pathname}`, queryParams: GOOGLE_PARAMS },
+        });
+        if (error) throw error;
+        return;
       }
-      // สำเร็จแล้ว App จะเปลี่ยนไปหน้า Me เองผ่าน onAuthStateChange
-      const exchanged = await supabase.auth.exchangeCodeForSession(code);
-      if (exchanged.error) throw exchanged.error;
+
+      const redirectTo = getMobileAuthRedirectUri(isRunningInExpoGo(), Constants.expoConfig?.hostUri);
+      const url = await openSignIn(redirectTo);
+      // Android ถ้าแยกแท็บไว้นอกแอป แท็บเก่าจะค้างอยู่ เลือกบัญชีผิดแล้วกดใหม่จะเจอหน้าเดิมที่หมดอายุ เข้าไม่ได้สักที
+      const result = await WebBrowser.openAuthSessionAsync(url, redirectTo, { useProxyActivity: false, showInRecents: true });
+      // ปิดหน้า Google เอง หรือแค่สลับกลับมาดูแอป ถ้าเลือกบัญชีทีหลัง watchSignInReturn รับต่อให้
+      if (result.type !== 'success') return;
+      await finishSignIn(result.url);
     } catch (e) {
       setError(loginErrorMessage(e));
     } finally {

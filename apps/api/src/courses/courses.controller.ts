@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put } from '@nestjs/common';
 import { CurrentUser, Roles } from '../auth/auth.decorators.js';
+import { AutoEnrollService } from '../timetables/auto-enroll.service.js';
 import type { AppUser } from '../users/users.service.js';
 import type { Course, Rules } from './courses.repo.js';
 import { CoursesService } from './courses.service.js';
@@ -11,6 +12,7 @@ export class CoursesController {
   constructor(
     private readonly courses: CoursesService,
     private readonly roster: RosterService,
+    private readonly autoEnroll: AutoEnrollService,
   ) {}
 
   @Get()
@@ -29,12 +31,15 @@ export class CoursesController {
   }
 
   @Patch(':id')
-  update(
+  async update(
     @CurrentUser() user: AppUser,
     @Param('id') id: string,
     @Body() body: unknown,
   ): Promise<Course> {
-    return this.courses.update(user, id, body);
+    const course = await this.courses.update(user, id, body);
+    // แก้รหัสหรือกลุ่มให้ถูกแล้ว ตารางของนักศึกษาที่รออยู่อาจตรงกัน
+    await this.autoEnroll.pullStudents([course.id]);
+    return course;
   }
 
   @Get(':id/rules')
