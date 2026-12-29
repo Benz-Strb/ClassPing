@@ -21,7 +21,6 @@ export function useCourseSessions(courseId: string) {
   const [earlier, setEarlier] = useRemembered<Earlier>(`sessions-earlier:${courseId}:${today}`);
   const sessions = useMemo(() => recent && [...(earlier?.rows ?? []), ...recent], [earlier, recent]);
   const [error, setError] = useState<unknown>(null);
-  const [revision, setRevision] = useState(0);
   const recentFrom = addDays(today, -BACK_DAYS);
 
   useEffect(() => {
@@ -30,7 +29,7 @@ export function useCourseSessions(courseId: string) {
       .then((rows) => { if (!stopped) setRecent([...rows].sort((a, b) => a.startsAt.localeCompare(b.startsAt))); })
       .catch((cause: unknown) => { if (!stopped) setError(cause); });
     return () => { stopped = true; };
-  }, [courseId, revision, today, recentFrom, setRecent]);
+  }, [courseId, today, recentFrom, setRecent]);
 
   // คืนคาบก่อนหน้าที่เจอ ไม่มีแล้วคืน null
   const loadEarlier = useCallback(async () => {
@@ -49,7 +48,7 @@ export function useCourseSessions(courseId: string) {
     return null;
   }, [courseId, earlier, recentFrom, setEarlier]);
 
-  return { sessions, error, loadEarlier, noEarlier: earlier?.done ?? false, retry: () => { setError(null); setRevision((value) => value + 1); } };
+  return { sessions, error, loadEarlier, noEarlier: earlier?.done ?? false };
 }
 
 // คาบที่ควรเปิดก่อน: กำลังเรียน แล้วคาบล่าสุดที่จบ แล้วคาบถัดไป

@@ -13,6 +13,7 @@ import { buildReportQuery, formatRate, rateOf, type AttendanceCounts, type Repor
 import { formatDay, formatTime } from "@/lib/time";
 import { ui } from "@/lib/ui";
 import { TableSkeleton, TextBone, titleWidth } from "@/components/skeleton";
+import { LoadError } from "@/components/retry-button";
 import { useT } from "@/lib/i18n";
 
 const EMPTY: ReportFilters = { kind: "all", sessionId: "", startDate: "", endDate: "", studentCode: "" };
@@ -54,6 +55,7 @@ export default function CourseReportsPage() {
   const optionsLoaded = useRef(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
   const [view, setView] = useState<View>("students");
   const [byName, setByName] = useState(false);
   const filtered = buildReportQuery(filters) !== "";
@@ -80,7 +82,7 @@ export default function CourseReportsPage() {
       });
     if (query && !optionsLoaded.current) apiGet<ReportData>(path, REPORT_FRESH_MS).then((report) => { if (!cancelled) keepOptions(report); }).catch(() => {});
     return () => { cancelled = true; };
-  }, [id, filters, router, setData]);
+  }, [id, filters, router, setData, version]);
 
   function apply(next: ReportFilters) {
     if (buildReportQuery(next) === buildReportQuery(filters)) return;
@@ -101,9 +103,9 @@ export default function CourseReportsPage() {
           <h2 id="report-title">{t("รายงานการเข้าเรียน")}</h2>
           <Link href={`/courses/${id}/reports/export${buildReportQuery(filters)}`} className={ui.btnSecondary}>{t("ส่งออก")}</Link>
         </div>
-        {error && <p role="alert">{t(error)}</p>}
+        {error && (data ? <p role="alert">{t(error)}</p> : <LoadError message={error} onRetry={() => { setError(null); setLoading(true); setVersion((value) => value + 1); }} />)}
         {(data || !error) && (
-          <dl className={`flex flex-wrap gap-y-4 transition-opacity ${loading && data ? "opacity-50" : ""}`}>
+          <dl className={`grid grid-cols-3 gap-y-4 transition-opacity sm:grid-cols-6 lg:flex ${loading && data ? "opacity-50" : ""}`}>
             <Total label={t("อัตราเข้าเรียน")} value={data && formatRate(data.summary.counts, data.summary.attendanceRate)} large />
             {COUNTS.map((item) => <Total key={item.key} label={t(item.label)} value={data && data.summary.counts[item.key]} />)}
             <Total label={t("คาบ")} value={data && data.summary.totalSessions} />
@@ -171,7 +173,7 @@ const sessionName = (session: { onDate: string; startsAt: string; kind: string; 
 
 function Total({ label, value, large = false }: { label: string; value: string | number | null; large?: boolean }) {
   return (
-    <div className="flex min-w-[96px] flex-col-reverse justify-end border-l border-cp-border px-5 first:border-0 first:pl-0">
+    <div className="flex flex-col-reverse justify-end border-cp-border max-lg:first:col-span-full lg:min-w-[96px] lg:border-l lg:px-5 lg:first:border-0 lg:first:pl-0">
       <dt className="text-sm text-cp-muted">{label}</dt>
       <dd className={`font-display leading-tight font-semibold tabular-nums ${large ? "text-[32px]" : "text-[24px] pt-2"}`}>{value === null ? <TextBone className={large ? "w-20" : "w-7"} /> : typeof value === "number" ? value.toLocaleString("th-TH") : value}</dd>
     </div>

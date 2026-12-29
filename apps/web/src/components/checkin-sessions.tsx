@@ -12,6 +12,7 @@ import { Icon } from "./icon";
 import { defaultSession, useCourseSessions } from "./use-course-sessions";
 import type { SessionView } from "@/lib/types";
 import { CheckinSkeleton, PickerSkeleton } from "./checkin-skeleton";
+import { LoadError } from "./retry-button";
 import { useT } from "@/lib/i18n";
 
 // เข้าแท็บเช็กชื่อแล้วเปิดคาบที่กำลังเรียนหรือคาบล่าสุดให้เลย
@@ -19,7 +20,7 @@ export function CheckinSessions() {
   const t = useT();
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { sessions, error, loadEarlier, noEarlier, retry } = useCourseSessions(id);
+  const { sessions, error, loadEarlier, noEarlier } = useCourseSessions(id);
   const [message, setMessage] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const target = sessions ? defaultSession(sessions) : null;
@@ -31,12 +32,7 @@ export function CheckinSessions() {
     if (error) void handleApiError(error, router).then(setMessage);
   }, [error, router]);
 
-  if (message) return (
-    <div role="alert">
-      <p>{t(message)}</p>
-      <button type="button" className={`${ui.btnSecondarySm} mt-2`} onClick={() => { setMessage(null); retry(); }}>{t("ลองใหม่")}</button>
-    </div>
-  );
+  if (message) return <LoadError message={message} />;
   if (!sessions || target) return <CheckinSkeleton band />;
   return (
     <section className={ui.surface}>

@@ -10,6 +10,7 @@ import { ui } from "@/lib/ui";
 import type { Rules } from "@/lib/types";
 import { fromRulesForm, RuleFields, toRulesForm, type RulesForm } from "./rule-fields";
 import { Skeleton, TextBone } from "./skeleton";
+import { LoadError } from "./retry-button";
 import { useT } from "@/lib/i18n";
 
 export function RulesView() {
@@ -46,7 +47,7 @@ export function RulesView() {
     }
   }
 
-  if (!form) return error ? <p role="alert">{t(error)}</p> : <RulesSkeleton />;
+  if (!form) return error ? <LoadError message={error} /> : <RulesSkeleton />;
 
   return (
     <form onSubmit={save} className={`${ui.surface} grid w-full max-w-[520px] gap-5`}>

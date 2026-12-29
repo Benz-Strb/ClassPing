@@ -15,6 +15,7 @@ import { DateInput, Select, TimeInput, SearchInput } from "./controls";
 import { Dialog } from "./dialog";
 import { fromRulesForm, RuleFields, toRulesForm, type RulesForm } from "./rule-fields";
 import { Skeleton, TextBone, times } from "./skeleton";
+import { LoadError } from "./retry-button";
 import { useT } from "@/lib/i18n";
 
 interface Data {
@@ -62,7 +63,7 @@ export function ExamsView() {
       .catch(async (e: unknown) => setError(await handleApiError(e, router)));
   }, [id, router, version, setData]);
 
-  if (!data) return error ? <p role="alert">{t(error)}</p> :  (
+  if (!data) return error ? <LoadError message={error} /> :  (
     <section className={ui.surface} aria-label={t("คาบสอบ")}>
       <div className={ui.sectionHeader}>
         <h2>{t("คาบสอบ")}</h2>

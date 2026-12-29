@@ -15,6 +15,7 @@ import { AddStudents } from "./add-students";
 import { Icon } from "./icon";
 import { Photo } from "./photo";
 import { Bone, TableSkeleton, TextBone, titleWidth } from "./skeleton";
+import { LoadError } from "./retry-button";
 import { useT } from "@/lib/i18n";
 
 const REFRESH_MS = 30_000;
@@ -77,10 +78,7 @@ export function StudentsView() {
 
   if (roster === null) {
     return error ? (
-      <div role="alert">
-        <p>{t(error)}</p>
-        <button type="button" className={`${ui.btnSecondarySm} mt-2`} onClick={() => { setError(null); setVersion((v) => v + 1); }}>{t("ลองใหม่")}</button>
-      </div>
+      <LoadError message={error} />
     ) : (
       <section className={ui.surface} aria-label={t("นักศึกษา")}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">

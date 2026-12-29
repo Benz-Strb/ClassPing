@@ -887,6 +887,60 @@ const liveSession = {
 };
 // เข้าหน้าใบลาแล้วยังไม่เปิดใบไหน อาจารย์ต้องกดเลือกเอง
 const openLeave = (page: Page, name: string) => page.getByRole('region', { name: 'รายการใบลา' }).getByRole('button', { name }).click();
+const camera = '00000000-0000-4000-8000-000000000001';
+for (const [account, paths] of [
+  ['teacher', ['/courses', '/courses/course-1/checkin', '/courses/course-1/checkin/session-1', '/courses/course-1/students', '/courses/course-1/schedule', '/courses/course-1/exams', '/courses/course-1/rules', '/courses/course-1/reports', '/live', '/live/session-1']],
+  ['admin', ['/admin', '/admin/users', '/admin/courses', '/admin/rooms', '/admin/cameras', `/admin/cameras/${camera}/zones`, '/admin/video-views']],
+] as const) for (const path of paths) {
+  test(`server down: ${path} says it once and can be retried`, async ({ context, page }) => {
+    await setSession(context, account);
+    const asked: string[] = [];
+    await page.route((url) => url.origin === backend && url.pathname !== '/me' && !url.pathname.startsWith('/auth/'), (route) => {
+      if (route.request().method() !== 'OPTIONS') asked.push(new URL(route.request().url()).pathname);
+      return route.fulfill({ status: 503, json: { error: { code: 'DB_DOWN', message: 'ระบบขัดข้อง' } } });
+    });
+    await page.goto(path);
+    const alert = page.locator('main').getByRole('alert');
+    await expect(alert).toContainText('ระบบขัดข้อง');
+    await expect(alert).toHaveCount(1);
+    const before = [...new Set(asked)];
+    asked.length = 0;
+    await page.locator('main').getByRole('button', { name: 'ลองใหม่', exact: true }).click();
+    await expect.poll(() => before.filter((item) => !path.endsWith('/reports') && !asked.includes(item))).toEqual([]);
+    expect(asked.length).toBeGreaterThan(0);
+  });
+}
+
+test('course pages recover after the server comes back', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  let down = true;
+  const answer = (data: unknown) => (route: Route) => down
+    ? route.fulfill({ status: 503, json: { error: { code: 'DB_DOWN', message: 'ระบบขัดข้อง' } } })
+    : route.fulfill({ json: { data } });
+  await page.route(`${backend}/courses/${course.id}`, answer(course));
+  await page.route(`${backend}/courses/${course.id}/rules`, answer({ lateAfterMin: 15, absentAfterMin: 30, outOfRoomLimitMin: 15 }));
+  await page.goto(`/courses/${course.id}/rules`);
+  await expect(page.getByRole('heading', { level: 1, name: 'รายวิชา' })).toBeVisible();
+  down = false;
+  await page.getByRole('button', { name: 'ลองใหม่', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: course.name })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'เกณฑ์เช็กชื่อ' })).toBeVisible();
+  await expect(page.locator('main').getByRole('alert')).toHaveCount(0);
+});
+
+test('home retries every part that failed with one press', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  let down = true;
+  await page.route((url) => url.origin === backend && url.pathname !== '/me' && !url.pathname.startsWith('/auth/'), (route) => down
+    ? route.fulfill({ status: 503, json: { error: { code: 'DB_DOWN', message: 'ระบบขัดข้อง' } } })
+    : route.fulfill({ json: { data: [] } }));
+  await page.goto('/');
+  await expect(page.getByText('โหลดข้อมูลไม่สำเร็จ').first()).toBeVisible();
+  down = false;
+  await page.getByRole('button', { name: 'ลองใหม่', exact: true }).first().click();
+  await expect(page.getByText('โหลดข้อมูลไม่สำเร็จ')).toHaveCount(0);
+});
+
 const leaveRequest = {
   id: 'leave-1', sessionId: 'session-1',
   session: { ...liveSession, courseId: 'course-1', section: null, onDate: '2026-12-11', cancelled: false },
@@ -1231,6 +1285,24 @@ test('course names stay readable on a phone', async ({ context, page }) => {
   expect((await page.getByText(liveSession.courseName).boundingBox())!.width).toBeGreaterThan(150);
 });
 
+test('report totals line up on a phone', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockCourse(page);
+  await page.route(`${backend}/courses/${course.id}/reports/attendance*`, (route) => route.fulfill({ json: { data: emptyReport } }));
+  await page.goto(`/courses/${course.id}/reports`);
+  const totals = page.locator('section[aria-labelledby="report-title"] dl > div');
+  await expect(totals).toHaveCount(7);
+  await expect(totals.last()).toBeVisible();
+  // อัตราเข้าเรียนอยู่บรรทัดแรก ที่เหลือแถวละสาม ไม่มีเส้นคั่นค้างหน้าแถว
+  const boxes = await totals.evaluateAll((items) => items.map((item) => ({
+    bottom: Math.round(item.getBoundingClientRect().bottom), line: getComputedStyle(item).borderLeftWidth,
+  })));
+  const rows = [...new Set(boxes.map((box) => box.bottom))];
+  expect(rows.map((bottom) => boxes.filter((box) => box.bottom === bottom).length)).toEqual([1, 3, 3]);
+  expect(boxes.map((box) => box.line)).toEqual(Array(7).fill('0px'));
+});
+
 test('student and user tables fit a phone without sideways scrolling', async ({ context, page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockCourse(page);
@@ -1304,6 +1376,9 @@ test('a long course code stays inside a short class and the tooltip tells only w
     }));
     expect(outside, `${width}`).toEqual([]);
   }
+  // จอมือถือช่องกว้างเต็มแถว ชื่อยาวต้องไม่ชิดขอบสี
+  const gap = await page.locator('.cp-block').first().evaluate((block) => block.querySelector('span')!.getBoundingClientRect().left - block.getBoundingClientRect().left);
+  expect(gap).toBeGreaterThanOrEqual(8);
   await page.setViewportSize({ width: 1440, height: 900 });
   const tip = page.locator('.cp-tip');
   await page.locator('.cp-block').nth(1).hover();

@@ -12,6 +12,7 @@ import { bangkokDate, formatDay, formatTime } from "@/lib/time";
 import type { Room } from "@/lib/types";
 import { badgeClass, ui } from "@/lib/ui";
 import { ListSkeleton, Skeleton, TextBone } from "@/components/skeleton";
+import { LoadError } from "@/components/retry-button";
 import { useT } from "@/lib/i18n";
 
 const KIND_LABEL: Record<CameraKind, string> = { front: "กล้องหน้าห้อง", door: "กล้องประตู", overview: "กล้องภาพรวม" };
@@ -47,7 +48,7 @@ export default function AdminCamerasPage() {
   return (
     <>
       <header className={ui.pageHeader}><h1>{t("กล้องประจำห้อง")}</h1></header>
-      {error && <p role="alert">{t(error)}</p>}
+      {error && (data ? <p role="alert">{t(error)}</p> : <LoadError message={error} />)}
       {!data ? !error && ["first", "next"].map((key) => (
           <div key={key} className={ui.surface}>
             <Skeleton className="mb-1"><p className="font-display text-xl leading-[1.45]"><TextBone className="w-28" /></p></Skeleton>

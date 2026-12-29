@@ -95,6 +95,8 @@ export function TeacherHome() {
   const courses = useHomeResource<Course[]>("/courses");
   const live = useHomeResource<LiveSession[]>(`/live/sessions?date=${today}`);
   const leave = useHomeResource<LeaveRequest[]>("/leave-requests/pending");
+  // กดปุ่มไหนก็โหลดทุกส่วนที่พลาดพร้อมกัน
+  const retryFailed = () => [courses, live, leave].forEach((part) => { if (part.error) part.retry(); });
   const setLeave = leave.setData;
   const week = useWeek(courses.data, monday, today);
 
@@ -134,7 +136,7 @@ export function TeacherHome() {
           <h1><time dateTime={today}>{t(formatLongDay(today))}</time></h1>
           {courses.data && courses.data.length > 0 && <TeachingTable courses={courses.data} />}
         </div>
-        {courses.error && <LoadState {...courses} />}
+        {courses.error && <LoadState error retry={retryFailed} />}
         {!courses.data && courses.error ? null : !ready ? (
           <Skeleton label={t("กำลังโหลดตาราง...")}><WeekGrid loading items={[]} monday={monday} today={today} now={now} /></Skeleton>
         ) : courses.data?.length === 0 && thisWeek.length === 0 ? (
@@ -160,7 +162,7 @@ export function TeacherHome() {
         now={now}
         ready={Boolean(ready)}
         camera={live.data?.find((session) => session.id === focus?.sessionId) ?? null}
-        side={<><LeaveCard leave={leave} /><AbsenceCard courses={courses.data} /></>}
+        side={<><LeaveCard leave={leave} retry={retryFailed} /><AbsenceCard courses={courses.data} /></>}
       />
     </main>
   );
@@ -266,7 +268,7 @@ function SessionWaiting() {
   );
 }
 
-function LeaveCard({ leave }: { leave: ReturnType<typeof useHomeResource<LeaveRequest[]>> }) {
+function LeaveCard({ leave, retry }: { leave: ReturnType<typeof useHomeResource<LeaveRequest[]>>; retry: () => void }) {
   const t = useT();
   const pending = leave.data?.filter((request) => request.status === "pending");
   if (pending?.length === 0) return null;
@@ -276,7 +278,7 @@ function LeaveCard({ leave }: { leave: ReturnType<typeof useHomeResource<LeaveRe
         <h2 id="home-leave" className="flex items-center gap-3">{t("ใบลารอตรวจ ")}{pending && <span className={ui.count}>{pending.length}</span>}</h2>
         <Link href="/leave/review" className={`${ui.link} -mr-2.5`}>{t("ดูทั้งหมด")}</Link>
       </div>
-      {!pending ? <LoadState {...leave} /> : (
+      {!pending ? <LoadState error={leave.error} retry={retry} /> : (
         <ul className="cp-rows">
           {pending.slice(0, LIST_MAX).map((request) => (
             <RowLink

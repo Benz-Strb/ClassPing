@@ -14,6 +14,7 @@ import { Select, TimeInput } from "./controls";
 import { Dialog } from "./dialog";
 import { ExamBadge } from "./exam-badge";
 import { ListSkeleton, TextBone } from "./skeleton";
+import { LoadError } from "./retry-button";
 import { useT } from "@/lib/i18n";
 
 interface Data {
@@ -88,7 +89,7 @@ export function ScheduleView() {
     }
   }
 
-  if (!data) return error ? <p role="alert">{t(error)}</p> : <ScheduleSkeleton />;
+  if (!data) return error ? <LoadError message={error} /> : <ScheduleSkeleton />;
 
   function edit(next: Editing) {
     setFormError(null);
