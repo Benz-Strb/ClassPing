@@ -129,7 +129,7 @@ export class CameraSetupService {
       throw new AppError(
         409,
         'PATROL_ACTIVE',
-        'กล้องกำลังหมุนเช็คชื่อในคาบนี้ ถ้าจะสั่งจริงให้ยืนยันอีกครั้ง',
+        'กล้องกำลังหมุนเช็กชื่อในคาบนี้ ถ้าจะสั่งจริงให้ยืนยันอีกครั้ง',
       );
     }
     return this.commandStore.enqueue(camera.id, type, input.preset, force);
@@ -159,7 +159,7 @@ export class CameraSetupService {
     const camera = await this.cameras.findById(id);
     if (!camera) throw new AppError(404, 'CAMERA_NOT_FOUND', 'ไม่พบกล้องนี้');
     if (camera.kind !== 'front') {
-      throw new AppError(409, 'NOT_FRONT_CAMERA', 'ตั้งโซนได้เฉพาะกล้องเช็คชื่อ (front)');
+      throw new AppError(409, 'NOT_FRONT_CAMERA', 'ตั้งโซนได้เฉพาะกล้องเช็กชื่อ (front)');
     }
     return camera;
   }

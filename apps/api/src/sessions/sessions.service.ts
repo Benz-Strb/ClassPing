@@ -75,7 +75,7 @@ export class SessionsService implements SessionSyncer {
       const hit = rows.filter((r) => r.kind === 'class' && !r.cancelledAt && overlaps(r, slot));
       const now = this.now();
       if (hit.some((r) => cameraOpened(r.startsAt, now, this.config?.cameraOpenBeforeMin))) {
-        throw new AppError(400, 'SESSION_STARTED', 'คาบเรียนที่ทับเริ่มเช็คชื่อแล้ว แก้ไม่ได้');
+        throw new AppError(400, 'SESSION_STARTED', 'คาบเรียนที่ทับเริ่มเช็กชื่อแล้ว แก้ไม่ได้');
       }
       await this.removeKeepingLeave(hit.map((r) => r.id), now);
       await save();

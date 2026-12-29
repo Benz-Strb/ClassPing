@@ -78,7 +78,7 @@ export const roomConflict = (roomName: string, courseCode: string, start: string
 export const timeConflict = (start: string, end: string) =>
   new AppError(409, 'TIME_CONFLICT', `วิชานี้มีเรียนเวลา ${start}-${end} อยู่แล้ว`);
 export const sessionStarted = () =>
-  new AppError(400, 'SESSION_STARTED', 'คาบนี้กล้องเริ่มเช็คชื่อแล้ว แก้ไม่ได้');
+  new AppError(400, 'SESSION_STARTED', 'คาบนี้กล้องเริ่มเช็กชื่อแล้ว แก้ไม่ได้');
 
 const NEW_SCHEDULE = 'new';
 

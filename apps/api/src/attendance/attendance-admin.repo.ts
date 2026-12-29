@@ -260,7 +260,7 @@ export class SupabaseAttendanceAdminRepo implements AttendanceAdminRepo {
       .select('student_id');
     // กล้องเพิ่งบันทึกคนใหม่คนนี้พอดี
     if (error?.code === '23505') {
-      throw new AppError(409, 'ALREADY_RECORDED', 'นักศึกษาคนนี้มีผลเช็คชื่อในคาบนี้แล้ว');
+      throw new AppError(409, 'ALREADY_RECORDED', 'นักศึกษาคนนี้มีผลเช็กชื่อในคาบนี้แล้ว');
     }
     if (error) throw dbError();
     if (!data?.length) throw notPending();

@@ -317,7 +317,7 @@ export class AttendanceService {
     } else {
       const toUserId = this.account(entries, input.toCode);
       if (rows.some((r) => r.userId === toUserId)) {
-        throw new AppError(409, 'ALREADY_RECORDED', 'นักศึกษาคนนี้มีผลเช็คชื่อในคาบนี้แล้ว');
+        throw new AppError(409, 'ALREADY_RECORDED', 'นักศึกษาคนนี้มีผลเช็กชื่อในคาบนี้แล้ว');
       }
       await this.repo.moveRow(sessionId, userId, toUserId, status, user.id);
       // คนที่กล้องเดาผิดจะไม่กลับมารอตรวจในชื่อเดิมทันที เหมือนกด "ไม่ใช่"

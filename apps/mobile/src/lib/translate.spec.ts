@@ -46,3 +46,7 @@ it('คำแปลครบทั้งสองภาษาและใช้�
     expect(slots(text), key).toEqual(slots(key));
   }
 });
+
+it('สะกดคำว่า เช็กชื่อ แบบเดียวกันทุกข้อความ', () => {
+  expect(Object.keys(MESSAGES).filter((key) => key.includes('เช็ค'))).toEqual([]);
+});
