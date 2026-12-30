@@ -41,13 +41,13 @@ function sureLines(lines: CardLine[]): string[] {
 const unreadable: CardCheck = {
   ok: false,
   code: 'CARD_UNREADABLE',
-  message: 'อ่านบัตรไม่ออก ใช้ภาพหน้าจอบัตรนักศึกษาออนไลน์ทั้งใบ ไม่ต้องครอป',
+  message: 'อ่านบัตรไม่ออก ใช้ภาพหน้าจอทั้งใบ ไม่ต้องครอป',
 };
 
 const notToday: CardCheck = {
   ok: false,
   code: 'CARD_NOT_TODAY',
-  message: 'ต้องเป็นภาพบัตรของวันนี้ เปิดบัตรใหม่แล้วจับภาพหน้าจออีกครั้ง',
+  message: 'ใช้ภาพบัตรของวันนี้ จับภาพหน้าจอใหม่',
 };
 
 const FACULTY_EN = /\b(college|faculty|school|institute)\b/i;
@@ -94,7 +94,7 @@ export function checkCard(
       return {
         ok: false,
         code: 'CARD_DATE_MISSING',
-        message: 'จับภาพหน้าจอบัตรใหม่วันนี้ แล้วเลือกภาพนั้นโดยตรง หรือเปลี่ยนบัตรเป็นภาษาไทย (ไม่พบวันที่ถ่ายของภาพนี้)',
+        message: 'ไม่พบวันที่ถ่ายของภาพนี้ จับภาพหน้าจอบัตรใหม่ หรือใช้บัตรภาษาไทย',
       };
     }
     return expected.takenOn === today ? { ok: true } : notToday;

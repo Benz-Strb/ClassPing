@@ -29,9 +29,9 @@ interface AuthRequest {
 }
 
 const unauthorized = () =>
-  new AppError(401, 'UNAUTHORIZED', 'กรุณาเข้าสู่ระบบใหม่');
+  new AppError(401, 'UNAUTHORIZED', 'เข้าสู่ระบบใหม่');
 const unavailable = () =>
-  new AppError(503, 'DB_UNAVAILABLE', 'ตรวจสอบการเข้าสู่ระบบไม่ได้ ลองใหม่อีกครั้ง');
+  new AppError(503, 'DB_UNAVAILABLE', 'ตรวจสอบการเข้าสู่ระบบไม่ได้ ลองใหม่');
 
 // ตรวจ access token ของ Supabase ที่เว็บ/แอปส่งมา แล้วผูกผู้ใช้กับ request
 @Injectable()
@@ -86,7 +86,7 @@ export class AuthGuard implements CanActivate {
       throw new AppError(
         403,
         'PROVIDER_NOT_ALLOWED',
-        'กรุณาเข้าสู่ระบบด้วยบัญชี Google ของมหาวิทยาลัย',
+        'ใช้บัญชี Google ของมหาวิทยาลัย',
       );
     }
 

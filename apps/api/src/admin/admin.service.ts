@@ -18,9 +18,9 @@ const uuid = z.uuid({ error: 'รหัสไม่ถูกต้อง' });
 const roleSchema = z.object({ role: z.enum(['student', 'teacher', 'admin']) });
 const roomSchema = z.object({
   name: z
-    .string({ error: 'กรุณาใส่ชื่อห้อง' })
+    .string({ error: 'ใส่ชื่อห้อง' })
     .trim()
-    .min(1, { error: 'กรุณาใส่ชื่อห้อง' })
+    .min(1, { error: 'ใส่ชื่อห้อง' })
     .max(100, { error: 'ชื่อห้องยาวเกิน 100 ตัว' }),
 });
 
@@ -72,7 +72,7 @@ export class AdminService {
         throw new AppError(
           400,
           'ADMIN_EMAIL_LOCKED',
-          'เมลนี้ถูกกำหนดเป็นผู้ดูแลระบบในการตั้งค่าเซิร์ฟเวอร์ เปลี่ยนบทบาทไม่ได้',
+          'เมลนี้ตั้งเป็นผู้ดูแลระบบไว้ที่เซิร์ฟเวอร์ เปลี่ยนบทบาทไม่ได้',
         );
       }
     }
@@ -82,7 +82,7 @@ export class AdminService {
         throw new AppError(
           409,
           'TEACHER_HAS_COURSES',
-          `ผู้ใช้นี้ยังรับผิดชอบ ${count} รายวิชา กรุณาเปลี่ยนผู้สอนก่อนเปลี่ยนบทบาท`,
+          `ผู้ใช้นี้ยังสอนอยู่ ${count} วิชา เปลี่ยนผู้สอนก่อน`,
         );
       }
     }

@@ -123,7 +123,7 @@ export function ScheduleView() {
   async function cancelDay(session: SessionView) {
     const time = `${formatDay(session.onDate)} ${formatTime(session.startsAt)}–${formatTime(session.endsAt)}`;
     const started = session.status !== "upcoming";
-    const question = started ? `${time}\nคาบนี้เริ่มแล้ว ถ้างด คาบนี้จะถูกลบ กล้องหยุดเช็กชื่อ และรายงานไม่นับคาบนี้` : time;
+    const question = started ? `${time}\nคาบนี้เริ่มแล้ว ถ้างดจะถูกลบ กล้องหยุดเช็กชื่อ และไม่นับในรายงาน` : time;
     if (!(await confirmAction(question, { title: "งดสอนคาบนี้?", confirmLabel: "งดคาบนี้", danger: true }))) return;
     void run(() => apiFetch(`/schedules/${session.scheduleId}/overrides/${session.onDate}`, { method: "PUT", body: JSON.stringify({ cancelled: true }) }), "งดสอนแล้ว");
   }

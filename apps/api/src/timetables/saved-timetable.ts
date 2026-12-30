@@ -3,14 +3,14 @@ import { draftRowSchema, type TimetableRow } from './timetable-draft.js';
 import type { TimetableIdentity } from './timetable-identity.js';
 
 const reviewedRow = draftRowSchema.extend({
-  courseCode: z.string().trim().min(1, 'กรุณาตรวจรหัสวิชา').max(30),
-  courseName: z.string().trim().min(1, 'กรุณาตรวจชื่อวิชา').max(200),
-  section: z.string().trim().min(1, 'กรุณาตรวจกลุ่มเรียน').max(30),
-  teacherName: z.string().trim().min(1, 'กรุณาตรวจอาจารย์ผู้สอน').max(200),
-  roomName: z.string().trim().min(1, 'กรุณาตรวจห้องเรียน หรือระบุออนไลน์').max(100),
+  courseCode: z.string().trim().min(1, 'ตรวจรหัสวิชา').max(30),
+  courseName: z.string().trim().min(1, 'ตรวจชื่อวิชา').max(200),
+  section: z.string().trim().min(1, 'ตรวจกลุ่มเรียน').max(30),
+  teacherName: z.string().trim().min(1, 'ตรวจอาจารย์ผู้สอน').max(200),
+  roomName: z.string().trim().min(1, 'ตรวจห้องเรียน หรือใส่ว่าออนไลน์').max(100),
   weekday: z.number().int().min(0).max(6),
-  startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'กรุณาตรวจเวลาเริ่มเรียน'),
-  endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'กรุณาตรวจเวลาสิ้นสุดเรียน'),
+  startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'ตรวจเวลาเริ่มเรียน'),
+  endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'ตรวจเวลาสิ้นสุดเรียน'),
 }).refine(row => row.startTime < row.endTime, 'เวลาสิ้นสุดต้องหลังเวลาเริ่มเรียน');
 
 // ในใบยืนยันมีชื่อผู้สอนภาษาไทยทุกวิชา ตัวอักษรละ 4 ไบต์หลังเข้ารหัส

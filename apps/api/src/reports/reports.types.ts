@@ -85,6 +85,8 @@ export interface SessionSummaryReport {
   kind: 'class' | 'exam';
   title: string | null;
   roomName: string;
+  // มีผลเช็กชื่อของใครสักคน ไม่ใช่มีแค่ใบลา
+  recorded: boolean;
   counts: AttendanceCounts;
 }
 

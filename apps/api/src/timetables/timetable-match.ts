@@ -28,9 +28,9 @@ export function matchTimetableRow(row: MatchRow, candidates: MatchCourse[], teac
   const code = normalizeCode(row.courseCode);
   const section = normalizeSection(row.section);
   if (!code || !section)
-    return { status: 'unmatched', message: 'กรุณาระบุรหัสวิชาและเลขกลุ่มเรียนให้ครบ', course: null };
+    return { status: 'unmatched', message: 'ใส่รหัสวิชาและกลุ่มเรียนให้ครบ', course: null };
   if (row.weekday === null || !/^\d{2}:\d{2}$/.test(row.startTime) || !/^\d{2}:\d{2}$/.test(row.endTime))
-    return { status: 'unmatched', message: 'กรุณาระบุวันและเวลาเรียนให้ครบ', course: null };
+    return { status: 'unmatched', message: 'ใส่วันและเวลาเรียนให้ครบ', course: null };
 
   const sameKey = candidates.filter(course =>
     normalizeCode(course.code) === code && normalizeSection(course.section ?? '') === section,
@@ -47,10 +47,10 @@ export function matchTimetableRow(row: MatchRow, candidates: MatchCourse[], teac
     return {
       status: matches.length ? 'ambiguous' : 'unmatched',
       message: matches.length
-        ? 'พบหลายรายวิชาที่มีรหัสและกลุ่มเดียวกัน กรุณาติดต่ออาจารย์'
+        ? 'มีหลายวิชาที่รหัสและกลุ่มตรงกัน ติดต่ออาจารย์'
         : sameKey.length
-          ? 'พบรายวิชาแล้ว แต่วันหรือเวลาเรียนไม่ตรงกับตารางของอาจารย์'
-          : 'ยังไม่พบรายวิชาที่มีรหัสและกลุ่มเรียนตรงกัน',
+          ? 'วันหรือเวลาเรียนไม่ตรงกับตารางของอาจารย์'
+          : 'ยังไม่พบวิชาที่รหัสและกลุ่มตรงกัน',
       course: null,
     };
   const { schedules: _schedules, ...course } = matches[0];

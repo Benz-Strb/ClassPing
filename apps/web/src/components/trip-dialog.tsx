@@ -75,7 +75,7 @@ export function TripDialog({
           {t("เวลากลับ")}
           <TimeInput required value={backTime} onChange={(e) => setBackTime(e.target.value)} />
         </label>
-        {trip.brief && <p className="text-sm text-cp-muted">{t("กลับภายใน 10 วินาที ไม่นับเป็นเวลานอกห้อง ถ้าออกไปจริงให้แก้เวลากลับ")}</p>}
+        {trip.brief && <p className="text-sm text-cp-muted">{t("กลับภายใน 10 วินาที ไม่นับว่าออก ถ้าออกจริงให้แก้เวลากลับ")}</p>}
         {!trip.backAt && trip.suggestedBackAt && (
           <p className="text-sm text-cp-muted">{t(`กล้องประตูเห็นเข้าห้องตอน ${formatTime(trip.suggestedBackAt)}`)}</p>
         )}

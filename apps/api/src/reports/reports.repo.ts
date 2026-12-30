@@ -5,6 +5,7 @@ import { SUPABASE_ADMIN } from '../supabase/supabase.module.js';
 import type { AttendanceStatus } from '../attendance/decide.js';
 import type { CourseRules } from '../courses/courses.repo.js';
 import { DEFAULT_RULES } from '../courses/courses.service.js';
+import { bangkokDate } from '../sessions/plan-day.js';
 import type { ExportSource } from './export-tables.js';
 import { countMissed } from './missed.js';
 import { attendanceRate, statusForReport } from './report-status.js';
@@ -95,6 +96,10 @@ async function allRows<T>(query: {
   }
 }
 
+// กรองจนคาบเรียนไม่ครบทั้งวิชา
+const isPartial = (filter: AttendanceFilterDto) =>
+  Boolean(filter.sessionId || filter.startDate || filter.endDate) || filter.kind === 'exam';
+
 @Injectable()
 export class SupabaseReportsRepo implements ReportsRepo {
   constructor(@Inject(SUPABASE_ADMIN) private readonly db: SupabaseClient) {}
@@ -172,11 +177,10 @@ export class SupabaseReportsRepo implements ReportsRepo {
     const loaded = await this.load(courseId, filter, now, includeImages);
     if (!loaded) return null;
     const { report, rules } = loaded;
-    const partial = filter.sessionId || filter.startDate || filter.endDate || filter.kind === 'exam';
-    if (rules.maxMissed === null || !partial) return report;
+    if (rules.maxMissed === null || !isPartial(filter)) return report;
 
     // กรองมาแค่บางคาบ จำนวนครั้งที่ขาดและลาต้องนับจากทั้งวิชา
-    const whole = await this.load(courseId, { kind: 'class', studentCode: filter.studentCode }, now, false);
+    const whole = await this.load(courseId, { kind: 'all', studentCode: filter.studentCode }, now, false);
     const missed = new Map(whole?.report.students.map((student) => [student.studentCode, student.missed]));
     return {
       ...report,
@@ -216,6 +220,32 @@ export class SupabaseReportsRepo implements ReportsRepo {
       }
     }
     return { report, rules, edited, leaveReasons };
+  }
+
+  // วันนี้มีสอบที่ยังไม่จบ คืนวันที่ของวันนี้ การขาดวันนี้ยังไม่ตัดสิทธิ์สอบครั้งนั้น
+  // จำนวนครั้งในแอปและรายงานจะได้ตรงกับรายชื่อหมดสิทธิ์สอบของคาบสอบ
+  private async examToday(
+    courseId: string,
+    now: Date,
+    loaded: Pick<RawSession, 'kind' | 'on_date' | 'ends_at' | 'cancelled_at'>[] | null,
+  ): Promise<string | undefined> {
+    const today = bangkokDate(now);
+    const sessions =
+      loaded ??
+      (await allRows<RawSession>(
+        this.db
+          .from('sessions')
+          .select('id, kind, on_date, ends_at, cancelled_at')
+          .eq('course_id', courseId)
+          .eq('kind', 'exam')
+          .eq('on_date', today)
+          .order('id', { ascending: true }),
+      ));
+    return sessions.some(
+      (s) => s.kind === 'exam' && s.on_date === today && !s.cancelled_at && new Date(s.ends_at) > now,
+    )
+      ? today
+      : undefined;
   }
 
   private async load(
@@ -275,6 +305,11 @@ export class SupabaseReportsRepo implements ReportsRepo {
 
     // คาบที่ถูกลบไม่นับในรายงาน
     const sessions = (await allRows<RawSession>(sessionQuery)).filter((s) => !s.cancelled_at);
+
+    const examToday =
+      courseRules.maxMissed === null || isPartial(filter)
+        ? undefined
+        : await this.examToday(courseId, now, filter.kind === 'class' ? null : sessions);
 
     // 3. ดึง enrollments (รายชื่อนักศึกษา)
     let enrollmentQuery = this.db
@@ -481,7 +516,7 @@ export class SupabaseReportsRepo implements ReportsRepo {
         missed:
           courseRules.maxMissed === null
             ? null
-            : { count: countMissed(studentSessions, now), max: courseRules.maxMissed },
+            : { count: countMissed(studentSessions, sessionsWithRows, now, examToday), max: courseRules.maxMissed },
         sessions: studentSessions,
       });
     }
@@ -503,6 +538,7 @@ export class SupabaseReportsRepo implements ReportsRepo {
         kind: s.kind,
         title: s.title,
         roomName: s.rooms?.name ?? '-',
+        recorded: sessionsWithRows.has(s.id),
         counts,
       });
     }

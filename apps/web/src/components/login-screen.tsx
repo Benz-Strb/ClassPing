@@ -39,7 +39,7 @@ function LoginForm() {
       router.refresh();
     } catch (error) {
       if (!controller.signal.aborted) {
-        setSignInError(error instanceof Error ? error.message : 'เข้าสู่ระบบไม่ได้ กรุณาลองใหม่');
+        setSignInError(error instanceof Error ? error.message : 'เข้าสู่ระบบไม่ได้ ลองใหม่');
         setLoading(false);
       }
     } finally {

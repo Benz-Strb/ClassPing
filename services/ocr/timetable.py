@@ -18,7 +18,7 @@ def read_timetable_lines(data, reader, lock):
                     with closing(document[index]) as page, closing(page.get_textpage()) as textpage:
                         pages.append(textpage.get_text_range())
         except pdfium.PdfiumError:
-            raise FaceError(400, 'INVALID_DOCUMENT', 'อ่านไฟล์ PDF ไม่ได้ กรุณาตรวจไฟล์') from None
+            raise FaceError(400, 'INVALID_DOCUMENT', 'อ่านไฟล์ PDF ไม่ได้') from None
         if all(len(text.strip()) >= 40 for text in pages):
             return [{'text': line.strip(), 'score': None}
                     for page in pages for line in page.splitlines() if line.strip()]

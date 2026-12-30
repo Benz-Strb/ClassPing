@@ -45,7 +45,7 @@ export function TimetableGrid({ rows, identity }: { rows: TimetableEntry[]; iden
         const canvas = document.createElement('canvas');
         canvas.width = grid.width * 2; canvas.height = grid.height * 2;
         const context = canvas.getContext('2d');
-        if (!context) throw new Error('สร้างรูปไม่ได้ กรุณาลองใหม่');
+        if (!context) throw new Error('สร้างรูปไม่ได้ ลองใหม่');
         context.drawImage(image, 0, 0, canvas.width, canvas.height);
         const link = document.createElement('a');
         link.download = 'classping-timetable.png'; link.href = canvas.toDataURL('image/png');
@@ -53,8 +53,8 @@ export function TimetableGrid({ rows, identity }: { rows: TimetableEntry[]; iden
       } else {
         if (!await Sharing.isAvailableAsync()) throw new Error('อุปกรณ์นี้ยังไม่รองรับการบันทึกหรือแชร์รูป');
         const base64 = await new Promise<string>((resolve, reject) => {
-          if (!svg.current) { reject(new Error('ตารางยังไม่พร้อม กรุณาลองใหม่')); return; }
-          const timer = setTimeout(() => reject(new Error('สร้างรูปไม่สำเร็จ กรุณาลองใหม่')), 15000);
+          if (!svg.current) { reject(new Error('ตารางยังไม่พร้อม ลองใหม่')); return; }
+          const timer = setTimeout(() => reject(new Error('สร้างรูปไม่สำเร็จ ลองใหม่')), 15000);
           svg.current.toDataURL(value => { clearTimeout(timer); resolve(value); });
         });
         output = new File(Paths.cache, `classping-timetable-${Date.now()}.png`);
@@ -68,7 +68,7 @@ export function TimetableGrid({ rows, identity }: { rows: TimetableEntry[]; iden
         } finally { context.release(); }
         await Sharing.shareAsync(rendered.uri, { mimeType: 'image/png', UTI: 'public.png', dialogTitle: t('บันทึกหรือแชร์ตารางเรียน') });
       }
-    } catch (cause) { setError(errorMessage(cause, 'บันทึกรูปไม่สำเร็จ กรุณาลองใหม่')); }
+    } catch (cause) { setError(errorMessage(cause, 'บันทึกรูปไม่สำเร็จ ลองใหม่')); }
     finally {
       for (const file of [output, rendered]) {
         try { if (file?.exists) file.delete(); } catch { /* best effort */ }
@@ -100,7 +100,7 @@ export function TimetableGrid({ rows, identity }: { rows: TimetableEntry[]; iden
                 </View>)}
               </View>
             </View>)}</View>
-            {week.unplaced.length > 0 && <Text style={styles.muted}>{t(`อีก ${week.unplaced.length} วิชายังไม่มีวันหรือเวลาครบ แก้ได้ที่จัดการตารางเรียนในหน้าบัญชี`)}</Text>}
+            {week.unplaced.length > 0 && <Text style={styles.muted}>{t(`อีก ${week.unplaced.length} วิชาวันเวลาไม่ครบ แก้ได้ที่หน้าบัญชี`)}</Text>}
           </ScrollView>
           <TopBlur solid height={headingHeight} tint={workspace.background} />
           <View onLayout={({ nativeEvent }) => setHeadingHeight(nativeEvent.layout.height)} style={[styles.heading, { paddingTop: insets.top + 12 }]}>

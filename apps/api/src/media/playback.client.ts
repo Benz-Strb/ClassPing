@@ -16,7 +16,7 @@ export interface PlaybackClient {
 export const PLAYBACK_CLIENT = Symbol('PLAYBACK_CLIENT');
 
 const unavailable = () =>
-  new AppError(503, 'RECORDING_UNAVAILABLE', 'ตอนนี้เปิดไฟล์อัดไม่ได้ ลองใหม่อีกครั้ง');
+  new AppError(503, 'RECORDING_UNAVAILABLE', 'ตอนนี้เปิดไฟล์อัดไม่ได้ ลองใหม่');
 
 // MediaMTX บอกเวลาถึงไมโครวินาที แต่ Date ตัดเหลือมิลลิวินาที เวลาจะเร็วกว่าไฟล์เริ่มจริง
 // ถ้าเอาไปขอไฟล์จะได้ 404 จึงปัดขึ้นแล้วลดความยาวลงเท่ากัน

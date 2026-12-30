@@ -17,10 +17,10 @@ export const getWebUser = cache(async (): Promise<Me | null> => {
   const body = await response.json().catch(() => null);
   if (response.status === 401) return null;
   if (response.status === 403) redirect(`/login?error=${encodeURIComponent(body?.error?.message ?? 'บัญชีนี้ไม่มีสิทธิ์ใช้งานเว็บไซต์')}`);
-  if (!response.ok || !body?.data) throw new Error('ตรวจสอบสิทธิ์ไม่สำเร็จ กรุณาลองใหม่');
+  if (!response.ok || !body?.data) throw new Error('ตรวจสอบสิทธิ์ไม่สำเร็จ ลองใหม่');
   const user = body.data as Me;
   if (user.role !== 'admin' && user.role !== 'teacher') {
-    redirect(`/login?error=${encodeURIComponent('เว็บไซต์สำหรับผู้ดูแลระบบและอาจารย์เท่านั้น นักศึกษากรุณาใช้งานผ่านแอป ClassPing')}`);
+    redirect(`/login?error=${encodeURIComponent('เว็บนี้สำหรับอาจารย์และผู้ดูแลระบบ นักศึกษาใช้แอป ClassPing')}`);
   }
   return user;
 });

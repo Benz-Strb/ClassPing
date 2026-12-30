@@ -140,7 +140,7 @@ describe('ขอบของค่าที่รับได้', () => {
     expect(problem([zone], `${name}ก`)).toContain('preset พักยาวเกิน');
     expect(problem([zone, { ...zone, name: `${name}ก` }])).toBe('โซน 2: ชื่อโซนยาวเกิน 64 ตัว');
     expect(problem([{ ...zone, widePreset: `${name}ก` }])).toBe('โซน 1: preset มุมกว้าง ยาวเกิน 64 ตัว');
-    expect(problem([{ ...zone, zooms: [zoom, { ...zoom, name: ' ' }] }])).toBe('โซน 1 ซูม 2: กรุณาใส่ชื่อซูม');
+    expect(problem([{ ...zone, zooms: [zoom, { ...zoom, name: ' ' }] }])).toBe('โซน 1 ซูม 2: ใส่ชื่อซูม');
   });
   it('คำสั่งเรียงล่าสุดก่อน เวลาเท่ากันตัวที่เพิ่มทีหลังอยู่ก่อน', () => {
     const command = (id: string, minute: number, type: CommandView['type'] = 'goto') => ({ id, type, createdAt: `2026-12-24T09:0${minute}:00Z` }) as CommandView;

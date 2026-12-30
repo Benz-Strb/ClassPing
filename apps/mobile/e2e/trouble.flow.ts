@@ -2,7 +2,7 @@ import { expect, test, type Route } from '@playwright/test';
 import { allowFiles, button, courses, fail, history, json, offline, replies, start, tab, text, timetable } from './app';
 
 const PICTURE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-const LOST = 'ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง';
+const LOST = 'ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่';
 
 test.describe('โหลดบางอย่างไม่ได้ ส่วนอื่นยังใช้ได้', () => {
   test('หน้าแรก ตารางที่บันทึกโหลดไม่ได้ กดลองใหม่แล้วคาบจากตารางขึ้น', async ({ page }) => {
@@ -23,11 +23,11 @@ test.describe('โหลดบางอย่างไม่ได้ ส่ว�
     await tab(page, 'รายวิชา').click();
     await expect(button(page, /CE360/)).toBeVisible();
     await expect(text(page, 'โหลดรายวิชาจากตารางที่บันทึกไม่สำเร็จ')).toBeVisible();
-    await expect(text(page, 'ยังโหลดสถิติไม่ได้ กรุณาลองอีกครั้ง')).toBeVisible();
+    await expect(text(page, 'ยังโหลดสถิติไม่ได้ ลองใหม่')).toBeVisible();
     await expect(button(page, /GE101/)).toHaveCount(0);
     api['GET /me/reports/attendance'] = replies()['GET /me/reports/attendance'];
     await button(page, 'ลองใหม่').click();
-    await expect(page.getByText('ยังโหลดสถิติไม่ได้ กรุณาลองอีกครั้ง').filter({ visible: true })).toHaveCount(0);
+    await expect(page.getByText('ยังโหลดสถิติไม่ได้ ลองใหม่').filter({ visible: true })).toHaveCount(0);
     await expect(text(page, 'โหลดรายวิชาจากตารางที่บันทึกไม่สำเร็จ')).toBeVisible();
     api['GET /me/timetable'] = timetable;
     await button(page, 'ลองใหม่').click();
@@ -69,8 +69,8 @@ test.describe('โหลดบางอย่างไม่ได้ ส่ว�
   });
 
   test('เปิดแอปตอนระบบล่ม กดลองใหม่หรือออกจากระบบได้', async ({ page }) => {
-    const api = await start(page, { api: replies({ 'GET /me': fail(503, 'DB_UNAVAILABLE', 'ระบบไม่พร้อม ลองใหม่อีกครั้ง') }) });
-    await expect(text(page, 'ระบบไม่พร้อม ลองใหม่อีกครั้ง')).toBeVisible();
+    const api = await start(page, { api: replies({ 'GET /me': fail(503, 'DB_UNAVAILABLE', 'ระบบไม่พร้อม ลองใหม่') }) });
+    await expect(text(page, 'ระบบไม่พร้อม ลองใหม่')).toBeVisible();
     await expect(button(page, 'ออกจากระบบ')).toBeVisible();
     api['GET /me'] = replies()['GET /me'];
     await button(page, 'ลองใหม่').click();
@@ -158,13 +158,13 @@ test.describe('แก้และลบตารางเรียน', () => {
     let asked = 0, answer = false;
     page.on('dialog', dialog => void (answer ? dialog.accept() : dialog.dismiss()));
     const api = await start(page);
-    api['DELETE /me/timetable'] = (route: Route) => { asked++; return fail(503, 'DB_UNAVAILABLE', 'ระบบไม่พร้อม ลองใหม่อีกครั้ง')(route); };
+    api['DELETE /me/timetable'] = (route: Route) => { asked++; return fail(503, 'DB_UNAVAILABLE', 'ระบบไม่พร้อม ลองใหม่')(route); };
     await open(page);
     await button(page, 'ลบตารางเรียน').click();
     expect(asked).toBe(0);
     answer = true;
     await button(page, 'ลบตารางเรียน').click();
-    await expect(text(page, 'ระบบไม่พร้อม ลองใหม่อีกครั้ง')).toBeVisible();
+    await expect(text(page, 'ระบบไม่พร้อม ลองใหม่')).toBeVisible();
     await expect.poll(() => asked).toBe(1);
     await expect(button(page, 'แก้ไข')).toBeVisible();
     // เน็ตหลุดหลังส่ง แต่เซิร์ฟเวอร์ลบไปแล้ว
@@ -211,6 +211,19 @@ test.describe('แก้และลบตารางเรียน', () => {
     await expect(text(page, /บันทึกแล้ว/)).toBeVisible();
     await expect(text(page, /13:00–16:00/)).toBeVisible();
     await expect(page.getByText(LOST).filter({ visible: true })).toHaveCount(0);
+  });
+
+  test('รูปตารางเรียนที่ถ่ายไกล บอกให้ถ่ายใหม่และอัปโหลดซ้ำได้', async ({ page }) => {
+    const FAR = 'ถ่ายไกลไป โปรดถ่ายใหม่';
+    await start(page, { api: replies({ 'GET /me/timetable': null, 'POST /me/timetable/preview': fail(422, 'TIMETABLE_PHOTO_FAR', FAR) }) });
+    await allowFiles(page);
+    await tab(page, 'บัญชี').click();
+    await button(page, /ตารางเรียน/).click();
+    const chooser = page.waitForEvent('filechooser');
+    await button(page, 'อัปโหลดตารางเรียน').click();
+    await (await chooser).setFiles([{ name: 'ตาราง.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff]) }]);
+    await expect(text(page, FAR)).toBeVisible();
+    await expect(button(page, 'อัปโหลดตารางเรียน')).toBeEnabled();
   });
 
   test('อ่านไฟล์แล้วไม่พบวิชา บอกให้ใช้รูปที่ชัดขึ้น ไม่เลือกไฟล์ก็อยู่หน้าเดิม', async ({ page }) => {

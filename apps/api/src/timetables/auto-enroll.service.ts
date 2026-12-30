@@ -42,13 +42,13 @@ export class AutoEnrollService {
       if (!course) {
         results.push({ index, status: status === 'ambiguous' ? 'ambiguous' : 'unmatched', message });
       } else if (!inDocument(documentCourses, course.code, course.section)) {
-        results.push({ index, status: 'failed', message: 'วิชานี้ไม่อยู่ในตารางเรียนที่อัปโหลด กรุณาอัปโหลดตารางเรียนใหม่' });
+        results.push({ index, status: 'failed', message: 'ไม่มีวิชานี้ในตารางที่อัปโหลด อัปโหลดตารางใหม่' });
       } else if (joined.has(course.id)) {
         results.push({ index, courseId: course.id, status: 'enrolled', message: JOINED });
       } else if (enrolled.has(course.id)) {
         results.push({ index, courseId: course.id, status: 'existing', message: 'มีชื่อในรายวิชานี้แล้ว' });
       } else if (removed.has(course.id)) {
-        results.push({ index, status: 'removed', message: 'อาจารย์เอาชื่อออกจากวิชานี้แล้ว ติดต่ออาจารย์ให้เพิ่มชื่อ' });
+        results.push({ index, status: 'removed', message: 'อาจารย์เอาชื่อออกจากวิชานี้แล้ว' });
       } else {
         try {
           await this.roster.addCodes(course.id, [studentCode]);

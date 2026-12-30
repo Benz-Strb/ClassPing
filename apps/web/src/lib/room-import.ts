@@ -10,7 +10,7 @@ export function readRoomNames(data: unknown[][]) {
     if (cell == null || String(cell).trim() === '') continue;
     const name = String(cell).trim();
     if (!['string', 'number'].includes(typeof cell) || name.length > 100 || /^[=+@]/.test(name))
-      throw new Error(`กรุณาตรวจเลขห้องแถวที่ ${i + 1}`);
+      throw new Error(`ตรวจเลขห้องแถวที่ ${i + 1}`);
     names.push(name);
   }
   if (!names.length) throw new Error('ไม่พบเลขห้องใต้หัวคอลัมน์');

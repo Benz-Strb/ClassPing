@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AppError } from '../common/app-error.js';
-import type { LeaveOcrClient } from './leave-ocr.client.js';
+import { FAR_PHOTO, type LeaveOcrClient, type LeaveOcrResult } from './leave-ocr.client.js';
 import type { AppUser } from '../users/users.service.js';
 import { LeaveController } from './leave.controller.js';
 import type { CheckIn, LeaveRepo, LeaveSessionOption } from './leave.repo.js';
@@ -66,7 +66,7 @@ function setup() {
     signedEvidenceUrl: vi.fn(async () => 'https://example.test/evidence'),
   } satisfies LeaveRepo;
   const ocr = {
-    readLeaveDocument: vi.fn(async () => ({
+    readLeaveDocument: vi.fn(async (): Promise<LeaveOcrResult> => ({
       lines: [{ text: OWN_LEAVE, score: null }],
     })),
   };
@@ -137,6 +137,16 @@ describe('LeaveService', () => {
     });
   });
 
+  it('รูปที่ถ่ายไกลเตือนก่อนข้ออื่น แต่ยังกรอกข้อมูลให้', async () => {
+    const { service, ocr } = setup();
+    const lines = [{ text: OWN_LEAVE, score: null }];
+    const { warnings } = await service.preview(student, SESSION_ID, evidence);
+    ocr.readLeaveDocument.mockResolvedValue({ lines, far: true });
+    await expect(service.preview(student, SESSION_ID, evidence)).resolves.toMatchObject({
+      text: OWN_LEAVE, nameCheck: 'match', warnings: [FAR_PHOTO, ...warnings],
+    });
+  });
+
   it('หน้าอาจารย์ได้คำเตือนเมื่อแนบเอกสารผิด', async () => {
     const { service, repo } = setup();
     vi.mocked(repo.listForTeacher).mockResolvedValue([
@@ -157,7 +167,7 @@ describe('LeaveService', () => {
 
     const rows = await service.listForTeacher(teacher);
     expect(rows.map((row) => row.checkIn)).toEqual([checkIn, null, null]);
-    expect(rows[0].warnings).toEqual(['วันลาในเอกสารคือ 25 ต.ค. 2569 ไม่ตรงกับวันของคาบนี้ กรุณาตรวจเอกสาร']);
+    expect(rows[0].warnings).toEqual(['วันลาในเอกสาร 25 ต.ค. 2569 ไม่ตรงกับคาบนี้']);
     // ใบที่อนุมัติแล้วเปลี่ยนไม่ได้อีก ไม่ต้องถามฐาน
     expect(repo.checkIns).toHaveBeenCalledWith([{ sessionId: SESSION_ID, studentId: 'u1' }, { sessionId: SESSION_ID, studentId: 'u2' }]);
   });
@@ -284,7 +294,7 @@ describe('LeaveService', () => {
   it('อ่านใบลาโดยยังไม่เลือกคาบ ได้ 400 ไม่ถามฐานข้อมูลและไม่ส่งไปอ่าน', async () => {
     const { service, repo, ocr } = setup();
     for (const sessionId of [undefined, '', 'not-a-uuid', [SESSION_ID]]) {
-      await expect(service.preview(student, sessionId as string, evidence)).rejects.toMatchObject({ status: 400, message: 'กรุณาเลือกคาบที่ต้องการลา' });
+      await expect(service.preview(student, sessionId as string, evidence)).rejects.toMatchObject({ status: 400, message: 'เลือกคาบที่ต้องการลา' });
     }
     expect(repo.studentCanRequest).not.toHaveBeenCalled();
     expect(ocr.readLeaveDocument).not.toHaveBeenCalled();

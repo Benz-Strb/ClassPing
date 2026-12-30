@@ -49,7 +49,7 @@ export function ConsentScreen({ onAccepted, onContinueWithout, onSignOut }: Prop
     try {
       onAccepted(await apiFetch<Me>('/me/consent', { method: 'POST' }));
     } catch (e) {
-      setError(errorMessage(e, 'บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง'));
+      setError(errorMessage(e, 'บันทึกไม่สำเร็จ ลองใหม่'));
       setSaving(false);
     }
   }

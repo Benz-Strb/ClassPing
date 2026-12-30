@@ -23,7 +23,7 @@ function PopupResult() {
   }, [attempt, error, waiting]);
   return <main className="login-layout"><section className="login-panel space-y-3">
     <h1>ClassPing</h1>
-    <p role="status">{t(waiting ? 'กำลังเปิด Google...' : error ? 'เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่' : 'ยืนยันบัญชีแล้ว กลับไปที่หน้าหลักได้เลย')}</p>
+    <p role="status">{t(waiting ? 'กำลังเปิด Google...' : error ? 'เข้าสู่ระบบไม่สำเร็จ ลองใหม่' : 'ยืนยันบัญชีแล้ว กลับไปที่หน้าหลักได้เลย')}</p>
     {!waiting && <Link href="/">{t("กลับหน้าหลัก")}</Link>}
   </section></main>;
 }

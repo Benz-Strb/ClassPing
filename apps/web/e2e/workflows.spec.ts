@@ -23,7 +23,7 @@ test('shows an actionable error when the login popup is blocked', async ({ page 
   await page.addInitScript(() => { window.open = () => null; });
   await page.goto('/login');
   await page.getByRole('button', { name: 'เข้าสู่ระบบด้วย Google' }).click();
-  await expect(page.getByText(/เบราว์เซอร์บล็อกหน้าต่างเลือกบัญชี/)).toBeVisible();
+  await expect(page.getByText(/เบราว์เซอร์บล็อกป๊อปอัป/)).toBeVisible();
 });
 
 // เลือกบัญชีในป๊อปอัปสำเร็จ โดยไม่ต้องเปิด Google จริง
@@ -118,7 +118,7 @@ test('student web sessions are redirected to login with the app message', async 
   await setSession(context, 'student');
   await page.goto('/leave');
   await expect(page).toHaveURL(/\/login\?error=/);
-  await expect(page.getByText(/นักศึกษากรุณาใช้งานผ่านแอป ClassPing/)).toBeVisible();
+  await expect(page.getByText(/นักศึกษาใช้แอป ClassPing/)).toBeVisible();
 });
 
 for (const decision of ['approved', 'rejected'] as const) {
@@ -462,7 +462,7 @@ test('teacher cannot open the admin user page', async ({ context, page }) => {
 test('OAuth denial returns to login with a retry message', async ({ page }) => {
   await page.goto('/auth/callback?error=access_denied');
   await expect(page).toHaveURL(/\/login\?error=/);
-  await expect(page.getByText('เข้าสู่ระบบไม่สำเร็จ กรุณากดเข้าสู่ระบบอีกครั้ง')).toBeVisible();
+  await expect(page.getByText('เข้าสู่ระบบไม่สำเร็จ ลองใหม่')).toBeVisible();
   await expect(page.getByRole('button', { name: 'เข้าสู่ระบบด้วย Google' })).toBeEnabled();
 });
 
@@ -471,18 +471,18 @@ test('teacher can retry loading leave requests after a network failure', async (
   const url = `${backend}/leave-requests/review`;
   await page.route(url, (route) => route.abort('connectionreset'));
   await page.goto('/leave/review');
-  await expect(page.getByRole('alert').filter({ hasText: 'ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่' })).toBeVisible();
   await page.route(url, (route) => route.fulfill({ json: { data: [] } }));
   await page.getByRole('button', { name: 'ลองใหม่', exact: true }).click();
   await expect(page.getByText('ไม่มีคำขอลา')).toBeVisible();
-  await expect(page.getByText('ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง')).toHaveCount(0);
+  await expect(page.getByText('ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่')).toHaveCount(0);
 });
 
 test('attendance refreshes when a change conflicts with a new pending review', async ({ context, page }) => {
   await setSession(context, 'teacher');
   await mockCourse(page);
   const url = `${backend}/sessions/session-1/attendance`;
-  const message = 'รายการนี้รอตรวจ กรุณาตรวจผลก่อนแก้สถานะ';
+  const message = 'รายการนี้รอตรวจ ตรวจผลก่อนแก้สถานะ';
   let current = attendance;
   await page.route(url, (route) => route.fulfill({ json: { data: current } }));
   await page.route(`${url}/${student.studentCode}`, (route) => {
@@ -554,7 +554,7 @@ test('account outside the university domain is redirected with the API rejection
   await setSession(context, 'wrong-domain');
   await page.goto('/courses');
   await expect(page).toHaveURL(/\/login\?error=/);
-  await expect(page.getByText('กรุณาใช้บัญชีมหาวิทยาลัย', { exact: true })).toBeVisible();
+  await expect(page.getByText('ใช้บัญชีมหาวิทยาลัย', { exact: true })).toBeVisible();
 });
 
 test('an existing session revoked by the API cannot open admin pages', async ({ context, page }) => {
@@ -1018,7 +1018,7 @@ test('a leave request chosen on the home page opens right away', async ({ contex
 
 test('leave review warns about a wrong document but can still approve', async ({ context, page }) => {
   await setSession(context, 'teacher');
-  const warning = 'เอกสารนี้ไม่เหมือนใบรับรองแพทย์หรือใบลา กรุณาตรวจว่าแนบถูกไฟล์';
+  const warning = 'เอกสารนี้ไม่เหมือนใบรับรองแพทย์หรือใบลา';
   await page.route(`${backend}/leave-requests/review`, (route) =>
     route.fulfill({ json: { data: [{ ...leaveRequest, warnings: [warning] }] } }));
   await page.setViewportSize({ width: 390, height: 844 });
@@ -1039,14 +1039,14 @@ test('approving leave after a check-in says so first and sends the confirmation'
     sent.push(route.request().postDataJSON());
     if (known) return route.fulfill({ json: { data: { id: 'leave-1', status: 'approved' } } });
     known = true;
-    return route.fulfill({ status: 409, json: { error: { code: 'ALREADY_CHECKED_IN', message: 'นักศึกษาเช็กชื่อคาบนี้แล้ว ตรวจอีกครั้งก่อนอนุมัติ' } } });
+    return route.fulfill({ status: 409, json: { error: { code: 'ALREADY_CHECKED_IN', message: 'นักศึกษาเช็กชื่อคาบนี้แล้ว ตรวจก่อนอนุมัติ' } } });
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/leave/review');
   await openLeave(page, leaveRequest.student.fullName);
   // นักศึกษาเช็กชื่อหลังอาจารย์เปิดหน้านี้ กดแล้วต้องไม่เปลี่ยนผลทันที
   await page.getByRole('button', { name: 'อนุมัติ', exact: true }).click();
-  await expect(page.getByText('เช็กชื่อคาบนี้แล้ว (มา 09:03) ถ้าอนุมัติ ผลจะเปลี่ยนเป็นลาและแก้กลับไม่ได้')).toBeVisible();
+  await expect(page.getByText('เช็กชื่อแล้ว (มา 09:03) ถ้าอนุมัติจะเปลี่ยนเป็นลา แก้กลับไม่ได้')).toBeVisible();
   await expect(page.getByText('เช็กชื่อแล้ว', { exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('leave-check-in.png') });
   await page.getByRole('button', { name: 'อนุมัติและเปลี่ยนผลเป็นลา' }).click();
@@ -1132,11 +1132,11 @@ test('leave evidence that fails to load can be retried, and a broken file can st
   let ok = false;
   await openEvidence(context, page, { fileName: 'เสีย.html', mime: 'application/pdf' }, (route) => (ok ? route.fulfill({ body: 'ไม่ใช่ PDF', contentType: 'application/pdf' }) : route.abort('connectionreset')));
   const viewer = page.getByRole('dialog');
-  await expect(viewer.getByRole('alert')).toHaveText('โหลดไฟล์ไม่ได้ ลองใหม่อีกครั้ง');
+  await expect(viewer.getByRole('alert')).toHaveText('โหลดไฟล์ไม่ได้ ลองใหม่');
   await expect(viewer.getByRole('link', { name: 'ดาวน์โหลด' })).toHaveCount(0);
   ok = true;
   await viewer.getByRole('button', { name: 'ลองใหม่' }).click();
-  await expect(viewer.getByRole('alert')).toHaveText('แสดงไฟล์นี้ไม่ได้ ลองดาวน์โหลดไปเปิดในเครื่อง');
+  await expect(viewer.getByRole('alert')).toHaveText('แสดงไฟล์นี้ไม่ได้ ดาวน์โหลดไปเปิดแทน');
   await expect(viewer.getByRole('link', { name: 'ดาวน์โหลด' })).toHaveAttribute('download', 'เสีย.pdf');
 });
 
@@ -1246,13 +1246,13 @@ test('live page connects by itself when the camera opens and clears a stale erro
   });
   await page.goto('/live/session-1');
   await expect(page.getByText('ตอนนี้กล้องของคาบนี้ไม่ได้เปิด')).toBeVisible();
-  await expect(page.getByText('ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง')).toBeVisible();
+  await expect(page.getByText('ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่')).toBeVisible();
   const before = asked;
   open = true;
   await page.clock.runFor(31_000);
   await expect.poll(() => asked).toBeGreaterThan(before);
   await expect(page.getByText('ตอนนี้กล้องของคาบนี้ไม่ได้เปิด')).toHaveCount(0);
-  await expect(page.getByText('ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง')).toHaveCount(0);
+  await expect(page.getByText('ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่')).toHaveCount(0);
 });
 
 test('course names stay readable on a phone', async ({ context, page }) => {
@@ -1588,7 +1588,7 @@ test('older sessions stay in the picker after opening one of them', async ({ con
 
 test('being signed out while using the site explains why', async ({ context, page }) => {
   await setSession(context, 'teacher');
-  const message = 'กรุณาเข้าสู่ระบบใหม่';
+  const message = 'เข้าสู่ระบบใหม่';
   await page.route(`${backend}/auth/v1/logout*`, (route) => route.fulfill({ status: 204 }));
   await page.route(`${backend}/courses`, (route) => route.fulfill({ status: 401, json: { error: { code: 'UNAUTHORIZED', message } } }));
   await page.goto('/courses');
@@ -1641,7 +1641,7 @@ test('new leave requests appear without a reload and keep the note being typed',
   // นักศึกษาเช็กชื่อระหว่างที่อาจารย์เปิดใบนี้ค้างไว้ คำเตือนขึ้นเอง หมายเหตุยังอยู่
   requests = [requests[0], { ...leaveRequest, checkIn: { status: 'late', firstSeenAt: null } }];
   await page.clock.runFor(10_000);
-  await expect(page.getByText('เช็กชื่อคาบนี้แล้ว (สาย) ถ้าอนุมัติ', { exact: false })).toBeVisible();
+  await expect(page.getByText('เช็กชื่อแล้ว (สาย) ถ้าอนุมัติ', { exact: false })).toBeVisible();
   await expect(note).toHaveValue('ขอใบตัวจริง');
 
   // ตรวจจากอีกแท็บแล้ว ใบนั้นหายจากรายการรอตรวจ
@@ -1761,7 +1761,7 @@ test('a teacher adds students by pasting a whole table or choosing an Excel file
   await file.setInputFiles({ name: 'รายชื่อ.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-') });
   await expect(dialog.getByRole('alert')).toHaveText('เลือกไฟล์ .xlsx ขนาดไม่เกิน 5 MB');
   await file.setInputFiles({ name: 'เสีย.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('not a workbook') });
-  await expect(dialog.getByRole('alert')).toHaveText('เปิดไฟล์ Excel ไม่ได้ กรุณาตรวจไฟล์แล้วเลือกใหม่');
+  await expect(dialog.getByRole('alert')).toHaveText('เปิดไฟล์ Excel ไม่ได้ เลือกไฟล์ใหม่');
   await file.setInputFiles('e2e/fixtures/students.xlsx');
   await expect(list).toHaveValue('66000001 นายสมมติ ทดลองเรียน\n66000002 นางสาวตัวอย่าง ใจดี\n66000003 นายทดสอบ ระบบ');
   await expect(dialog.getByRole('alert')).toHaveCount(0);
@@ -1845,7 +1845,7 @@ test('language switch translates the page, dates and API errors, and is kept aft
   await setSession(context, 'teacher');
   await page.route(`${backend}/courses`, (route) => route.fulfill({ json: { data: [course] } }));
   await page.route(`${backend}/teacher/timetable`, (route) =>
-    route.fulfill({ status: 503, json: { error: { code: 'DB_DOWN', message: 'เชื่อมต่อฐานข้อมูลไม่ได้ ลองใหม่อีกครั้ง' } } }));
+    route.fulfill({ status: 503, json: { error: { code: 'DB_DOWN', message: 'เชื่อมต่อฐานข้อมูลไม่ได้ ลองใหม่' } } }));
   await page.goto('/courses');
   const html = page.locator('html');
   const heading = page.getByRole('heading', { level: 1 });
@@ -1864,7 +1864,7 @@ test('language switch translates the page, dates and API errors, and is kept aft
   await expect(page.getByText(course.name).first()).toBeVisible();
   await page.getByRole('button', { name: 'Clear teaching schedules' }).click();
   await page.getByRole('button', { name: 'Clear schedules', exact: true }).click();
-  await expect(page.getByText("Couldn't reach the database. Please try again.")).toBeVisible();
+  await expect(page.getByText("Couldn't reach the database. Try again.")).toBeVisible();
 
   await page.getByRole('button', { name: /Teacher/ }).click();
   await page.getByRole('button', { name: '中文' }).click();

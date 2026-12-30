@@ -21,7 +21,7 @@ export function DeleteCourseButton({ course, disabled = false, onDeleted, onErro
   const [busy, setBusy] = useState(false);
   async function remove() {
     const label = `${course.code} ${course.name}${course.section ? ` กลุ่ม ${course.section}` : ''}`;
-    if (!(await confirmAction(`${label}\nตารางเรียน รายชื่อนักศึกษา และผลเข้าเรียนของวิชานี้จะถูกลบด้วย และกู้คืนไม่ได้`, { title: 'ลบรายวิชานี้?', confirmLabel: 'ลบวิชา', danger: true }))) return;
+    if (!(await confirmAction(`${label}\nลบตารางเรียน รายชื่อ และผลเข้าเรียนด้วย กู้คืนไม่ได้`, { title: 'ลบรายวิชานี้?', confirmLabel: 'ลบวิชา', danger: true }))) return;
     setBusy(true);
     onError(null);
     try {

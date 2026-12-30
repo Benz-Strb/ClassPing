@@ -237,7 +237,7 @@ describe('สิทธิ์สอบเมื่อขาดและลาเ�
     await setLimit(1);
     expect(await rights()).toMatchObject({ max: 1, exams: [{ sessionId: exam }] });
     expect(await lost()).toEqual([[away.code, absent.code, ghost].sort()]);
-    for (const query of ['', `?startDate=${days[1]}`, '?kind=exam']) {
+    for (const query of ['', `?startDate=${days[1]}`, '?kind=exam', '?kind=class']) {
       expect(await missedOf(query)).toEqual({ [early.code]: { count: 0, max: 1 }, [absent.code]: { count: 2, max: 1 }, [away.code]: { count: 2, max: 1 }, [ghost]: { count: 2, max: 1 } });
     }
     expect((await w.as(away).get('/me/reports/attendance').expect(200)).body.data.courses[0].missed).toEqual({ count: 2, max: 1 });
@@ -251,6 +251,16 @@ describe('สิทธิ์สอบเมื่อขาดและลาเ�
     await w.as(teacher).patch(`/sessions/${sessions[1]}/attendance/${absent.code}`).send({ status: 'late' }).expect(200);
     expect(await lost()).toEqual([[away.code, ghost].sort()]);
     expect((await missedOf())[absent.code]).toEqual({ count: 1, max: 1 });
+  });
+
+  it('ใบลาในคาบที่กล้องไม่ได้ทำงานยังไม่นับ มีผลของคนอื่นแล้วจึงนับ', async () => {
+    const counts = async () => { const all = await missedOf(); return [early.code, absent.code, away.code, ghost].map((code) => all[code].count); };
+    w.goto(days[3], '20:00');
+    expect((await report()).students.find((s: { studentCode: string }) => s.studentCode === away.code).sessions[3].status).toBe('leave');
+    expect(await counts()).toEqual([0, 1, 2, 2]);
+    await w.as(teacher).patch(`/sessions/${sessions[3]}/attendance/${early.code}`).send({ status: 'present' }).expect(200);
+    expect(await counts()).toEqual([0, 2, 3, 3]);
+    w.goto(days[2], '20:00');
   });
 });
 

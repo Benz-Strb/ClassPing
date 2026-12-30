@@ -40,13 +40,13 @@ const OTHER_USERS_PAGE = 50;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const alreadyEnrolled = () =>
-  new AppError(409, 'ALREADY_ENROLLED', 'ลงทะเบียนใบหน้าไปแล้ว ถ้าต้องการลงใหม่ติดต่อผู้ดูแลระบบ');
+  new AppError(409, 'ALREADY_ENROLLED', 'ลงทะเบียนใบหน้าแล้ว ถ้าจะลงใหม่ติดต่อผู้ดูแลระบบ');
 
 const needIdentity = (message = 'ยืนยันตัวตนด้วยบัตรนักศึกษาก่อน') =>
   new AppError(409, 'IDENTITY_REQUIRED', message);
 
 const badCard = () =>
-  new AppError(400, 'CARD_INVALID', 'เปิดภาพบัตรไม่ได้ ใช้ภาพหน้าจอบัตรเป็นไฟล์ JPG หรือ PNG');
+  new AppError(400, 'CARD_INVALID', 'เปิดภาพบัตรไม่ได้ ใช้ไฟล์ JPG หรือ PNG');
 
 const notAStudent = () =>
   new AppError(403, 'NOT_A_STUDENT', 'ลงทะเบียนใบหน้าได้เฉพาะบัญชีนักศึกษา');
@@ -115,7 +115,7 @@ export class EnrollmentService {
       throw new AppError(
         422,
         'CARD_MULTIPLE_FACES',
-        'ภาพบัตรมีหลายหน้า ใช้ภาพหน้าจอบัตรของตัวเองใบเดียว',
+        'ภาพบัตรมีหลายหน้า ใช้บัตรของตัวเองใบเดียว',
       );
     }
 
@@ -204,7 +204,7 @@ export class EnrollmentService {
       throw new AppError(
         422,
         'NOT_SAME_PERSON',
-        'ดูเหมือนไม่ใช่คนเดียวกับรูปก่อนหน้า ถ่ายใหม่อีกครั้ง',
+        'ไม่เหมือนคนเดียวกับรูปก่อน ถ่ายใหม่',
       );
     }
 
@@ -257,7 +257,7 @@ export class EnrollmentService {
       throw new AppError(
         503,
         'FACE_SERVICE_UNAVAILABLE',
-        'ระบบตรวจใบหน้าใช้งานไม่ได้ตอนนี้ ลองใหม่อีกครั้ง',
+        'ตรวจใบหน้าไม่ได้ตอนนี้ ลองใหม่',
       );
     }
     const angle = checkPose(pose, result.pose);

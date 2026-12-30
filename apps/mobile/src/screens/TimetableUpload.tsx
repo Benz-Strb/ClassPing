@@ -112,13 +112,13 @@ export function TimetableUpload({ onImported, working }: { onImported: () => voi
   }
   async function saveTimetable() {
     if (busy || persisted) return;
-    if (!ownershipProof || !identity) { setError("กรุณาอัปโหลดตารางเพื่อตรวจสอบเลขนักศึกษาก่อนบันทึก"); return; }
+    if (!ownershipProof || !identity) { setError("อัปโหลดตารางก่อนบันทึก"); return; }
     const incomplete = rows.findIndex(row => !row.courseCode.trim() || !row.courseName.trim() ||
       !row.section.trim() || !row.teacherName.trim() || !row.roomName.trim() || row.weekday === null ||
       !/^([01]\d|2[0-3]):[0-5]\d$/.test(row.startTime) ||
       !/^([01]\d|2[0-3]):[0-5]\d$/.test(row.endTime) || row.startTime >= row.endTime);
     if (incomplete >= 0) {
-      setEditing(incomplete); setError(`กรุณาตรวจข้อมูลทั้ง 7 รายการของวิชา ${rows[incomplete].courseCode || incomplete + 1} ให้ครบ และตรวจเวลาเริ่ม–สิ้นสุด`); return;
+      setEditing(incomplete); setError(`วิชา ${rows[incomplete].courseCode || incomplete + 1} ข้อมูลไม่ครบ หรือเวลาเริ่ม–สิ้นสุดไม่ถูก`); return;
     }
     setBusy('กำลังบันทึกตารางเรียน…'); setError(null);
     try {
@@ -127,7 +127,7 @@ export function TimetableUpload({ onImported, working }: { onImported: () => voi
     } catch (cause) {
       const value = await afterNetworkError(cause);
       if (value && value.savedAt !== savedAt.current) { showSaved(value); onImported(); return; }
-      setError(errorMessage(cause, 'บันทึกไม่สำเร็จ กรุณาลองใหม่'));
+      setError(errorMessage(cause, 'บันทึกไม่สำเร็จ ลองใหม่'));
     }
     finally { setBusy(null); }
   }
@@ -140,14 +140,14 @@ export function TimetableUpload({ onImported, working }: { onImported: () => voi
       clearTimetable();
     } catch (cause) {
       if (await afterNetworkError(cause) === null) { clearTimetable(); return; }
-      setError(errorMessage(cause, 'ลบตารางเรียนไม่สำเร็จ กรุณาลองใหม่'));
+      setError(errorMessage(cause, 'ลบตารางเรียนไม่สำเร็จ ลองใหม่'));
     } finally {
       setBusy(null);
     }
   }
 
   function confirmReset() {
-    const message = t('ตารางที่อัปโหลดและการแก้ไขจะถูกลบจากบัญชี รายวิชาที่เข้าร่วมและประวัติการเข้าเรียนจะยังอยู่');
+    const message = t('ลบเฉพาะตารางที่อัปโหลด วิชาและประวัติเข้าเรียนยังอยู่');
     if (Platform.OS === 'web') {
       if (window.confirm(message)) void resetUpload();
       return;
@@ -182,7 +182,7 @@ export function TimetableUpload({ onImported, working }: { onImported: () => voi
         if (!picked) return;
         file = new File(picked.uri);
       }
-      if (file.size > 10 * 1024 * 1024) throw new Error('ไฟล์ต้องไม่เกิน 10 MB กรุณาเลือกรูปหรือไฟล์ที่เล็กลง');
+      if (file.size > 10 * 1024 * 1024) throw new Error('ไฟล์ต้องไม่เกิน 10 MB');
       setEditing(null);
       setBusy('กำลังอ่านตารางเรียน…');
       const body = new FormData(); body.append('document', file);
@@ -225,7 +225,7 @@ export function TimetableUpload({ onImported, working }: { onImported: () => voi
   if (!hasRead) return <View style={styles.panel}>
     {status}
     {!loadFailed && <View style={styles.start}>
-      <View><Text style={styles.startText}>{t('ใช้ใบรายงานการลงทะเบียน หรือตารางรายสัปดาห์ที่เห็นชื่อและเลขทะเบียนครบ')}</Text><Text style={styles.note}>{t('รูปภาพหรือ PDF ไม่เกิน 10 MB')}</Text></View>
+      <View><Text style={styles.startText}>{t('ใช้ใบลงทะเบียนหรือตารางรายสัปดาห์ ที่เห็นชื่อและเลขทะเบียน')}</Text><Text style={styles.note}>{t('รูปภาพหรือ PDF ไม่เกิน 10 MB')}</Text></View>
       <Pressable disabled={!!busy} style={[styles.primary, styles.upload]} onPress={upload}>
         <Svg width={22} height={22} viewBox="0 0 24 24" accessibilityElementsHidden>
           <Path d="M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4" stroke={busy ? colors.muted : colors.onAction} strokeWidth={1.8} fill="none" strokeLinecap="round" strokeLinejoin="round" />
@@ -251,7 +251,7 @@ export function TimetableUpload({ onImported, working }: { onImported: () => voi
     </View>
     {!persisted && rows.length > 0 && <Text style={styles.note}>{t('กดที่วิชาเพื่อแก้ไข')}</Text>}
     {warnings.map(warning => <Text key={warning} style={styles.missing}>{t(warning)}</Text>)}
-    {!rows.length && <View style={styles.start}><Text style={styles.startText}>{t('ยังไม่พบรายวิชาในไฟล์นี้')}</Text><Text style={styles.note}>{t('ลองอัปโหลดรูปที่ชัดขึ้น ให้เห็นรหัสวิชาและรายละเอียดครบทั้งตาราง')}</Text></View>}
+    {!rows.length && <View style={styles.start}><Text style={styles.startText}>{t('ยังไม่พบรายวิชาในไฟล์นี้')}</Text><Text style={styles.note}>{t('ลองใช้รูปที่ชัดและเห็นครบทั้งตาราง')}</Text></View>}
     {rows.length > 0 && <View style={styles.list}>{rows.map((row, index) => {
       const result = results.find(item => item.index === index);
       const open = !persisted && editing === index;

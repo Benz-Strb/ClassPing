@@ -428,13 +428,13 @@ describe('รายงานของวิชาที่ไม่มีหร�
 
 describe('รายชื่อหมดสิทธิ์สอบ', () => {
   const teacher = { id: 't1', role: 'teacher' } as AppUser;
-  const at = (sessionId: string, onDate: string, kind: 'class' | 'exam') => ({ sessionId, onDate, kind, startsAt: `${onDate}T02:00:00Z`, endsAt: `${onDate}T05:00:00Z`, title: null });
+  const at = (sessionId: string, onDate: string, kind: 'class' | 'exam') => ({ sessionId, onDate, kind, recorded: true, startsAt: `${onDate}T02:00:00Z`, endsAt: `${onDate}T05:00:00Z`, title: null });
   const days = [at('s1', '2026-10-06', 'class'), at('s2', '2026-10-13', 'class'), at('mid', '2026-10-20', 'exam'), at('s3', '2026-10-27', 'class'), at('final', '2026-11-24', 'exam')];
   const person = (studentCode: string, statuses: string[]) =>
     ({ studentCode, fullName: `ชื่อ ${studentCode}`, sessions: days.map((day, index) => ({ ...day, status: statuses[index] ?? 'unrecorded' })) });
-  const make = (maxMissed: number | null) => {
+  const make = (maxMissed: number | null, quiet: string[] = []) => {
     const getAttendanceReport = vi.fn(async () => ({
-      sessions: days,
+      sessions: days.map((day) => ({ ...day, recorded: !quiet.includes(day.sessionId) })),
       students: [
         person('66000001', ['absent', 'leave', 'present', 'present']),
         person('66000002', ['absent', 'present', 'absent', 'leave']),
@@ -466,6 +466,14 @@ describe('รายชื่อหมดสิทธิ์สอบ', () => {
     const codes = async (max: number) => (await make(max).service.getExamRights(teacher, 'c1')).exams.map((exam) => exam.students.map((student) => student.studentCode.slice(-1)).join(''));
     expect(await codes(2)).toEqual(['', '']);
     expect(await codes(0)).toEqual(['12', '123']);
+  });
+
+  it('คาบที่กล้องไม่ได้ทำงานไม่นับใบลา', async () => {
+    const { exams } = await make(0, ['s2']).service.getExamRights(teacher, 'c1');
+    expect(exams.map((exam) => exam.students.map(({ studentCode, count }) => [studentCode.slice(-1), count]))).toEqual([
+      [['1', 1], ['2', 1]],
+      [['1', 1], ['2', 2], ['3', 1]],
+    ]);
   });
 
   it('วิชาที่ไม่จำกัดไม่ต้องโหลดรายงาน', async () => {

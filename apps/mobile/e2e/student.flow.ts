@@ -66,7 +66,7 @@ test.describe('ตารางเรียน', () => {
 
   test('โหลดไม่ได้แล้วกดลองใหม่ได้', async ({ page }) => {
     const api = await start(page, { api: replies({ 'GET /me/studies': fail(503, 'DB_UNAVAILABLE', 'x') }) });
-    await expect(text(page, 'ยังโหลดตารางเรียนไม่ได้ กรุณาลองอีกครั้ง')).toBeVisible();
+    await expect(text(page, 'ยังโหลดตารางเรียนไม่ได้ ลองใหม่')).toBeVisible();
     api['GET /me/studies'] = { from: '2026-12-20', to: '2026-12-30', courses, sessions };
     await button(page, 'ลองใหม่').click();
     await expect(button(page, /คาบถัดไป/)).toBeVisible();
@@ -187,7 +187,7 @@ test.describe('รายวิชาจากตารางที่อัป�
     api['POST /me/timetable/enroll'] = (route: Parameters<typeof json>[0]) => { api['GET /me/studies'] = offline; return enroll(route); };
     await button(page, 'เข้าร่วมรายวิชา').click();
     await expect(button(page, 'เข้าร่วมรายวิชา')).toHaveCount(0);
-    await expect(text(page, 'ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง')).toBeVisible();
+    await expect(text(page, 'ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่')).toBeVisible();
     await expect(page.getByText('ไม่พบรายวิชา').filter({ visible: true })).toHaveCount(0);
     api['GET /me/studies'] = joinedStudies;
     await button(page, 'ลองใหม่').click();
@@ -391,7 +391,7 @@ test.describe('ท่าทางบนมือถือ', () => {
     await button(page, 'ยื่นคำขอลา').click();
     await expect(reason).toHaveValue('');
     await expect(reason).not.toBeFocused();
-    await expect(text(page, 'เลือกคาบได้หลายวันและแนบหลักฐานครั้งเดียว')).toBeInViewport();
+    await expect(text(page, 'เลือกได้หลายคาบ แนบหลักฐานครั้งเดียว')).toBeInViewport();
   });
 
   for (const motion of ['reduce', 'no-preference'] as const) test(`ลากแถบวันที่ตามนิ้ว ปล่อยตรงวันไหนได้วันนั้น (${motion})`, async ({ page }) => {
@@ -788,12 +788,12 @@ test.describe('ยื่นใบลา', () => {
 
   test('บอกตามที่อ่านได้จริง ไม่บอกว่ากรอกให้ทั้งที่ยังว่าง', async ({ page }) => {
     const api = await start(page, { api: replies({ 'POST /leave-requests/preview': read }) });
-    const filled = text(page, 'กรอกข้อมูลจากหลักฐานให้แล้ว ตรวจอีกครั้งก่อนส่ง');
+    const filled = text(page, 'กรอกให้แล้ว ตรวจก่อนส่ง');
     await fill(page);
     await expect(filled).toBeVisible();
     for (const [answer, message] of [
-      [{ ...read, reason: '' }, 'ไม่พบเหตุผลการลาในหลักฐาน กรุณากรอกเอง'],
-      [{ ...read, text: '', reason: '' }, 'อ่านข้อความไม่ออก ถ่ายใหม่ให้ชัด หรือกรอกข้อมูลเอง'],
+      [{ ...read, reason: '' }, 'ไม่พบเหตุผลในหลักฐาน กรอกเองได้'],
+      [{ ...read, text: '', reason: '' }, 'อ่านไม่ออก ถ่ายใหม่หรือกรอกเอง'],
     ] as const) {
       api['POST /leave-requests/preview'] = answer;
       await button(page, 'เปลี่ยน').click();
@@ -832,7 +832,7 @@ test.describe('ยื่นใบลา', () => {
       await button(page, 'ส่งคำขอลา').click();
       if (arrived) await expect(text(page, 'ส่งคำขอลาแล้ว')).toBeVisible();
       else {
-        await expect(text(page, 'ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง')).toBeVisible();
+        await expect(text(page, 'ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่')).toBeVisible();
         await expect(page.getByRole('textbox', { name: 'เหตุผลการลา' })).toHaveValue('มีไข้สูง');
       }
     });
@@ -861,20 +861,20 @@ test.describe('ยื่นใบลา', () => {
     await loaded;
     drop();
     await page.waitForTimeout(500);
-    await expect(page.getByText('ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง')).toHaveCount(0);
+    await expect(page.getByText('ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่')).toHaveCount(0);
   });
 
   test('ชื่อในหลักฐานไม่ตรงกับบัญชี ส่งไม่ได้', async ({ page }) => {
     await start(page, { api: replies({ 'POST /leave-requests/preview': { ...read, nameCheck: 'mismatch' } }) });
     await fill(page);
-    await expect(text(page, /ส่งไม่ได้ เพราะชื่อในหลักฐานไม่ตรงกับบัญชี/)).toBeVisible();
+    await expect(text(page, /ส่งไม่ได้ ชื่อในหลักฐานไม่ตรงกับบัญชี/)).toBeVisible();
     await expect(button(page, 'ส่งคำขอลา')).toBeDisabled();
   });
 
   test('อ่านหลักฐานไม่ได้ กรอกเหตุผลเองแล้วส่งได้', async ({ page }) => {
     await start(page, { api: replies({ 'POST /leave-requests/preview': fail(503, 'OCR_UNAVAILABLE', 'อ่านหลักฐานไม่ได้ตอนนี้'), 'POST /leave-requests': { id: 'l1', status: 'pending', ocrStatus: 'pending' } }) });
     await fill(page);
-    await expect(text(page, /กรอกเหตุผลและส่งให้อาจารย์ตรวจเองได้/)).toBeVisible();
+    await expect(text(page, /กรอกเหตุผลเองได้/)).toBeVisible();
     await page.getByRole('textbox', { name: 'เหตุผลการลา' }).fill('ท้องเสีย');
     await button(page, 'ส่งคำขอลา').click();
     await expect(text(page, 'ส่งคำขอลาแล้ว')).toBeVisible();
@@ -884,7 +884,7 @@ test.describe('ยื่นใบลา', () => {
     const oneDay = { ...read, documentDetails: { ...read.documentDetails, leaveEndDate: '' } };
     await start(page, { api: replies({ 'POST /leave-requests/preview': oneDay }) });
     await fill(page);
-    const warning = text(page, 'คาบ ส. 26 ธ.ค. ไม่ตรงกับวันลาในหลักฐาน ตรวจอีกครั้งก่อนส่ง');
+    const warning = text(page, 'คาบ ส. 26 ธ.ค. ไม่ตรงกับวันลาในหลักฐาน');
     await expect(warning).toBeVisible();
     await expect(button(page, 'ส่งคำขอลา')).toBeEnabled();
     await button(page, /^วันสิ้นสุดลา/).click();
@@ -893,10 +893,10 @@ test.describe('ยื่นใบลา', () => {
   });
 
   test('เช็กชื่อคาบนั้นไปแล้ว ส่งไม่ได้ บอกเหตุผลและเอาคาบออกให้', async ({ page }) => {
-    const reason = 'มีคาบที่เช็กชื่อแล้ว จึงขอลาคาบนั้นไม่ได้ ถ้าผลเช็กชื่อไม่ถูกต้อง กรุณาแจ้งอาจารย์';
+    const reason = 'ลาคาบที่เช็กชื่อแล้วไม่ได้ ถ้าผลผิดให้แจ้งอาจารย์';
     const api = await start(page, { api: replies({ 'POST /leave-requests/preview': read, 'POST /leave-requests': fail(409, 'ALREADY_CHECKED_IN', reason) }) });
     await fill(page);
-    await expect(text(page, 'กรอกข้อมูลจากหลักฐานให้แล้ว ตรวจอีกครั้งก่อนส่ง')).toBeVisible();
+    await expect(text(page, 'กรอกให้แล้ว ตรวจก่อนส่ง')).toBeVisible();
     api['GET /leave-requests/sessions'] = [];
     await button(page, 'ส่งคำขอลา').click();
     await expect(text(page, reason)).toBeVisible();
@@ -947,7 +947,7 @@ test.describe('ยื่นใบลา', () => {
     drop();
     await button(page, 'กรอกคำขอลาต่อ').click();
     await expect(page.getByRole('textbox', { name: 'เหตุผลการลา' })).toHaveValue('มีไข้สูง');
-    await expect(text(page, 'ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง')).toBeVisible();
+    await expect(text(page, 'ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่')).toBeVisible();
   });
 });
 
@@ -975,7 +975,7 @@ test.describe('เข้าและออกจากระบบ', () => {
     for (const path of paths) api[path] = offline;
     await page.clock.fastForward(31_000);
     await tab(page, 'รายวิชา').click();
-    await expect(text(page, 'ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง')).toBeVisible();
+    await expect(text(page, 'ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่')).toBeVisible();
     await page.waitForTimeout(300);
     const retry = page.getByRole('button', { name: 'ลองใหม่' }).filter({ visible: true });
     await expect(retry).toHaveCount(1);
@@ -988,11 +988,11 @@ test.describe('เข้าและออกจากระบบ', () => {
   test('หมดสิทธิ์ระหว่างใช้ กลับหน้าเข้าสู่ระบบพร้อมเหตุผล', async ({ page }) => {
     const api = await start(page);
     await expect(button(page, /คาบถัดไป/)).toBeVisible();
-    api['GET /leave-requests/mine'] = fail(401, 'UNAUTHORIZED', 'กรุณาเข้าสู่ระบบใหม่');
+    api['GET /leave-requests/mine'] = fail(401, 'UNAUTHORIZED', 'เข้าสู่ระบบใหม่');
     // ข้อมูลที่เตรียมไว้ตอนเข้าแอปเก่าแล้ว เปิดหน้าต้องถามใหม่
     await page.clock.fastForward('00:31');
     await tab(page, 'การลา').click();
-    await expect(text(page, 'กรุณาเข้าสู่ระบบใหม่')).toBeVisible();
+    await expect(text(page, 'เข้าสู่ระบบใหม่')).toBeVisible();
     await expect(button(page, 'เข้าสู่ระบบด้วย Google')).toBeVisible();
   });
 
@@ -1016,7 +1016,7 @@ test.describe('เข้าและออกจากระบบ', () => {
 
   test('บัญชีที่ไม่มีรหัสนักศึกษา บอกให้ใช้เว็บ', async ({ page }) => {
     await start(page, { api: replies({ 'GET /me': { id: 'u1', email: 't@example.test', fullName: 'อาจารย์ ตัวอย่าง', role: 'teacher', studentId: null, pdpaConsentAt: null, identityVerifiedAt: null } }) });
-    await expect(text(page, /ผ่านเว็บไซต์ ClassPing/)).toBeVisible();
+    await expect(text(page, /บนเว็บ ClassPing/)).toBeVisible();
     await expect(tab(page, 'ตารางเรียน')).toHaveCount(0);
     await button(page, 'ออกจากระบบ').click();
     await expect(button(page, 'เข้าสู่ระบบด้วย Google')).toBeVisible();
@@ -1134,7 +1134,7 @@ test.describe('อัปโหลดตารางเรียน', () => {
     await (await chooser).setFiles({ name: 'ตาราง.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
   };
   const empty = { 'GET /me/studies': { from: '2026-12-20', to: '2026-12-30', courses: [], sessions: [] }, 'GET /me/timetable': null };
-  const draft = { identity: timetable.identity, ownershipProof: 'proof', rows: timetable.rows, results: [{ index: 0, status: 'unmatched', message: 'ยังไม่พบรายวิชาที่มีรหัสและกลุ่มเรียนตรงกัน' }], warnings: [] };
+  const draft = { identity: timetable.identity, ownershipProof: 'proof', rows: timetable.rows, results: [{ index: 0, status: 'unmatched', message: 'ยังไม่พบวิชาที่รหัสและกลุ่มตรงกัน' }], warnings: [] };
   const enrolled = { index: 0, status: 'enrolled', message: 'เข้าร่วมรายวิชาแล้ว', courseId: 'g1' };
 
   test('อ่านแล้วบันทึกให้ คาบขึ้นในตารางเรียนทันที', async ({ page }) => {
@@ -1170,7 +1170,7 @@ test.describe('อัปโหลดตารางเรียน', () => {
     const api = await start(page, { api: replies(empty) });
     api['POST /me/timetable/preview'] = (route: Parameters<typeof json>[0]) => { api['GET /me/timetable'] = timetable; return json(route, { ...draft, savedTimetable: timetable, saveError: null }); };
     await upload(page);
-    await expect(text(page, 'ยังไม่พบรายวิชาที่มีรหัสและกลุ่มเรียนตรงกัน')).toBeVisible();
+    await expect(text(page, 'ยังไม่พบวิชาที่รหัสและกลุ่มตรงกัน')).toBeVisible();
     await expect(text(page, 'อาจารย์เพิ่มวิชาเมื่อไร ระบบจะพาเข้าวิชาให้เอง')).toBeVisible();
     api['POST /me/timetable/enroll'] = (route: Parameters<typeof json>[0]) => { api['GET /me/studies'] = joinedStudies; return json(route, { results: [enrolled] }); };
     await button(page, 'ค้นหารายวิชาอีกครั้ง').click();
@@ -1181,7 +1181,7 @@ test.describe('อัปโหลดตารางเรียน', () => {
   });
 
   test('อาจารย์เอาชื่อออกแล้ว บอกให้ติดต่ออาจารย์ ไม่บอกว่าเข้าร่วมแล้ว', async ({ page }) => {
-    const message = 'อาจารย์เอาชื่อออกจากวิชานี้แล้ว ติดต่ออาจารย์ให้เพิ่มชื่อ';
+    const message = 'อาจารย์เอาชื่อออกจากวิชานี้แล้ว';
     await start(page, { api: replies({ 'POST /me/timetable/enroll': { results: [{ index: 0, status: 'removed', message }] } }) });
     await tab(page, 'บัญชี').click();
     await button(page, 'จัดการตารางเรียน').click();
@@ -1225,7 +1225,7 @@ test.describe('อัปโหลดตารางเรียน', () => {
     await button(page, 'แก้ไขวิชา GE101').click();
     await page.getByRole('textbox', { name: /เวลาเริ่มเรียน/ }).fill('16:00');
     await button(page, 'บันทึก').click();
-    await expect(text(page, /กรุณาตรวจข้อมูลทั้ง 7 รายการของวิชา GE101/)).toBeVisible();
+    await expect(text(page, /วิชา GE101 ข้อมูลไม่ครบ/)).toBeVisible();
     expect(saved).toBe(0);
     await button(page, 'ยกเลิก').click();
     await expect(text(page, /13:00–15:00/)).toBeVisible();

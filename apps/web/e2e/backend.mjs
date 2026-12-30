@@ -38,11 +38,11 @@ createServer((req, res) => {
   if (url === '/auth/v1/user') {
     res.end(JSON.stringify({ ...user, aud: 'authenticated', app_metadata: {}, user_metadata: {} }));
   } else if (url === '/me' && role === 'wrong-domain') {
-    res.writeHead(403).end(JSON.stringify({ error: { code: 'DOMAIN_NOT_ALLOWED', message: 'กรุณาใช้บัญชีมหาวิทยาลัย' } }));
+    res.writeHead(403).end(JSON.stringify({ error: { code: 'DOMAIN_NOT_ALLOWED', message: 'ใช้บัญชีมหาวิทยาลัย' } }));
   } else if (url === '/me' && role === 'revoked') {
-    res.writeHead(401).end(JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'กรุณาเข้าสู่ระบบใหม่' } }));
+    res.writeHead(401).end(JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'เข้าสู่ระบบใหม่' } }));
   } else if (url === '/me' && role === 'outage' && outage) {
-    res.writeHead(503).end(JSON.stringify({ error: { code: 'DB_UNAVAILABLE', message: 'ลองใหม่อีกครั้ง' } }));
+    res.writeHead(503).end(JSON.stringify({ error: { code: 'DB_UNAVAILABLE', message: 'ลองใหม่' } }));
   } else if (url === '/me') {
     res.end(JSON.stringify({ data: { ...user, fullName: 'ผู้ใช้ทดสอบ', studentId: null } }));
   } else {

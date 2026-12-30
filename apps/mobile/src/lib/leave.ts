@@ -40,7 +40,7 @@ export const LEAVE_STATUS_LABEL = {
 export const OCR_STATUS_LABEL = {
   pending: "กำลังอ่านข้อความ",
   completed: "อ่านข้อความแล้ว",
-  failed: "อ่านข้อความไม่สำเร็จ กรุณารออาจารย์ตรวจหลักฐาน",
+  failed: "อ่านข้อความไม่ได้ รออาจารย์ตรวจ",
 } as const;
 
 export interface LeaveFilter {

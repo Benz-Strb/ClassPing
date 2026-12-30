@@ -155,7 +155,7 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
 
   const needsFace = !!face && !face.complete;
   const enrollBanner = needsFace && <View style={styles.banner}>
-    <Text style={styles.secondary}>{t(me.pdpaConsentAt ? 'ยังลงทะเบียนใบหน้าไม่ครบ กล้องในห้องเรียนจะยังเช็กชื่อให้คุณไม่ได้' : 'ยังไม่ได้ยินยอมให้ใช้ข้อมูลใบหน้า อาจารย์จะเช็กชื่อให้แทน')}</Text>
+    <Text style={styles.secondary}>{t(me.pdpaConsentAt ? 'ลงทะเบียนใบหน้ายังไม่ครบ กล้องเช็กชื่อให้ไม่ได้' : 'ยังไม่ได้ยินยอมให้ใช้ข้อมูลใบหน้า อาจารย์จะเช็กชื่อให้แทน')}</Text>
     <Pressable accessibilityRole="button" style={styles.action} onPress={() => onEnroll(tab)}><Text style={styles.actionText}>{t("ลงทะเบียนใบหน้า")}</Text></Pressable>
   </View>;
 

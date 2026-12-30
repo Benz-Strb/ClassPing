@@ -191,14 +191,14 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
         candidateUri = picked.uri;
         fileName = picked.name;
         if (!/\.(pdf|jpe?g|png)$/i.test(fileName)) {
-          setOcrError("กรุณาเลือกไฟล์ PDF, JPG หรือ PNG");
+          setOcrError("เลือกไฟล์ PDF, JPG หรือ PNG");
           return;
         }
       } else {
         if (source === "camera") {
           const permission = await ImagePicker.requestCameraPermissionsAsync();
           if (!permission.granted) {
-            setOcrError("กรุณาอนุญาตกล้องในการตั้งค่า หรือเลือกหลักฐานจากคลังภาพหรือไฟล์");
+            setOcrError("อนุญาตกล้องในการตั้งค่า หรือเลือกจากคลังภาพ");
             return;
           }
         }
@@ -239,7 +239,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
       setOcrError(null);
       if (sessionId) await autoReadEvidence(sessionId, uri);
     } catch {
-      if (current === round.current) setOcrError("เปิดหลักฐานไม่ได้ กรุณาลองใหม่หรือเลือกวิธีแนบไฟล์อื่น");
+      if (current === round.current) setOcrError("เปิดหลักฐานไม่ได้ ลองใหม่หรือเลือกไฟล์อื่น");
     } finally {
       discardCached(candidateUri);
       if (current === round.current) setBusy(false);
@@ -295,15 +295,15 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
   async function submit() {
     if (busy || reading || wrongName) return;
     if (!sessionId) {
-      setError("กรุณาเลือกคาบที่ต้องการลา");
+      setError("เลือกคาบที่ต้องการลา");
       return;
     }
     if (!evidence) {
-      setError("กรุณาเลือกหลักฐานการลา");
+      setError("เลือกหลักฐานการลา");
       return;
     }
     if (!reason.trim()) {
-      setError("กรุณาระบุเหตุผลการลา");
+      setError("ใส่เหตุผลการลา");
       return;
     }
     const details = normalizeDocumentDates(documentDetails);
@@ -387,7 +387,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
       <Arrived waited={waited}><LeaveRequests requests={requests} /></Arrived>
     </ScrollView></Scene>
     {writing && <Scene shown from={from} layer="over"><StackedPage title={t("ยื่นคำขอลา")} onBack={onBack}><ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-      <Band><Text style={styles.onBand}>{t("เลือกคาบได้หลายวันและแนบหลักฐานครั้งเดียว")}</Text></Band>
+      <Band><Text style={styles.onBand}>{t("เลือกได้หลายคาบ แนบหลักฐานครั้งเดียว")}</Text></Band>
       {loadError && <Text style={styles.error}>{t(loadError)}</Text>}
 
       <View style={styles.card}>
@@ -456,11 +456,11 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
         {ocrError && <Text accessibilityRole="alert" style={styles.error}>{t(ocrError)}</Text>}
         {!reading && warnings.map((warning) => <Text key={warning} accessibilityRole="alert" style={styles.error}>{t(warning)}</Text>)}
         {evidence && !reading && !wrongName && <>
-          {!sessionId ? <Text style={styles.help}>{t("เลือกคาบที่ต้องการลาก่อน แล้วระบบจะช่วยกรอกข้อมูลจากหลักฐานให้")}</Text>
+          {!sessionId ? <Text style={styles.help}>{t("เลือกคาบก่อน แล้วจะกรอกจากหลักฐานให้")}</Text>
             : ocrText !== null && <Text accessibilityLiveRegion="polite" style={styles.help}>{t(
-              !ocrText ? "อ่านข้อความไม่ออก ถ่ายใหม่ให้ชัด หรือกรอกข้อมูลเอง"
-                : reasonFound ? "กรอกข้อมูลจากหลักฐานให้แล้ว ตรวจอีกครั้งก่อนส่ง"
-                  : "ไม่พบเหตุผลการลาในหลักฐาน กรุณากรอกเอง",
+              !ocrText ? "อ่านไม่ออก ถ่ายใหม่หรือกรอกเอง"
+                : reasonFound ? "กรอกให้แล้ว ตรวจก่อนส่ง"
+                  : "ไม่พบเหตุผลในหลักฐาน กรอกเองได้",
             )}</Text>}
           {sessionId && !ocrText && <Pressable bare style={styles.again} disabled={busy} onPress={readEvidence}><Text style={styles.changeText}>{t("อ่านหลักฐานอีกครั้ง")}</Text></Pressable>}
         </>}
@@ -492,9 +492,9 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
       <View style={styles.finish}>
         {error && <Reveal key={error}><Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text></Reveal>}
         {outside.length > 0 && !reading && !wrongName && <Reveal><Text accessibilityLiveRegion="polite" style={styles.warning}>{t(outside.length > MAX_DAYS
-          ? `มี ${outside.length} คาบไม่ตรงกับวันลาในหลักฐาน ตรวจอีกครั้งก่อนส่ง`
-          : `คาบ ${outside.join(", ")} ไม่ตรงกับวันลาในหลักฐาน ตรวจอีกครั้งก่อนส่ง`)}</Text></Reveal>}
-        {wrongName && !reading && <Text style={styles.help}>{t("ส่งไม่ได้ เพราะชื่อในหลักฐานไม่ตรงกับบัญชี กรุณาแนบไฟล์ใหม่")}</Text>}
+          ? `มี ${outside.length} คาบไม่ตรงกับวันลาในหลักฐาน`
+          : `คาบ ${outside.join(", ")} ไม่ตรงกับวันลาในหลักฐาน`)}</Text></Reveal>}
+        {wrongName && !reading && <Text style={styles.help}>{t("ส่งไม่ได้ ชื่อในหลักฐานไม่ตรงกับบัญชี")}</Text>}
         <Pressable
           style={[styles.primary, (busy || reading || wrongName) && styles.disabled]}
           onPress={submit}

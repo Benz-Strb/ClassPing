@@ -163,3 +163,37 @@ jobs:
       # ฐานข้อมูลเปล่าบนเครื่องของ GitHub รัน migration ทุกไฟล์ตั้งแต่ต้น ไม่แตะของจริง
       - run: npx supabase db start
       - run: npm run test:db
+
+  docker:
+    name: Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLASSPING_HOST: 127.0.0.1
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:9
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: test-key
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: docker compose -f compose.prod.yaml config --no-env-resolution --quiet
+      # ใช้ชุดที่มี Redis ในตัว จะได้ลองทั้งสองชั้นของ Dockerfile
+      - name: API
+        run: |
+          docker build -f apps/api/Dockerfile --target api-redis -t api .
+          docker run -d --name api -p 3001:3001 -e SUPABASE_URL=http://127.0.0.1:9 -e SUPABASE_SERVICE_ROLE_KEY=test-key \
+            -e FACE_SERVICE_TOKEN=test-token-only-for-ci-0123456789abcdef api
+          curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:3001/health || { docker logs api; exit 1; }
+          # สั่งปิดแล้วต้องปิดเอง ถ้าโดนบังคับปิด exit code จะไม่ใช่ 0
+          docker stop api
+          test "$(docker inspect -f '{{.State.ExitCode}}' api)" = 0
+      - name: Web
+        run: |
+          docker build -f apps/web/Dockerfile -t web . --build-arg NEXT_PUBLIC_API_URL=http://127.0.0.1:3001 \
+            --build-arg NEXT_PUBLIC_SUPABASE_URL --build-arg NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+          docker run -d --name web -p 3000:3000 web
+          curl --fail --silent --show-error --output /dev/null --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:3000/login || { docker logs web; exit 1; }
+      # ไม่ใส่โมเดลจึงเปิดไม่ได้ ลองแค่ว่าไลบรารีครบ
+      - name: Face
+        run: |
+          docker build -f services/face/Dockerfile -t face .
+          docker run --rm face .venv/bin/python -c "import app.main, cv2, insightface, onnxruntime"

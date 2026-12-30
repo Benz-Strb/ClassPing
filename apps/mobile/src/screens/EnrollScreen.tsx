@@ -133,7 +133,7 @@ export function EnrollScreen({
           if (!photo) {
             missed += 1;
             if (missed >= 3) {
-              setStopped('ถ่ายรูปไม่สำเร็จ ลองใหม่อีกครั้ง');
+              setStopped('ถ่ายรูปไม่สำเร็จ ลองใหม่');
               return;
             }
             await pause(500);
@@ -222,7 +222,7 @@ export function EnrollScreen({
           <Text style={styles.linkGrey}>{t("ออกจากระบบ")}</Text>
         </Pressable>
       </>}>
-        <Text style={styles.body}>{t("ใช้กล้องหน้าสแกน 5 มุม เลือกที่ที่แสงส่องถึงใบหน้า แล้วขยับตามคำแนะนำบนหน้าจอ")}</Text>
+        <Text style={styles.body}>{t("สแกน 5 มุมด้วยกล้องหน้า อยู่ในที่สว่างแล้วขยับตามหน้าจอ")}</Text>
       </EnrollmentStep>
     );
   }

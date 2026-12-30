@@ -48,14 +48,14 @@ const SYNC_WINDOW_DAYS = 7;
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const time = z
-  .string({ error: 'กรุณาใส่เวลา' })
+  .string({ error: 'ใส่เวลา' })
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: 'ใส่เวลาแบบ 09:00' });
 const weekday = z
-  .number({ error: 'กรุณาเลือกวัน' })
+  .number({ error: 'เลือกวัน' })
   .int({ error: 'วันไม่ถูกต้อง' })
   .min(0, { error: 'วันไม่ถูกต้อง' })
   .max(6, { error: 'วันไม่ถูกต้อง' });
-export const roomId = z.string({ error: 'กรุณาเลือกห้อง' });
+export const roomId = z.string({ error: 'เลือกห้อง' });
 
 const createSchema = z.object({ weekday, startTime: time, endTime: time, roomId });
 const updateSchema = createSchema.partial();
@@ -240,21 +240,23 @@ export class SchedulesService {
     const notFound = () => new AppError(404, 'OVERRIDE_NOT_FOUND', 'วันนี้ไม่ได้เปลี่ยนอะไรไว้');
     if (!isDate(date)) throw notFound();
     await this.checkNotStarted(schedule, date, null);
-    // ระหว่างที่งดหรือย้ายออก ช่องเดิมอาจถูกวิชาอื่นใช้แล้ว กลับไปต้องไม่ทับ
-    const current = (await this.repo.listOverridesOnDate(date)).find(
-      (o) => o.scheduleId === scheduleId,
-    );
-    if (current) {
-      await this.checkDayConflict(schedule, {
-        scheduleId,
-        onDate: date,
-        cancelled: false,
-        roomId: null,
-        startTime: null,
-        endTime: null,
-      });
-    }
-    if (!(await this.repo.removeOverride(scheduleId, date))) throw notFound();
+    await this.inTurn(async () => {
+      // ระหว่างที่งดหรือย้ายออก ช่องเดิมอาจถูกวิชาอื่นใช้แล้ว กลับไปต้องไม่ทับ
+      const current = (await this.repo.listOverridesOnDate(date)).find(
+        (o) => o.scheduleId === scheduleId,
+      );
+      if (current) {
+        await this.checkDayConflict(schedule, {
+          scheduleId,
+          onDate: date,
+          cancelled: false,
+          roomId: null,
+          startTime: null,
+          endTime: null,
+        });
+      }
+      if (!(await this.repo.removeOverride(scheduleId, date))) throw notFound();
+    });
     await this.sync(schedule.courseId);
   }
 
@@ -389,7 +391,7 @@ export class SchedulesService {
     );
     if (bad) {
       throw badRequest(
-        `วันที่ ${bad.onDate} เปลี่ยนเวลาไว้ ทำให้เวลาจบไม่อยู่หลังเวลาเริ่ม แก้หรือเอาการเปลี่ยนวันนั้นออกก่อน`,
+        `วันที่ ${bad.onDate} ที่เปลี่ยนเวลาไว้ เวลาจบต้องอยู่หลังเวลาเริ่ม แก้วันนั้นก่อน`,
       );
     }
   }

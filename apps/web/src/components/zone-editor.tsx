@@ -190,7 +190,7 @@ export function ZoneEditor() {
           const status = recent.find((c) => c.id === id)?.status;
           if (status === "queued" || status === "delivered") continue;
           shots.current.delete(id);
-          if (status === "done" && !(await loadImage(preset)) && !stop) setDrawError("บอร์ดถ่ายภาพแล้วแต่โหลดภาพไม่ได้ ลองกดถ่ายภาพอีกครั้ง");
+          if (status === "done" && !(await loadImage(preset)) && !stop) setDrawError("โหลดภาพไม่ได้ กดถ่ายภาพอีกครั้ง");
         }
       } catch (value) { await fail(value); }
       finally {
@@ -239,7 +239,7 @@ export function ZoneEditor() {
       setMoveNote(true);
     } catch (value) {
       if (value instanceof ApiError && value.code === "PATROL_ACTIVE" && !force) {
-        const ok = await confirmAction("ตอนนี้กล้องกำลังหมุนเช็กชื่อของคาบที่เรียนอยู่ ถ้าสั่งตอนนี้ การเช็กชื่อจะหยุดชั่วคราวระหว่างที่กล้องไปที่ preset นี้", { title: "กำลังเช็กชื่ออยู่", confirmLabel: "สั่งเลย", danger: true });
+        const ok = await confirmAction("ถ้าสั่งตอนนี้ การเช็กชื่อจะหยุดชั่วคราว", { title: "กำลังเช็กชื่ออยู่", confirmLabel: "สั่งเลย", danger: true });
         if (ok) return send(type, preset, true);
         setBoardError("ยกเลิกแล้ว กล้องเช็กชื่อต่อตามปกติ");
         return;
@@ -320,7 +320,7 @@ export function ZoneEditor() {
   const zoomName = zone && target.zoom !== null ? zone.zooms[target.zoom]?.name || t(`ซูม ${target.zoom + 1}`) : null;
 
   let presetState: { text: string; tone: "wait" | "bad" | "ok" };
-  if (presetJob?.status === "expired") presetState = { text: t("บอร์ดไม่ตอบ (คำสั่งหมดเวลา) ตรวจว่าบอร์ดเปิดอยู่และต่อเน็ตได้"), tone: "bad" };
+  if (presetJob?.status === "expired") presetState = { text: t("บอร์ดไม่ตอบ ตรวจว่าเปิดอยู่และต่อเน็ตได้"), tone: "bad" };
   else if (presetJob?.status === "error") presetState = { text: t(`บอร์ดอ่านรายการ preset ไม่ได้: ${presetJob.error ?? t("ไม่ทราบสาเหตุ")}`), tone: "bad" };
   else if (list === null) presetState = { text: t("รอบอร์ดตอบ..."), tone: "wait" };
   else if (!list.length) presetState = { text: t("กล้องยังไม่มี preset ตั้งในหน้าเว็บของกล้องก่อน"), tone: "bad" };
@@ -429,7 +429,7 @@ export function ZoneEditor() {
               : <p className={caption}>{t(waitingShot ? "รอภาพจากบอร์ด..." : "ยังไม่มีภาพ กด “ถ่ายภาพ” ที่มุมกว้างของโซนนี้")}</p>}
             {waitingShot && images[wide] && <p className="mt-1 text-sm text-cp-muted">{t("กำลังถ่ายภาพใหม่...")}</p>}
             {drawError && <p role="alert" className="mt-1 text-sm text-cp-danger">{t(drawError)}</p>}
-            <p className="mt-2 text-sm text-cp-muted">{t("ภาพนิ่งมีหน้าคน เก็บที่เซิร์ฟเวอร์ไม่เกิน 5 นาทีและไม่บันทึกลงดิสก์")}</p>
+            <p className="mt-2 text-sm text-cp-muted">{t("ภาพเก็บไว้ไม่เกิน 5 นาที ไม่บันทึกลงดิสก์")}</p>
           </div>
 
           <div className={ui.surface} aria-live="polite">
@@ -439,7 +439,7 @@ export function ZoneEditor() {
                   <span>{t(TYPE_TEXT[c.type])} {presetName(c.preset)}</span>
                   <span className={c.status === "error" || c.status === "expired" ? "text-cp-danger" : c.status === "done" ? "text-cp-success" : "text-cp-warning"}>{t(STATUS_TEXT[c.status])}{c.status === "error" && c.error ? `: ${t(c.error)}` : ""}</span>
                 </li>)}</ul>}
-            {moveNote && <p className="mt-2 text-sm text-cp-muted">{t("ถ้ามีคาบอยู่ กล้องจะหมุนกลับไปตามรอบเองในจังหวะถัดไป (ช่วงพักกลับไปที่ preset พัก)")}</p>}
+            {moveNote && <p className="mt-2 text-sm text-cp-muted">{t("กล้องจะกลับไปหมุนตามรอบเอง ช่วงพักจะอยู่ที่ preset พัก")}</p>}
           </div>
         </div>
       </div>

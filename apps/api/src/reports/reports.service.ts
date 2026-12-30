@@ -69,6 +69,7 @@ export class ReportsService {
     const now = this.now();
     const report = await this.repo.getAttendanceReport(courseId, { kind: 'all' }, now);
     if (!report) throw new AppError(404, 'COURSE_NOT_FOUND', 'ไม่พบรายวิชานี้');
+    const recorded = new Set(report.sessions.filter((session) => session.recorded).map((session) => session.sessionId));
     return {
       max,
       exams: report.sessions
@@ -79,7 +80,7 @@ export class ReportsService {
             .map(({ studentCode, fullName, sessions }) => ({
               studentCode,
               fullName,
-              count: countMissed(sessions, now, exam.onDate),
+              count: countMissed(sessions, recorded, now, exam.onDate),
             }))
             .filter(({ count }) => count > max),
         })),

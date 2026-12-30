@@ -77,7 +77,7 @@ function AddForm({ courseId, enrolled, onClose, onAdded, saving, setSaving }: Pr
       if (found) setText((current) => [current.trimEnd(), found].filter(Boolean).join("\n"));
       else setError("ไม่พบรหัสนักศึกษาในไฟล์นี้");
     } catch {
-      setError("เปิดไฟล์ Excel ไม่ได้ กรุณาตรวจไฟล์แล้วเลือกใหม่");
+      setError("เปิดไฟล์ Excel ไม่ได้ เลือกไฟล์ใหม่");
     } finally {
       setReading(false);
       // เลือกไฟล์เดิมที่แก้แล้วซ้ำได้

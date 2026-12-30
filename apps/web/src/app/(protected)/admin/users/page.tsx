@@ -80,7 +80,7 @@ export default function AdminUsersPage() {
   });
 
   async function withdrawConsent(user: AdminUser) {
-    if (!(await confirmAction(`ข้อมูลใบหน้าและความยินยอมของ ${nameOf(user)} จะถูกลบ ถ้าจะใช้ใบหน้าอีกต้องให้ความยินยอมใหม่`, { title: "ถอนความยินยอม?", confirmLabel: "ถอนความยินยอม", danger: true }))) return;
+    if (!(await confirmAction(`ลบข้อมูลใบหน้าและความยินยอมของ ${nameOf(user)} ถ้าจะใช้อีกต้องยินยอมใหม่`, { title: "ถอนความยินยอม?", confirmLabel: "ถอนความยินยอม", danger: true }))) return;
     void run(user, `ถอนความยินยอมของ ${nameOf(user)} แล้ว`, async () => {
       await apiFetch(`/users/${user.id}/face?withdraw=1`, { method: "DELETE" });
       return { ...user, hasFace: false };

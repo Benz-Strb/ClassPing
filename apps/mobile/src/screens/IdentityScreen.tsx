@@ -10,7 +10,7 @@ import { useT } from '../lib/preferences';
 
 const STEPS = [
   'เปิดบัตรนักศึกษาออนไลน์ในแอปของมหาวิทยาลัย',
-  'จับภาพหน้าจอให้เห็นตั้งแต่รหัสจนถึงวันออกบัตรด้านล่าง ใช้บัตรภาษาไทยหรืออังกฤษก็ได้',
+  'จับภาพให้เห็นตั้งแต่รหัสถึงวันออกบัตร บัตรไทยหรืออังกฤษก็ได้',
   'กดเลือกภาพด้านล่าง แล้วสแกนหน้าต่อ',
 ];
 
@@ -56,7 +56,7 @@ export function IdentityScreen({ error, onPicked, onSignOut }: Props) {
         <Text style={styles.linkText}>{t("ออกจากระบบ")}</Text>
       </Pressable>
     </>}>
-      <Text style={styles.body}>{t("ใช้ภาพบัตรของวันนี้ ระบบจะเทียบรหัสกับบัญชี และเทียบหน้าในบัตรกับหน้าคุณ")}</Text>
+      <Text style={styles.body}>{t("ใช้ภาพบัตรของวันนี้ เพื่อเทียบรหัสและหน้ากับคุณ")}</Text>
       <View style={styles.instructions}>{STEPS.map((step, i) => (
         <View key={step} style={styles.step}><View style={styles.stepNumber}><Text style={styles.stepNumberText}>{i + 1}</Text></View><Text style={styles.stepText}>{t(step)}</Text></View>
       ))}</View>

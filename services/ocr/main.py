@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from app.documents import MAX_DOCUMENT_BYTES, document_frames
 from app.errors import FaceError
+from app.paper import trim
 
 log = logging.getLogger('uvicorn.error')
 # Typhoon ใส่เลขหน้ามาให้เอง ไม่ใช่ข้อความในเอกสาร รูปเบลอบางรูปได้มาแค่เลขหน้า
@@ -31,8 +32,11 @@ class Cancelled(Exception):
 class Job:
     """งานอ่านหนึ่งคำขอ หยุดเมื่อผู้เรียกเลิกรอ คิวจะได้ว่างให้งานถัดไป"""
 
-    def __init__(self, reader):
+    def __init__(self, reader, trimmed=True):
         self.reader = reader
+        self.trimmed = trimmed
+        # ถ่ายไกลจนอาจอ่านผิด ให้ API เตือนคนส่ง
+        self.far = False
         self.cancelled = Event()
         self.pages = 0
         self.reading = 0.0
@@ -42,8 +46,12 @@ class Job:
         if self.cancelled.is_set():
             raise Cancelled
         started = time.monotonic()
+        photo_side = max(frame.shape[:2])
+        if self.trimmed:
+            frame, far = trim(frame)
+            self.far = self.far or far
         try:
-            result = self.reader.read(frame, self.cancelled.is_set)
+            result = self.reader.read(frame, self.cancelled.is_set, photo_side)
         finally:
             self.reading += time.monotonic() - started
         if self.cancelled.is_set():
@@ -52,8 +60,8 @@ class Job:
         return PAGE_NUMBER.sub('', result) if isinstance(result, str) else result
 
 
-async def run_job(request, route, reader, work):
-    job = Job(reader)
+async def run_job(request, route, reader, work, trimmed=True):
+    job = Job(reader, trimmed)
 
     async def watch():
         # อ่านไฟล์จบแล้ว ข้อความถัดไปคือผู้เรียกตัดสาย (is_disconnected ไม่เห็นเมื่อมี middleware คั่น)
@@ -98,7 +106,8 @@ def create_app(reader, token: str) -> FastAPI:
         return {'service': 'leave-ocr', 'ready': True}
 
     @app.post('/leave/ocr')
-    async def read(request: Request, image: UploadFile = File(...), x_ocr_token: str = Header(default='')):
+    async def read(request: Request, image: UploadFile = File(...), kind: str = '',
+                   x_ocr_token: str = Header(default='')):
         if not hmac.compare_digest(token, x_ocr_token):
             return JSONResponse(status_code=401, content={'error': {'code': 'UNAUTHORIZED'}})
         data = await image.read(MAX_DOCUMENT_BYTES + 1)
@@ -116,10 +125,11 @@ def create_app(reader, token: str) -> FastAPI:
                         lines.extend({'text': text.strip(), 'score': None} for text in result.splitlines() if text.strip())
                     else:
                         lines.extend({'text': text, 'score': score} for text, score in result if text.strip())
-            return {'data': {'lines': lines}}
+            return {'data': {'lines': lines, 'far': job.far}}
 
         try:
-            return await run_job(request, '/leave/ocr', reader, recognize)
+            # บัตรเป็นภาพหน้าจอ ตัดแล้วข้อมูลนอกตัวบัตรอาจหาย
+            return await run_job(request, '/leave/ocr', reader, recognize, trimmed=kind != 'card')
         except FaceError as error:
             return JSONResponse(status_code=error.status, content={'error': {'code': error.code, 'message': error.message}})
         except Exception:
@@ -136,7 +146,8 @@ def create_app(reader, token: str) -> FastAPI:
 
         def recognize_schedule(job):
             from timetable import read_timetable_lines
-            return {'data': {'lines': read_timetable_lines(data, job, lock)}}
+            lines = read_timetable_lines(data, job, lock)
+            return {'data': {'lines': lines, 'far': job.far}}
         try:
             return await run_job(request, '/schedules/ocr', reader, recognize_schedule)
         except FaceError as error:

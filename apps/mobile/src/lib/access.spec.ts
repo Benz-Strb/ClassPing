@@ -59,7 +59,7 @@ it('ข้อความหน้าเว็บ', () => {
 it('ข้อความ error ตอนอ่านหลักฐานลา', () => {
   const limited = Object.assign(new Error('ส่งคำขอถี่เกินไป รอสักครู่แล้วลองใหม่'), { code: 'RATE_LIMITED' });
   expect(previewErrorMessage(limited)).toBe('ส่งคำขอถี่เกินไป รอสักครู่แล้วลองใหม่');
-  expect(previewErrorMessage(new Error('x'))).toContain('ส่งให้อาจารย์ตรวจเอง');
+  expect(previewErrorMessage(new Error('x'))).toContain('กรอกเหตุผลเอง');
   expect(defaultErrorText(429)).toContain('ถี่เกินไป');
   expect(defaultErrorText(500)).toBe('เรียกระบบไม่สำเร็จ');
 });

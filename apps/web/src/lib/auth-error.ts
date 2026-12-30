@@ -27,5 +27,5 @@ export async function handleApiError(
     }
     return error.message;
   }
-  return "โหลดข้อมูลไม่ได้ ลองใหม่อีกครั้ง";
+  return "โหลดข้อมูลไม่ได้ ลองใหม่";
 }

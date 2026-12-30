@@ -47,7 +47,7 @@ export function AccountScreen({me, face, banner, onUpload, onSignOut}: {me: Me; 
       {onUpload && <Pressable still style={styles.link} onPress={onUpload}><AppIcon name="calendar" size={18} color={colors.muted} /><Text style={[styles.settingLabel, styles.linkText]}>{t('จัดการตารางเรียน')}</Text><AppIcon name="chevron" size={18} color={colors.muted} /></Pressable>}
     </View>
     {banner}
-    {me.role !== 'student' && <Text style={styles.muted}>{t("จัดการรายวิชาและข้อมูลระบบผ่านเว็บไซต์ ClassPing")}</Text>}
+    {me.role !== 'student' && <Text style={styles.muted}>{t("จัดการวิชาและระบบได้บนเว็บ ClassPing")}</Text>}
     <Pressable style={styles.signOut} onPress={onSignOut}><AppIcon name="logout" color={colors.danger} size={20} /><Text style={styles.signOutText}>{t("ออกจากระบบ")}</Text></Pressable>
   </ScrollView>;
 }

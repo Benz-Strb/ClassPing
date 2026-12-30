@@ -4,7 +4,7 @@ const RATE_LIMITED_TEXT = 'ส่งคำขอถี่เกินไป ร�
 export function previewErrorMessage(e: unknown) {
   const code = (e as { code?: string } | null)?.code;
   if (code === 'RATE_LIMITED') return errorMessage(e, RATE_LIMITED_TEXT);
-  return `${errorMessage(e, 'อ่านหลักฐานไม่สำเร็จ')} — กรอกเหตุผลและส่งให้อาจารย์ตรวจเองได้`;
+  return `${errorMessage(e, 'อ่านหลักฐานไม่สำเร็จ')} กรอกเหตุผลเองได้`;
 }
 
 // ข้อความจากระบบเราเป็นไทย ส่วนของเครื่องหรือไลบรารีเป็นอังกฤษ ไม่เอามาโชว์
@@ -13,7 +13,7 @@ export function errorMessage(e: unknown, fallback: string) {
 }
 
 export function loginErrorMessage(e: unknown) {
-  if (e instanceof Error && e.name === 'AuthRetryableFetchError') return 'ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง';
+  if (e instanceof Error && e.name === 'AuthRetryableFetchError') return 'ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่';
   return errorMessage(e, 'เข้าสู่ระบบไม่สำเร็จ');
 }
 

@@ -72,7 +72,7 @@ const USER_FACING_CODES = new Set([
 ]);
 
 const unavailable = () =>
-  new AppError(503, 'FACE_SERVICE_UNAVAILABLE', 'ระบบตรวจใบหน้าใช้งานไม่ได้ตอนนี้ ลองใหม่อีกครั้ง');
+  new AppError(503, 'FACE_SERVICE_UNAVAILABLE', 'ตรวจใบหน้าไม่ได้ตอนนี้ ลองใหม่');
 
 // เรียก face service (Python) ที่รันแยกอยู่ ผลที่ผู้ใช้ควรรู้ (เช่น MULTIPLE_FACES) ส่งต่อตามเดิม
 @Injectable()

@@ -5,7 +5,7 @@ import { parseBody } from '../common/validate.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { AppError } from '../common/app-error.js';
 import { looksLike } from '../common/image-type.js';
-import { LeaveOcrClient } from './leave-ocr.client.js';
+import { FAR_PHOTO, LeaveOcrClient } from './leave-ocr.client.js';
 import { writeOcrTextLog } from '../common/ocr-text-log.js';
 import type { AppUser } from '../users/users.service.js';
 import {
@@ -77,7 +77,7 @@ export class LeaveService {
     evidence?: LeaveEvidence,
   ): asserts evidence is LeaveEvidence {
     if (!evidence)
-      throw new AppError(400, 'EVIDENCE_REQUIRED', 'กรุณาแนบหลักฐานการลา');
+      throw new AppError(400, 'EVIDENCE_REQUIRED', 'แนบหลักฐานการลา');
     if (!EXTENSIONS[evidence.mimetype]) {
       throw new AppError(
         400,
@@ -104,7 +104,7 @@ export class LeaveService {
     if (user.role !== 'student' || !user.studentId)
       throw new AppError(403, 'STUDENT_ONLY', 'ยื่นลาได้เฉพาะบัญชีนักศึกษา');
     if (typeof sessionId !== 'string' || !UUID.test(sessionId))
-      throw new AppError(400, 'BAD_REQUEST', 'กรุณาเลือกคาบที่ต้องการลา');
+      throw new AppError(400, 'BAD_REQUEST', 'เลือกคาบที่ต้องการลา');
     this.validateEvidence(evidence);
     if (!(await this.repo.studentCanRequest(user.id, sessionId)))
       throw new AppError(
@@ -126,8 +126,11 @@ export class LeaveService {
       ...extractLeaveDraft(text),
       nameCheck,
       documentName: readDocumentName(text),
-      warnings: checkLeaveDocument(text, user)
-        .map((warning) => (warning === NAME_MISSING ? nameMismatchMessage(text, user) : warning)),
+      warnings: [
+        ...(ocr.far ? [FAR_PHOTO] : []),
+        ...checkLeaveDocument(text, user)
+          .map((warning) => (warning === NAME_MISSING ? nameMismatchMessage(text, user) : warning)),
+      ],
     };
   }
 
@@ -170,12 +173,12 @@ export class LeaveService {
       throw new AppError(403, 'STUDENT_ONLY', 'ยื่นลาได้เฉพาะบัญชีนักศึกษา');
     const selected = Array.isArray(selection) ? selection : [selection];
     if (!selected.length || selected.length > 30 || selected.some(id => typeof id !== 'string' || !UUID.test(id)))
-      throw new AppError(400, 'BAD_REQUEST', 'กรุณาเลือกคาบที่ต้องการลา 1–30 คาบ');
+      throw new AppError(400, 'BAD_REQUEST', 'เลือกคาบที่ต้องการลา 1–30 คาบ');
     const sessionIds = [...new Set(selected.map(id => id.toLowerCase()))];
     const [sessionId] = sessionIds;
     const cleanReason = typeof reason === 'string' ? reason.trim() : '';
     if (!cleanReason)
-      throw new AppError(400, 'REASON_REQUIRED', 'กรุณาระบุเหตุผลการลา');
+      throw new AppError(400, 'REASON_REQUIRED', 'ใส่เหตุผลการลา');
     if (cleanReason.length > 1000)
       throw new AppError(
         400,
@@ -194,7 +197,7 @@ export class LeaveService {
     }
 
     if ((await this.repo.checkIns(sessionIds.map(id => ({ sessionId: id, studentId: user.id })))).length) {
-      throw new AppError(409, 'ALREADY_CHECKED_IN', 'มีคาบที่เช็กชื่อแล้ว จึงขอลาคาบนั้นไม่ได้ ถ้าผลเช็กชื่อไม่ถูกต้อง กรุณาแจ้งอาจารย์');
+      throw new AppError(409, 'ALREADY_CHECKED_IN', 'ลาคาบที่เช็กชื่อแล้วไม่ได้ ถ้าผลผิดให้แจ้งอาจารย์');
     }
 
     // ชื่อไม่ตรงส่งไม่ได้ ถ้าตัวอ่านล่มยังให้ส่งได้ แล้วอ่านต่อเบื้องหลังให้อาจารย์เห็นคำเตือน
@@ -327,7 +330,7 @@ export class LeaveService {
       throw new AppError(404, 'LEAVE_REQUEST_NOT_FOUND', 'ไม่พบคำขอลา');
     // อนุมัติแล้วผลเช็กชื่อเปลี่ยนเป็นลาและแก้กลับไม่ได้ อาจารย์ต้องเห็นผลเดิมก่อน
     if (decision === 'approved' && replaceCheckIn !== true && await this.repo.checkInOf(requestId, user.id))
-      throw new AppError(409, 'ALREADY_CHECKED_IN', 'นักศึกษาเช็กชื่อคาบนี้แล้ว ตรวจอีกครั้งก่อนอนุมัติ');
+      throw new AppError(409, 'ALREADY_CHECKED_IN', 'นักศึกษาเช็กชื่อคาบนี้แล้ว ตรวจก่อนอนุมัติ');
     try {
       await this.repo.reviewRequest(
         requestId,

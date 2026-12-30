@@ -296,7 +296,7 @@ function Proctors({ teachers, selected, onChange }: { teachers: Person[]; select
         {teachers.length > 8 && <SearchInput label={t("ค้นชื่ออาจารย์")} value={query} onChange={setQuery} />}
       </div>
       {teachers.length === 0 ? (
-        <p className="text-cp-muted">{t("ยังไม่มีอาจารย์ในระบบ อาจารย์ต้องเข้าสู่ระบบก่อนถึงจะเลือกได้")}</p>
+        <p className="text-cp-muted">{t("ยังไม่มีอาจารย์ ต้องเข้าสู่ระบบก่อนถึงจะเลือกได้")}</p>
       ) : (
         <div className="grid max-h-52 gap-x-4 overflow-y-auto sm:grid-cols-2">
           {shown.map((teacher) => (

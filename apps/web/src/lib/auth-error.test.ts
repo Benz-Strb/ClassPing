@@ -34,7 +34,7 @@ it.each([
 it("ปัญหาอื่นไม่ออกจากระบบ", async () => {
   const { router, loginPath, ApiError, handle } = await load();
   expect(await handle(new ApiError(403, "FORBIDDEN", "ไม่มีสิทธิ์"))).toBe("ไม่มีสิทธิ์");
-  expect(await handle(new TypeError("fetch failed"))).toBe("โหลดข้อมูลไม่ได้ ลองใหม่อีกครั้ง");
+  expect(await handle(new TypeError("fetch failed"))).toBe("โหลดข้อมูลไม่ได้ ลองใหม่");
   expect(signOut).not.toHaveBeenCalled();
   expect(router.replace).not.toHaveBeenCalled();
   expect(loginPath()).toBe("/login");

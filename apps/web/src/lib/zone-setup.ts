@@ -78,12 +78,12 @@ export function rectProblem(rect: ZoneRect): string | null {
 
 const nameProblem = (value: string, what: string) => {
   const name = value.trim();
-  if (!name) return `กรุณาใส่${what}`;
+  if (!name) return `ใส่${what}`;
   if (name.length > MAX_NAME) return `${what}ยาวเกิน ${MAX_NAME} ตัว`;
   return null;
 };
 const presetProblem = (value: string, what: string) => {
-  if (!value.trim()) return `กรุณาเลือก preset ${what}`;
+  if (!value.trim()) return `เลือก preset ${what}`;
   if (value.trim().length > MAX_NAME) return `preset ${what} ยาวเกิน ${MAX_NAME} ตัว`;
   return null;
 };
