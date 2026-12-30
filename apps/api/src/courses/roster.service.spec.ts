@@ -102,6 +102,17 @@ describe('RosterService', () => {
     });
   });
 
+  it('วิชาหนึ่งมีได้ 1000 คน เกินแล้วบอก ไม่เพิ่มให้บางส่วน', async () => {
+    const { owner, course, service } = setup();
+    const paste = (from: number, count: number) =>
+      service.add(owner, course.id, { codes: Array.from({ length: count }, (_, i) => 66000000 + from + i).join(' ') });
+    await paste(0, 500);
+    expect(await rejection(paste(500, 500).then(() => paste(1000, 1)))).toMatchObject({ status: 400, code: 'COURSE_FULL' });
+    expect(await service.list(owner, course.id)).toHaveLength(1000);
+    // รหัสที่มีอยู่แล้วไม่นับเพิ่ม
+    expect((await paste(0, 10)).alreadyEnrolled).toHaveLength(10);
+  });
+
   it('วาง 200 รหัสครั้งเดียวได้ครบ', async () => {
     const { owner, course, service } = setup();
     const codes = Array.from({ length: 200 }, (_, i) => String(66000000 + i)).join(', ');

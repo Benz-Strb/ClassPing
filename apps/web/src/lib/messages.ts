@@ -875,6 +875,7 @@ export const MESSAGES: Record<string, [en: string, zh: string]> = {
   "บัญชีผู้สอนต้องเป็นอาจารย์": ["The account must be a teacher", "授课账号须为教师"],
   "กรุณาวางรหัสนักศึกษา": ["Enter the virtual IDs", "请输入学号"],
   "วางได้ครั้งละไม่เกิน {0} รหัส": ["Up to {0} IDs at a time", "每次最多 {0} 个学号"],
+  "วิชาหนึ่งมีนักศึกษาได้ไม่เกิน {0} คน": ["A course can have up to {0} students", "每门课程最多 {0} 名学生"],
   "นักศึกษาคนนี้มีรอบที่ยังไม่กลับอยู่แล้ว": ["This student already has a record with no return time", "该学生已有一次未返回的记录"],
   "เวลากลับไม่ถูกต้อง": ["Invalid return time", "返回时间无效"],
   "แก้เวลากลับได้เฉพาะรอบที่ระบุตัวแล้ว": ["Identify the person before changing the return time", "请先确认身份，再修改返回时间"],

@@ -32,8 +32,8 @@ export interface SessionsRepo {
   // ทำเครื่องหมายว่าลบคาบ เก็บแถวไว้
   cancel(ids: string[], at: Date): Promise<void>;
   restore(ids: string[]): Promise<void>;
-  // id ที่มีใบลาผูกอยู่ ลบจริงไม่ได้
-  withLeaveRequests(ids: string[]): Promise<string[]>;
+  // id ที่มีใบลาหรือผลเช็กชื่อ ลบจริงไม่ได้
+  withRecords(ids: string[]): Promise<string[]>;
 }
 
 export const SESSIONS_REPO = Symbol('SESSIONS_REPO');
@@ -148,13 +148,17 @@ export class SupabaseSessionsRepo implements SessionsRepo {
     if (error) throw dbError();
   }
 
-  async withLeaveRequests(ids: string[]): Promise<string[]> {
+  async withRecords(ids: string[]): Promise<string[]> {
     if (!ids.length) return [];
     const { data, error } = await this.db
-      .from('leave_requests')
-      .select('session_id')
-      .in('session_id', ids);
+      .from('sessions')
+      .select('id, leave_requests(id), attendance(student_id)')
+      .in('id', ids)
+      .limit(1, { referencedTable: 'leave_requests' })
+      .limit(1, { referencedTable: 'attendance' });
     if (error) throw dbError();
-    return [...new Set((data as { session_id: string }[]).map((r) => r.session_id))];
+    return (data as { id: string; leave_requests: unknown[]; attendance: unknown[] }[])
+      .filter((r) => r.leave_requests.length || r.attendance.length)
+      .map((r) => r.id);
   }
 }

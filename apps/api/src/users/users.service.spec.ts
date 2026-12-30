@@ -82,6 +82,28 @@ describe('UsersService.ensureUser', () => {
     expect(rows.get('u1')?.role).toBe('student');
   });
 
+  // หน้าเว็บยิงหลายคำขอพร้อมกันตอนเข้าครั้งแรก คำขอที่มาทีหลังชนที่เมล ทั้งที่คำขอแรกเพิ่งสร้างแถวของคนเดียวกันไป
+  it('เข้าครั้งแรกพร้อมกันหลายคำขอ คำขอที่ชนกันใช้แถวที่เพิ่งสร้าง', async () => {
+    const { db } = fakeDb([{ id: 'u1', email: '66112106@dpu.ac.th', full_name: 'ณัฐวุฒิ', role: 'student', student_id: '66112106', pdpa_consent_at: null }]);
+    db.from('users').upsert = (async () => ({ error: { code: '23505', message: 'duplicate key value violates unique constraint "users_email_key"' } })) as never;
+    const user = await new UsersService(db, config()).ensureUser({ id: 'u1', email: '66112106@dpu.ac.th', fullName: 'ณัฐวุฒิ' });
+    expect(user).toMatchObject({ id: 'u1', role: 'student', studentId: '66112106' });
+  });
+
+  it('เมลซ้ำกับแถวของบัญชีอื่น หรือฐานข้อมูลล่ม ยังแจ้งว่าใช้ไม่ได้', async () => {
+    for (const code of ['23505', '57P03']) {
+      const { db } = fakeDb([{ id: 'other', email: '66112106@dpu.ac.th', full_name: null, role: 'student', student_id: '66112106', pdpa_consent_at: null }]);
+      db.from('users').upsert = (async () => ({ error: { code, message: 'x' } })) as never;
+      await expect(new UsersService(db, config()).ensureUser({ id: 'u1', email: '66112106@dpu.ac.th', fullName: null })).rejects.toMatchObject({ status: 503 });
+    }
+  });
+
+  it('สร้างแถวไม่ได้เพราะเหตุอื่น ไม่ใช้แถวเดิมต่อเงียบๆ', async () => {
+    const { db } = fakeDb([{ id: 'u1', email: '66112106@dpu.ac.th', full_name: null, role: 'student', student_id: '66112106', pdpa_consent_at: null }]);
+    db.from('users').upsert = (async () => ({ error: { code: '57P03', message: 'x' } })) as never;
+    await expect(new UsersService(db, config()).ensureUser({ id: 'u1', email: '66112106@dpu.ac.th', fullName: null })).rejects.toMatchObject({ status: 503 });
+  });
+
   it('แอดมินเคยเปลี่ยนบทบาทเป็น teacher แล้ว login ใหม่ต้องไม่ทับกลับเป็น student', async () => {
     const { db } = fakeDb([
       {

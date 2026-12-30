@@ -56,11 +56,15 @@ it('ไม่เลือกคาบไหนเลย ไม่ยิงคำ
   await repo.remove([]);
   await repo.cancel([], startsAt);
   await repo.restore([]);
-  expect(await repo.withLeaveRequests([])).toEqual([]);
+  expect(await repo.withRecords([])).toEqual([]);
   expect(requests).toEqual([]);
 });
 
-it('คาบที่มีใบลาหลายใบนับครั้งเดียว', async () => {
-  const { db } = fakeDb(() => [{ session_id: 's1' }, { session_id: 's1' }]);
-  expect(await new SupabaseSessionsRepo(db).withLeaveRequests(['s1', 's2'])).toEqual(['s1']);
+it('คาบที่มีใบลาหรือผลเช็กชื่อต้องเก็บแถวไว้', async () => {
+  const { db } = fakeDb(() => [
+    { id: 's1', leave_requests: [{ id: 'l' }], attendance: [] },
+    { id: 's2', leave_requests: [], attendance: [{ student_id: 'u' }] },
+    { id: 's3', leave_requests: [], attendance: [] },
+  ]);
+  expect(await new SupabaseSessionsRepo(db).withRecords(['s1', 's2', 's3'])).toEqual(['s1', 's2']);
 });

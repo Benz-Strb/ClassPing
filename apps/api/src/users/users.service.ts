@@ -79,7 +79,8 @@ export class UsersService {
       },
       { onConflict: 'id', ignoreDuplicates: true },
     );
-    if (upsertError) throw dbError();
+    // เข้าครั้งแรกหลายคำขอพร้อมกัน onConflict กันได้แค่ id คำขอที่มาทีหลังจะชนที่เมล แถวมีแล้วอ่านต่อได้เลย
+    if (upsertError && upsertError.code !== '23505') throw dbError();
 
     const { data, error } = await users.select('*').eq('id', authUser.id).single();
     if (error || !data) throw dbError();
