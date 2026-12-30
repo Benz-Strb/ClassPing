@@ -205,6 +205,10 @@ function readReason(lines: string[]): string {
   return lines.find(line => /(?:สมควรให้|เห็นควรให้|แนะนำให้|ให้)(?:หยุดพักรักษาตัว|พักรักษาตัว|หยุดเรียน|พักฟื้น|หยุดงาน)/.test(line))?.slice(0, 1000) ?? '';
 }
 
+// ใช้กับข้อความที่ตัดวรรณยุกต์แล้ว
+const FORM_TITLE = /^(?:แบบ(?:ฟอร์?ม)?\s*)?ใบลา\D*?(?=\s*(?:วันที|ตังแต|ระหวาง|$))/;
+const SUBJECT = /^เรือง\D*$/;
+
 export function extractLeaveDraft(text: string, now = new Date()) {
   today = now;
   const lines = tidyLeaveText(text).split('\n').map(clean).filter(Boolean);
@@ -229,10 +233,13 @@ export function extractLeaveDraft(text: string, now = new Date()) {
     if (!alone.rest.trim()) documentDate ||= alone.value;
   }
   const joined = plainLines.join(' ');
+  // หัวกระดาษกับบรรทัดเรื่องมีคำว่าลา ถ้าต่อกับบรรทัด "วันที่" จะกลายเป็นวันลา ทั้งที่เป็นวันที่เขียนใบ
+  const body = plainLines.map((line, i) => SUBJECT.test(line) && !/^(?:ใน|ตังแต|ระหวาง)/.test(plainLines[i + 1] ?? '')
+    ? '' : line.replace(FORM_TITLE, '')).join(' ');
   let period: [string, string] = ['', ''];
   const starts = /(?:ตังแต\s*วันที|ตังแต|วันทีลา|วันเริม(?:ตน)?(?:ลา)?|เริม(?:ตน)?(?:ลา)?วันที|ระหวาง(?:วันที)?|(?:ลา|พัก|หยุด)[^\d]{0,25}(?:\d{1,2}\s*วัน\s*)?(?:ใน)?วันที(?:ลา)?|\bfrom(?: date)?\b|\bstart(?:ing)? date\b)\s*[:：]?\s*/gi;
-  for (const match of joined.matchAll(starts)) {
-    const found = readPeriod(joined.slice(match.index + match[0].length, match.index + match[0].length + 200));
+  for (const match of body.matchAll(starts)) {
+    const found = readPeriod(body.slice(match.index + match[0].length, match.index + match[0].length + 200));
     if (!period[0]) period = found;
     // นอนโรงพยาบาลแล้วให้พักต่อ เป็นสองช่วงติดกัน นับรวมเป็นช่วงเดียว
     else if (period[1] && found[1] > period[1] && Date.parse(found[0]) - Date.parse(period[1]) <= 86_400_000 && found[0] >= period[0]) period = [period[0], found[1]];
