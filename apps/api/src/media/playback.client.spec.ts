@@ -110,6 +110,13 @@ describe('HttpPlaybackClient.clip', () => {
     expect(url.searchParams.get('format')).toBe('mp4');
   });
 
+  it('MediaMTX พังหรือ secret ไม่ตรง ได้ 503 ไม่ส่งหน้า error ไปเป็นวิดีโอ', async () => {
+    for (const status of [401, 500]) {
+      stubFetch(() => new Response('<html>', { status }));
+      expect(await rejection(new HttpPlaybackClient(config).clip('cam/c1', new Date(), 30, 'mp4'))).toBe('RECORDING_UNAVAILABLE');
+    }
+  });
+
   it('ไม่มีไฟล์ช่วงนั้นได้ 404 NO_RECORDING', async () => {
     stubFetch(() => new Response('', { status: 404 }));
     expect(

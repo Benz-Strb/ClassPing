@@ -142,3 +142,11 @@ describe('loadConfig', () => {
     expect(() => loadConfig(base({ MEDIA_SERVER_SECRET: 'short' }))).toThrow('MEDIA_SERVER_SECRET');
   });
 });
+
+describe('ค่าต่ำสุดที่ตั้งได้', () => {
+  it('รอบนับ liveness ตั้ง 1 ได้ เกณฑ์รอตรวจเท่ากับเกณฑ์บันทึกไม่ได้', () => {
+    expect(loadConfig(base({ LIVENESS_STREAK: '1' })).livenessStreak).toBe(1);
+    expect(() => loadConfig(base({ MATCH_ACCEPT_MIN: '0.5', MATCH_REVIEW_MIN: '0.5' }))).toThrow('MATCH_REVIEW_MIN');
+    expect(loadConfig(base({ MATCH_ACCEPT_MIN: '0.5', MATCH_REVIEW_MIN: '0.49' })).matchReviewMin).toBe(0.49);
+  });
+});

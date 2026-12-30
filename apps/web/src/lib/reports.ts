@@ -27,6 +27,8 @@ export interface StudentReport {
   totalSessions: number;
   attendanceRate: number;
   outOfRoomSeconds: number;
+  // ขาดและลาทั้งวิชา ไม่ขึ้นกับตัวกรอง null = วิชานี้ไม่จำกัด
+  missed: { count: number; max: number } | null;
   sessions: StudentSessionStatus[];
 }
 

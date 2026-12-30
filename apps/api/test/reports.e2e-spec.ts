@@ -39,6 +39,7 @@ const student = {
   totalSessions: 2,
   attendanceRate: 50,
   outOfRoomSeconds: 0,
+  missed: { count: 2, max: 3 },
   sessions: [
     {
       sessionId: 'session-1',
@@ -70,6 +71,7 @@ describe('Student reports (e2e)', () => {
   let app: INestApplication;
   const getAttendanceReport = vi.fn();
   const getExportSource = vi.fn();
+  const getRules = vi.fn();
   const courseTrips = vi.fn();
 
   beforeEach(async () => {
@@ -102,6 +104,7 @@ describe('Student reports (e2e)', () => {
         { ...student, studentCode: 'other', fullName: 'ข้อมูลคนอื่น' },
       ],
     });
+    getRules.mockReset().mockResolvedValue({ lateAfterMin: 15, absentAfterMin: null, outOfRoomLimitMin: 15, maxMissed: 0 });
     const source = sampleSource([['present'], ['pending']]);
     getExportSource.mockReset().mockResolvedValue({ ...source, report: { ...source.report, course: { ...source.report.course, id: courseId } } });
     const moduleRef = await Test.createTestingModule({
@@ -114,6 +117,7 @@ describe('Student reports (e2e)', () => {
           useValue: {
             findById: async (id: string) =>
               id === courseId ? { id, teacherId: 'owner' } : null,
+            getRules,
           },
         },
         { provide: REPORTS_REPO, useValue: { getAttendanceReport, getExportSource } },
@@ -186,7 +190,7 @@ describe('Student reports (e2e)', () => {
       .expect(404);
   });
 
-  describe.each(['attendance', 'attendance/preview', 'attendance/csv', 'attendance/pdf', 'attendance/xlsx'])(
+  describe.each(['attendance', 'attendance/preview', 'attendance/csv', 'attendance/pdf', 'attendance/xlsx', 'exam-rights'])(
     'สิทธิ์ %s',
     (path) => {
       it.each([
@@ -214,6 +218,8 @@ describe('Student reports (e2e)', () => {
         } else if (path.endsWith('/xlsx')) {
           expect(response.headers['content-type']).toContain('spreadsheetml');
           expect(response.headers['content-disposition']).toContain(`filename*=UTF-8''CS101-`);
+        } else if (path === 'exam-rights') {
+          expect(response.body.data).toEqual({ max: 0, exams: [{ sessionId: 'session-1', students: [] }] });
         } else expect(response.body.data.course.id).toBe(courseId);
       });
     },

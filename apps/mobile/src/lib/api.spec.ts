@@ -7,8 +7,10 @@ vi.mock('./session', () => ({ endSession }));
 beforeEach(() => { endSession.mockReset(); getSession.mockReset().mockResolvedValue({ data: { session: null }, error: null }); });
 afterEach(() => vi.unstubAllGlobals());
 it('rejects malformed successful responses with a shared error', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => null }));
-  await expect(apiFetch('/me')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  for (const body of [null, {}, 'ok']) {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => body }));
+    await expect(apiFetch('/me')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  }
 });
 it('preserves API permission errors', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 403, json: async () => ({ error: { code: 'FORBIDDEN', message: 'ไม่มีสิทธิ์' } }) }));
@@ -23,13 +25,13 @@ it('ต่ออายุ token ไม่ได้เพราะเน็ตห
   expect(fetch).not.toHaveBeenCalled();
   expect(endSession).not.toHaveBeenCalled();
 });
-it('หมดสิทธิ์จากหน้าไหนก็กลับหน้าเข้าสู่ระบบพร้อมเหตุผล ส่วน 403 กับ 503 ไม่ออก', async () => {
+it('หมดสิทธิ์จากหน้าไหนก็กลับหน้าเข้าสู่ระบบพร้อมเหตุผล ส่วนความผิดพลาดอื่นไม่ออก', async () => {
   const reply = (status: number, code: string) => vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status, json: async () => ({ error: { code, message: 'ข้อความ' } }) }));
   reply(401, 'UNAUTHORIZED');
   await expect(apiFetch('/me/studies')).rejects.toMatchObject({ status: 401 });
   expect(endSession).toHaveBeenCalledExactlyOnceWith('ข้อความ');
   endSession.mockReset();
-  for (const [status, code] of [[403, 'FORBIDDEN'], [503, 'DB_UNAVAILABLE']] as const) {
+  for (const [status, code] of [[401, 'LINK_EXPIRED'], [403, 'FORBIDDEN'], [503, 'DB_UNAVAILABLE']] as const) {
     reply(status, code);
     await expect(apiFetch('/me/studies')).rejects.toMatchObject({ status });
   }

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { byMonth, filterHistory, formatBuddhistDate, formatDays, formatOutOfRoom, formatRate, nextSession, NO_HISTORY_FILTER, pickDay, parseFilterDate, startedSessions, type AttendedSession } from './attendance';
+import { byMonth, filterHistory, formatBuddhistDate, formatDays, formatOutOfRoom, formatRate, missedNote, nextSession, sameResult, NO_HISTORY_FILTER, pickDay, parseFilterDate, startedSessions, type AttendedSession } from './attendance';
 
 it('แสดงวันที่เป็น พ.ศ.', () => {
   expect(formatBuddhistDate('2026-11-07')).toBe('7 พ.ย. 2569');
@@ -21,6 +21,26 @@ it('ช่องกรองวันที่ปฏิเสธรูปแบ�
 it('อัตราเป็น - เมื่อยังไม่มีคาบตัดสินผล', () => {
   expect(formatRate({ total: 1, pending: 1 }, 0)).toBe('-');
   expect(formatRate({ total: 2, pending: 0 }, 50)).toBe('50%');
+});
+
+it('ขาดและลาครบพอดียังสอบได้ เกินถึงหมดสิทธิ์', () => {
+  expect(missedNote({ count: 1, max: 3 })).toEqual({ text: 'ขาดหรือลาได้อีก 2 ครั้ง', tone: null });
+  expect(missedNote({ count: 3, max: 3 })).toEqual({ text: 'ขาดหรือลาอีกครั้งจะหมดสิทธิ์สอบ', tone: 'warning' });
+  expect(missedNote({ count: 4, max: 3 })).toEqual({ text: 'หมดสิทธิ์สอบ', tone: 'danger' });
+  // ตั้งไว้ 0 คือขาดหรือลาไม่ได้เลย
+  expect(missedNote({ count: 0, max: 0 }).tone).toBe('warning');
+  expect(missedNote({ count: 1, max: 0 }).tone).toBe('danger');
+});
+
+it('ผลของวิชาในหน้ารวมกับหน้าวิชาตรงกันหรือไม่', () => {
+  const counts = { present: 4, late: 1, absent: 1, leave: 1, pending: 1, total: 8 };
+  const listed = { counts, attendanceRate: 85.7, missed: { count: 2, max: 3 } };
+  expect(sameResult(listed, { missed: { max: 3, count: 2 }, attendanceRate: 85.7, counts: { ...counts } })).toBe(true);
+  expect(sameResult({ counts, attendanceRate: 85.7 }, { counts, attendanceRate: 85.7, missed: null })).toBe(true);
+  expect(sameResult(listed, { ...listed, counts: { ...counts, pending: 0, present: 5 } })).toBe(false);
+  expect(sameResult(listed, { ...listed, missed: { count: 3, max: 3 } })).toBe(false);
+  expect(sameResult(listed, { ...listed, missed: { count: 2, max: 5 } })).toBe(false);
+  expect(sameResult(listed, { ...listed, missed: null })).toBe(false);
 });
 
 it('เวลานอกห้องแสดงเป็นนาที และไม่แสดงเมื่อเป็นศูนย์', () => {
@@ -86,4 +106,11 @@ it('คาบที่ยังไม่เริ่มไม่นับเป�
   const [, , , last] = history;
   expect(ids(startedSessions(history, Date.parse(last.startsAt)))).toEqual(['a', 'b', 'c', 'd']);
   expect(ids(startedSessions(history, Date.parse(last.startsAt) - 1))).toEqual(['a', 'b', 'c']);
+});
+
+it('คาบที่เลิกพอดีไม่ใช่คาบที่จะถึงแล้ว ส่วนคาบที่เริ่มพอดีนับเป็นประวัติ', () => {
+  const [now, later] = [attended('จบ', '2026-12-10'), attended('หน้า', '2026-12-17')];
+  expect(nextSession([later, now], Date.parse(now.endsAt) - 1)).toBe(now);
+  expect(nextSession([later, now], Date.parse(now.endsAt))).toBe(later);
+  expect(startedSessions([now, later], Date.parse(now.startsAt))).toEqual([now]);
 });

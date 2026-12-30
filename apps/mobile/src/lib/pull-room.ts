@@ -10,5 +10,7 @@ export const pullEnd = (y: number) => PULL_ROOM - y >= TRIGGER;
 // หน้าควรไหลไปหยุดที่ไหน null คืออยู่ถูกที่แล้ว
 export function restAt(y: number, busy: boolean): number | null {
   if (y >= PULL_ROOM) return null;
-  return busy ? PULL_ROOM - HOLD : PULL_ROOM;
+  const to = busy ? PULL_ROOM - HOLD : PULL_ROOM;
+  // จอปัดตำแหน่งเป็นพิกเซลเต็ม ห่างไม่ถึง 1 คือถึงแล้ว
+  return Math.abs(y - to) < 1 ? null : to;
 }

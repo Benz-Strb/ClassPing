@@ -13,6 +13,8 @@ test('teacher and admin menus expose their own tasks', () => {
 test('course pages keep the right menu item selected', () => {
   assert.equal(isActiveLink('/courses', '/courses/c1/checkin', 'teacher'), true);
   assert.equal(isActiveLink('/admin/courses', '/courses/c1/checkin', 'admin'), true);
+  assert.equal(isActiveLink('/live', '/courses/c1', 'admin'), false);
+  assert.equal(isActiveLink('/live', '/live/s1', 'admin'), true);
   assert.equal(isActiveLink('/admin', '/admin/users', 'admin'), false);
   assert.equal(isActiveLink('/', '/courses', 'teacher'), false);
 });

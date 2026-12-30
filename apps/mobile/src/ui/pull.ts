@@ -10,6 +10,8 @@ type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
 // บอกตั้งแต่เปิดหน้า ค่าต้องเป็นตัวเดิมเสมอ ไม่งั้นหน้าจะเด้งกลับมาที่นี่ทุกครั้งที่วาดใหม่
 const START = { x: 0, y: PULL_ROOM };
 const STOPS = [PULL_ROOM];
+// ไม่ขยับนานเท่านี้ถือว่าหยุดแล้ว
+const STILL_MS = 100;
 
 // Android ดึงเลยขอบบนไม่ได้ จึงเผื่อที่ว่างไว้เหนือเนื้อหา หน้าเริ่มที่ใต้ที่ว่างนี้และไหลกลับมาเองเมื่อปล่อย
 export function usePullRoom(scroll: RefObject<ComponentRef<typeof ScrollView> | null>, control: RefreshControlProps | undefined) {
@@ -29,6 +31,12 @@ export function usePullRoom(scroll: RefObject<ComponentRef<typeof ScrollView> | 
     const to = restAt(at.current, busy);
     if (!touching.current && to !== null) scroll.current?.scrollTo({ y: to, animated: !prefersStill() });
   });
+  // Android แจ้งว่าหยุดทุกครั้งที่การไหลถูกคำสั่งใหม่ตัดด้วย สั่งไหลต่อทันทีจะตัดของตัวเองวนไม่จบ จึงรอให้นิ่งจริงก่อน
+  const [rest] = useState(() => function whenStill() {
+    const from = at.current;
+    clearTimeout(later.current);
+    later.current = setTimeout(() => { if (at.current === from) settle(live.current.refreshing); else whenStill(); }, STILL_MS);
+  });
   useEffect(() => { if (room && !refreshing) settle(false); }, [refreshing, room, settle]);
   const frame = useRef(0);
   useEffect(() => () => { clearTimeout(later.current); cancelAnimationFrame(frame.current); }, []);
@@ -40,9 +48,10 @@ export function usePullRoom(scroll: RefObject<ComponentRef<typeof ScrollView> | 
       const start = pullEnd(at.current) && !live.current.refreshing;
       if (start) live.current.onRefresh?.();
       // ปัดแรงหน้ายังไหลต่อ รอให้หยุดก่อน
+      clearTimeout(later.current);
       later.current = setTimeout(() => settle(start || live.current.refreshing), 32);
     },
-    onMomentumScrollEnd: () => { if (at.current < PULL_ROOM) settle(live.current.refreshing); },
+    onMomentumScrollEnd: () => { if (at.current < PULL_ROOM) rest(); },
   }));
   return {
     room, y, pulled, events, opened,

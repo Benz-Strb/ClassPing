@@ -3,7 +3,7 @@ import { RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-nat
 import { buildAgenda, clock, dayOf, duration, featuredItem, longDate, weekOf, type AgendaItem } from '../lib/agenda';
 import { ApiError, apiGet } from '../lib/api';
 import { formatRate, HISTORY_STATUS } from '../lib/attendance';
-import { expireResponses, recall } from '../lib/memory';
+import { expireResponses, recall, watch } from '../lib/memory';
 import { useT } from '../lib/preferences';
 import type { TimetableEntry } from '../lib/timetable-grid';
 import type { StudentAttendanceSummary, StudentStudies } from '../lib/types';
@@ -11,6 +11,7 @@ import { AppIcon } from '../ui/AppIcon';
 import { Band } from '../ui/Band';
 import { DayStrip } from '../ui/DayStrip';
 import { Arrived, Reveal, useWaited } from '../ui/motion';
+import { useNow } from '../ui/now';
 import { Pressable, ScrollView, Text } from '../ui/primitives';
 import { ResultChip } from '../ui/ResultChip';
 import { Bone, BoneTone, Skeleton, TextBone } from '../ui/Skeleton';
@@ -19,18 +20,6 @@ import { themed, useTheme } from '../ui/theme';
 import { TimetableGrid } from './TimetableGrid';
 
 interface SavedTimetable { rows: TimetableEntry[]; identity: { fullName: string; studentId: string }; expiresAt: string }
-
-// เวลาเดินเองระหว่างเปิดหน้านี้ค้างไว้ คาบถัดไปกับเวลาที่เหลือจะได้ตรง
-function useNow(active: boolean) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (!active) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 15_000);
-    return () => clearInterval(timer);
-  }, [active]);
-  return now;
-}
 
 export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCourse, onOpenCourses, onOpenAccount, onUpload }: {
   active: boolean;
@@ -61,6 +50,7 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
   const now = useNow(active);
   const today = dayOf(now);
 
+  useEffect(() => watch('/me/reports/attendance', setSummary), []);
   useEffect(() => {
     if (!active) return;
     let current = true;

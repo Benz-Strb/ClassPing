@@ -64,6 +64,9 @@ export interface AttendanceCounts {
   total: number;
 }
 
+// ขาดและลาไปแล้วกี่ครั้ง จากที่อาจารย์ให้ได้กี่ครั้ง
+export interface Missed { count: number; max: number }
+
 export interface StudentAttendanceSummary {
   summary: {
     counts: AttendanceCounts;
@@ -78,6 +81,8 @@ export interface StudentAttendanceSummary {
     };
     counts: AttendanceCounts;
     attendanceRate: number;
+    // ไม่มีค่าคือวิชานี้ไม่จำกัด
+    missed?: Missed | null;
   }[];
 }
 

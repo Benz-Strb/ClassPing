@@ -28,6 +28,11 @@ describe("translate", () => {
     ["พุธ 23", "Wed 23", "周三 23"],
     ["เดือนก่อน", "Previous month", "上一月"],
     ["เวลาตัดสายต้องเป็นตัวเลข", "Late time must be a number", "迟到时限须为数字"],
+    ["1 ครั้ง", "1 time", "1 次"],
+    ["หมดสิทธิ์สอบ 2 คน", "2 not eligible", "2 人无考试资格"],
+    ["หมดสิทธิ์สอบ ขาดและลา 4 ครั้ง", "Not eligible, 4 absent or on leave", "无考试资格，缺勤和请假 4 次"],
+    ["ขาดและลาเกิน 3 ครั้ง นับเฉพาะคาบเรียนก่อนวันสอบ", "More than 3 absences and leave, counting only classes before the exam day", "缺勤和请假超过 3 次，只计算考试日之前的课程"],
+    ["จำนวนครั้งที่ขาดและลาได้ใส่ได้ 0 ถึง 100 ครั้ง", "Absences and leave allowed must be 0 to 100", "允许缺勤和请假次数须为 0 至 100"],
     ["ลบ กลางภาค, รอบสอง แล้ว", "กลางภาค, รอบสอง deleted", "已删除 กลางภาค, รอบสอง"],
   ])("%s", (thai, en, zh) => {
     expect(translate(thai, "th")).toBe(thai);

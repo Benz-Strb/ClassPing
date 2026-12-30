@@ -29,3 +29,19 @@ it('ปัดซ้ายไปอันถัดไป ปัดขวาไป
   expect(turnOf(-30, 0)).toBe(0);
   expect(turnOf(-90, 0.6)).toBe(0);
 });
+
+it('ปัดเฉียงได้ไม่เกินที่กำหนด และเริ่มนับเมื่อเกิน 10 จุด', () => {
+  expect([isSideways(10, 0), isSideways(11, 0)]).toEqual([false, true]);
+  expect([isSideways(32, 20), isSideways(33, 20)]).toEqual([false, true]);
+});
+it('ปัดเปลี่ยนเดือนเริ่มได้ถัดจากขอบ 28 จุด', () => {
+  expect([28, 29, 364, 365].map(x => startsTurn(x, 393, 30, 0))).toEqual([false, true, true, false]);
+});
+it('หยุดนิ้วไม่เกิน 100 ms ยังนับความเร็ว', () => {
+  expect([speedAt(2, 100), speedAt(2, 101)]).toEqual([2, 0]);
+  expect([goesBack(200, 0, 400), goesBack(201, 0, 400)]).toEqual([false, true]);
+});
+it('เปลี่ยนเดือนเมื่อลากเกิน 56 จุด หรือสะบัดเกิน 20 จุด', () => {
+  expect([turnOf(56, 0), turnOf(57, 0), turnOf(20, 0.9), turnOf(21, 0.9), turnOf(21, 0.4), turnOf(21, 0.41)]).toEqual([0, -1, 0, -1, 0, -1]);
+  expect([turnOf(90, -0.2), turnOf(90, -0.21)]).toEqual([-1, 0]);
+});

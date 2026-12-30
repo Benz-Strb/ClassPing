@@ -144,6 +144,18 @@ describe('กลับมาจากหน้า Google', () => {
     await settle();
     expect(exchange).not.toHaveBeenCalled();
   });
+
+  it('ปิดหน้าระหว่างกำลังดูลิงก์ ไม่ใช้ลิงก์นั้นต่อ', async () => {
+    const { watchSignInReturn } = await load();
+    const page = screen();
+    const stop = watchSignInReturn(page);
+    await settle();
+    comeBack(`${BACK}?code=late`);
+    stop();
+    await settle();
+    expect(page.onStart).not.toHaveBeenCalled();
+    expect(exchange).not.toHaveBeenCalled();
+  });
 });
 
 describe('กดเข้าสู่ระบบ', () => {
@@ -188,4 +200,11 @@ describe('กดเข้าสู่ระบบ', () => {
     authorize.mockResolvedValue({ data: { url: null }, error: new Error('offline') });
     await expect(openSignIn(BACK)).rejects.toThrow('offline');
   });
+});
+
+it('Google ไม่ให้ลิงก์มา บอกว่าเปิดไม่ได้ ไม่เปิดหน้าเปล่า และรอบหน้าขอใหม่', async () => {
+  const { openSignIn } = await load();
+  authorize.mockResolvedValueOnce({ data: { url: null }, error: null });
+  await expect(openSignIn(BACK)).rejects.toThrow('เปิดหน้า Google ไม่ได้');
+  expect(await openSignIn(BACK)).toContain('https://auth.test/');
 });

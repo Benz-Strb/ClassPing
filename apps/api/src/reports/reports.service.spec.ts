@@ -171,6 +171,13 @@ describe('ReportsService', () => {
     expect(result).toEqual({ course: sampleReport.course, student: own });
   });
 
+  it('รายละเอียดรายวิชาใช้ได้เฉพาะนักศึกษาที่มีรหัส อาจารย์หรือบัญชีไม่มีรหัสได้ 403', async () => {
+    for (const who of [teacherUser, { ...teacherUser, studentId: '66123456' }, { ...studentUser, studentId: null }]) {
+      await expect(service.getStudentCourseAttendance(who, 'course-1', { kind: 'all' })).rejects.toMatchObject({ status: 403, code: 'STUDENT_ONLY' });
+    }
+    expect(mockRepo.getAttendanceReport).not.toHaveBeenCalled();
+  });
+
   it('ปฏิเสธรายละเอียดของวิชาที่ไม่ได้ลงทะเบียน', async () => {
     await expect(
       service.getStudentCourseAttendance(studentUser, 'course-1', {
@@ -389,5 +396,94 @@ describe('ReportsService', () => {
       await service.getAttendanceReport(teacherUser, 'course-1', { kind: 'all' });
       expect(courseTrips).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('รายงานของวิชาที่ไม่มีหรือไม่ใช่ของตัวเอง', () => {
+  const teacher = { id: 't1', role: 'teacher' } as AppUser;
+  const make = (getOwned: () => Promise<unknown>, repo: Partial<ReportsRepo> = {}) => new ReportsService(
+    { getOwned } as unknown as CoursesService,
+    { getAttendanceReport: vi.fn(async () => null), getExportSource: vi.fn(async () => null), ...repo } as unknown as ReportsRepo,
+    () => new Date('2026-10-28T12:00:00Z'),
+    { courseTrips: vi.fn(async () => []) } as unknown as DoorRepo,
+  );
+  const everyWay = (service: ReportsService) => [
+    () => service.getAttendanceReport(teacher, 'c1', { kind: 'all' }),
+    () => service.previewExport(teacher, 'c1', exportOptionsSchema.parse({}), 'csv'),
+    () => service.exportFile(teacher, 'c1', exportOptionsSchema.parse({}), 'csv'),
+  ];
+
+  it('วิชาถูกลบระหว่างทาง บอกว่าไม่พบวิชาทุกทาง', async () => {
+    for (const ask of everyWay(make(async () => ({ id: 'c1' })))) await expect(ask()).rejects.toMatchObject({ status: 404, code: 'COURSE_NOT_FOUND' });
+  });
+
+  it('ไม่ใช่วิชาของตัวเอง ได้ 404 และไม่ดึงข้อมูล ฐานข้อมูลล่มต้องไม่บอกว่าไม่มีวิชา', async () => {
+    const getAttendanceReport = vi.fn(async () => null);
+    for (const ask of everyWay(make(async () => { throw new AppError(404, 'NOT_YOURS', 'x'); }, { getAttendanceReport })))
+      await expect(ask()).rejects.toMatchObject({ status: 404, code: 'COURSE_NOT_FOUND' });
+    expect(getAttendanceReport).not.toHaveBeenCalled();
+    for (const ask of everyWay(make(async () => { throw new AppError(503, 'DB_UNAVAILABLE', 'x'); }))) await expect(ask()).rejects.toMatchObject({ status: 503 });
+  });
+});
+
+describe('รายชื่อหมดสิทธิ์สอบ', () => {
+  const teacher = { id: 't1', role: 'teacher' } as AppUser;
+  const at = (sessionId: string, onDate: string, kind: 'class' | 'exam') => ({ sessionId, onDate, kind, startsAt: `${onDate}T02:00:00Z`, endsAt: `${onDate}T05:00:00Z`, title: null });
+  const days = [at('s1', '2026-10-06', 'class'), at('s2', '2026-10-13', 'class'), at('mid', '2026-10-20', 'exam'), at('s3', '2026-10-27', 'class'), at('final', '2026-11-24', 'exam')];
+  const person = (studentCode: string, statuses: string[]) =>
+    ({ studentCode, fullName: `ชื่อ ${studentCode}`, sessions: days.map((day, index) => ({ ...day, status: statuses[index] ?? 'unrecorded' })) });
+  const make = (maxMissed: number | null) => {
+    const getAttendanceReport = vi.fn(async () => ({
+      sessions: days,
+      students: [
+        person('66000001', ['absent', 'leave', 'present', 'present']),
+        person('66000002', ['absent', 'present', 'absent', 'leave']),
+        person('66000003', ['late', 'pending', 'present', 'absent']),
+      ],
+    }));
+    const getRules = vi.fn(async () => ({ lateAfterMin: 15, absentAfterMin: null, outOfRoomLimitMin: 15, maxMissed }));
+    const service = new ReportsService(
+      { getRules } as unknown as CoursesService,
+      { getAttendanceReport } as unknown as ReportsRepo,
+      () => new Date('2026-10-28T12:00:00Z'),
+      { courseTrips: vi.fn(async () => []) } as unknown as DoorRepo,
+    );
+    return { service, getAttendanceReport, getRules };
+  };
+
+  it('แต่ละสอบนับเฉพาะคาบก่อนวันสอบ ขาดหลังสอบกลางภาคมีผลเฉพาะสอบถัดไป', async () => {
+    const { service } = make(1);
+    expect(await service.getExamRights(teacher, 'c1')).toEqual({
+      max: 1,
+      exams: [
+        { sessionId: 'mid', students: [{ studentCode: '66000001', fullName: 'ชื่อ 66000001', count: 2 }] },
+        { sessionId: 'final', students: [{ studentCode: '66000001', fullName: 'ชื่อ 66000001', count: 2 }, { studentCode: '66000002', fullName: 'ชื่อ 66000002', count: 2 }] },
+      ],
+    });
+  });
+
+  it('ครบพอดียังมีสิทธิ์ เกินแล้วจึงหมด ตั้ง 0 คือขาดครั้งเดียวก็หมด', async () => {
+    const codes = async (max: number) => (await make(max).service.getExamRights(teacher, 'c1')).exams.map((exam) => exam.students.map((student) => student.studentCode.slice(-1)).join(''));
+    expect(await codes(2)).toEqual(['', '']);
+    expect(await codes(0)).toEqual(['12', '123']);
+  });
+
+  it('วิชาที่ไม่จำกัดไม่ต้องโหลดรายงาน', async () => {
+    const { service, getAttendanceReport } = make(null);
+    expect(await service.getExamRights(teacher, 'c1')).toEqual({ max: null, exams: [] });
+    expect(getAttendanceReport).not.toHaveBeenCalled();
+  });
+
+  it('ไม่ใช่วิชาของตัวเองได้ 404 และไม่โหลดรายงาน', async () => {
+    const { service, getRules, getAttendanceReport } = make(1);
+    getRules.mockRejectedValue(new AppError(404, 'COURSE_NOT_FOUND', 'ไม่พบวิชานี้'));
+    await expect(service.getExamRights(teacher, 'c1')).rejects.toMatchObject({ status: 404 });
+    expect(getAttendanceReport).not.toHaveBeenCalled();
+  });
+
+  it('วิชาถูกลบระหว่างทางบอกว่าไม่พบวิชา', async () => {
+    const { service, getAttendanceReport } = make(1);
+    getAttendanceReport.mockResolvedValue(null as never);
+    await expect(service.getExamRights(teacher, 'c1')).rejects.toMatchObject({ status: 404, code: 'COURSE_NOT_FOUND' });
   });
 });

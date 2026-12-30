@@ -178,6 +178,7 @@ function setup(openBeforeMin = 20) {
     roomA,
     roomB,
     service,
+    examsRepo,
     config,
     sessions,
     sessionCalls,
@@ -227,6 +228,13 @@ describe('ExamsService สร้างและดูคาบสอบ', () => 
       'COURSE_NOT_FOUND',
     );
     await expect(service.create(user('admin'), cs101.id, body())).resolves.toBeTruthy();
+  });
+
+  it('ห้องที่ไม่มีในระบบ หรือรหัสห้องผิดรูปแบบ ได้ ROOM_NOT_FOUND', async () => {
+    const { owner, cs101, service, body } = setup();
+    for (const roomId of [randomUUID(), 'ห้องไหน']) {
+      await expect(service.create(owner, cs101.id, body({ roomId }))).rejects.toMatchObject({ status: 400, code: 'ROOM_NOT_FOUND' });
+    }
   });
 
   it('ข้อมูลไม่ถูกต้องได้ 400', async () => {
@@ -374,6 +382,14 @@ describe('ExamsService ห้องและเวลาชน', () => {
     expect(exam.proctors.map((p) => p.id)).toEqual([proctor.id]);
     const updated = await service.update(owner, exam.id, body({ end: '12:30', proctorIds: twice }));
     expect(updated.proctors.map((p) => p.id)).toEqual([proctor.id]);
+    expect((await service.update(owner, exam.id, body({ proctorIds: [] }))).proctors).toEqual([]);
+  });
+
+  it('คาบเรียนวันเดียวกันที่เวลาไม่ทับกัน ไม่ถูกแทนและไม่ต้องยืนยัน', async () => {
+    const { owner, cs101, service, addSchedule, body, sessionCalls } = setup();
+    addSchedule({ courseId: cs101.id, courseCode: 'CS101', startTime: '13:00', endTime: '16:00' });
+    await expect(service.create(owner, cs101.id, body())).resolves.toMatchObject({ start: '10:00', end: '12:00' });
+    expect(sessionCalls).toEqual(['sync CS101']);
   });
 
   it('คาบเรียนที่ทับเริ่มเช็คชื่อแล้ว สร้างไม่ได้', async () => {
@@ -406,6 +422,12 @@ describe('ExamsService ห้องและเวลาชน', () => {
     ).toBe('TIME_CONFLICT');
   });
 
+  it('ห้องเดียวกันวันเดียวกันแต่ต่อเวลากันพอดี สร้างได้', async () => {
+    const { owner, other, cs101, cs102, service, body } = setup();
+    await service.create(owner, cs101.id, body());
+    await expect(service.create(other, cs102.id, body({ start: '12:00', end: '14:00', proctorIds: [] }))).resolves.toMatchObject({ start: '12:00' });
+  });
+
   it('ทับห้องของคาบสอบอื่น ได้ ROOM_CONFLICT แต่แก้คาบสอบตัวเองไม่นับว่าชนกับตัวเอง', async () => {
     const { owner, other, cs101, cs102, service, body } = setup();
     const mine = await service.create(owner, cs101.id, body());
@@ -433,7 +455,10 @@ describe('ExamsService เมื่อบางส่วนทำไม่สำ
     const exam = await t.service.create(t.owner, t.cs101.id, t.body());
     for (const id of [exam.id, randomUUID(), 'ไม่ใช่รหัส']) {
       await expect(t.service.remove(t.other, id)).rejects.toMatchObject({ status: 404, code: 'EXAM_NOT_FOUND' });
+      await expect(t.service.update(t.other, id, t.body({ title: 'แก้แล้ว' }))).rejects.toMatchObject({ status: 404, code: 'EXAM_NOT_FOUND' });
     }
+    expect(await t.service.list(t.owner, t.cs101.id)).toEqual([exam]);
+    await expect(t.service.list(t.other, t.cs101.id)).rejects.toMatchObject({ status: 404, code: 'COURSE_NOT_FOUND' });
   });
 
   it('ย้อนหลังหรือล่วงหน้าเกิน 1 ปีไม่ได้', async () => {
@@ -490,5 +515,22 @@ describe('ExamsService หลังกล้องเปิด', () => {
     const exam = await service.create(owner, cs101.id, body());
     await service.remove(owner, exam.id);
     expect(await service.list(owner, cs101.id)).toEqual([]);
+  });
+});
+
+describe('ขอบของข้อมูลคาบสอบ', () => {
+  it('ชื่อ 100 ตัวอักษรและคนคุมสอบ 20 คนรับได้ เกินหนึ่งไม่ได้', async () => {
+    const { owner, cs101, service, body, proctor } = setup();
+    const said = async (patch: Record<string, unknown>) => (await rejection(service.create(owner, cs101.id, body(patch)))).message;
+    await expect(service.create(owner, cs101.id, body({ title: 'ก'.repeat(100), proctorIds: Array(20).fill(proctor.id) }))).resolves.toMatchObject({ title: 'ก'.repeat(100) });
+    expect(await said({ title: 'ก'.repeat(101) })).toBe('ชื่อการสอบยาวไม่เกิน 100 ตัวอักษร');
+    expect(await said({ proctorIds: Array(21).fill(proctor.id) })).toBe('คนคุมสอบได้ไม่เกิน 20 คน');
+  });
+
+  it('เลขคาบสอบผิดรูปแบบ ได้ 404 โดยไม่ถามฐานข้อมูล', async () => {
+    const { owner, service, examsRepo } = setup();
+    const asked = vi.spyOn(examsRepo, 'findById');
+    expect(await rejection(service.remove(owner, 'x'))).toMatchObject({ status: 404, code: 'EXAM_NOT_FOUND' });
+    expect(asked).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,4 @@
-import { timetableExpiry } from './saved-timetable.js';
+import { saveTimetableSchema, timetableExpiry } from './saved-timetable.js';
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { TimetablesRepo } from './timetables.repo.js';
@@ -36,5 +36,23 @@ describe('saved timetable retention', () => {
     query.single.mockResolvedValue({ data: { identity: saved.identity, ownership_proof: saved.ownershipProof, rows: [], saved_at: saved.savedAt, expires_at: saved.expiresAt }, error: null });
     expect(await repo.save('current-user', saved)).toEqual(saved);
     expect(query.upsert).toHaveBeenCalledWith({ identity: saved.identity, ownership_proof: saved.ownershipProof, user_id: 'current-user', rows: [], saved_at: saved.savedAt, expires_at: saved.expiresAt }, { onConflict: 'user_id' });
+  });
+});
+
+describe('ตารางที่ตรวจแล้วก่อนบันทึก', () => {
+  const row = { courseCode: 'CE360', courseName: 'ฐานข้อมูล', section: '1', teacherName: 'อ.ทดสอบ', roomName: '101', weekday: 1, startTime: '09:00', endTime: '12:00' };
+  const problem = (patch: object) => saveTimetableSchema.safeParse({ rows: [{ ...row, ...patch }], ownershipProof: 'x' }).error?.issues[0].message ?? null;
+  it('ช่องที่ว่างบอกว่าช่องไหน', () => {
+    expect(problem({})).toBeNull();
+    expect([{ courseCode: ' ' }, { courseName: '' }, { section: '' }, { teacherName: '' }, { roomName: '' }].map(problem))
+      .toEqual(['กรุณาตรวจรหัสวิชา', 'กรุณาตรวจชื่อวิชา', 'กรุณาตรวจกลุ่มเรียน', 'กรุณาตรวจอาจารย์ผู้สอน', 'กรุณาตรวจห้องเรียน หรือระบุออนไลน์']);
+  });
+  it('เวลาต้องเป็นเวลาจริง และเลิกหลังเริ่ม', () => {
+    expect([{ startTime: '24:00' }, { startTime: '9:00' }, { endTime: '12:60' }, { endTime: '09:00' }, { weekday: 7 }, { weekday: null }].map((patch) => problem(patch) !== null)).toEqual(Array(6).fill(true));
+    expect([{ startTime: '00:00' }, { endTime: '23:59' }, { startTime: '11:59' }, { weekday: 0 }, { weekday: 6 }].map(problem)).toEqual(Array(5).fill(null));
+  });
+  it('บันทึกได้ครั้งละ 100 แถว', () => {
+    const many = (count: number) => saveTimetableSchema.safeParse({ rows: Array(count).fill(row), ownershipProof: 'x' }).success;
+    expect([many(0), many(1), many(100), many(101)]).toEqual([false, true, true, false]);
   });
 });

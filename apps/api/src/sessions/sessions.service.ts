@@ -77,14 +77,14 @@ export class SessionsService implements SessionSyncer {
       if (hit.some((r) => cameraOpened(r.startsAt, now, this.config?.cameraOpenBeforeMin))) {
         throw new AppError(400, 'SESSION_STARTED', 'คาบเรียนที่ทับเริ่มเช็กชื่อแล้ว แก้ไม่ได้');
       }
-      await this.removeKeepingLeave(hit.map((r) => r.id), now);
+      await this.removeKeepingRecords(hit.map((r) => r.id), now);
       await save();
     });
   }
 
-  // คาบที่มีใบลาลบจริงไม่ได้ ใบลากับหลักฐานจะหายตาม จึงทำเครื่องหมายแทน
-  private async removeKeepingLeave(ids: string[], now: Date): Promise<void> {
-    const keep = new Set(await this.repo.withLeaveRequests(ids));
+  // คาบที่มีใบลาหรือผลเช็กชื่อลบจริงไม่ได้ ข้อมูลจะหายตาม จึงทำเครื่องหมายแทน
+  private async removeKeepingRecords(ids: string[], now: Date): Promise<void> {
+    const keep = new Set(await this.repo.withRecords(ids));
     await this.repo.cancel([...keep], now);
     const rest = ids.filter((id) => !keep.has(id));
     if (rest.length) await this.repo.remove(rest);
@@ -200,7 +200,7 @@ export class SessionsService implements SessionSyncer {
 
     // ลบก่อนเพิ่ม กันชน unique (course_id, starts_at)
     await this.repo.cancel(toCancel, now);
-    if (toRemove.length) await this.removeKeepingLeave(toRemove, now);
+    if (toRemove.length) await this.removeKeepingRecords(toRemove, now);
     await this.repo.restore(
       toRestore
         .filter((r) => !isTaken(new Date(taken.get(r.id) ?? r.startsAt.getTime()), r.id))

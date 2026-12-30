@@ -288,6 +288,17 @@ describe('timetable import and enrollment', () => {
     expect(courses.create).toHaveBeenCalledTimes(1);
     expect(schedules.create).toHaveBeenCalledTimes(1);
   });
+  it('ระบบพังระหว่างบันทึก ไม่เอาข้อความของระบบไปโชว์เป็นผลของแถว', async () => {
+    const broken = new TypeError('x is undefined');
+    courses.listFor.mockResolvedValue([course]);
+    schedules.create.mockRejectedValue(broken);
+    await expect(service.importTeaching(teacher, { rows: [row] })).rejects.toBe(broken);
+    courses.listFor.mockResolvedValue([]);
+    courses.create.mockRejectedValue(broken);
+    await expect(service.importTeaching(teacher, { rows: [row] })).rejects.toBe(broken);
+    roster.addCodes.mockRejectedValue(broken);
+    await expect(service.enroll(student, { ownershipProof, rows: [row] })).rejects.toBe(broken);
+  });
   it('does not guess when multiple owned courses match or OCR names conflict', async () => {
     courses.listFor.mockResolvedValue([course, { ...course, id: 'another' }]);
     const other = { ...row, section: '002' };
@@ -319,6 +330,19 @@ describe('timetable import and enrollment', () => {
   it('does not return an expired saved timetable', async () => {
     repo.saved.mockResolvedValue({ identity, ownershipProof, rows: [row], savedAt: '2019-01-01', expiresAt: '2020-01-01' });
     expect(await service.saved(student)).toBeNull();
+  });
+  it('ใบยืนยันหมดอายุแล้วแต่ตารางที่บันทึกไว้ยังไม่หมด เปิดดูได้และได้ใบยืนยันใหม่', async () => {
+    const old = signTimetableIdentity(student.id, identity, '2020-01-01T00:00:00Z', 'test-secret', [{ code: 'CE360', section: '001' }]);
+    repo.saved.mockResolvedValue({ identity, ownershipProof: old, rows: [row], savedAt: new Date().toISOString(), expiresAt: '2099-01-01T00:00:00Z' });
+    const saved = await service.saved(student);
+    expect(saved).toMatchObject({ rows: [row], identity, expiresAt: '2099-01-01T00:00:00Z' });
+    // ใบเก่าใช้เข้าวิชาไม่ได้แล้ว ใบใหม่ใช้ได้
+    await expect(service.enroll(student, { ownershipProof: old, rows: [row] })).rejects.toMatchObject({ code: 'TIMETABLE_VERIFICATION_REQUIRED' });
+    expect((await service.enroll(student, { ownershipProof: saved!.ownershipProof, rows: [row] })).results).toHaveLength(1);
+  });
+  it('อ่านวันจากช่องวันของตาราง แม้เขียนย่อ', () => {
+    const table = (day: string) => extractTimetable([{ text: `<table><tr><th>รหัสวิชา</th><th>ชื่อวิชา</th><th>วัน</th><th>เวลา</th></tr><tr><td>CE360</td><td>Software</td><td>${day}</td><td>09:00-12:00</td></tr></table>` }]).rows[0];
+    expect([table('จ.').weekday, table('พฤหัสบดี').weekday, table('-').weekday]).toEqual([1, 4, null]);
   });
   it('keeps the original expiry when reviewed rows are saved', async () => {
     repo.save.mockImplementation(async (_id, value) => value);
@@ -572,6 +596,7 @@ describe('timetable import and enrollment', () => {
     await expect(
       service.preview(teacher, undefined, course.id),
     ).rejects.toThrow('not owned');
+    expect(courses.getOwned).toHaveBeenCalledExactlyOnceWith(teacher, course.id);
     expect(ocr.readTimetableDocument).not.toHaveBeenCalled();
   });
   it('verifies document owner before returning the preview and issues a server proof', async () => {
@@ -600,7 +625,7 @@ describe('timetable import and enrollment', () => {
         buffer: Buffer.from('bad'),
         mimetype: 'image/png',
       }),
-    ).rejects.toMatchObject({ code: 'DOCUMENT_TYPE' });
+    ).rejects.toMatchObject({ status: 400, code: 'DOCUMENT_TYPE' });
     expect(ocr.readTimetableDocument).not.toHaveBeenCalled();
   });
   it('ไม่มีไฟล์ ไฟล์ว่าง ไฟล์ใหญ่เกิน หรือขนาดไม่ตรง ไม่ส่งไปอ่าน', async () => {
@@ -647,5 +672,62 @@ describe('timetable import and enrollment', () => {
         .results[0].status,
     ).toBe('existing');
     expect(schedules.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('อ่านตารางจากไฟล์ที่ OCR เขียนมาไม่ครบ', () => {
+  const codes = (text: string) => extractTimetable([{ text }]).rows.map((item) => item.courseCode);
+  it('ตารางที่ไม่ปิดแถว ได้ครบทุกวิชา ข้อความหลังแถวไม่หาย', () => {
+    const cells = (code: string, day: string) => `<td>${code}</td><td>${day}</td><td>09:00-12:00</td>`;
+    const head = '<tr><th>รหัสวิชา</th><th>วัน</th><th>เวลา</th>';
+    expect(codes(`<table>${head}<tr>${cells('CE360', 'จันทร์')}<tr>${cells('CE361', 'อังคาร')}`)).toEqual(['CE360', 'CE361']);
+    expect(codes(`<table>${head}</tr><tr>${cells('CE360', 'จันทร์')}</tr></table>\nCE362 วันพุธ 09:00-12:00`)).toEqual(['CE360', 'CE362']);
+  });
+
+  it('ช่องที่ขึ้นบรรทัดใหม่กลางแถว ยังเป็นวิชาเดียวกัน', () => {
+    const [read] = extractTimetable([{ text: '<table><tr><th>รหัสวิชา</th><th>ชื่อวิชา</th><th>วัน</th><th>เวลา</th></tr><tr><td>CE360</td>\n<td>การพัฒนา\nโปรแกรม</td>\n<td>จันทร์</td>\n<td>09:00-12:00</td></tr></table>' }]).rows;
+    expect(read).toMatchObject({ courseCode: 'CE360', courseName: 'การพัฒนา โปรแกรม', weekday: 1, startTime: '09:00', endTime: '12:00' });
+  });
+
+  it('ตารางที่ไม่มีเส้นปิดหัวท้าย ช่องยังตรงกับหัวตาราง', () => {
+    const table = (edge: string) => extractTimetable([
+      { text: `${edge}รหัสวิชา | ชื่อวิชา | กลุ่ม | วัน | เวลา${edge}` },
+      { text: `${edge}CE360 | ฐานข้อมูล | 002 | จันทร์ | 09:00-12:00${edge}` },
+    ]).rows;
+    expect(table('')).toEqual(table(' | '));
+    expect(table('')[0]).toMatchObject({ courseCode: 'CE360', courseName: 'ฐานข้อมูล', section: '002', weekday: 1 });
+  });
+
+  it('แถวที่ช่องรหัสวิชาว่าง ไม่เอารหัสจากช่องอื่นมาเป็นวิชา', () => {
+    const rows = extractTimetable([
+      { text: '| รหัสวิชา | ชื่อวิชา | วัน | เวลา |' },
+      { text: '| - | ต่อจาก CE360 | จันทร์ | 09:00-12:00 |' },
+      { text: '| CE361 | ต่อจาก CE360 | อังคาร | 09:00-12:00 |' },
+    ]).rows;
+    expect(rows.map((item) => [item.courseCode, item.weekday])).toEqual([['CE361', 2]]);
+  });
+});
+
+describe('ไฟล์ตารางเรียนที่ใช้ไม่ได้', () => {
+  const ocr = { readTimetableDocument: vi.fn() };
+  const make = () => new TimetablesService(ocr as unknown as LeaveOcrClient, {} as CoursesService, {} as SchedulesService, {} as RoomsRepo, {} as TimetablesRepo, {} as AutoEnrollService, { supabaseServiceRoleKey: 's' } as AppConfig);
+  const file = (buffer: Buffer, mimetype = 'application/pdf', size = buffer.length) => ({ buffer, mimetype, size });
+  const pdf = (size: number) => { const buffer = Buffer.alloc(size, 32); buffer.write('%PDF-'); return buffer; };
+
+  it('ว่าง ใหญ่เกิน 10 MB ขนาดไม่ตรง หรือเนื้อในไม่ใช่ชนิดที่บอก ไม่ส่งไปอ่าน', async () => {
+    ocr.readTimetableDocument.mockReset();
+    const failure = (input?: ReturnType<typeof file>) => make().preview(student, input).then(() => null, (error: { getStatus(): number; code: string }) => `${error.getStatus()} ${error.code}`);
+    expect(await failure()).toBe('400 DOCUMENT_REQUIRED');
+    expect(await failure(file(Buffer.alloc(0)))).toBe('413 DOCUMENT_SIZE');
+    expect(await failure(file(pdf(10 * 1024 * 1024 + 1)))).toBe('413 DOCUMENT_SIZE');
+    expect(await failure(file(pdf(100), 'application/pdf', 99))).toBe('413 DOCUMENT_SIZE');
+    for (const wrong of [file(Buffer.from('hello')), file(pdf(100), 'image/png'), file(Buffer.from('MZ'), 'application/x-msdownload')]) expect(await failure(wrong)).toMatch(/^4/);
+    expect(ocr.readTimetableDocument).not.toHaveBeenCalled();
+  });
+
+  it('ไฟล์ 10 MB พอดีอ่านได้', async () => {
+    ocr.readTimetableDocument.mockReset().mockResolvedValue({ lines: [] });
+    await make().preview(student, file(pdf(10 * 1024 * 1024))).catch(() => undefined);
+    expect(ocr.readTimetableDocument).toHaveBeenCalledTimes(1);
   });
 });

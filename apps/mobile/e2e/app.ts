@@ -100,11 +100,53 @@ export const button = (page: Page, name: string | RegExp) => page.getByRole('but
 export const text = (page: Page, value: string | RegExp) => page.getByText(value).filter({ visible: true }).first();
 
 // เบราว์เซอร์ไม่มีตัวจัดการไฟล์ของเครื่อง ทำให้คลาส File ของ expo สร้างได้พอให้แนบไฟล์
-export const allowFiles = (page: Page) => page.evaluate(() => {
-  Object.defineProperty(Object.prototype, 'validatePath', { value() {}, configurable: true, writable: true });
-});
+const fileClass = () => { Object.defineProperty(Object.prototype, 'validatePath', { value() {}, configurable: true, writable: true }); };
+export const allowFiles = (page: Page) => page.evaluate(fileClass);
 export async function attach(page: Page) {
   const chooser = page.waitForEvent('filechooser');
   await button(page, 'ไฟล์').click();
   await (await chooser).setFiles({ name: 'ใบรับรองแพทย์.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
+}
+
+// กล้องปลอมเป็นภาพวาด ไม่เปิดกล้องจริงของเครื่องที่รันเทสต์
+export async function fakeCamera(page: Page, state: 'granted' | 'prompt' | 'denied' = 'granted') {
+  // สแกนเริ่มเองทันทีที่กล้องพร้อม ต้องแนบรูปได้ก่อนเปิดหน้า
+  await page.addInitScript(fileClass);
+  await page.addInitScript(paintedCamera, state);
+}
+function paintedCamera(state: string) {
+  const camera = { state, broken: false };
+  Object.assign(window, { camera });
+  const canvas = Object.assign(document.createElement('canvas'), { width: 1600, height: 900 });
+  const paint = () => canvas.getContext('2d')!.fillRect(0, 0, 1600, 900);
+  Object.defineProperty(navigator, 'mediaDevices', { value: {
+    getUserMedia: async () => {
+      if (camera.state === 'denied') throw new Error('Permission denied');
+      camera.state = 'granted';
+      const stream = canvas.captureStream();
+      // วิดีโอจะมีภาพเมื่อมีการวาดหลังเริ่มจับ
+      for (let turn = 0; turn < 40; turn += 1) setTimeout(paint, turn * 50);
+      return stream;
+    },
+    enumerateDevices: async () => [{ kind: 'videoinput', label: 'front', deviceId: 'front' }],
+    getSupportedConstraints: () => ({ facingMode: true, width: true, height: true }),
+  } });
+  navigator.permissions.query = async () => ({ state: camera.state }) as PermissionStatus;
+  // กล้องที่ถ่ายไม่ติด ภาพเป็นค่าว่าง
+  const draw = CanvasRenderingContext2D.prototype.drawImage;
+  CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...input: unknown[]) {
+    if (camera.broken && input[0] instanceof HTMLVideoElement) throw new Error('กล้องยังไม่พร้อม');
+    return (draw as (...input: unknown[]) => void).apply(this, input);
+  } as typeof draw;
+}
+export const setCamera = (page: Page, change: { state?: string; broken?: boolean }) =>
+  page.evaluate((change) => { Object.assign((window as unknown as { camera: object }).camera, change); }, change);
+
+// ภาพหน้าจอบัตร ชื่อไฟล์แบบที่ Android ตั้งให้
+export const CARD_FILE = 'Screenshot_20261224-083000.png';
+export async function pickCard(page: Page, file: { name?: string; buffer?: Buffer } = {}) {
+  const chooser = page.waitForEvent('filechooser');
+  await button(page, 'เลือกภาพบัตรนักศึกษา').click();
+  const picture = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  await (await chooser).setFiles({ name: CARD_FILE, mimeType: 'image/png', buffer: picture, ...file });
 }

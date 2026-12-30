@@ -16,6 +16,7 @@ import { ReportsService } from './reports.service.js';
 import {
   attendanceFilterSchema,
   type AttendanceReportResponse,
+  type ExamRights,
 } from './reports.types.js';
 
 const CONTENT_TYPES: Record<ExportFormat, string> = {
@@ -37,6 +38,12 @@ export class ReportsController {
   ): Promise<AttendanceReportResponse> {
     const filter = parseBody(attendanceFilterSchema, query);
     return this.reportsService.getAttendanceReport(user, courseId, filter);
+  }
+
+  // ใครหมดสิทธิ์สอบคาบไหน เพราะขาดและลาเกินที่อาจารย์ตั้งไว้
+  @Get('exam-rights')
+  examRights(@CurrentUser() user: AppUser, @Param('courseId') courseId: string): Promise<ExamRights> {
+    return this.reportsService.getExamRights(user, courseId);
   }
 
   // ข้อมูลชุดเดียวกับไฟล์จริง ใช้แสดงตัวอย่างบนเว็บ

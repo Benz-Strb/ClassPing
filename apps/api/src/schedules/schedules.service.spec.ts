@@ -5,7 +5,7 @@ import { CoursesService } from '../courses/courses.service.js';
 import type { RoomsRepo } from '../rooms/rooms.repo.js';
 import type { AppUser } from '../users/users.service.js';
 import type { ExamSlot, NewSchedule, Override, Schedule, SchedulesRepo } from './schedules.repo.js';
-import { SchedulesService, type SessionSyncer } from './schedules.service.js';
+import { checkTimes, SchedulesService, type SessionSyncer } from './schedules.service.js';
 
 // อังคาร 20 ต.ค. 2569 10:00 เวลาไทย
 const NOW = new Date('2026-10-20T03:00:00Z');
@@ -163,6 +163,13 @@ function setup(openBeforeMin = 0) {
   return { owner, otherTeacher, cs101, cs102, roomA, roomB, repo, synced, sync, service, monday };
 }
 
+it.each([
+  ['08:00', '08:15', true], ['08:00', '14:00', true], ['08:00', '08:14', false], ['08:00', '14:01', false], ['09:00', '09:00', false],
+])('คาบ %s-%s สร้างได้ = %s', (start, end, allowed) => {
+  if (allowed) expect(() => checkTimes(start, end)).not.toThrow();
+  else expect(() => checkTimes(start, end)).toThrow();
+});
+
 describe('SchedulesService ตารางประจำ', () => {
   it('สร้างแล้วได้ชื่อห้องกลับมา และเรียก syncCourse', async () => {
     const { owner, cs101, synced, service, monday } = setup();
@@ -224,6 +231,21 @@ describe('SchedulesService ตารางประจำ', () => {
     expect(conflict.message).toContain('09:00-12:00');
   });
 
+  it('กดบันทึกซ้อนกัน หรือสองวิชาจองห้องเดียวกันพร้อมกัน ได้ตารางเดียว', async () => {
+    const { owner, otherTeacher, cs101, cs102, service, monday } = setup();
+    const twice = await Promise.allSettled([1, 2].map(() => service.create(owner, cs101.id, monday({ startTime: '09:00', endTime: '12:00' }))));
+    expect(twice.map((r) => r.status)).toEqual(['fulfilled', 'rejected']);
+    expect(await service.list(owner, cs101.id)).toHaveLength(1);
+
+    const both = await Promise.allSettled([
+      service.create(owner, cs101.id, monday({ startTime: '13:00', endTime: '15:00' })),
+      service.create(otherTeacher, cs102.id, monday({ startTime: '14:00', endTime: '16:00' })),
+    ]);
+    expect(both[1]).toMatchObject({ status: 'rejected', reason: { code: 'ROOM_CONFLICT' } });
+    // คำขอที่ไม่ผ่านไม่กั้นคำขอถัดไป
+    await expect(service.create(otherTeacher, cs102.id, monday({ startTime: '15:00', endTime: '16:00' }))).resolves.toBeDefined();
+  });
+
   it('ต่อกันพอดีขอบ / คนละวัน / คนละห้อง ไม่ชน', async () => {
     const { owner, otherTeacher, cs101, cs102, roomB, service, monday } = setup();
     await service.create(owner, cs101.id, monday());
@@ -258,6 +280,10 @@ describe('SchedulesService ตารางประจำ', () => {
     const notFound = { status: 404, code: 'SCHEDULE_NOT_FOUND' };
 
     expect(await rejection(service.list(otherTeacher, cs101.id))).toMatchObject({
+      status: 404,
+      code: 'COURSE_NOT_FOUND',
+    });
+    expect(await rejection(service.listOverrides(otherTeacher, cs101.id, '2026-10-20', '2026-10-31'))).toMatchObject({
       status: 404,
       code: 'COURSE_NOT_FOUND',
     });
@@ -349,6 +375,15 @@ describe('SchedulesService เปลี่ยนเฉพาะวัน', () =>
       (await rejection(service.setOverride(owner, schedule.id, NEXT_MONDAY, { startTime: '13:00' })))
         .status,
     ).toBe(400);
+  });
+
+  it('ย้ายไปห้องที่ไม่มีในระบบได้ 400 ROOM_NOT_FOUND', async () => {
+    const { owner, cs101, repo, service, monday } = setup();
+    const schedule = await service.create(owner, cs101.id, monday());
+    for (const roomId of [randomUUID(), 'ห้องไหน']) {
+      expect(await rejection(service.setOverride(owner, schedule.id, NEXT_MONDAY, { roomId }))).toMatchObject({ status: 400, code: 'ROOM_NOT_FOUND' });
+    }
+    expect(repo.overrides).toEqual([]);
   });
 
   it('ย้ายไปห้องที่มีคาบอื่นทับเวลาในวันนั้นได้ 409 ROOM_CONFLICT', async () => {
@@ -616,6 +651,13 @@ describe('SchedulesService แถวคาบค้างจริง', () => {
     ).resolves.toBeTruthy();
   });
 
+  it('งดสอนไว้สัปดาห์อื่น ยังชนกับคาบค้างของสัปดาห์นี้', async () => {
+    const { owner, cs101, repo, service, monday } = withLeftover();
+    const mine = await service.create(owner, cs101.id, monday({ startTime: '13:00', endTime: '15:00' }));
+    repo.overrides.push({ scheduleId: mine.id, onDate: '2026-11-02', cancelled: true, roomId: null, startTime: null, endTime: null });
+    expect(await rejection(service.update(owner, mine.id, { startTime: '11:00' }))).toMatchObject({ status: 409, code: 'ROOM_CONFLICT' });
+  });
+
   it('เปลี่ยนเฉพาะวันให้ทับแถวคาบค้างของวิชาอื่น ได้ ROOM_CONFLICT · ต่อกันพอดีหรือคนละห้องไม่ชน', async () => {
     const { owner, cs101, roomA, roomB, service, monday } = withLeftover();
     const mine = await service.create(owner, cs101.id, monday({ roomId: roomB, startTime: '13:00', endTime: '15:00' }));
@@ -736,6 +778,14 @@ describe('SchedulesService ชนกับคาบสอบ', () => {
         monday({ roomId: roomB, weekday: 1, startTime: '13:00', endTime: '14:00' }),
       ),
     ).resolves.toBeTruthy();
+  });
+
+  it('งดสอนไว้สัปดาห์อื่น ไม่ช่วยให้ทับเวลาสอบสัปดาห์นี้ได้', async () => {
+    const { owner, cs101, roomB, repo, service, monday } = withExam();
+    const mine = await service.create(owner, cs101.id, monday({ roomId: roomB, startTime: '13:00', endTime: '15:00' }));
+    const off = { roomId: null, startTime: null, endTime: null, cancelled: true, scheduleId: mine.id };
+    repo.overrides.push({ ...off, onDate: '2026-11-02' });
+    expect(await rejection(service.update(owner, mine.id, { startTime: '09:00', endTime: '12:00' }))).toMatchObject({ status: 409, code: 'ROOM_CONFLICT' });
   });
 
   it('ห้องอื่นหรือเวลาไม่ทับ สร้างได้', async () => {

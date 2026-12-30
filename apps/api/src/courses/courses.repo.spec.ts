@@ -55,11 +55,11 @@ describe('รายวิชา', () => {
   });
 
   it('กฎเช็กชื่อ: ยังไม่ตั้งได้ null ตั้งแล้วบันทึกทับของวิชาเดิม', async () => {
-    const rules = { late_after_min: 10, absent_after_min: null, out_of_room_limit_min: 20 };
+    const rules = { late_after_min: 10, absent_after_min: null, out_of_room_limit_min: 20, max_missed: 3 };
     const { db, requests } = fakeDb(({ method }) => (method === 'GET' ? [] : rules));
     const repo = new SupabaseCoursesRepo(db);
     expect(await repo.getRules('c1')).toBeNull();
-    const saved = { lateAfterMin: 10, absentAfterMin: null, outOfRoomLimitMin: 20 };
+    const saved = { lateAfterMin: 10, absentAfterMin: null, outOfRoomLimitMin: 20, maxMissed: 3 };
     expect(await repo.saveRules('c1', saved)).toEqual(saved);
     expect(requests[1]).toMatchObject({ query: { on_conflict: 'course_id' }, body: { course_id: 'c1', ...rules } });
   });

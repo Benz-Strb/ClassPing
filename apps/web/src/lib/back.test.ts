@@ -36,3 +36,10 @@ test('จำหน้าที่ผ่านมาไว้ในแท็บ �
   assert.doesNotThrow(() => recordPage('/'));
   vi.unstubAllGlobals();
 });
+
+test('เข้าวิชาจากหน้าที่ลึกกว่ารายการ กลับไปหน้าเดิมทั้งที่อยู่ ไม่ใช่แค่รายการ', () => {
+  assert.deepEqual(backTo('/live/room-1', 'teacher', courses).href, '/live/room-1');
+  assert.deepEqual(backTo('/courses/c9/students', 'teacher', courses), { href: '/courses/c9/students', label: 'รายวิชา' });
+  // หน้ารายการเอง ใช้ชื่อที่หน้านั้นบอกมา
+  assert.deepEqual(backTo('/courses', 'teacher', { href: '/courses', label: 'วิชาของฉัน' }), { href: '/courses', label: 'วิชาของฉัน' });
+});

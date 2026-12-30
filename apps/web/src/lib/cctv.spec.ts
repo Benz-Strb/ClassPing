@@ -38,3 +38,20 @@ describe('cctv', () => {
     expect(behindText(5 * 60_000 + 59_000)).toBe('ช้ากว่าสด 5 นาที');
   });
 });
+
+describe('ขอบของแถบเวลา', () => {
+  const minute = 60_000;
+  it('ภาพเริ่มพอดีนับว่ามีภาพ ช่องว่างจบเมื่อภาพถัดไปเริ่ม', () => {
+    const spans = [{ from: 0, to: 10 }, { from: 20, to: 30 }, { from: 40, to: 50 }];
+    expect([spanAt(spans, 0), spanAt(spans, 9), spanAt(spans, 10)]).toEqual([spans[0], spans[0], null]);
+    expect([gapAt(spans, 10), gapAt(spans, 19), gapAt(spans, 20), gapAt(spans, 35)]).toEqual([{ from: 10, to: 20 }, { from: 10, to: 20 }, null, { from: 30, to: 40 }]);
+  });
+  it('ขีดเวลาห่างตามความยาวคาบ แถบไม่สั้นกว่า 1 นาที', () => {
+    const step = (hours: number) => { const [a, b] = ticks({ from: 0, to: hours * 60 * minute }); return (b - a) / minute; };
+    expect([step(1), step(1.5), step(4), step(5)]).toEqual([10, 30, 30, 60]);
+    expect(timelineRange(100, 100, [])).toEqual({ from: 100, to: 100 + minute });
+  });
+  it('ครบนาทีพอดีบอกเป็นนาที', () => {
+    expect([behindText(59_000), behindText(60_000)]).toEqual(['ช้ากว่าสด 59 วินาที', 'ช้ากว่าสด 1 นาที']);
+  });
+});

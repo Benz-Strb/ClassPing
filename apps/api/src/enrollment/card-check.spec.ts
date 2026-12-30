@@ -117,11 +117,21 @@ describe('checkCard', () => {
   it('วันออกบัตรที่ OCR อ่านขีดหาย ไม่ถูกนับเป็นรหัสคนอื่น', () => {
     const card = replace('5uənas : 27-05-2566', { text: '5uənas : 27052566', score: 0.95 });
     expect(checkCard(card, expect106)).toEqual({ ok: true });
+    // เลขอื่นที่อยู่บรรทัดเดียวกับวันที่ก็ไม่ใช่รหัส
+    const serial = replace('5uənas : 27-05-2566', { text: '5uənas : 27-05-2566 99110001', score: 0.95 });
+    expect(checkCard(serial, expect106)).toEqual({ ok: true });
   });
 
   it('วันที่ไม่มีขีดแยกอยู่คนละบรรทัด ไม่ถูกนับเป็นรหัส', () => {
     const card = [...CARD, { text: '23102569', score: 0.99 }];
     expect(checkCard(card, expect106)).toEqual({ ok: true });
+  });
+
+  it('บรรทัดวันที่สร้างบัตรถูกอ่านขึ้นมาก่อนบรรทัดอื่น ก็ยังอ่านได้', () => {
+    const line = CARD.find((l) => l.text.startsWith('System Generate'))!;
+    const cards = [line, ...CARD.filter((l) => l !== line)];
+    expect(checkCard(cards, expect106)).toEqual({ ok: true });
+    expect(checkCard(cards, { ...expect106, today: new Date('2026-10-24T03:00:00Z') })).toMatchObject({ ok: false });
   });
 
   it('OCR แยกวันที่ออกจากบรรทัด Generate ยังอ่านได้', () => {
@@ -357,5 +367,24 @@ describe('บัตรภาษาอังกฤษ', () => {
       l.text.startsWith('College') ? { ...l, text: `${l.text} Program in Computer Engineering` } : l,
     );
     expect(readStudyInfo(joined, '66000001')).toEqual(info);
+    expect(readStudyInfo(swap('Program in Computer Engineering'), '66000001')).toEqual({ ...info, major: null });
+  });
+});
+
+describe('จำนวนคำของชื่อไทยบนบัตร', () => {
+  const nameOf = (...lines: string[]) => readStudyInfo(['66112106', ...lines].map((text): CardLine => ({ text, score: 1 })), '66112106').fullNameTh;
+  it('ชื่อกับนามสกุลพอ คำเดียวไม่พอ ยาวเกินไปไม่ใช่ชื่อ', () => {
+    expect(nameOf('สมชาย', 'ใจดี')).toBe('สมชาย ใจดี');
+    expect(nameOf('สมชาย ใจดี')).toBe('สมชาย ใจดี');
+    expect(nameOf('สมชาย')).toBeNull();
+    expect(nameOf('ก ข ค ง จ ฉ ช ซ')).toBeNull();
+    expect(nameOf(`${'ก'.repeat(200)} ใจดี`)).toBeNull();
+  });
+
+  it('คณะกับสาขาอยู่บรรทัดเดียวกันแยกกันได้ คำว่าสาขากลางประโยคไม่ใช่สาขาวิชา', () => {
+    const study = (text: string) => { const { faculty, major } = readStudyInfo([{ text, score: 1 }]); return [faculty, major]; };
+    expect(study('คณะบริหารธุรกิจ สาขาวิชาการตลาด')).toEqual(['คณะบริหารธุรกิจ', 'สาขาวิชาการตลาด']);
+    expect(study('สาขาวิชาการตลาด')).toEqual([null, 'สาขาวิชาการตลาด']);
+    expect(study('ติดต่อธนาคารทุกสาขา')).toEqual([null, null]);
   });
 });

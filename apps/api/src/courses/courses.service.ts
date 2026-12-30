@@ -3,12 +3,13 @@ import { z } from 'zod';
 import { AppError } from '../common/app-error.js';
 import { parseBody } from '../common/validate.js';
 import type { AppUser } from '../users/users.service.js';
-import { COURSES_REPO, type Course, type CoursesRepo, type Rules } from './courses.repo.js';
+import { COURSES_REPO, type Course, type CourseRules, type CoursesRepo } from './courses.repo.js';
 
-export const DEFAULT_RULES: Rules = {
+export const DEFAULT_RULES: CourseRules = {
   lateAfterMin: 15,
   absentAfterMin: null,
   outOfRoomLimitMin: 15,
+  maxMissed: null,
 };
 
 const code = z
@@ -50,6 +51,12 @@ const rulesSchema = z
     lateAfterMin: minutes('เวลาตัดสาย', 0),
     absentAfterMin: minutes('เวลาตัดขาด', 1).nullable(),
     outOfRoomLimitMin: minutes('เวลานอกห้อง', 1),
+    maxMissed: z
+      .number({ error: 'จำนวนครั้งที่ขาดและลาได้ต้องเป็นตัวเลข' })
+      .int({ error: 'จำนวนครั้งที่ขาดและลาได้ต้องเป็นจำนวนเต็ม' })
+      .min(0, { error: 'จำนวนครั้งที่ขาดและลาได้ใส่ได้ 0 ถึง 100 ครั้ง' })
+      .max(100, { error: 'จำนวนครั้งที่ขาดและลาได้ใส่ได้ 0 ถึง 100 ครั้ง' })
+      .nullable(),
   })
   .refine((r) => r.absentAfterMin === null || r.absentAfterMin > r.lateAfterMin, {
     error: 'เวลาตัดขาดต้องมากกว่าเวลาตัดสาย',
@@ -106,12 +113,12 @@ export class CoursesService {
     }
   }
 
-  async getRules(user: AppUser, courseId: string): Promise<Rules> {
+  async getRules(user: AppUser, courseId: string): Promise<CourseRules> {
     await this.getOwned(user, courseId);
     return (await this.repo.getRules(courseId)) ?? DEFAULT_RULES;
   }
 
-  async setRules(user: AppUser, courseId: string, body: unknown): Promise<Rules> {
+  async setRules(user: AppUser, courseId: string, body: unknown): Promise<CourseRules> {
     await this.getOwned(user, courseId);
     return this.repo.saveRules(courseId, parseBody(rulesSchema, body));
   }

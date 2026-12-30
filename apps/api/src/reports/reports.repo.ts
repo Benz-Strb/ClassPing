@@ -3,9 +3,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { dbError } from '../common/db-error.js';
 import { SUPABASE_ADMIN } from '../supabase/supabase.module.js';
 import type { AttendanceStatus } from '../attendance/decide.js';
-import type { Rules } from '../courses/courses.repo.js';
+import type { CourseRules } from '../courses/courses.repo.js';
 import { DEFAULT_RULES } from '../courses/courses.service.js';
 import type { ExportSource } from './export-tables.js';
+import { countMissed } from './missed.js';
 import { attendanceRate, statusForReport } from './report-status.js';
 import type {
   AttendanceCounts,
@@ -129,6 +130,7 @@ export class SupabaseReportsRepo implements ReportsRepo {
                 course: report.course,
                 counts: student.counts,
                 attendanceRate: student.attendanceRate,
+                missed: student.missed,
               },
             ]
           : [];
@@ -167,7 +169,19 @@ export class SupabaseReportsRepo implements ReportsRepo {
     now: Date,
     includeImages = false,
   ): Promise<AttendanceReportResponse | null> {
-    return (await this.load(courseId, filter, now, includeImages))?.report ?? null;
+    const loaded = await this.load(courseId, filter, now, includeImages);
+    if (!loaded) return null;
+    const { report, rules } = loaded;
+    const partial = filter.sessionId || filter.startDate || filter.endDate || filter.kind === 'exam';
+    if (rules.maxMissed === null || !partial) return report;
+
+    // กรองมาแค่บางคาบ จำนวนครั้งที่ขาดและลาต้องนับจากทั้งวิชา
+    const whole = await this.load(courseId, { kind: 'class', studentCode: filter.studentCode }, now, false);
+    const missed = new Map(whole?.report.students.map((student) => [student.studentCode, student.missed]));
+    return {
+      ...report,
+      students: report.students.map((student) => ({ ...student, missed: missed.get(student.studentCode) ?? null })),
+    };
   }
 
   async getExportSource(courseId: string, now: Date): Promise<ExportSource | null> {
@@ -223,15 +237,16 @@ export class SupabaseReportsRepo implements ReportsRepo {
 
     const { data: rulesData, error: rulesError } = await this.db
       .from('attendance_rules')
-      .select('late_after_min, absent_after_min, out_of_room_limit_min')
+      .select('late_after_min, absent_after_min, out_of_room_limit_min, max_missed')
       .eq('course_id', courseId)
       .maybeSingle();
     if (rulesError) throw dbError();
-    const courseRules: Rules = rulesData
+    const courseRules: CourseRules = rulesData
       ? {
           lateAfterMin: rulesData.late_after_min as number,
           absentAfterMin: rulesData.absent_after_min as number | null,
           outOfRoomLimitMin: rulesData.out_of_room_limit_min as number,
+          maxMissed: rulesData.max_missed as number | null,
         }
       : DEFAULT_RULES;
 
@@ -463,6 +478,10 @@ export class SupabaseReportsRepo implements ReportsRepo {
         totalSessions: startedSessions,
         attendanceRate: rate,
         outOfRoomSeconds: 0,
+        missed:
+          courseRules.maxMissed === null
+            ? null
+            : { count: countMissed(studentSessions, now), max: courseRules.maxMissed },
         sessions: studentSessions,
       });
     }

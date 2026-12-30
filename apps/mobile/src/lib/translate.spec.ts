@@ -50,3 +50,16 @@ it('คำแปลครบทั้งสองภาษาและใช้�
 it('สะกดคำว่า เช็กชื่อ แบบเดียวกันทุกข้อความ', () => {
   expect(Object.keys(MESSAGES).filter((key) => key.includes('เช็ค'))).toEqual([]);
 });
+
+it('ช่วงวันที่และวันในประโยคแปลถูกวัน ข้อความเดิมที่ถามซ้ำได้คำตอบเดิม', () => {
+  for (let round = 0; round < 2; round += 1) {
+    expect(translate('วันอาทิตย์', 'en')).toBe('Sunday');
+    expect(translate('อา. 27 ธ.ค.', 'en')).toBe('Sun 27 Dec');
+    expect(translate('วันเสาร์ที่ 26 ธันวาคม', 'zh')).toBe('12月26日 周六');
+  }
+});
+
+it('ชื่อวิชาที่มีจุดคั่นไม่ถูกจับไปรวมกับข้อความของระบบ', () => {
+  const shown = translate('ห้อง 593 · CS101', 'en');
+  expect(shown).toBe('Room 593 · CS101');
+});

@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { AppError } from '../common/app-error.js';
 import { CLOCK, type Clock } from '../common/clock.js';
+import { inTurn } from '../common/in-turn.js';
 import { parseBody } from '../common/validate.js';
 import {
   CAMERA_REPO,
@@ -55,6 +56,9 @@ const commandSchema = z.object({
 // หน้าแอดมินตั้งโซนของกล้องเช็คชื่อ (front) สั่งบอร์ดผ่าน SetupCommands
 @Injectable()
 export class CameraSetupService {
+  // บันทึกโซนคือลบชุดเก่าแล้วใส่ชุดใหม่ สองคนกดพร้อมกันจะลบของกันเอง
+  private readonly inTurn = inTurn();
+
   constructor(
     @Inject(CAMERA_REPO) private readonly cameras: CameraRepo,
     @Inject(ADMIN_REPO) private readonly repo: AdminRepo,
@@ -77,7 +81,7 @@ export class CameraSetupService {
       ...next.zones.flatMap((z) => [z.widePreset, ...z.zooms.map((p) => p.preset)]),
     ];
     this.checkPresets(camera.id, used);
-    await this.repo.replaceZones(camera.id, next);
+    await this.inTurn(() => this.repo.replaceZones(camera.id, next));
     return next;
   }
 

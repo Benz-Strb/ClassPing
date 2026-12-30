@@ -119,6 +119,8 @@ function setup(
   let failClose: string | null = null;
   let failLoad = false;
   const modelsAsked: string[] = [];
+  const contextsAsked: string[] = [];
+  let later = 0;
   const tripLists = { n: 0 };
 
   const embeddings: FaceEmbedding[] = [];
@@ -131,7 +133,7 @@ function setup(
   }
 
   const repo: AttendanceRepo = {
-    sessionContext: async () => (opts.context === undefined ? context : opts.context),
+    sessionContext: async (id) => (contextsAsked.push(id), opts.context === undefined ? context : opts.context),
     faceEmbeddings: async (userIds, model) => {
       modelsAsked.push(model);
       return embeddings.filter((e) => userIds.includes(e.userId));
@@ -251,7 +253,7 @@ function setup(
     repo,
     deps,
     config,
-    () => new Date(START.getTime() + 3_600_000),
+    () => new Date(START.getTime() + 3_600_000 + later),
     rejected,
     liveFaces,
     new LiveStreaks(),
@@ -292,6 +294,8 @@ function setup(
     verifyCalls,
     verifyAs: (fn: (crop: Buffer) => Promise<number[] | null>) => (verifyAs = fn),
     modelsAsked,
+    contextsAsked,
+    wait: (ms: number) => (later += ms),
     rejected,
     liveFaces,
     // จำลองอาจารย์กดแก้ระหว่างที่กล้องกำลังอัปโหลดรูป
@@ -554,6 +558,21 @@ describe('FrameProcessor', () => {
       unknown: 0,
     });
     expect(t.detectCalls()).toBe(0);
+  });
+
+  it('กล้องส่งภาพถี่ แต่ดึงข้อมูลคาบกับใบหน้าจากฐานนาทีละครั้ง และไม่จำของคาบเก่าไว้', async () => {
+    const t = setup();
+    t.show([face(A)]);
+    const send = (sessionId: string) => t.processor.process({ ...job(5), sessionId } as FrameJob);
+    for (const ms of [0, 1000, 58_999]) { t.wait(ms); await send('s1'); }
+    expect([t.contextsAsked, t.modelsAsked]).toEqual([['s1'], ['buffalo_l']]);
+    t.wait(1);
+    await send('s1');
+    expect([t.contextsAsked, t.modelsAsked.length]).toEqual([['s1', 's1'], 2]);
+    t.wait(60_000);
+    await send('s2');
+    const { contexts } = t.processor as unknown as { contexts: Map<string, unknown> };
+    expect([...contexts.keys()]).toEqual(['s2']);
   });
 
   it('หน้ามั่นใจบันทึกมาพร้อมรูปครอป 1 ไฟล์ ใช้เวลาที่ API รับภาพ', async () => {

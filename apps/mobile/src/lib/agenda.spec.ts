@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { buildAgenda, clock, daysFrom, duration, featuredItem, longDate, monthTitle, monthWeeks, weekOf } from './agenda';
+import { buildAgenda, clock, dayOf, daysFrom, duration, featuredItem, longDate, monthTitle, monthWeeks, shortDate, weekOf } from './agenda';
 import { MESSAGES } from './messages';
 import type { TimetableEntry } from './timetable-grid';
 import { createTranslate } from './translate';
@@ -117,4 +117,45 @@ it('คาบต่อกันพอดี เลิกคาบแรกแล
   expect(featuredItem(items, now('11:59'))?.key).toBe('a');
   expect(featuredItem(items, now('12:00'))?.key).toBe('b');
   expect(featuredItem(items, now('15:00'))).toBeNull();
+});
+
+it('วันที่แบบสั้นและแบบเต็มตรงเดือน', () => {
+  expect([shortDate('2027-01-04'), shortDate('2026-12-24')]).toEqual(['จ. 4 ม.ค.', 'พฤ. 24 ธ.ค.']);
+  expect(longDate('2027-01-04')).toBe('วันจันทร์ที่ 4 มกราคม');
+});
+
+it('เวลาที่กล้องเห็นขึ้นเฉพาะตอนมาเรียนหรือมาสาย', () => {
+  const seen = (status: string, firstSeenAt: string | null) => {
+    const sessions = [{ ...session('s1', 'c1', '09:00', '12:00'), attendance: { status, firstSeenAt } }] as StudentStudies['sessions'];
+    return buildAgenda({ ...studies, sessions }, [])[0].result;
+  };
+  expect(seen('present', at('09:05'))).toEqual({ status: 'present', at: '09:05' });
+  expect(seen('late', at('09:20'))).toEqual({ status: 'late', at: '09:20' });
+  expect(seen('leave', at('09:05'))).toEqual({ status: 'leave', at: null });
+  expect(seen('present', null)).toEqual({ status: 'present', at: null });
+});
+
+it('คาบบอกชื่อวิชา กลุ่ม และห้องครบ คาบที่หาวิชาไม่เจอปล่อยว่าง ไม่พัง', () => {
+  const lost = { ...studies, sessions: [...studies.sessions, session('s3', 'หายไป', '17:00', '18:00')] };
+  const seen = buildAgenda(lost, [row({ weekday: 4, startTime: '19:00', endTime: '20:00', roomName: '201' }), row({ courseCode: 'GE102', section: '', weekday: 4, startTime: '20:00', endTime: '21:00' })]);
+  expect(seen.map(({ code, name, section, room }) => [code, name, section, room])).toEqual([
+    ['CE360', 'ซอฟต์แวร์', '001', '593'], ['CE401', 'โครงงาน', null, '593'], ['', '', null, '593'], ['GE101', 'อังกฤษ', '002', '201'], ['GE102', 'อังกฤษ', null, null],
+  ]);
+});
+
+it('วิชาเดียวกันขึ้นสองคาบในวันเดียวได้ ซ่อนเฉพาะเวลาที่ทับกับคาบในระบบ', () => {
+  const same = (startTime: string, endTime: string) => buildAgenda(studies, [row({ courseCode: 'CE360', section: '009', weekday: 4, startTime, endTime })]).length;
+  expect([same('08:00', '09:00'), same('12:00', '13:00'), same('17:00', '19:00')]).toEqual([3, 3, 3]);
+  expect([same('08:00', '09:01'), same('11:59', '13:00'), same('10:00', '11:00'), same('08:00', '13:00')]).toEqual([2, 2, 2, 2]);
+  // คนละวิชาเวลาเดียวกันขึ้นทั้งคู่
+  expect(buildAgenda(studies, [row({ weekday: 4 })])).toHaveLength(3);
+});
+
+it('เริ่มพร้อมกัน คาบที่เลิกก่อนขึ้นก่อน และคาบที่เวลาเริ่มเท่าเวลาเลิกไม่ขึ้น', () => {
+  const items = buildAgenda({ ...studies, sessions: [session('ยาว', 'c1', '09:00', '16:00'), session('สั้น', 'c2', '09:00', '10:00')] }, [row({ startTime: '09:00', endTime: '09:00' })]);
+  expect(items.map((item) => item.key)).toEqual(['สั้น', 'ยาว']);
+});
+
+it('วันนับตามเวลาไทย หลังเที่ยงคืนเป็นวันใหม่', () => {
+  expect([dayOf(Date.parse(at('00:00'))), dayOf(Date.parse(at('23:59')))]).toEqual(['2026-12-24', '2026-12-24']);
 });

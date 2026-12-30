@@ -182,7 +182,7 @@ function setup(now: Date = at(30)) {
       updatedByName: null,
       reviewReason,
     });
-  return { repo, service, pending, rejected, doorTrips, doorEntries };
+  return { repo, service, pending, rejected, doorTrips, doorEntries, courses };
 }
 
 describe('AttendanceService.view ตรงกับรายงาน', () => {
@@ -286,6 +286,14 @@ describe('AttendanceService.view', () => {
     expect(view.rows.find((r) => r.studentCode === '66000001')?.reviewReason).toBe('spoof');
     expect(view.rows.find((r) => r.studentCode === '66000002')?.reviewReason).toBeNull();
     expect(view.rows.find((r) => r.studentCode === '66000003')?.reviewReason).toBeNull();
+  });
+
+  it('ฐานข้อมูลล่มตอนเช็กเจ้าของวิชา ไม่บอกว่าไม่พบคาบ', async () => {
+    const { service, courses } = setup();
+    courses.getOwned = async () => {
+      throw new AppError(503, 'DB_ERROR', 'ฐานข้อมูลมีปัญหา');
+    };
+    await expect(service.view(teacher, SESSION_ID)).rejects.toMatchObject({ status: 503, code: 'DB_ERROR' });
   });
 
   it('อาจารย์วิชาอื่น หรือ id คาบไม่มีอยู่ ได้ 404 SESSION_NOT_FOUND', async () => {
@@ -463,6 +471,22 @@ describe('AttendanceService.review', () => {
     await expect(
       service.review(teacher, SESSION_ID, '66000001', { action: 'delete' }),
     ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('อาจารย์วิชาอื่นตรวจหรือตั้งสถานะไม่ได้ และผลเดิมไม่ถูกแตะ', async () => {
+    const { service, pending, repo } = setup();
+    pending('u1');
+    const before = structuredClone([...repo.rows]);
+    const other = { ...teacher, id: 't2' };
+    for (const attempt of [
+      service.setStatus(other, SESSION_ID, '66000002', { status: 'present' }),
+      service.review(other, SESSION_ID, '66000001', { action: 'confirm' }),
+      service.review(other, SESSION_ID, '66000001', { action: 'reject' }),
+    ]) {
+      await expect(attempt).rejects.toMatchObject({ status: 404, code: 'SESSION_NOT_FOUND' });
+    }
+    expect([...repo.rows]).toEqual(before);
+    expect(repo.unknown).toEqual([]);
   });
 
   it('นักศึกษาเรียกไม่ได้ (ไม่ใช่เจ้าของวิชา) ได้ 404', async () => {

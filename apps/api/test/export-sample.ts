@@ -1,12 +1,13 @@
 import type { AttendanceStatus } from '../src/attendance/decide.js';
 import type { ExportSource } from '../src/reports/export-tables.js';
+import { countMissed } from '../src/reports/missed.js';
 import type { StudentSessionStatus } from '../src/reports/reports.types.js';
 
 type Mark = AttendanceStatus | 'unrecorded';
 const NONE = { present: 0, late: 0, absent: 0, leave: 0, pending: 0, total: 0 };
 
 // ข้อมูลสมมติสำหรับเทสต์ แต่ละแถวคือหนึ่งคน แต่ละช่องคือหนึ่งคาบ
-export function sampleSource(marks: Mark[][], { count = marks[0]?.length ?? 0 } = {}): ExportSource {
+export function sampleSource(marks: Mark[][], { count = marks[0]?.length ?? 0, maxMissed = null as number | null } = {}): ExportSource {
   const sessions = Array.from({ length: count }, (_, index) => {
     const onDate = new Date(Date.UTC(2026, 8, 1 + index * 7)).toISOString().slice(0, 10);
     return {
@@ -34,6 +35,7 @@ export function sampleSource(marks: Mark[][], { count = marks[0]?.length ?? 0 } 
         totalSessions: count,
         attendanceRate: 0,
         outOfRoomSeconds: 0,
+        missed: maxMissed === null ? null : { count: countMissed(sessions.map((session, at) => ({ ...session, status: row[at] })), new Date('2030-01-01')), max: maxMissed },
         sessions: sessions.map((session, at): StudentSessionStatus => ({
           ...session,
           status: row[at],
@@ -42,7 +44,7 @@ export function sampleSource(marks: Mark[][], { count = marks[0]?.length ?? 0 } 
         })),
       })),
     },
-    rules: { lateAfterMin: 15, absentAfterMin: 60, outOfRoomLimitMin: 15 },
+    rules: { lateAfterMin: 15, absentAfterMin: 60, outOfRoomLimitMin: 15, maxMissed },
     edited: new Set(),
     leaveReasons: new Map(),
   };

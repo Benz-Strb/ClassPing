@@ -67,7 +67,7 @@ class InMemorySessionsRepo implements SessionsRepo {
     this.writes++;
     ids.forEach((id) => this.rows.delete(id));
   }
-  leaveSessions = new Set<string>();
+  recorded = new Set<string>();
   async cancel(ids: string[], at: Date) {
     if (ids.length) this.writes++;
     ids.forEach((id) => this.rows.set(id, { ...this.rows.get(id)!, cancelledAt: at }));
@@ -76,8 +76,8 @@ class InMemorySessionsRepo implements SessionsRepo {
     if (ids.length) this.writes++;
     ids.forEach((id) => this.rows.set(id, { ...this.rows.get(id)!, cancelledAt: null }));
   }
-  async withLeaveRequests(ids: string[]) {
-    return ids.filter((id) => this.leaveSessions.has(id));
+  async withRecords(ids: string[]) {
+    return ids.filter((id) => this.recorded.has(id));
   }
 }
 
@@ -169,6 +169,7 @@ function setup(openBeforeMin = 0) {
     sessions,
     setNow,
     broken,
+    schedulesRepo,
   };
 }
 
@@ -258,7 +259,7 @@ describe('SessionsService.syncCourse', () => {
     const friday = addSchedule({ weekday: 5, roomId: 'B' });
     await service.syncCourse(course.id);
     const withLeave = sessions().find((s) => s.scheduleId === monday.id)!;
-    repo.leaveSessions.add(withLeave.id);
+    repo.recorded.add(withLeave.id);
 
     setOverride({ scheduleId: monday.id, onDate: NEXT_MONDAY, cancelled: true });
     setOverride({ scheduleId: friday.id, onDate: '2026-10-23', cancelled: true });
@@ -274,7 +275,7 @@ describe('SessionsService.syncCourse', () => {
     const { course, repo, service, addSchedule, setOverride, sessions } = setup();
     const monday = addSchedule();
     await service.syncCourse(course.id);
-    repo.leaveSessions.add(sessions()[0].id);
+    repo.recorded.add(sessions()[0].id);
     setOverride({ scheduleId: monday.id, onDate: NEXT_MONDAY, cancelled: true });
     await service.syncCourse(course.id);
 
@@ -433,6 +434,17 @@ describe('SessionsService กับคาบสอบ', () => {
     repo.rows.delete(midterm.id);
     await service.syncCourse(course.id);
     expect(sessions().map((s) => [s.kind, s.onDate])).toEqual([['class', NEXT_MONDAY]]);
+  });
+
+  it('สอบวันเดียวกันแต่เวลาไม่ทับ หรือเวลาเดียวกันแต่คนละวัน คาบเรียนยังอยู่', async () => {
+    const { course, repo, service, addSchedule, sessions } = setup();
+    addSchedule(); // จันทร์ 09:00-12:00
+    for (const row of [
+      exam(course.id, NEXT_MONDAY, '2026-10-26T05:00:00Z', '2026-10-26T07:00:00Z'),
+      exam(course.id, '2026-10-23', '2026-10-23T02:00:00Z', '2026-10-23T05:00:00Z'),
+    ]) repo.rows.set(row.id, row);
+    await service.syncCourse(course.id);
+    expect(sessions().filter((s) => s.kind === 'class').map((s) => s.onDate)).toEqual([NEXT_MONDAY]);
   });
 
   it('clearClassesFor เอาคาบเรียนที่ทับช่วงสอบออก ไม่แตะคาบอื่น', async () => {
@@ -614,5 +626,62 @@ describe('SessionsService.listForCourse', () => {
       status: 404,
       code: 'COURSE_NOT_FOUND',
     });
+  });
+});
+
+describe('SessionsService ตรงขอบเวลา', () => {
+  it('คาบเริ่มหรือจบวินาทีนี้พอดี ถือว่าเริ่มแล้วและจบแล้ว', async () => {
+    const { owner, course, service, addSchedule, setNow } = setup();
+    addSchedule();
+    await service.syncCourse(course.id);
+    const statusAt = async (iso: string) => {
+      setNow(new Date(iso));
+      return (await service.listForCourse(owner, course.id, NEXT_MONDAY, NEXT_MONDAY))[0].status;
+    };
+    expect([await statusAt('2026-10-26T01:59:59Z'), await statusAt('2026-10-26T02:00:00Z'), await statusAt('2026-10-26T04:59:59Z'), await statusAt('2026-10-26T05:00:00Z')])
+      .toEqual(['upcoming', 'live', 'live', 'ended']);
+  });
+
+  it('เลื่อนคาบวันนี้มาเริ่มวินาทีนี้พอดี คงเวลาเดิมไว้ ไม่งั้นกล้องเปิดไม่ทัน', async () => {
+    const { course, service, addSchedule, sessions } = setup();
+    const today = addSchedule({ weekday: 2, startTime: '13:00', endTime: '15:00' });
+    await service.syncCourse(course.id);
+    today.startTime = '10:00';
+    await service.syncCourse(course.id);
+    expect(sessions()[0].startsAt).toEqual(new Date('2026-10-20T06:00:00Z'));
+  });
+
+  it('เวลาเริ่มกับเวลาจบเท่ากัน ไม่สร้างคาบ', async () => {
+    const { course, service, addSchedule, setOverride, sessions } = setup();
+    const schedule = addSchedule();
+    setOverride({ scheduleId: schedule.id, onDate: NEXT_MONDAY, startTime: '12:00' });
+    await service.syncCourse(course.id);
+    expect(sessions()).toEqual([]);
+  });
+
+  it('sync เสร็จแล้วไม่จำคิวของวิชาไว้ ไม่งั้นค้างในหน่วยความจำไปเรื่อยๆ', async () => {
+    const { course, service, addSchedule } = setup();
+    addSchedule();
+    const { queues } = service as unknown as { queues: Map<string, unknown> };
+    const first = service.syncCourse(course.id);
+    const second = service.syncCourse(course.id);
+    await first;
+    expect(queues.size).toBe(1);
+    await second;
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(queues.size).toBe(0);
+  });
+
+  it('ดูได้ครั้งละ 31 วันพอดี เกินไปวันเดียวไม่ได้', async () => {
+    const { owner, course, service } = setup();
+    await expect(service.listForCourse(owner, course.id, '2026-10-01', '2026-11-01')).resolves.toEqual([]);
+    expect((await rejection(service.listForCourse(owner, course.id, '2026-10-01', '2026-11-02'))).status).toBe(400);
+  });
+
+  it('ถามการเปลี่ยนเฉพาะวันแค่ช่วงที่จะสร้างคาบ 7 วัน', async () => {
+    const { course, service, schedulesRepo } = setup();
+    const asked = vi.spyOn(schedulesRepo, 'listOverrides');
+    await service.syncCourse(course.id);
+    expect(asked).toHaveBeenCalledWith([], TODAY, NEXT_MONDAY);
   });
 });

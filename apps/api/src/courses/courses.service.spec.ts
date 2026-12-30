@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { AppUser } from '../users/users.service.js';
-import type { Course, CoursesRepo, NewCourse, Rules } from './courses.repo.js';
+import type { Course, CourseRules, CoursesRepo, NewCourse } from './courses.repo.js';
 import { CoursesService, DEFAULT_RULES } from './courses.service.js';
 
 // ตาราง courses + attendance_rules ปลอมในหน่วยความจำ
 class InMemoryCoursesRepo implements CoursesRepo {
   async isTeacher(id: string) { return id === teacherA.id || id === teacherB.id; }
   courses = new Map<string, Course>();
-  rules = new Map<string, Rules>();
+  rules = new Map<string, CourseRules>();
   findCalls = 0;
 
   async remove(id: string) {
@@ -38,7 +38,7 @@ class InMemoryCoursesRepo implements CoursesRepo {
   async getRules(courseId: string) {
     return this.rules.get(courseId) ?? null;
   }
-  async saveRules(courseId: string, rules: Rules) {
+  async saveRules(courseId: string, rules: CourseRules) {
     this.rules.set(courseId, rules);
     return rules;
   }
@@ -136,10 +136,10 @@ describe('CoursesService', () => {
     });
   });
 
-  it('สร้างวิชาแล้วได้เกณฑ์ค่าเริ่มต้น 15 / null / 15', async () => {
+  it('สร้างวิชาแล้วได้เกณฑ์ค่าเริ่มต้น 15 / null / 15 และไม่จำกัดการขาดลา', async () => {
     const { service } = setup();
     const course = await service.create(teacherA, { code: 'CS101', name: 'x' });
-    expect(DEFAULT_RULES).toEqual({ lateAfterMin: 15, absentAfterMin: null, outOfRoomLimitMin: 15 });
+    expect(DEFAULT_RULES).toEqual({ lateAfterMin: 15, absentAfterMin: null, outOfRoomLimitMin: 15, maxMissed: null });
     expect(await service.getRules(teacherA, course.id)).toEqual(DEFAULT_RULES);
   });
 
@@ -170,6 +170,7 @@ describe('CoursesService', () => {
           lateAfterMin: 10,
           absentAfterMin: null,
           outOfRoomLimitMin: 10,
+          maxMissed: null,
         }),
       ),
     ).toMatchObject(notFound);
@@ -204,7 +205,7 @@ describe('CoursesService', () => {
   it('ตั้งเกณฑ์ได้ และ absentAfterMin เป็น null ได้', async () => {
     const { service } = setup();
     const course = await service.create(teacherA, { code: 'CS101', name: 'x' });
-    const rules = { lateAfterMin: 10, absentAfterMin: 30, outOfRoomLimitMin: 20 };
+    const rules = { lateAfterMin: 10, absentAfterMin: 30, outOfRoomLimitMin: 20, maxMissed: 3 };
     expect(await service.setRules(teacherA, course.id, rules)).toEqual(rules);
     expect(await service.getRules(teacherA, course.id)).toEqual(rules);
   });
@@ -218,21 +219,34 @@ describe('CoursesService', () => {
           lateAfterMin: 15,
           absentAfterMin: 15,
           outOfRoomLimitMin: 15,
+          maxMissed: null,
         }),
       ),
     ).toEqual({ status: 400, code: 'BAD_REQUEST', message: 'เวลาตัดขาดต้องมากกว่าเวลาตัดสาย' });
   });
 
   it.each([
-    [{ lateAfterMin: -1, absentAfterMin: null, outOfRoomLimitMin: 15 }],
-    [{ lateAfterMin: 241, absentAfterMin: null, outOfRoomLimitMin: 15 }],
-    [{ lateAfterMin: 15, absentAfterMin: null, outOfRoomLimitMin: 0 }],
-    [{ lateAfterMin: 1.5, absentAfterMin: null, outOfRoomLimitMin: 15 }],
-    [{ lateAfterMin: 15, outOfRoomLimitMin: 15 }],
-  ])('เกณฑ์นอกช่วงได้ 400 %j', async (rules) => {
+    [{ lateAfterMin: -1 }],
+    [{ lateAfterMin: 241 }],
+    [{ outOfRoomLimitMin: 0 }],
+    [{ lateAfterMin: 1.5 }],
+    [{ absentAfterMin: undefined }],
+    [{ maxMissed: -1 }],
+    [{ maxMissed: 101 }],
+    [{ maxMissed: 1.5 }],
+    [{ maxMissed: '3' }],
+    [{ maxMissed: undefined }],
+  ])('เกณฑ์นอกช่วงได้ 400 %j', async (wrong) => {
     const { service } = setup();
     const course = await service.create(teacherA, { code: 'CS101', name: 'x' });
-    expect((await rejection(service.setRules(teacherA, course.id, rules))).status).toBe(400);
+    expect((await rejection(service.setRules(teacherA, course.id, { ...DEFAULT_RULES, ...wrong }))).status).toBe(400);
+    expect(await service.getRules(teacherA, course.id)).toEqual(DEFAULT_RULES);
+  });
+
+  it.each([0, 1, 100, null])('ขาดและลารวมกันตั้งได้ %s', async (maxMissed) => {
+    const { service } = setup();
+    const course = await service.create(teacherA, { code: 'CS101', name: 'x' });
+    expect((await service.setRules(teacherA, course.id, { ...DEFAULT_RULES, maxMissed })).maxMissed).toBe(maxMissed);
   });
 
   it('วิชาที่ยังไม่มีแถวเกณฑ์ ได้ค่าเริ่มต้น', async () => {

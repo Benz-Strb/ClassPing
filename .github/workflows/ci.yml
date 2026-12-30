@@ -74,8 +74,9 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npx playwright install --with-deps --only-shell chromium
+      # ลองซ้ำให้รู้ว่าพังจริงหรือผ่านบ้างไม่ผ่านบ้าง ทั้งสองแบบต้องแดง
       - name: Browser tests
-        run: npm run test:e2e -- --forbid-only --retries=1 --trace=retain-on-failure --reporter=github,list
+        run: npm run test:e2e -- --forbid-only --retries=1 --fail-on-flaky-tests --trace=retain-on-failure --reporter=github,list
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with: { name: web-test-results, path: apps/web/test-results, retention-days: 7, if-no-files-found: ignore }
@@ -96,9 +97,18 @@ jobs:
         working-directory: .
       - run: npm run typecheck
       - run: npm test
+      # เทสต์ในเบราว์เซอร์ใช้ไฟล์ .web ไฟล์ฝั่งมือถือต้องลองรวมแยก
+      - name: Android bundle
+        run: npx expo export --platform android --output-dir "$RUNNER_TEMP/android"
+        env:
+          EXPO_NO_TELEMETRY: 1
+          EXPO_PUBLIC_API_URL: http://127.0.0.1:3211
+          EXPO_PUBLIC_SUPABASE_URL: http://127.0.0.1:3211
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: test-key
       - run: npx playwright install --with-deps --only-shell chromium
+      # ลองซ้ำให้รู้ว่าพังจริงหรือผ่านบ้างไม่ผ่านบ้าง ทั้งสองแบบต้องแดง
       - name: Browser tests
-        run: npm run test:e2e -- --forbid-only --retries=1 --trace=retain-on-failure --reporter=github,list
+        run: npm run test:e2e -- --forbid-only --retries=1 --fail-on-flaky-tests --trace=retain-on-failure --reporter=github,list
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with: { name: mobile-test-results, path: apps/mobile/e2e/test-results, retention-days: 7, if-no-files-found: ignore }
@@ -124,6 +134,16 @@ jobs:
       - run: uv sync --locked
       - run: uv run --no-sync ruff check
       - run: uv run --no-sync pytest -q
+      # ชุดบนข้ามเทสต์ที่ใช้โมเดลจริง ครั้งแรกโหลดราว 300 MB แล้วเก็บไว้ใช้รอบต่อไป
+      - name: Cache face model
+        if: matrix.service == 'face'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.insightface/models/buffalo_l
+          key: buffalo_l
+      - name: Face model
+        if: matrix.service == 'face'
+        run: uv run --no-sync pytest -q -m model
       # OCR ใช้แพ็กเกจชุดเดียวกับบริการใบหน้า
       - name: OCR
         if: matrix.service == 'face'

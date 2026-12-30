@@ -9,20 +9,21 @@ import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
 import { roomLabel } from "@/lib/text";
 import { addDays, bangkokDate, formatDay } from "@/lib/time";
-import type { Exam, Person, Room, Rules } from "@/lib/types";
+import type { CourseRules, Exam, Person, Room } from "@/lib/types";
 import { badgeClass, ui } from "@/lib/ui";
 import { DateInput, Select, TimeInput, SearchInput } from "./controls";
 import { Dialog } from "./dialog";
 import { fromRulesForm, RuleFields, toRulesForm, type RulesForm } from "./rule-fields";
 import { Skeleton, TextBone, times } from "./skeleton";
 import { LoadError } from "./retry-button";
+import { useExamRights } from "./use-exam-rights";
 import { useT } from "@/lib/i18n";
 
 interface Data {
   exams: Exam[];
   rooms: Room[];
   teachers: Person[];
-  rules: Rules;
+  rules: CourseRules;
 }
 
 interface ExamForm extends RulesForm {
@@ -51,13 +52,17 @@ export function ExamsView() {
   const [form, setForm] = useState<ExamForm | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const limited = data != null && data.rules.maxMissed != null;
+  const { rights, error: rightsError } = useExamRights(id, limited, version);
+  // เก็บคาบสอบที่เปิดดูไว้จนหน้าต่างปิดเสร็จ
+  const [barred, setBarred] = useState<{ exam: Exam; open: boolean } | null>(null);
 
   useEffect(() => {
     Promise.all([
       apiGet<Exam[]>(`/courses/${id}/exams`),
       apiGet<Room[]>("/rooms"),
       apiGet<Person[]>("/teachers"),
-      apiGet<Rules>(`/courses/${id}/rules`),
+      apiGet<CourseRules>(`/courses/${id}/rules`),
     ])
       .then(([exams, rooms, teachers, rules]) => { setData({ exams, rooms, teachers, rules }); setError(null); })
       .catch(async (e: unknown) => setError(await handleApiError(e, router)));
@@ -164,8 +169,11 @@ export function ExamsView() {
     }
   }
 
+  const barredOf = (exam: Exam) => rights?.exams.find((item) => item.sessionId === exam.id)?.students;
+
   const examRow = (exam: Exam) => {
     const status = statusOf(exam, now);
+    const lost = barredOf(exam);
     return (
       <li key={exam.id} className="flex-wrap">
         <div className="min-w-0 flex-[1_1_260px]">
@@ -179,7 +187,11 @@ export function ExamsView() {
             {t("คุมสอบ:")} {exam.proctors.length ? exam.proctors.map(personName).join(", ") : t("ยังไม่ได้เลือก")}
             <br />
             {t(`สายหลัง ${exam.lateAfterMin} นาที`)}, {t(exam.absentAfterMin === null ? "ขาดเมื่อหมดคาบ" : `ขาดหลัง ${exam.absentAfterMin} นาที`)}, {t(`นอกห้องเกิน ${exam.outOfRoomLimitMin} นาที`)}
+            {lost?.length === 0 && <><br />{t("ทุกคนมีสิทธิ์สอบ")}</>}
           </p>
+          {lost && lost.length > 0 && (
+            <button type="button" className={`${ui.link} -ml-2.5 !text-cp-danger`} onClick={() => setBarred({ exam, open: true })}>{t(`หมดสิทธิ์สอบ ${lost.length} คน`)}</button>
+          )}
         </div>
         <div className="-mx-2.5 flex flex-wrap">
           {status === "ended" ? (
@@ -197,7 +209,7 @@ export function ExamsView() {
 
   return (
     <>
-      {error && <p role="alert">{t(error)}</p>}
+      {(error ?? rightsError) && <p role="alert">{t((error ?? rightsError)!)}</p>}
       <section className={ui.surface} aria-labelledby="exams-title">
         <div className={ui.sectionHeader}>
           <h2 id="exams-title">{t("คาบสอบ")}</h2>
@@ -245,6 +257,26 @@ export function ExamsView() {
               <button className={ui.btnPrimary} disabled={busy}>{t(busy ? "กำลังบันทึก..." : "บันทึก")}</button>
             </div>
           </form>
+        )}
+      </Dialog>
+
+      <Dialog open={barred?.open ?? false} title={t("หมดสิทธิ์สอบ")} onClose={() => setBarred((current) => current && { ...current, open: false })}>
+        {barred && (
+          <>
+            <p className="font-medium [overflow-wrap:anywhere]">{barred.exam.title} {t(formatDay(barred.exam.onDate))}</p>
+            <p className="text-sm text-cp-muted">{t(`ขาดและลาเกิน ${rights?.max ?? 0} ครั้ง นับเฉพาะคาบเรียนก่อนวันสอบ`)}</p>
+            <ul className="cp-rows mt-2 max-h-[50vh] overflow-y-auto">
+              {barredOf(barred.exam)?.map((student) => (
+                <li key={student.studentCode}>
+                  <div className="min-w-0 flex-1">
+                    <strong className="mr-2.5 font-semibold [overflow-wrap:anywhere]">{student.fullName ?? t("ยังไม่มีชื่อ")}</strong><span className="text-cp-muted">{student.studentCode}</span>
+                  </div>
+                  <span className="whitespace-nowrap tabular-nums">{t(`${student.count} ครั้ง`)}</span>
+                  <Link className={ui.link} href={`/courses/${id}/reports?kind=class&studentCode=${student.studentCode}`}>{t("ดูผล")}</Link>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </Dialog>
     </>

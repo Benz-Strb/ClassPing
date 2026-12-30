@@ -45,11 +45,14 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
 }) {
   const t = useT();
   const styles = useStyles();
+  const cameBack = useRef(() => {});
   // เพิ่มทุกครั้งที่แอปกลับมาเปิด ให้แต่ละแท็บโหลดข้อมูลใหม่
   const [focusTick, setFocusTick] = useState(0);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') setFocusTick((value) => value + 1);
+      if (state !== 'active') return;
+      setFocusTick((value) => value + 1);
+      cameBack.current();
     });
     return () => subscription.remove();
   }, []);
@@ -147,6 +150,8 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
     if (tab === 'account') onRefresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, focusTick]);
+  // แท็บบัญชีดึงให้แล้วข้างบน ส่วนใบลากับไฟล์ที่ทำค้างไว้ไม่ดึง ถ้าสถานะเปลี่ยนจะถูกพาออกจากหน้านั้น
+  cameBack.current = () => { if (tab !== 'account' && !writing && opened[tab] !== 'upload') onRefresh(); };
 
   const needsFace = !!face && !face.complete;
   const enrollBanner = needsFace && <View style={styles.banner}>

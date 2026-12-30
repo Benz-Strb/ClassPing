@@ -130,6 +130,9 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
     void refresh();
   }, [active, focusTick]);
 
+  // ออกจากแท็บแล้วไม่ต้องบอกซ้ำ ถ้าส่งเสร็จตอนอยู่แท็บอื่น กลับมาจะยังเห็น
+  useEffect(() => active ? () => setSent(false) : undefined, [active]);
+
   useEffect(() => () => discardCached(evidenceUri.current), []);
 
   const availableSessions = useMemo(() => {
@@ -441,7 +444,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
           </Pressable>
         </Reveal>}
         <Fold open={!evidence || changing} gap={14} style={styles.sources}>{SOURCES.map(([source, icon, label]) => (
-          <Pressable key={source} style={styles.source} disabled={busy || reading} onPress={() => void pickEvidence(source)}>
+          <Pressable key={source} style={styles.source} disabled={busy || reading} onPress={() => pickEvidence(source)}>
             <AppIcon name={icon} size={24} color={busy || reading ? colors.muted : colors.action} />
             <Text style={styles.sourceText}>{t(label)}</Text>
           </Pressable>

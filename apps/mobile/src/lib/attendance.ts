@@ -1,4 +1,4 @@
-import type { AttendanceCounts } from "./types";
+import type { AttendanceCounts, Missed } from "./types";
 
 // ยังไม่มีคาบที่ตัดสินผล (ไม่นับรอตรวจ) แสดง - แทน 0%
 export function formatRate(
@@ -7,6 +7,20 @@ export function formatRate(
 ): string {
   return counts.total - counts.pending > 0 ? `${rate}%` : "-";
 }
+
+// ครบพอดียังสอบได้ เกินถึงจะหมดสิทธิ์
+export function missedNote({ count, max }: Missed): { text: string; tone: "danger" | "warning" | null } {
+  if (count > max) return { text: "หมดสิทธิ์สอบ", tone: "danger" };
+  if (count === max) return { text: "ขาดหรือลาอีกครั้งจะหมดสิทธิ์สอบ", tone: "warning" };
+  return { text: `ขาดหรือลาได้อีก ${max - count} ครั้ง`, tone: null };
+}
+
+interface CourseResult { counts: AttendanceCounts; attendanceRate: number; missed?: Missed | null }
+
+export const sameResult = (a: CourseResult, b: CourseResult) =>
+  a.attendanceRate === b.attendanceRate
+  && (Object.keys(a.counts) as (keyof AttendanceCounts)[]).every((key) => a.counts[key] === b.counts[key])
+  && a.missed?.count === b.missed?.count && a.missed?.max === b.missed?.max;
 
 export const MONTHS_SHORT = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 

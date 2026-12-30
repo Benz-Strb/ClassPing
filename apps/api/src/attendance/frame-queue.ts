@@ -56,6 +56,8 @@ export class BullFrameQueue implements FrameQueue, OnModuleDestroy {
   constructor(@Inject(APP_CONFIG) config: AppConfig) {
     this.queue = new Queue<FrameJob>(FRAMES_QUEUE_NAME, {
       connection: redisConnection(config),
+      // BullMQ ถามรุ่นของ Redis ครั้งเดียวตอนเริ่ม ถ้าสายหลุดตอนนั้นจะใช้คิวไม่ได้จนกว่าจะเปิด API ใหม่
+      skipVersionCheck: true,
       // งานที่พังก็ไม่เก็บไว้ เพราะในงานมีภาพทั้งห้อง
       defaultJobOptions: { removeOnComplete: true, removeOnFail: true },
     });

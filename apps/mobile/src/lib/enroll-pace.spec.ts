@@ -12,3 +12,7 @@ it('ท่าอื่นถ่ายใหม่ได้ทันที ผ่
   expect(nextShotDelay('left', 'passed', 500)).toBe(1200);
   expect(nextShotDelay('left', 'rate-limited', 0)).toBe(10_000);
 });
+
+it('ยืนยันบัตรไม่ผ่าน เวลาที่ใช้ตรวจไปแล้วหักออกจากเวลาที่ต้องรอ', () => {
+  expect([0, 3000, 6000].map(elapsed => nextShotDelay('front', 'retake', elapsed))).toEqual([6500, 3500, 1200]);
+});

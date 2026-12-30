@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { academicYearOf, roomGroups, roomParts, studentYear } from "./admin-groups";
+import { academicYearOf, roomGroups, roomParts, studentYear, userGroups } from "./admin-groups";
 
 describe("DPU room codes", () => {
   it.each([
@@ -31,4 +31,12 @@ describe("student year", () => {
   it.each([null, "", "abc", "70112126"])("keeps unclassified ids visible: %s", id => {
     expect(studentYear(id, 2569)).toBeNull();
   });
+});
+
+it("แยกผู้ใช้ตามชั้นปี อาจารย์ และผู้ดูแล", () => {
+  const user = (role: string, studentId: string | null = null) => ({ role, studentId }) as Parameters<typeof userGroups>[0][number];
+  const groups = userGroups([user("student", "69000001"), user("student", "66000001"), user("student"), user("teacher"), user("admin"), user("admin")], 2569);
+  expect(groups.map((group) => [group.title, group.members.length])).toEqual([
+    ["นักศึกษา · ชั้นปีที่ 1", 1], ["นักศึกษา · ชั้นปีที่ 4", 1], ["นักศึกษา · ไม่ระบุชั้นปี", 1], ["อาจารย์", 1], ["ผู้ดูแลระบบ", 2],
+  ]);
 });

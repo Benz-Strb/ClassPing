@@ -7,8 +7,8 @@ import { apiFetch, apiGet } from "@/lib/api";
 import { useRemembered } from "@/lib/use-remembered";
 import { handleApiError } from "@/lib/auth-error";
 import { ui } from "@/lib/ui";
-import type { Rules } from "@/lib/types";
-import { fromRulesForm, RuleFields, toRulesForm, type RulesForm } from "./rule-fields";
+import type { CourseRules } from "@/lib/types";
+import { fromCourseRulesForm, MissedFields, RuleFields, toCourseRulesForm, type CourseRulesForm } from "./rule-fields";
 import { Skeleton, TextBone } from "./skeleton";
 import { LoadError } from "./retry-button";
 import { useT } from "@/lib/i18n";
@@ -17,15 +17,15 @@ export function RulesView() {
   const t = useT();
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const [rules, setRules] = useRemembered<Rules>(`rules:${id}`);
+  const [rules, setRules] = useRemembered<CourseRules>(`rules:${id}`);
   // ที่กำลังแก้อยู่ ข้อมูลที่โหลดใหม่จะไม่ทับ
-  const [edited, setForm] = useState<RulesForm | null>(null);
-  const form = edited ?? (rules && toRulesForm(rules));
+  const [edited, setForm] = useState<CourseRulesForm | null>(null);
+  const form = edited ?? (rules && toCourseRulesForm(rules));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    apiGet<Rules>(`/courses/${id}/rules`)
+    apiGet<CourseRules>(`/courses/${id}/rules`)
       .then(setRules)
       .catch(async (e: unknown) => setError(await handleApiError(e, router)));
   }, [id, router, setRules]);
@@ -36,7 +36,7 @@ export function RulesView() {
     setSaving(true);
     setError(null);
     try {
-      const saved = await apiFetch<Rules>(`/courses/${id}/rules`, { method: "PUT", body: JSON.stringify(fromRulesForm(form)) });
+      const saved = await apiFetch<CourseRules>(`/courses/${id}/rules`, { method: "PUT", body: JSON.stringify(fromCourseRulesForm(form)) });
       setRules(saved);
       setForm(null);
       notify("บันทึกเกณฑ์แล้ว");
@@ -56,6 +56,10 @@ export function RulesView() {
         <p className="text-cp-muted">{t("นับจากเวลาเริ่มคาบ")}</p>
       </div>
       <RuleFields form={form} onChange={setForm} />
+      <section className="grid gap-3 border-t border-cp-border pt-5" aria-labelledby="exam-right-title">
+        <h2 id="exam-right-title">{t("สิทธิ์สอบ")}</h2>
+        <MissedFields form={form} onChange={setForm} />
+      </section>
       {error && <p role="alert">{t(error)}</p>}
       <button disabled={saving} className={`${ui.btnPrimary} justify-self-start`}>{t(saving ? "กำลังบันทึก..." : "บันทึก")}</button>
     </form>
@@ -78,6 +82,10 @@ function RulesSkeleton() {
           <div className={ui.fieldLabel}>{t("ขาดหลัง (นาที)")}{box}</div>
         </div>
         <div className={ui.fieldLabel}>{t("นอกห้องเกิน (นาที)")}{box}<span className="text-sm font-normal text-cp-muted">{t("เกินนี้ขึ้นว่า “หาย”")}</span></div>
+        <div className="grid gap-3 border-t border-cp-border pt-5">
+          <h2>{t("สิทธิ์สอบ")}</h2>
+          <div className="flex items-center gap-2.5"><input type="checkbox" disabled />{t("จำกัดจำนวนครั้งที่ขาดและลา")}</div>
+        </div>
         <button type="button" disabled className={`${ui.btnPrimary} justify-self-start`}>{t("บันทึก")}</button>
       </Skeleton>
     </div>

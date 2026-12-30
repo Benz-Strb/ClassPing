@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { z } from 'zod';
 import { AppError } from '../common/app-error.js';
 import { CLOCK, type Clock } from '../common/clock.js';
+import { inTurn } from '../common/in-turn.js';
 import { parseBody } from '../common/validate.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { CoursesService } from '../courses/courses.service.js';
@@ -112,6 +113,9 @@ function checkExamClash(session: PlannedSession | undefined, exams: ExamSlot[]) 
 @Injectable()
 export class SchedulesService {
   private readonly logger = new Logger(SchedulesService.name);
+  // เช็กว่าชนกับบันทึกเป็นคนละคำสั่ง ต้องทำทีละคำขอ กดบันทึกซ้อนกันจะได้ไม่เกิดตารางซ้ำ
+  // (ตารางซ้ำทำให้วิชานั้นสร้างคาบไม่ได้เลย)
+  private readonly inTurn = inTurn();
 
   constructor(
     private readonly courses: CoursesService,
@@ -132,9 +136,10 @@ export class SchedulesService {
     const input = parseBody(createSchema, body);
     checkTimes(input.startTime, input.endTime);
     await this.checkRoom(input.roomId);
-    await this.checkWeeklyConflict({ ...input, id: null, courseId });
-
-    const schedule = await this.repo.insert({ ...input, courseId });
+    const schedule = await this.inTurn(async () => {
+      await this.checkWeeklyConflict({ ...input, id: null, courseId });
+      return this.repo.insert({ ...input, courseId });
+    });
     await this.sync(courseId);
     return schedule;
   }
@@ -148,9 +153,10 @@ export class SchedulesService {
     if (patch.startTime !== undefined || patch.endTime !== undefined) {
       await this.checkOverridesStillValid(next);
     }
-    await this.checkWeeklyConflict(next);
-
-    const schedule = await this.repo.update(scheduleId, patch);
+    const schedule = await this.inTurn(async () => {
+      await this.checkWeeklyConflict(next);
+      return this.repo.update(scheduleId, patch);
+    });
     await this.sync(current.courseId);
     return schedule;
   }
@@ -221,9 +227,10 @@ export class SchedulesService {
       if (override.roomId) await this.checkRoom(override.roomId);
     }
     await this.checkNotStarted(schedule, date, override);
-    if (!override.cancelled) await this.checkDayConflict(schedule, override);
-
-    const saved = await this.repo.saveOverride(override);
+    const saved = await this.inTurn(async () => {
+      if (!override.cancelled) await this.checkDayConflict(schedule, override);
+      return this.repo.saveOverride(override);
+    });
     await this.sync(schedule.courseId);
     return saved;
   }

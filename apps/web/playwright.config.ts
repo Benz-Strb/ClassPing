@@ -10,6 +10,8 @@ export default defineConfig({
   testDir: './e2e',
   fullyParallel: ci,
   workers: ci ? 4 : undefined,
+  // เครื่องของ GitHub ช้ากว่า เปิด PDF อาจเกิน 5 วินาที
+  expect: { timeout: 10_000 },
   use: {
     baseURL: web, ...devices['Desktop Chrome'],
     // ไม่ต่อเน็ตข้างนอก ฟอนต์ของ Google โหลดช้าเมื่อไหร่เทสต์จะค้างตาม

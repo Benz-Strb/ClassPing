@@ -873,3 +873,21 @@ describe('EnrollmentService.savePose', () => {
     });
   });
 });
+
+describe('บัญชีอื่นพอดีหนึ่งหน้า', () => {
+  it('ถามหน้าถัดไปด้วย แล้วหยุดเมื่อหมด', async () => {
+    const { service, repo, identities } = setup();
+    for (let i = 0; i < 50; i++) repo.verified.push(randomUUID());
+    await service.verifyIdentity(student({ identityVerifiedAt: null }), png(), jpeg());
+    expect(repo.pagesRead).toBe(2);
+    expect(identities).toHaveLength(1);
+  });
+
+  it('แนบแค่บัตรหรือแค่รูปหน้า ไม่รับ และไม่ส่งไปอ่าน', async () => {
+    const { service, face, ocr } = setup();
+    const me = student({ identityVerifiedAt: null });
+    for (const [card, photo] of [[png(), undefined], [undefined, jpeg()], [undefined, undefined]] as const)
+      expect(await rejection(service.verifyIdentity(me, card, photo))).toMatchObject({ status: 400, code: 'IMAGE_REQUIRED' });
+    expect([face.calls, ocr.calls]).toEqual([0, 0]);
+  });
+});

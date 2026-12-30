@@ -29,6 +29,8 @@ export interface AddResult {
 }
 
 const MAX_CODES_PER_ADD = 500;
+// ฐานข้อมูลตอบไม่เกิน 1000 แถวต่อครั้ง เกินนี้รายชื่อจะขาดโดยไม่มีใครรู้
+const MAX_STUDENTS = 1000;
 
 const addSchema = z.object({
   codes: z.string({ error: 'กรุณาวางรหัสนักศึกษา' }).max(20_000, {
@@ -91,6 +93,9 @@ export class RosterService {
 
     const existing = new Set(await this.repo.listCodes(courseId));
     const added = valid.filter((c) => !existing.has(c));
+    if (existing.size + added.length > MAX_STUDENTS) {
+      throw new AppError(400, 'COURSE_FULL', `วิชาหนึ่งมีนักศึกษาได้ไม่เกิน ${MAX_STUDENTS} คน`);
+    }
     await this.repo.addCodes(courseId, added);
     return { added, alreadyEnrolled: valid.filter((c) => existing.has(c)), invalid };
   }

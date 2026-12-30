@@ -176,3 +176,9 @@ it.each([
   const sessions = ['2026-12-24', '2026-12-25', '2026-12-27', '2026-12-28'].map(onDate => ({ onDate }));
   expect(outsideLeave({ ...EMPTY_DOCUMENT_DETAILS, leaveStartDate, leaveEndDate }, sessions).map(({ onDate }) => onDate)).toEqual(outside);
 });
+
+it('ลาวันเดียว วันสิ้นสุดที่อ่านได้เป็นวันเดียวกับวันเริ่มไม่หาย', () => {
+  const read = { ...EMPTY_DOCUMENT_DETAILS, leaveStartDate: '2026-12-24', leaveEndDate: '2026-12-24' };
+  expect(fillDetails(EMPTY_DOCUMENT_DETAILS, read)).toMatchObject({ leaveStartDate: '2026-12-24', leaveEndDate: '2026-12-24' });
+  expect(setDocumentDate(read, 'leaveStartDate', '2026-12-24').leaveEndDate).toBe('2026-12-24');
+});

@@ -38,7 +38,7 @@ const validBody = {
   ],
 };
 
-function setup(opts: { live?: LiveSession | null; until?: Date | null } = {}) {
+function setup(opts: { live?: LiveSession | null; until?: Date | null; write?: () => Promise<void> } = {}) {
   const saved: { cameraId: string; next: CameraZones }[] = [];
   const stored: CameraZones = { restPreset: null, zones: [] };
   const cameraRepo = {
@@ -47,6 +47,7 @@ function setup(opts: { live?: LiveSession | null; until?: Date | null } = {}) {
   } as unknown as CameraRepo;
   const adminRepo = {
     replaceZones: async (cameraId: string, next: CameraZones) => {
+      await opts.write?.();
       saved.push({ cameraId, next });
     },
   } as unknown as AdminRepo;
@@ -71,6 +72,23 @@ function setup(opts: { live?: LiveSession | null; until?: Date | null } = {}) {
 }
 
 describe('CameraSetupService', () => {
+  it('บันทึกโซนพร้อมกันทำทีละชุด ชุดแรกพังไม่กระทบชุดหลัง', async () => {
+    let writing = 0;
+    let most = 0;
+    let fail = true;
+    const { service, saved } = setup({
+      write: async () => {
+        most = Math.max(most, ++writing);
+        await new Promise((done) => setTimeout(done, 5));
+        writing--;
+        if (fail) { fail = false; throw new Error('db down'); }
+      },
+    });
+    const replies = await Promise.allSettled([1, 2, 3].map(() => service.saveZones(FRONT, validBody)));
+    expect(replies.map((r) => r.status)).toEqual(['rejected', 'fulfilled', 'fulfilled']);
+    expect([most, saved.length]).toEqual([1, 2]);
+  });
+
   it('กล้องที่ไม่มีได้ 404 · กล้องประตู/ภาพรวมได้ 409 NOT_FRONT_CAMERA · id ผิดรูปแบบได้ 400', async () => {
     const { service } = setup();
     await expect(service.zones(MISSING)).rejects.toMatchObject({

@@ -3,16 +3,17 @@ import { Animated, Image, StyleSheet, View } from 'react-native';
 import { errorMessage } from '../lib/errors';
 import { clock, monthTitle, shortDate, weekdayOf, WEEKDAYS_SHORT } from '../lib/agenda';
 import { apiGet } from '../lib/api';
-import { byMonth, filterHistory, formatDays, formatOutOfRoom, HISTORY_STATUS, nextSession, NO_HISTORY_FILTER, startedSessions, type AttendedSession, type HistoryFilter } from '../lib/attendance';
+import { byMonth, filterHistory, formatDays, formatOutOfRoom, HISTORY_STATUS, nextSession, NO_HISTORY_FILTER, sameResult, startedSessions, type AttendedSession, type HistoryFilter } from '../lib/attendance';
 import { expireResponses, recall } from '../lib/memory';
 import { useT } from '../lib/preferences';
 import { roomLabel } from '../lib/timetable-grid';
-import type { AttendanceCounts } from '../lib/types';
+import type { AttendanceCounts, Missed, StudentAttendanceSummary } from '../lib/types';
 import { AppIcon } from '../ui/AppIcon';
 import { Filterable, FilterableSkeleton, type FilterGroup } from '../ui/FilterSheet';
 import { MonthCalendar } from '../ui/MonthCalendar';
 import { Fold } from '../ui/Fold';
 import { Arrived, Reveal, useSlide, useWaited } from '../ui/motion';
+import { useNow } from '../ui/now';
 import { Pressable, Text } from '../ui/primitives';
 import { Bone, rowFade, Skeleton, TextBone, times } from '../ui/Skeleton';
 import { ResultChip } from '../ui/ResultChip';
@@ -24,14 +25,19 @@ interface CourseAttendance {
     counts: AttendanceCounts;
     attendanceRate: number;
     outOfRoomSeconds?: number;
+    missed?: Missed | null;
     sessions: AttendedSession[];
   };
 }
 
+const SUMMARY = '/me/reports/attendance';
+const listed = (courseId: string) => recall<StudentAttendanceSummary>(SUMMARY)?.courses.find(({ course }) => course.id === courseId);
+
 // คาบล่าสุดที่เห็นก่อนกดดูทั้งหมด
 const RECENT = 6;
 
-export function AttendanceCourseSection({ courseId, refreshTick = 0 }: { courseId: string; refreshTick?: number }) {
+// quiet: หน้าที่ครอบอยู่บอกไปแล้วว่าโหลดไม่ได้ ไม่ต้องบอกซ้ำ
+export function AttendanceCourseSection({ courseId, active, refreshTick = 0, quiet = false }: { courseId: string; active: boolean; refreshTick?: number; quiet?: boolean }) {
   const t = useT();
   const styles = useStyles();
   const [reload, setReload] = useState(0);
@@ -40,41 +46,52 @@ export function AttendanceCourseSection({ courseId, refreshTick = 0 }: { courseI
   const [error, setError] = useState<string | null>(null);
   const waited = useWaited(!data);
   const shown = useRef(path);
+  const now = useNow(active);
 
   useEffect(() => {
-    let active = true;
+    let current = true;
     // โหลดซ้ำวิชาเดิมไม่ต้องล้างจอ
-    setData(current => recall<CourseAttendance>(path) ?? (shown.current === path ? current : null));
+    setData(last => recall<CourseAttendance>(path) ?? (shown.current === path ? last : null));
     shown.current = path;
     setError(null);
     apiGet<CourseAttendance>(path)
-      .then(result => { if (active) setData(result); })
-      .catch((cause: unknown) => { if (active) setError(errorMessage(cause, 'โหลดรายละเอียดไม่สำเร็จ')); });
-    return () => { active = false; };
-  }, [path, reload, refreshTick]);
+      .then(result => {
+        if (!current) return;
+        setData(result);
+        // อาจารย์แก้ผลหลังหน้ารวมโหลดไปแล้ว โหลดหน้ารวมใหม่ด้วย กดกลับไปตัวเลขจะได้ตรงกัน
+        const row = listed(courseId);
+        if (row && !sameResult(row, result.student)) { expireResponses(SUMMARY); apiGet(SUMMARY).catch(() => {}); }
+      })
+      .catch((cause: unknown) => { if (current) setError(errorMessage(cause, 'โหลดรายละเอียดไม่สำเร็จ')); });
+    return () => { current = false; };
+  }, [courseId, path, reload, refreshTick]);
 
   const refresh = () => { expireResponses(); setReload(value => value + 1); };
   const student = data?.student;
+  // หน้ารายวิชารู้แล้วว่าวิชานี้จำกัดหรือไม่ เผื่อที่ไว้ตั้งแต่ตอนโหลด
+  const limited = !!listed(courseId)?.missed;
 
   return <View style={styles.root}>
-    {error && <View style={styles.error}><Text accessibilityRole="alert" style={styles.errorText}>{t(error)}</Text><Pressable style={styles.textButton} onPress={refresh}><Text style={styles.link}>{t('ลองใหม่')}</Text></Pressable></View>}
-    {!student && !error && <><AttendanceOverviewSkeleton label="อัตราเข้าเรียน" /><NextSkeleton /></>}
-    {student && <Arrived waited={waited}><Reveal><AttendanceOverview label="อัตราเข้าเรียน" counts={student.counts} rate={student.attendanceRate} outOfRoomSeconds={student.outOfRoomSeconds} /></Reveal><Next sessions={student.sessions} /></Arrived>}
-    {student ? <Arrived waited={waited}><History sessions={student.sessions} onRefresh={refresh} /></Arrived> : !error && <HistorySkeleton />}
+    {error && !quiet && <View style={styles.error}><Text accessibilityRole="alert" style={styles.errorText}>{t(error)}</Text><Pressable style={styles.textButton} onPress={refresh}><Text style={styles.link}>{t('ลองใหม่')}</Text></Pressable></View>}
+    {!student && !error && <><AttendanceOverviewSkeleton label="อัตราเข้าเรียน" limited={limited} /><NextSkeleton /></>}
+    {student && <Arrived waited={waited}><Reveal><AttendanceOverview label="อัตราเข้าเรียน" counts={student.counts} rate={student.attendanceRate} outOfRoomSeconds={student.outOfRoomSeconds} missed={student.missed} /></Reveal><Next sessions={student.sessions} now={now} /></Arrived>}
+    {student ? <Arrived waited={waited}><History sessions={student.sessions} now={now} onRefresh={refresh} /></Arrived> : !error && <HistorySkeleton />}
   </View>;
 }
 
 // คาบเดียวที่ต้องรู้ คาบอื่นๆ ดูได้ที่ตารางเรียนในหน้าแรก
-function Next({ sessions }: { sessions: AttendedSession[] }) {
+function Next({ sessions, now }: { sessions: AttendedSession[]; now: number }) {
   const t = useT();
   const styles = useStyles();
-  const now = Date.now();
   const next = nextSession(sessions, now);
   if (!next) return null;
-  const about = [t(next.roomName ? roomLabel(next.roomName) : 'ยังไม่ระบุห้อง'), next.kind === 'exam' && t('สอบ'), next.title].filter(Boolean).join(' · ');
+  // ใช้คำเดียวกับการ์ดในหน้าแรก
+  const exam = next.kind === 'exam';
+  const label = Date.parse(next.startsAt) <= now ? exam ? 'กำลังสอบ' : 'กำลังเรียน' : exam ? 'สอบถัดไป' : 'คาบถัดไป';
+  const about = [t(next.roomName ? roomLabel(next.roomName) : 'ยังไม่ระบุห้อง'), next.title].filter(Boolean).join(' · ');
   return <Reveal order={1}><View accessible style={styles.next}>
-    <Text style={styles.nextLabel}>{t(Date.parse(next.startsAt) <= now ? 'กำลังเรียน' : 'คาบถัดไป')}</Text>
-    <View style={styles.nextText}><Text style={styles.time}>{`${t(shortDate(next.onDate))} · ${clock(Date.parse(next.startsAt))}–${clock(Date.parse(next.endsAt))}`}</Text><Text style={styles.muted}>{about}</Text></View>
+    <Text style={styles.nextLabel}>{t(label)}</Text>
+    <View style={styles.nextText}><Text style={[styles.time, styles.nextLine]}>{`${t(shortDate(next.onDate))} · ${clock(Date.parse(next.startsAt))}–${clock(Date.parse(next.endsAt))}`}</Text><Text style={[styles.muted, styles.nextLine]}>{about}</Text></View>
   </View></Reveal>;
 }
 
@@ -86,12 +103,12 @@ function NextSkeleton() {
   </Skeleton>;
 }
 
-function History({ sessions: term, onRefresh }: { sessions: AttendedSession[]; onRefresh: () => void }) {
+function History({ sessions: term, now, onRefresh }: { sessions: AttendedSession[]; now: number; onRefresh: () => void }) {
   const t = useT();
   const styles = useStyles();
   const [filter, setFilter] = useState<HistoryFilter>(NO_HISTORY_FILTER);
   const [all, setAll] = useState(false);
-  const sessions = useMemo(() => startedSessions(term, Date.now()), [term]);
+  const sessions = useMemo(() => startedSessions(term, now), [now, term]);
 
   const found = useMemo(() => filterHistory(sessions, filter), [filter, sessions]);
   const kinds = new Set(sessions.map(({ kind }) => kind));
@@ -197,9 +214,11 @@ const useStyles = themed(({ typography, cardSurface, colors }) => StyleSheet.cre
   monthTitle: { fontSize: 14, lineHeight: 22, color: colors.muted },
   list: { ...cardSurface },
   divided: { borderTopWidth: 1, borderColor: colors.border },
-  next: { ...cardSurface, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 16, paddingHorizontal: 18, paddingVertical: 12 },
+  next: { ...cardSurface, flexDirection: 'row', columnGap: 16, paddingHorizontal: 18, paddingVertical: 12 },
   nextLabel: { fontSize: 14, lineHeight: 26, color: colors.muted },
-  nextText: { flexShrink: 1, alignItems: 'flex-end' },
+  nextText: { flex: 1, minWidth: 0, alignItems: 'flex-end' },
+  // ห้องกับชื่อสอบยาวขึ้นบรรทัดใหม่ ยังชิดขวาเหมือนเวลา
+  nextLine: { textAlign: 'right' },
   row: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 12, paddingRight: 14, paddingVertical: 10 },
   rowText: { flex: 1, minWidth: 0 },
   // ทุกแถวกว้างเท่ากัน เวลาจึงเรียงตรงกัน

@@ -34,6 +34,14 @@ describe('DoorEntries', () => {
     expect(entries.between('s1', t('02:00'), t('06:00'))).toEqual([]);
   });
 
+  it('มีคาบใหม่เข้ามา คาบที่จบไปเกินวันถูกล้างออก', () => {
+    const { entries, setNow } = setup();
+    entries.add('s1', t('02:10'), t('05:00'));
+    setNow(new Date('2026-10-24T06:00:00Z'));
+    entries.add('s2', new Date('2026-10-24T06:00:00Z'), new Date('2026-10-24T08:00:00Z'));
+    expect([...(entries as unknown as { sessions: Map<string, unknown> }).sessions.keys()]).toEqual(['s2']);
+  });
+
   it('unused ไม่คืนขาเข้าที่ใช้แล้ว แม้อีกคนเข้าเวลาเดียวกัน', () => {
     const { entries } = setup();
     entries.add('s1', t('02:10'), t('05:00'));

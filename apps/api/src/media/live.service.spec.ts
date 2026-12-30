@@ -64,11 +64,12 @@ function setup(
     cameraOpenBeforeMin: 20,
   } as AppConfig;
   const liveFaces = new LiveFaces();
+  const rosterAsked: string[] = [];
   const roster = {
-    entries: async () => [
+    entries: async (courseId: string) => (rosterAsked.push(courseId), [
       { studentCode: '66000001', userId: 'ua', fullName: 'สมชาย ใจดี' },
       { studentCode: '66000002', userId: null, fullName: null },
-    ],
+    ]),
   } as unknown as Pick<RosterService, 'entries'>;
   // คาบปัจจุบันของห้อง ค่าเริ่มต้น = คาบในห้องนั้นที่กล้องเปิดอยู่ตอนนี้
   const cameras = {
@@ -85,7 +86,7 @@ function setup(
     },
   };
   const service = new LiveService(repo, config, opts.now ?? (() => NOW), liveFaces, roster, cameras);
-  return { service, views, dates, liveFaces };
+  return { service, views, dates, liveFaces, rosterAsked };
 }
 
 async function rejection(promise: Promise<unknown>) {
@@ -274,6 +275,20 @@ describe('LiveService.faces', () => {
     expect(views).toEqual([]);
   });
 
+  it('หน้ากล้องสดถามทุกวินาที แต่ดึงรายชื่อวิชาจากฐานนาทีละครั้ง', async () => {
+    let now = NOW;
+    const { service, liveFaces, rosterAsked } = setup([make({})], { now: () => now });
+    const see = async (seconds: number) => {
+      now = new Date(NOW.getTime() + seconds * 1000);
+      liveFaces.set(S1, now, [{ box: [0.1, 0.2, 0.2, 0.3], userId: 'ua', kind: 'match' }], false);
+      return (await service.faces(owner, S1)).faces[0].name;
+    };
+    for (const seconds of [0, 1, 59.999]) expect(await see(seconds)).toBe('สมชาย ใจดี');
+    expect(rosterAsked).toEqual(['c1']);
+    await see(60);
+    expect(rosterAsked).toEqual(['c1', 'c1']);
+  });
+
   it('ยังไม่มีผลหรือผลเก่าเกิน ได้รายการว่าง', async () => {
     const { service } = setup([make({})]);
     expect(await service.faces(owner, S1)).toEqual({
@@ -339,5 +354,18 @@ describe('LiveService.faces', () => {
       faces: [],
       recent: [{ kind: 'match', name: 'สมชาย ใจดี' }],
     });
+  });
+});
+
+describe('รหัสผิดพลาดตอนขอดูกล้องสด', () => {
+  it('ทุกแบบเป็น 409 ให้หน้าเว็บบอกว่ายังดูไม่ได้ ไม่ใช่ไม่พบ', async () => {
+    const failure = (session: WatchableSession, opts = {}) => rejection(setup([session], opts).service.startLive(owner, S1));
+    expect(await failure(make({ endsAt: NOW }))).toEqual({ status: 409, code: 'NOT_LIVE' });
+    expect(await failure(make({ cameraId: null }))).toEqual({ status: 409, code: 'NO_CAMERA' });
+    expect(await failure(make({}), { current: null })).toEqual({ status: 409, code: 'NOT_LIVE' });
+  });
+
+  it('ดูได้แล้วบอกว่ากล้องเปิดอยู่', async () => {
+    expect((await setup([make({})]).service.startLive(owner, S1)).session).toMatchObject({ id: S1, cameraOpen: true });
   });
 });

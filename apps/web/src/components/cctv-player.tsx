@@ -212,8 +212,12 @@ export function CctvPlayer({
   function seek(target: number, play = true) {
     const x = Math.min(Math.max(target, range.from), edge);
     if (!ended && x >= Date.now() - LIVE_EDGE_MS) return goLive();
+    replay(x, play);
+  }
+
+  function replay(at: number, play: boolean) {
     setMode("replay");
-    setT(x);
+    setT(at);
     setPlaying(play);
     setSeekId((n) => n + 1);
     setMessage(null);
@@ -221,7 +225,9 @@ export function CctvPlayer({
   }
 
   function togglePlay() {
-    if (mode === "live") return seek(Date.now() - PAUSE_BACK_MS, false);
+    // ไม่ผ่าน seek เพราะใกล้ปลายแถบขนาดนี้จะเด้งกลับไปสดทันที กดหยุดแล้วไม่หยุด
+    if (mode === "live")
+      return replay(Math.max(Date.now() - PAUSE_BACK_MS, range.from), false);
     // เล่นจนสุดคาบแล้ว กดเล่นอีกครั้งเริ่มจากต้นคาบ
     if (!playing && ended && t >= range.to - 1000) return seek(range.from);
     setPlaying(!playing);
