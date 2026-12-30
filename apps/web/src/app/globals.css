@@ -551,7 +551,10 @@ a.cp-block:hover { box-shadow: inset 0 0 0 1.5px rgb(from var(--color-cp-ink) r 
 .cp-dialog { inset: 0; margin: auto; padding: 0; width: min(560px, calc(100vw - 32px)); border: 0; border-radius: 18px; box-shadow: var(--shadow-cp-float); }
 
 @media (prefers-reduced-motion: no-preference) {
-  button, a, input, select, textarea { transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease; }
+  button, a { transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, scale 120ms ease; }
+  :is(.cp-press, .cp-link):active:not(:disabled) { scale: .98; }
+  /* กรอบของช่องกรอกขึ้นทันทีที่โฟกัส */
+  input, select, textarea, .cp-field { transition: background-color 140ms ease; }
   /* กางหลังชี้ค้างแวบหนึ่ง เมาส์แค่ผ่านจะไม่เปิด ตอนพับเร็วกว่าตอนกาง */
   .cp-side { --move: 240ms var(--ease-slide) 90ms; transition: clip-path var(--move); }
   .cp-side .label, .cp-group span, .cp-group::after { transition: opacity 120ms ease 90ms, transform var(--move); }
@@ -593,17 +596,14 @@ a.cp-block:hover { box-shadow: inset 0 0 0 1.5px rgb(from var(--color-cp-ink) r 
   @keyframes notification-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 }
 
-/* กราฟหน้าภาพรวม: เส้นวาดจากซ้ายไปขวา แท่งยาวออกพร้อมตัวเลข */
+/* กราฟหน้าภาพรวม: เส้นและแท่งวาดจากซ้ายไปขวา ตัวเลขอยู่ที่เดิมตลอด */
 @media screen and (prefers-reduced-motion: no-preference) {
-  .cp-chart[data-shown=false] :is(.cp-draw, .cp-bar, .cp-bar-label) { visibility: hidden; }
-  .cp-chart[data-shown=true] .cp-draw { animation: cp-draw 1100ms cubic-bezier(.5, 0, .15, 1) backwards; }
-  .cp-chart[data-shown=true] .cp-draw-label { animation: cp-fade 300ms ease-out 900ms backwards; }
-  .cp-bar { transition: width 450ms var(--ease-out-soft); }
-  .cp-bar > span { transition: flex-grow 450ms var(--ease-out-soft); }
-  .cp-chart[data-shown=true] .cp-bar { animation: cp-grow 800ms var(--ease-out-soft) calc(var(--i, 0) * 60ms) backwards; }
-  .cp-chart[data-shown=true] .cp-bar-label { animation: cp-fade 300ms ease-out calc(var(--i, 0) * 60ms + 120ms) backwards; }
+  .cp-chart[data-shown=false] :is(.cp-draw, .cp-bar) { visibility: hidden; }
+  .cp-chart[data-shown=true] .cp-draw { animation: cp-draw 500ms cubic-bezier(.5, 0, .15, 1) backwards; }
+  .cp-chart[data-shown=true] .cp-bar { animation: cp-draw 400ms var(--ease-out-soft) backwards; }
+  .cp-bar { transition: width 400ms var(--ease-out-soft); }
+  .cp-bar > span { transition: flex-grow 400ms var(--ease-out-soft); }
   @keyframes cp-draw { from { clip-path: inset(-20px 100% -20px 0); } to { clip-path: inset(-20px -30px -20px 0); } }
-  @keyframes cp-grow { from { width: 0; } }
 }
 
 /* สลับโหมด: หน้ามืดเป็นวงขอบนุ่มอยู่ชั้นบนเสมอ เปิดแล้วแผ่จากสวิตช์ ปิดแล้วหดกลับเข้าสวิตช์ */

@@ -1,34 +1,60 @@
+/* ห้องเรียนมองจากหลังห้อง ปุ่มเข้าสู่ระบบอยู่บนกระดาน
+   ตำแหน่งโลโก้กับกระดานเป็นชุดเดียวกับ classroomLayout ใน apps/mobile/src/lib/classroom.ts */
+.signin-page, .signin-backdrop {
+  --logo: min(max(112px, 20vw), 13.5svh);
+  --logo-y: calc(max(48px, 7svh) + 10px);
+  --board-y: calc(var(--logo-y) + var(--logo) + 17px);
+  --board-w: calc(100% - 68px);
+  --board-h: max(150px, min(max(206px, 24svh), 55.2svh - var(--board-y)));
+  --dado: 54.7svh;
+  --floor: 60svh;
+}
+.signin-page { padding-top: var(--logo-y); background: #e4eff8; }
+.signin-logo { width: var(--logo); height: var(--logo); }
+.signin-board { width: var(--board-w); min-height: var(--board-h); margin-top: 17px; }
+/* แถวล่างของกระดานเป็นช่องเช็กชื่อ */
+.signin-card-motion { width: calc(100% - 36px); max-width: 420px; margin: 14px auto 48px; }
+.signin-backdrop { background: linear-gradient(#e4eff8 var(--dado), #c6daec 0 var(--floor), #e9f1f8 0); }
 .signin-backdrop::before {
   content: '';
   position: absolute;
-  inset: 0;
-  background: url('/login/twilight-observatory.jpg') center / cover no-repeat;
-  filter: saturate(.72) hue-rotate(-28deg);
+  top: var(--board-y);
+  left: 0;
+  right: 0;
+  width: var(--board-w);
+  height: var(--board-h);
+  margin: auto;
+  border-radius: 7px;
+  background: #23476b;
+  box-shadow: 0 0 0 10px #fff;
 }
-.signin-backdrop[data-paused="true"] .signin-mist { animation-play-state: paused; }
-.signin-form::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 20%;
-  width: 60%;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, #b8d6f2, transparent);
+@media (min-width: 768px) and (min-aspect-ratio: 1/1) {
+  .signin-page, .signin-backdrop {
+    --logo: clamp(92px, 15svh, 150px);
+    --logo-y: calc(6.5svh + 12px);
+    --board-w: min(880px, 44.8%);
+    --board-h: max(150px, min(380px, 57.6svh - var(--board-y)));
+    --dado: 57.1svh;
+    --floor: 63svh;
+  }
+  /* ช่องเช็กชื่ออยู่ซ้าย เส้นกราฟอยู่ขวา */
+  .signin-card-motion { width: auto; max-width: none; margin: 20px 7% 20px 30%; }
 }
-.signin-google::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: -60% auto -60% -50%;
-  width: 35%;
-  background: linear-gradient(110deg, transparent, rgb(255 255 255 / .55), transparent);
-  transform: translateX(-150%) rotate(15deg);
-  pointer-events: none;
-}
+@media (min-width: 1250px) and (min-aspect-ratio: 1/1) { .signin-card-motion { margin-inline: 25.5%; } }
+
+.signin-room { user-select: none; }
+.signin-room :is([data-part="cone"], [data-part="mark"]) { pointer-events: none; }
+.signin-room :is([data-part="tick"], [data-part="cone"], [data-part="mark"] > g) { opacity: 0; transition: opacity 220ms ease; }
+.signin-room :is([data-zone="cell"][data-on] [data-part="tick"], [data-part="cone"][data-on], [data-part="mark"][data-on] > g), .signin-room[data-still="true"] [data-part="tick"] { opacity: 1; }
+.signin-room [data-part="curve-dot"]:not([data-on]), .signin-room [data-part="mark"]:not([data-empty]) [data-mark="empty"], .signin-room [data-part="mark"][data-empty] [data-mark="here"] { display: none; }
+.signin-room [data-part="mark"] > g { scale: .4; transition: opacity 140ms ease, scale 260ms cubic-bezier(.3, 1.4, .5, 1); }
+.signin-room [data-part="mark"][data-on] > g { scale: 1; }
+.signin-logo-wave { position: absolute; inset: 0; border: 3px solid #5b95cc; border-radius: 50%; opacity: 0; pointer-events: none; }
 
 /* หยดน้ำตอนเข้าและออกจากระบบ สีเดียวกับในแอป */
 @property --burst { syntax: '<length>'; inherits: false; initial-value: 0px; }
 .login-drop-water { background: #a9cceb; }
+[data-drop="ball"], [data-returning="wait"] body::after { box-shadow: 0 3px 10px rgb(29 54 80 / .28); }
 .auth-stage[data-leaving="true"] .signin-logo { visibility: hidden; }
 /* หน้าเพิ่งโหลดใหม่หลังออกจากระบบ วาดหยดน้ำไว้ที่เดิมก่อนที่ฉากจะเริ่ม */
 [data-returning="wait"] body::after {
@@ -51,8 +77,6 @@
 .signin-clock-intro { display: none; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .signin-mist { animation: signin-mist-drift 14s ease-in-out infinite alternate; }
-  .signin-google:is(:hover, :focus-visible):not(:disabled)::before { animation: signin-shine 750ms cubic-bezier(.16, 1, .3, 1); }
   .signin-form { animation: signin-open 650ms cubic-bezier(.16, 1, .3, 1) both; }
   .signin-spinner { animation: signin-spin 750ms linear infinite; }
   .app-content { animation: signin-content 350ms ease-out; }
@@ -64,15 +88,14 @@
   :is(.signin-page:focus-within, .auth-stage[data-leaving="true"]) .signin-clock-intro { visibility: hidden !important; }
   [data-returning] .signin-clock-intro { display: none; }
   [data-returning] .signin-form { animation: none; }
+  .signin-room[data-drawn="true"][data-still="false"] { animation: signin-content 350ms ease-out; }
   [data-returning="land"] .signin-card-motion { animation: auth-fold 420ms cubic-bezier(.4, 0, .6, 1) reverse both; transform-origin: center bottom; }
   .signin-clock-face { transform-origin: 50% 52.45%; animation: signin-clock-zoom 1850ms both; }
   .signin-clock-hand { animation: signin-clock-spin 1850ms both; }
   .signin-clock-hour { --hand-length: 19%; --hand-start: -60deg; --hand-stop: 360deg; }
   .signin-clock-minute { --hand-length: 26%; --hand-start: 65deg; --hand-stop: 720deg; }
 
-  @keyframes signin-mist-drift { from { transform: translateX(-6%); opacity: .55; } to { transform: translateX(8%); opacity: 1; } }
-  @keyframes signin-shine { from { transform: translateX(-150%) rotate(15deg); } to { transform: translateX(600%) rotate(15deg); } }
-  @keyframes signin-open { from { opacity: .45; transform: translateY(14px) scale(.98); clip-path: inset(0 0 12px round 22px); } to { opacity: 1; transform: none; clip-path: none; } }
+  @keyframes signin-open { from { opacity: .45; transform: translateY(14px) scale(.98); } }
   @keyframes signin-spin { to { transform: rotate(360deg); } }
   @keyframes signin-content { from { opacity: .6; } to { opacity: 1; } }
   @keyframes auth-fold { to { opacity: 0; transform: perspective(1000px) rotateX(80deg) scale(.75); filter: blur(3px); } }

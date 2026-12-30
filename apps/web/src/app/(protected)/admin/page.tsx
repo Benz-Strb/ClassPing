@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ChartReveal } from "@/components/chart-reveal";
 import { Select } from "@/components/controls";
-import { CourseTable, FacesByYear, FrequentAbsences, order, percent, SlotRates, StatusShare, WAITING } from "@/components/overview-details";
+import { CourseTable, FacesByYear, FrequentAbsences, percent, SlotRates, StatusShare, WAITING } from "@/components/overview-details";
 import { RateChart, weekLabel } from "@/components/rate-chart";
 import { Bone, ListSkeleton, Skeleton, TextBone, times, TrendSkeleton } from "@/components/skeleton";
 import { Tabs } from "@/components/tabs";
@@ -293,12 +293,12 @@ function RoomChart({ rooms, schedules, failed }: { rooms: Room[] | null; schedul
       ) : used.length === 0 ? <p className="text-cp-muted">{t(failed > 0 ? "ไม่มีข้อมูลให้แสดง" : "ยังไม่มีตารางประจำ")}</p> : (
         <ChartReveal>
           <ul className="grid gap-3.5">
-            {used.slice(0, LIST_MAX).map((room, index) => (
-              <li key={room.roomId} style={order(index)} className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-3">
+            {used.slice(0, LIST_MAX).map((room) => (
+              <li key={room.roomId} className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-3">
                 <strong className="font-semibold [overflow-wrap:anywhere]">{room.roomName}</strong>
                 <span className="flex items-center gap-2.5">
                   <span className="cp-bar h-4.5 rounded-r bg-cp-chart" style={{ width: `${(room.hours / longest) * 84}%` }} />
-                  <span className="cp-bar-label font-semibold tabular-nums">{Number(room.hours.toFixed(1))}</span>
+                  <span className="font-semibold tabular-nums">{Number(room.hours.toFixed(1))}</span>
                 </span>
               </li>
             ))}

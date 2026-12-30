@@ -102,7 +102,7 @@ function LoginDrop({ scene, onDone }: { scene: Scene; onDone: () => void }) {
   const centred = (size: number) => ({ width: size, height: size, left: -size / 2, top: -size / 2 });
   return (
     <div ref={cover} className="login-drop fixed inset-0 z-90 overflow-hidden" data-scene={scene.kind} data-burst={masked} role="status" aria-live="polite">
-      <div data-drop="backdrop" className="absolute inset-0 opacity-0"><LoginBackdrop /></div>
+      <div data-drop="backdrop" className="absolute inset-0 opacity-0"><LoginBackdrop room={scene.kind === 'enter'} /></div>
       <div data-drop="across" className="absolute top-0 left-0">
         <div data-drop="up">
           <div data-drop="skin" className="absolute" style={centred(DROP_SIZE)}>

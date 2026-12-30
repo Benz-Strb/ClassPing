@@ -118,7 +118,7 @@ export function Notifications() {
               <button
                 ref={cancel}
                 type="button"
-                className="min-h-11 rounded-xl border border-cp-border-strong bg-cp-surface px-4.5 py-2 font-medium text-cp-ink hover:bg-cp-bg"
+                className="cp-press min-h-11 rounded-xl border border-cp-border-strong bg-cp-surface px-4.5 py-2 font-medium text-cp-ink hover:bg-cp-bg"
                 onClick={() => settle(shown.id, false)}
               >
                 {t("ยกเลิก")}
@@ -126,7 +126,7 @@ export function Notifications() {
               <button
                 type="button"
                 data-danger={shown.danger}
-                className={`min-h-11 rounded-xl border border-transparent px-4.5 py-2 font-medium ${
+                className={`cp-press min-h-11 rounded-xl border border-transparent px-4.5 py-2 font-medium ${
                   shown.danger ? 'bg-cp-danger text-cp-on-danger hover:bg-cp-danger/85' : 'bg-cp-action text-cp-on-action hover:bg-cp-action-hover'
                 }`}
                 onClick={() => settle(shown.id, true)}

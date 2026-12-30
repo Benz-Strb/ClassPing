@@ -1,7 +1,5 @@
 "use client";
 
-import Image from 'next/image';
-
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signInWithGooglePopup } from "@/lib/popup-login";
@@ -14,7 +12,7 @@ function LoginForm() {
   const router = useRouter();
   const transition = useLoginTransition();
   const attempt = useRef<AbortController | null>(null);
-  const logo = useRef<HTMLImageElement>(null);
+  const logo = useRef<HTMLHeadingElement>(null);
   const [opening, setOpening] = useState(false);
   useEffect(() => () => attempt.current?.abort(), []);
   // เพิ่งออกจากระบบมา หยดน้ำพุ่งกลับมาเป็นโลโก้
@@ -54,78 +52,39 @@ function LoginForm() {
   }
 
   return (
-    <LoginScene>
-      <div className="relative mx-auto mb-7 flex w-fit flex-col items-center">
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute -inset-3 rounded-full bg-[radial-gradient(circle,rgba(170,204,235,0.34),transparent_70%)] blur-xs"
-        />
-        <h1 className="relative m-0">
-          <Image
-            ref={logo}
-            src="/login/classping-logo.png"
-            alt="ClassPing"
-            width={116}
-            height={116}
-            loading="eager"
-            unoptimized
-            className="signin-logo block size-[108px] bg-transparent object-contain drop-shadow-[0_8px_20px_rgba(6,16,28,0.55)] sm:size-[116px]"
-          />
-        </h1>
-      </div>
-
+    <LoginScene logo={logo}>
       <button
         type="button"
-        className="signin-google group relative isolate flex min-h-14 w-full cursor-pointer items-center justify-center gap-3 overflow-hidden rounded-xl border border-[#aacceb]/35 bg-gradient-to-r from-[#275583] to-[#346da6] px-4 py-3 text-[15px] font-semibold text-white shadow-[0_8px_24px_rgba(9,21,34,0.38)] hover:border-[#d5e8fa]/65 hover:from-[#2d6194] hover:to-[#3e7bb8] hover:shadow-[0_12px_28px_rgba(9,21,34,0.48)] active:scale-[0.985] disabled:cursor-wait disabled:opacity-75"
+        className="signin-google cp-press flex min-h-14 w-full cursor-pointer items-center justify-center gap-3 rounded-xl bg-white px-4 py-3 text-[15px] font-semibold text-cp-on-bright hover:bg-[#e6f0f9] focus-visible:outline-[#a9cceb] disabled:cursor-wait disabled:opacity-75"
         onClick={signIn}
         disabled={loading}
         aria-busy={loading}
       >
-        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white text-cp-on-bright shadow-xs">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-            <path fill="currentColor" d="M21.6 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-2 3.02v2.51h3.24c1.9-1.75 2.98-4.33 2.98-7.36ZM12 22c2.7 0 4.96-.9 6.62-2.41l-3.24-2.51c-.9.6-2.04.96-3.38.96-2.6 0-4.81-1.76-5.6-4.12H3.06v2.59A10 10 0 0 0 12 22ZM6.4 13.92a6 6 0 0 1 0-3.84V7.49H3.06a10 10 0 0 0 0 9.02l3.34-2.59ZM12 5.96c1.47 0 2.79.51 3.83 1.51l2.87-2.87A9.62 9.62 0 0 0 12 2a10 10 0 0 0-8.94 5.49l3.34 2.59A5.99 5.99 0 0 1 12 5.96Z" />
-          </svg>
-        </span>
-        <span className="flex-1 text-left">{t(loading ? (opening ? 'กำลังเปิดหน้าแรก...' : 'กำลังเลือกบัญชี...') : 'เข้าสู่ระบบด้วย Google')}</span>
-        {loading && <span className="signin-spinner size-[18px] shrink-0 rounded-full border-2 border-current border-r-transparent" aria-hidden="true" />}
-        {!loading && (
-          <svg
-            viewBox="0 0 24 24"
-            width="20"
-            height="20"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.9"
-            aria-hidden="true"
-            className="ml-auto size-7 shrink-0 rounded-full bg-white/14 p-1.5 text-white transition-transform group-hover:translate-x-1"
-          >
-            <path d="M5 12h14m-5-5 5 5-5 5" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        )}
+        {loading
+          ? <span className="signin-spinner size-5 shrink-0 rounded-full border-2 border-current border-r-transparent" aria-hidden="true" />
+          : (
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" className="shrink-0">
+              <path fill="#4285F4" d="M21.6 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-2 3.02v2.51h3.24c1.9-1.75 2.98-4.33 2.98-7.36Z" />
+              <path fill="#34A853" d="M12 22c2.7 0 4.96-.9 6.62-2.41l-3.24-2.51c-.9.6-2.04.96-3.38.96-2.6 0-4.81-1.76-5.6-4.13H3.05v2.59A10 10 0 0 0 12 22Z" />
+              <path fill="#FBBC05" d="M6.4 13.91a6 6 0 0 1 0-3.82V7.5H3.05a10 10 0 0 0 0 9l3.35-2.59Z" />
+              <path fill="#EA4335" d="M12 5.96c1.47 0 2.79.51 3.82 1.5l2.86-2.86A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.95 5.5l3.35 2.59C7.19 7.72 9.4 5.96 12 5.96Z" />
+            </svg>
+          )}
+        {t(loading ? (opening ? 'กำลังเปิดหน้าแรก...' : 'กำลังเลือกบัญชี...') : 'เข้าสู่ระบบด้วย Google')}
       </button>
 
-      {loading && !opening && (
-        <button
-          type="button"
-          className="mx-auto mt-3 block min-h-10 cursor-pointer border-0 bg-transparent px-4 py-2 text-[13px] text-[#d6e7f7] hover:text-white hover:underline"
-          onClick={cancelLogin}
-        >
-          {t("ยกเลิก")}
-        </button>
-      )}
-
       {error && (
-        <p role="alert" className="mt-4 rounded-xl border border-cp-danger-border bg-cp-danger-bg px-3.5 py-3 text-[13px] text-cp-danger [overflow-wrap:anywhere]">
+        <p role="alert" className="mt-3 rounded-xl border border-cp-danger-border bg-cp-danger-bg px-3.5 py-3 text-[13px] text-cp-danger [overflow-wrap:anywhere]">
           {t(error)}
         </p>
       )}
 
-      <p className="group mt-6 border-t border-white/12 pt-5 text-center text-[13px] text-[#cde0f3]">
-        {t("อาจารย์และผู้ดูแลระบบ ·")}{' '}
-        <strong className="font-semibold text-white underline decoration-transparent underline-offset-4 transition-colors group-hover:decoration-[#aacceb]">
-          @dpu.ac.th
-        </strong>
-      </p>
+      {/* สองบรรทัดนี้ใช้ที่เดียวกัน ปุ่มข้างบนจะได้ไม่ขยับ */}
+      <div className="mt-2 grid min-h-10 place-items-center text-[13px] text-balance md:mt-3">
+        {loading && !opening
+          ? <button type="button" className="min-h-10 cursor-pointer border-0 bg-transparent px-4 hover:text-white hover:underline focus-visible:outline-[#a9cceb]" onClick={cancelLogin}>{t("ยกเลิก")}</button>
+          : <p>{t("อาจารย์และผู้ดูแลระบบ ใช้บัญชี @dpu.ac.th")}</p>}
+      </div>
     </LoginScene>
   );
 }
