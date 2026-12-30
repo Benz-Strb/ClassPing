@@ -11,7 +11,7 @@ import { TimetablesService } from './timetables.service.js';
 import { signTimetableIdentity } from './timetable-identity.js';
 import type { AppConfig } from '../config/config.js';
 import type { MatchCourse, TimetablesRepo } from './timetables.repo.js';
-import type { LeaveOcrClient } from '../leave/leave-ocr.client.js';
+import { FAR_PHOTO, type LeaveOcrClient } from '../leave/leave-ocr.client.js';
 import type { CoursesService } from '../courses/courses.service.js';
 import type { SchedulesService } from '../schedules/schedules.service.js';
 import type { RoomsRepo } from '../rooms/rooms.repo.js';
@@ -611,6 +611,20 @@ describe('timetable import and enrollment', () => {
     const buffer = Buffer.from('%PDF-test');
     await expect(service.preview(student, { buffer, size: buffer.length, mimetype: 'application/pdf' })).rejects.toMatchObject({ code: 'TIMETABLE_OWNER_MISMATCH' });
     expect(repo.candidates).not.toHaveBeenCalled();
+  });
+  it('รูปที่ถ่ายไกลเตือนทั้งนักศึกษาและอาจารย์ ตรวจเจ้าของไม่ผ่านก็บอกว่ารูปไกล', async () => {
+    const buffer = Buffer.from('%PDF-test');
+    const file = { buffer, size: buffer.length, mimetype: 'application/pdf' };
+    const lines = [{ text: 'เลขทะเบียน : 65000001 นายสมชาย ใจดี', score: null }];
+    ocr.readTimetableDocument.mockResolvedValue({ lines, far: true });
+    expect((await service.preview(student, file)).warnings[0]).toBe(FAR_PHOTO);
+    expect((await service.previewTeaching(teacher, file)).warnings[0]).toBe(FAR_PHOTO);
+    ocr.readTimetableDocument.mockResolvedValue({ lines });
+    expect((await service.preview(student, file)).warnings).not.toContain(FAR_PHOTO);
+    for (const text of ['เลขทะเบียน : 65000002 นายสมชาย ใจดี', 'อ่านไม่ออก']) {
+      ocr.readTimetableDocument.mockResolvedValue({ lines: [{ text, score: null }], far: true });
+      await expect(service.preview(student, file)).rejects.toMatchObject({ code: 'TIMETABLE_PHOTO_FAR', message: FAR_PHOTO });
+    }
   });
   it('requires a valid ownership proof to save or enroll even when clients bypass preview', async () => {
     await expect(service.save(student, { rows: [row], ownershipProof: 'forged' })).rejects.toMatchObject({ code: 'TIMETABLE_VERIFICATION_REQUIRED' });

@@ -23,6 +23,16 @@ it.each([401, 429, 500, 503])('returns an OCR-specific error for provider status
   await expect(read()).rejects.toMatchObject({ code: 'LEAVE_OCR_UNAVAILABLE' });
 });
 
+it('รูปที่ถ่ายไกลบอกมาพร้อมข้อความ ค่าอื่นไม่ถือว่าไกล', async () => {
+  const reply = (far: unknown) => vi.stubGlobal('fetch', async () => Response.json({ data: { lines: [{ text: 'พัก 2 วัน', score: null }], far } }));
+  reply(true);
+  await expect(read()).resolves.toMatchObject({ far: true });
+  for (const other of [false, 'true', 1, null, undefined]) {
+    reply(other);
+    await expect(read()).resolves.not.toHaveProperty('far');
+  }
+});
+
 it('handles a stopped worker without mentioning face scanning', async () => {
   vi.stubGlobal('fetch', async () => { throw new TypeError('connection refused'); });
   await expect(read()).rejects.toMatchObject({ code: 'LEAVE_OCR_UNAVAILABLE' });
@@ -84,7 +94,7 @@ it('reads student cards with the same local OCR reader', async () => {
   vi.stubGlobal('fetch', fetch);
   await expect(client().readCard(Buffer.from('image'), 'image/png')).resolves.toEqual({ lines: [{ text: '66112106', score: null }] });
   const [url] = fetch.mock.calls[0] as unknown as [string, RequestInit];
-  expect(url).toBe('http://ocr.test/leave/ocr');
+  expect(url).toBe('http://ocr.test/leave/ocr?kind=card');
 });
 
 it('returns a card-specific error when OCR is unavailable', async () => {

@@ -906,6 +906,7 @@ export const MESSAGES: Record<string, [en: string, zh: string]> = {
   "คาบสอบนี้ทับคาบเรียน {0} ของวันนั้น คาบเรียนจะถูกแทนด้วยคาบสอบ": ["This exam overlaps the {0} class that day. The class will be replaced by the exam.", "此考试与当天 {0} 的课程重叠，课程将由考试替换"],
   "คนคุมสอบต้องเป็นอาจารย์ที่เคยเข้าสู่ระบบแล้ว": ["Exam supervisors must be teachers who have signed in before", "监考教师须是曾登录过的教师"],
   "เอกสารนี้ไม่เหมือนใบรับรองแพทย์หรือใบลา กรุณาตรวจว่าแนบถูกไฟล์": ["This doesn't look like a medical certificate or leave form. Check that the right file was attached.", "此文件不像诊断证明或请假条，请核对是否附错文件"],
+  "ถ่ายไกลไป โปรดถ่ายใหม่": ["Taken from too far away. Retake the photo.", "拍得太远，请重拍"],
   "ไม่พบชื่อหรือรหัสนักศึกษาของผู้ส่งในเอกสาร กรุณาตรวจว่าแนบถูกใบ ถ้ารูปไม่ชัดให้ถ่ายใหม่": ["The sender's name or virtual ID wasn't found in the document. Check that it is the right one. If the photo is unclear, take it again.", "文件中找不到提交者的姓名或学号，请核对文件是否正确。如照片不清晰请重拍。"],
   "ระบบเทียบชื่อในเอกสารกับชื่อบัญชีไม่ได้ เพราะเขียนคนละภาษา กรุณาตรวจชื่อเอง": ["The name in the document and the account name are in different languages. Please check the name yourself.", "文件中的姓名与账号姓名语言不同，系统无法比对，请自行核对"],
   "หมายเหตุยาวเกิน {0} ตัวอักษร": ["The note is longer than {0} characters", "备注超过 {0} 个字符"],

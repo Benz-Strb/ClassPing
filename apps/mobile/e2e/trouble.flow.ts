@@ -213,6 +213,19 @@ test.describe('แก้และลบตารางเรียน', () => {
     await expect(page.getByText(LOST).filter({ visible: true })).toHaveCount(0);
   });
 
+  test('รูปตารางเรียนที่ถ่ายไกล บอกให้ถ่ายใหม่และอัปโหลดซ้ำได้', async ({ page }) => {
+    const FAR = 'ถ่ายไกลไป โปรดถ่ายใหม่';
+    await start(page, { api: replies({ 'GET /me/timetable': null, 'POST /me/timetable/preview': fail(422, 'TIMETABLE_PHOTO_FAR', FAR) }) });
+    await allowFiles(page);
+    await tab(page, 'บัญชี').click();
+    await button(page, /ตารางเรียน/).click();
+    const chooser = page.waitForEvent('filechooser');
+    await button(page, 'อัปโหลดตารางเรียน').click();
+    await (await chooser).setFiles([{ name: 'ตาราง.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff]) }]);
+    await expect(text(page, FAR)).toBeVisible();
+    await expect(button(page, 'อัปโหลดตารางเรียน')).toBeEnabled();
+  });
+
   test('อ่านไฟล์แล้วไม่พบวิชา บอกให้ใช้รูปที่ชัดขึ้น ไม่เลือกไฟล์ก็อยู่หน้าเดิม', async ({ page }) => {
     let asked = 0;
     await start(page, { api: replies({ 'GET /me/timetable': null, 'POST /me/timetable/preview': (route: Route) => { asked++; return json(route, { identity: null, ownershipProof: null, rows: [], results: [], warnings: ['ไม่พบเลขนักศึกษา'] }); } }) });

@@ -5,7 +5,7 @@ import { parseBody } from '../common/validate.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { AppError } from '../common/app-error.js';
 import { looksLike } from '../common/image-type.js';
-import { LeaveOcrClient } from './leave-ocr.client.js';
+import { FAR_PHOTO, LeaveOcrClient } from './leave-ocr.client.js';
 import { writeOcrTextLog } from '../common/ocr-text-log.js';
 import type { AppUser } from '../users/users.service.js';
 import {
@@ -126,8 +126,11 @@ export class LeaveService {
       ...extractLeaveDraft(text),
       nameCheck,
       documentName: readDocumentName(text),
-      warnings: checkLeaveDocument(text, user)
-        .map((warning) => (warning === NAME_MISSING ? nameMismatchMessage(text, user) : warning)),
+      warnings: [
+        ...(ocr.far ? [FAR_PHOTO] : []),
+        ...checkLeaveDocument(text, user)
+          .map((warning) => (warning === NAME_MISSING ? nameMismatchMessage(text, user) : warning)),
+      ],
     };
   }
 

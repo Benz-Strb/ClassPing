@@ -3,7 +3,7 @@ import { AppError } from '../common/app-error.js';
 import { looksLike } from '../common/image-type.js';
 import { parseBody } from '../common/validate.js';
 import { CoursesService } from '../courses/courses.service.js';
-import { LeaveOcrClient } from '../leave/leave-ocr.client.js';
+import { FAR_PHOTO, LeaveOcrClient } from '../leave/leave-ocr.client.js';
 import { writeOcrTextLog } from '../common/ocr-text-log.js';
 import { RoomsRepo } from '../rooms/rooms.repo.js';
 import {
@@ -139,7 +139,7 @@ export class TimetablesService {
       );
     const ocr = await this.ocr.readTimetableDocument(file.buffer, file.mimetype);
     const draft = extractTimetable(ocr.lines);
-    return draft;
+    return ocr.far ? { ...draft, warnings: [FAR_PHOTO, ...draft.warnings] } : draft;
   }
 
   private requireTeacher(user: AppUser) {
@@ -217,6 +217,9 @@ export class TimetablesService {
       'ตารางเรียน',
       draft.ocrText,
     );
+    // รูปไกลอ่านเลขนักศึกษาผิดได้ อย่าเพิ่งบอกว่าเป็นตารางของคนอื่น
+    if (!courseId && draft.warnings[0] === FAR_PHOTO && draft.identity?.studentId !== user.studentId)
+      throw new AppError(422, 'TIMETABLE_PHOTO_FAR', FAR_PHOTO);
     if (!courseId) checkTimetableIdentity(user, draft.identity);
     const savedAt = new Date();
     const expiresAt = timetableExpiry(savedAt);

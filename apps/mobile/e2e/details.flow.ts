@@ -249,6 +249,22 @@ test.describe('ใบลา', () => {
       await expect(page.getByText(left).filter({ visible: true })).toHaveCount(0);
   };
 
+  test('ใบที่ถ่ายไกลเตือนให้ถ่ายใหม่ แต่ยังกรอกข้อมูลให้และส่งได้ ถ่ายใหม่แล้วคำเตือนหาย', async ({ page }) => {
+    const FAR = 'ถ่ายไกลไป โปรดถ่ายใหม่';
+    const api = await start(page, { api: replies({ 'POST /leave-requests/preview': { ...read, warnings: [FAR] } }) });
+    await open(page);
+    await choose(page);
+    await attach(page);
+    await expect(text(page, FAR)).toBeVisible();
+    await expect(reason(page)).toHaveValue('มีไข้สูง');
+    await expect(button(page, 'ส่งคำขอลา')).toBeEnabled();
+    api['POST /leave-requests/preview'] = read;
+    await button(page, 'เปลี่ยน').click();
+    await attach(page);
+    await expect(page.getByText(FAR)).toHaveCount(0);
+    await expect(button(page, 'ส่งคำขอลา')).toBeEnabled();
+  });
+
   test('แนบผิดใบ ชื่อไม่ตรง เปลี่ยนไฟล์แล้วข้อมูลเป็นของใบใหม่ทั้งหมดและส่งได้', async ({ page }) => {
     let answer = () => {}, sent = '';
     const wrong = { ...read, reason: 'ปวดท้อง', documentDetails: { ...read.documentDetails, facility: 'โรงพยาบาลอื่น' }, nameCheck: 'mismatch', warnings: ['ชื่อในเอกสารเป็นของคนอื่น'] };

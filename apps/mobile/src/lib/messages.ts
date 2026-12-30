@@ -64,6 +64,7 @@ export const MESSAGES: Messages = {
   "ไม่มีคาบที่ยื่นลาได้": ["No sessions available for leave", "没有可请假的课次"],
   "ถ่ายรูป": ["Take a photo", "拍照"],
   "อ่านข้อความไม่ออก ถ่ายใหม่ให้ชัด หรือกรอกข้อมูลเอง": ["Couldn't read the text. Take a clearer photo or fill in the details yourself.", "无法识别文字，请重新拍清楚，或自行填写"],
+  "ถ่ายไกลไป โปรดถ่ายใหม่": ["Taken from too far away. Retake the photo.", "拍得太远，请重拍"],
   "ไม่พบเหตุผลการลาในหลักฐาน กรุณากรอกเอง": ["No reason for leave found in the document. Please type it yourself.", "证明中未找到请假原因，请自行填写"],
   "เหตุผลการลา": ["Reason for leave", "请假原因"],
   "คาบที่ต้องการลา": ["Sessions", "要请假的课次"],
