@@ -6,13 +6,14 @@ from pathlib import Path
 from threading import Lock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'face'))
+from app.paper import trim
 from main import make_reader
 from timetable import read_timetable_lines
 
 
 class LazyReader:
     def read(self, image):
-        return make_reader().read(image)
+        return make_reader().read(trim(image)[0], photo_side=max(image.shape[:2]))
 
 
 if __name__ == '__main__':

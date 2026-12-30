@@ -46,10 +46,11 @@ def is_looping(text: str) -> bool:
     return len(lines) == MAX_SAME_LINES and bool(lines[0]) and len(set(lines)) == 1
 
 
-def resize(image: np.ndarray) -> np.ndarray:
+def resize(image: np.ndarray, photo_side: int | None = None) -> np.ndarray:
+    """photo_side คือด้านยาวของรูปก่อนตัดขอบโต๊ะออก"""
     height, width = image.shape[:2]
     longest = max(height, width)
-    target = PHOTO_LONG_SIDE if longest > PHOTO_SIDE else LONG_SIDE
+    target = PHOTO_LONG_SIDE if (photo_side or longest) > PHOTO_SIDE else LONG_SIDE
     scale = min(target / longest, MAX_ENLARGE)
     if scale == 1:
         return image
@@ -77,11 +78,11 @@ class MlxTyphoonReader:
             get_prompt('v1.5')(figure_language='Thai'), num_images=1,
         )
 
-    def _generate(self, image: np.ndarray, cancelled) -> str:
+    def _generate(self, image: np.ndarray, cancelled, photo_side) -> str:
         from mlx_vlm import stream_generate
         from PIL import Image
 
-        rgb = cv2.cvtColor(resize(image), cv2.COLOR_BGR2RGB)
+        rgb = cv2.cvtColor(resize(image, photo_side), cv2.COLOR_BGR2RGB)
         tokenizer = getattr(self._processor, 'tokenizer', self._processor)
         tokenizer.stopping_criteria.reset(self._model.config.eos_token_id)
         text = ''
@@ -95,7 +96,7 @@ class MlxTyphoonReader:
                     break
         return text
 
-    def read(self, image: np.ndarray, cancelled=None) -> str:
+    def read(self, image: np.ndarray, cancelled=None, photo_side: int | None = None) -> str:
         """cancelled() ตอบ True เมื่อไม่มีใครรอผลแล้ว จะหยุดกลางหน้าและคืนเท่าที่อ่านได้"""
         with self._lock:
-            return clean_text(self._worker.submit(self._generate, image, cancelled).result())
+            return clean_text(self._worker.submit(self._generate, image, cancelled, photo_side).result())

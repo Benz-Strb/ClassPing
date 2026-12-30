@@ -13,7 +13,7 @@ spec.loader.exec_module(worker)
 
 
 class Reader:
-    def read(self, image, cancelled=None):
+    def read(self, image, cancelled=None, photo_side=None):
         return 'TEST EVIDENCE\nRest 2 days'
 
 
@@ -32,12 +32,54 @@ class WorkerTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(len(response.json()['data']['lines']), 2)
 
+    def far_photo(self):
+        # กระดาษเอียงเล็ก ๆ กลางโต๊ะ
+        photo = Image.new('RGB', (1200, 1600), (125, 95, 70))
+        sheet = Image.new('RGBA', (360, 500), 'white').rotate(5, expand=True)
+        photo.paste(sheet, (400, 500), sheet)
+        data = io.BytesIO()
+        photo.save(data, format='JPEG')
+        return data.getvalue()
+
+    def test_far_photo_is_trimmed_and_reported(self):
+        sizes, sides = [], []
+
+        class SizeReader:
+            def read(self, image, cancelled=None, photo_side=None):
+                sizes.append(image.shape[:2])
+                sides.append(photo_side)
+                return 'TEST'
+
+        client = TestClient(worker.create_app(SizeReader(), 'x' * 32))
+
+        def send(path, data):
+            response = client.post(path, headers=self.headers, files={'image': ('photo.jpg', data, 'image/jpeg')})
+            self.assertEqual(response.status_code, 200)
+            return response.json()['data'], sizes.pop()
+
+        for path in ['/leave/ocr', '/schedules/ocr']:
+            with self.subTest(path=path):
+                data, (height, width) = send(path, self.far_photo())
+                self.assertIs(data['far'], True)
+                self.assertLess(max(height, width), 650)
+                self.assertEqual(sides.pop(), 1600)
+        # บัตรเป็นภาพหน้าจอ อ่านทั้งภาพ
+        data, size = send('/leave/ocr?kind=card', self.far_photo())
+        self.assertIs(data['far'], False)
+        self.assertEqual(size, (1600, 1200))
+        plain = io.BytesIO()
+        Image.new('RGB', (600, 800), 'white').save(plain, format='PNG')
+        for path in ['/leave/ocr', '/schedules/ocr']:
+            data, size = send(path, plain.getvalue())
+            self.assertIs(data['far'], False)
+            self.assertEqual(size, (800, 600))
+
     def test_page_number_is_not_text(self):
         # รูปเบลอ Typhoon ตอบมาแค่เลขหน้า
         for answer, texts in [('<page_number>1</page_number>', []),
                               ('ใบลาป่วย\n<page_number>\n1\n</page_number>\nมีไข้', ['ใบลาป่วย', 'มีไข้'])]:
             with self.subTest(answer=answer):
-                reader = type('PageReader', (), {'read': lambda self, image, cancelled=None: answer})()
+                reader = type('PageReader', (), {'read': lambda self, image, cancelled=None, photo_side=None: answer})()
                 client = TestClient(worker.create_app(reader, 'x' * 32))
                 data = io.BytesIO()
                 Image.new('RGB', (100, 100), 'white').save(data, format='PNG')
@@ -50,7 +92,7 @@ class WorkerTests(unittest.TestCase):
         lock_states = []
 
         class CheckingReader:
-            def read(self, image, cancelled=None):
+            def read(self, image, cancelled=None, photo_side=None):
                 lock_states.append(PDF_LOCK.locked())
                 return 'TEST'
 
@@ -73,7 +115,7 @@ class WorkerTests(unittest.TestCase):
 
     def test_provider_failure(self):
         class Unavailable:
-            def read(self, image, cancelled=None):
+            def read(self, image, cancelled=None, photo_side=None):
                 raise RuntimeError('private provider detail')
         client = TestClient(worker.create_app(Unavailable(), 'x' * 32))
         data = io.BytesIO()
@@ -93,7 +135,7 @@ class WorkerTests(unittest.TestCase):
         stopped = threading.Event()
 
         class Slow:
-            def read(self, image, cancelled):
+            def read(self, image, cancelled, photo_side=None):
                 started.set()
                 for _ in range(100):
                     if cancelled():
@@ -162,7 +204,7 @@ class WorkerTests(unittest.TestCase):
 
     def test_timetable_engine_failure_is_not_the_users_file(self):
         class Unavailable:
-            def read(self, image, cancelled=None):
+            def read(self, image, cancelled=None, photo_side=None):
                 raise RuntimeError('private provider detail')
         client = TestClient(worker.create_app(Unavailable(), 'x' * 32))
         data = io.BytesIO()

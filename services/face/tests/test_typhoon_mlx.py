@@ -38,6 +38,9 @@ def test_resize_enlarges_small_images_and_keeps_detail_of_camera_photos():
     assert resize(np.zeros((100, 80, 3), np.uint8)).shape[:2] == (100 * MAX_ENLARGE, 80 * MAX_ENLARGE)
     assert max(resize(np.zeros((2000, 1500, 3), np.uint8)).shape) == LONG_SIDE
     assert max(resize(np.zeros((4032, 3024, 3), np.uint8)).shape) == PHOTO_LONG_SIDE
+    # ตัดโต๊ะออกแล้วยังเป็นรูปจากกล้อง ย่อเหลือ 1280 ชื่อเริ่มอ่านผิด
+    assert max(resize(np.zeros((2200, 1500, 3), np.uint8), 4032).shape) == PHOTO_LONG_SIDE
+    assert max(resize(np.zeros((900, 640, 3), np.uint8), 2000).shape) == LONG_SIDE
 
 
 def test_is_looping_only_when_the_same_line_repeats_to_the_end():
