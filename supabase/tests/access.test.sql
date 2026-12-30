@@ -1,7 +1,7 @@
 -- repo นี้เป็นสาธารณะ และ publishable key อยู่ในแอป คนนอกต้องอ่านหรือเขียนตารางเองไม่ได้
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(6);
+select plan(7);
 
 select is_empty(
   $$ select c.relname from pg_class c
@@ -35,6 +35,10 @@ select is_empty(
 select is_empty(
   $$ select id from storage.buckets where public $$,
   'รูปใบหน้า บัตร และหลักฐานใบลาไม่เปิดสาธารณะ'
+);
+select is_empty(
+  $$ select tablename, policyname from pg_policies where schemaname = 'storage' $$,
+  'ไม่มี policy ที่ให้คนนอกอ่านหรือเขียนไฟล์เอง'
 );
 
 select * from finish();
