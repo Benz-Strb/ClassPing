@@ -23,28 +23,40 @@ describe('inTurn', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('งานที่ค้างไม่จบ กั้นคนอื่นไม่เกินเวลาที่กำหนด', async () => {
+  it('งานก่อนหน้าค้าง คนที่รอครบเวลาได้รับแจ้งให้ลองใหม่ และงานไม่ถูกทำทีหลัง', async () => {
     const run = inTurn();
-    const next = vi.fn(async () => 'ได้ทำ');
-    void run(() => new Promise<never>(() => {}));
-    const result = run(next);
+    let finish = () => {};
+    const stuck = run(() => new Promise<string>((resolve) => (finish = () => resolve('เสร็จช้า'))));
+    const job = vi.fn(async () => {});
+    const waiting = run(job).catch((error: unknown) => error);
 
-    await vi.advanceTimersByTimeAsync(MAX_WAIT_MS - 1);
-    expect(next).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(await result).toBe('ได้ทำ');
+    await vi.advanceTimersByTimeAsync(MAX_WAIT_MS);
+    expect(await waiting).toMatchObject({ status: 503, code: 'DB_UNAVAILABLE' });
+    finish();
+    expect(await stuck).toBe('เสร็จช้า');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(job).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('นับเวลาตั้งแต่งานนั้นเริ่มทำ ไม่ใช่ตั้งแต่ต่อคิว', async () => {
+  it('งานที่ทำช้าเกินเวลารอ ไม่ถูกงานอื่นแทรกกลางคัน แล้วคิวเดินต่อเมื่อเสร็จ', async () => {
     const run = inTurn();
-    const last = vi.fn(async () => {});
-    void run(() => new Promise<never>(() => {}));
-    void run(() => new Promise<never>(() => {}));
-    void run(last);
+    let working = 0;
+    let most = 0;
+    const slow = (ms: number) => async () => {
+      most = Math.max(most, ++working);
+      await new Promise((resolve) => setTimeout(resolve, ms));
+      working--;
+    };
+    const first = run(slow(MAX_WAIT_MS + 5_000));
+    const second = run(slow(10)).catch(() => 'ไม่ได้ทำ');
+    await vi.advanceTimersByTimeAsync(MAX_WAIT_MS + 1_000);
+    const third = run(slow(10));
+    await vi.advanceTimersByTimeAsync(10_000);
 
-    await vi.advanceTimersByTimeAsync(MAX_WAIT_MS * 2 - 1);
-    expect(last).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(last).toHaveBeenCalledOnce();
+    await expect(first).resolves.toBeUndefined();
+    expect(await second).toBe('ไม่ได้ทำ');
+    await expect(third).resolves.toBeUndefined();
+    expect(most).toBe(1);
   });
 });
