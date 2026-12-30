@@ -112,6 +112,7 @@ test.describe('ผลเช็กชื่อขึ้นเอง', () => {
     const pending = { ...history[0], sessionId: 's1', onDate: '2026-12-24', startsAt: sessions[0].startsAt, endsAt: sessions[0].endsAt, status: 'unrecorded' };
     const reportOf = (status: string) => ({ student: { counts: { present: 8, late: 2, absent: 1, leave: 1, pending: 0, total: 12 }, attendanceRate: 91.7, outOfRoomSeconds: 0, sessions: [{ ...pending, status }, ...history] } });
     const api = await start(page, { api: replies({ 'GET /me/reports/attendance/c1': reportOf('unrecorded') }) });
+    await expect(button(page, /คาบถัดไป/)).toBeVisible();
     await page.clock.fastForward('26:00');
     await button(page, /กำลังเรียน/).click();
     await expect(button(page, /24 ธ\.ค\..*ยังไม่มีผล/)).toBeVisible();
@@ -142,6 +143,7 @@ test.describe('ผลเช็กชื่อขึ้นเอง', () => {
 
   test('คาบที่ผ่านไปแล้วบอกผลและเวลาที่เช็กชื่อ', async ({ page }) => {
     await start(page, { api: replies({ 'GET /me/studies': checkedIn({ status: 'late', firstSeenAt: '2026-12-24T09:20:00+07:00' }) }) });
+    await expect(button(page, /09:00–12:00/)).toBeVisible();
     await page.clock.fastForward('04:00:00');
     await expect(button(page, /09:00–12:00.*มาสาย 09:20/)).toBeVisible();
   });
@@ -243,12 +245,15 @@ test('ประวัติเข้าเรียน ไม่มีคาบ�
   const api = replies();
   const { student } = api['GET /me/reports/attendance/c1'] as { student: object };
   const later = { ...history[0], sessionId: 'later', onDate: '2026-12-30', startsAt: '2026-12-30T09:00:00+07:00', endsAt: '2026-12-30T12:00:00+07:00', status: 'unrecorded' };
-  api['GET /me/reports/attendance/c1'] = { student: { ...student, sessions: [...history, later] } };
+  // คาบแรกไม่มีรายละเอียดเพิ่ม จึงไม่ใช่ปุ่มให้กด
+  const [plain, ...rest] = history;
+  api['GET /me/reports/attendance/c1'] = { student: { ...student, sessions: [{ ...plain, roomName: null }, ...rest, later] } };
   await start(page, { api });
   await tab(page, 'รายวิชา').click();
   await button(page, /CE360/).click();
   const rows = page.getByLabel(/09:00–12:00, (มาเรียน|มาสาย|ขาด)/).filter({ visible: true });
   await expect(rows).toHaveCount(history.length);
+  await expect(page.getByRole('button', { name: /09:00–12:00, (มาเรียน|มาสาย|ขาด)/ })).toHaveCount(rest.length);
   await expect(page.getByLabel(/ยังไม่มีผล/)).toHaveCount(0);
   await expect(text(page, 'คาบถัดไป')).toBeVisible();
   await expect(text(page, 'พ. 30 ธ.ค. · 09:00–12:00')).toBeVisible();
@@ -1013,6 +1018,8 @@ test.describe('เข้าและออกจากระบบ', () => {
     await start(page, { api: replies({ 'GET /me': { id: 'u1', email: 't@example.test', fullName: 'อาจารย์ ตัวอย่าง', role: 'teacher', studentId: null, pdpaConsentAt: null, identityVerifiedAt: null } }) });
     await expect(text(page, /ผ่านเว็บไซต์ ClassPing/)).toBeVisible();
     await expect(tab(page, 'ตารางเรียน')).toHaveCount(0);
+    await button(page, 'ออกจากระบบ').click();
+    await expect(button(page, 'เข้าสู่ระบบด้วย Google')).toBeVisible();
   });
 });
 
@@ -1169,6 +1176,8 @@ test.describe('อัปโหลดตารางเรียน', () => {
     await button(page, 'ค้นหารายวิชาอีกครั้ง').click();
     await expect(text(page, 'เข้าร่วมครบทุกวิชาแล้ว')).toBeVisible();
     await expect(page.getByText('อาจารย์เพิ่มวิชาเมื่อไร ระบบจะพาเข้าวิชาให้เอง')).toHaveCount(0);
+    // ค้นหาเสร็จแล้วปุ่มอื่นกดต่อได้
+    for (const name of ['แก้ไข', 'อัปโหลดใหม่', 'ลบตารางเรียน']) await expect(button(page, name)).toBeEnabled();
   });
 
   test('อาจารย์เอาชื่อออกแล้ว บอกให้ติดต่ออาจารย์ ไม่บอกว่าเข้าร่วมแล้ว', async ({ page }) => {

@@ -1,11 +1,12 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { ApiError, apiFetch } from "./api";
 
+const session = vi.hoisted(() => ({ current: null as { access_token: string } | null }));
 vi.mock("./supabase", () => ({
-  supabase: { auth: { getSession: async () => ({ data: { session: null } }) } },
+  supabase: { auth: { getSession: async () => ({ data: { session: session.current } }) } },
 }));
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { session.current = null; vi.unstubAllGlobals(); });
 
 it("แปลงเครือข่ายล้มเหลวเป็น ApiError กลางโดยไม่เผยรายละเอียดภายใน", async () => {
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("private internal address")));
@@ -31,4 +32,27 @@ it("ส่ง FormData โดยให้ browser กำหนด multipart boun
   const init = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
   expect(new Headers(init[1].headers).has("Content-Type")).toBe(false);
   expect(init[1].body).toBe(form);
+});
+
+it("เก็บรหัสและข้อความผิดพลาดจากเซิร์ฟเวอร์ไว้ให้หน้าเลือกแสดง", async () => {
+  const reply = (status: number, body: unknown) => vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: status < 400, status, json: async () => body }));
+  reply(409, { error: { code: "ROOM_CONFLICT", message: "ห้องนี้มีคาบอื่นแล้ว" } });
+  await expect(apiFetch("/exams")).rejects.toMatchObject({ status: 409, code: "ROOM_CONFLICT", message: "ห้องนี้มีคาบอื่นแล้ว" });
+  reply(502, null);
+  await expect(apiFetch("/exams")).rejects.toMatchObject({ status: 502, code: "HTTP_ERROR" });
+  for (const body of [{}, "ok"]) {
+    reply(200, body);
+    await expect(apiFetch("/exams")).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+  }
+});
+
+it("แนบ token ของคนที่เข้าสู่ระบบอยู่", async () => {
+  const fetchMock = vi.fn<typeof fetch>(async () => Response.json({ data: null }));
+  vi.stubGlobal("fetch", fetchMock);
+  await apiFetch("/me");
+  session.current = { access_token: "token-1" };
+  await apiFetch("/me", { method: "PUT", body: "{}" });
+  const headers = fetchMock.mock.calls.map(([, init]) => new Headers(init?.headers));
+  expect(headers.map((value) => value.get("Authorization"))).toEqual([null, "Bearer token-1"]);
+  expect(headers.map((value) => value.get("Content-Type"))).toEqual([null, "application/json"]);
 });

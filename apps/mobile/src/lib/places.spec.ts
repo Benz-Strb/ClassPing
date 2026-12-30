@@ -42,3 +42,7 @@ it('เชื่อมวิชาเสร็จหลังปิดหน้�
   expect(replaceCourse(goTo(place, 'leave'), 'home', before, course).tab).toBe('leave');
   expect(replaceCourse(close(place), 'home', before, course)).toEqual(close(place));
 });
+it('หน้าที่เปิดอยู่ไม่ใช่วิชา เช่นแบบฟอร์มลา ไม่บอกว่าเป็นวิชา', () => {
+  expect(courseAt(open(startAt('leave'), 'form'), 'leave')).toBeNull();
+  expect(courseAt(startAt('leave'), 'leave')).toBeNull();
+});

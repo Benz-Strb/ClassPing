@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evidenceFileName } from "./leave";
+import { evidenceFileName, type LeaveRequest, pendingKey } from "./leave";
 
 describe("evidenceFileName", () => {
   it("keeps the name the student gave", () => {
@@ -21,4 +21,14 @@ describe("evidenceFileName", () => {
     expect(evidenceFileName(".html", "application/pdf")).toBe("หลักฐานการลา.pdf");
     expect(evidenceFileName("", "image/jpeg")).toBe("หลักฐานการลา.jpg");
   });
+});
+
+it("ใบที่รอตรวจเปลี่ยนเมื่อไร หน้ารายการรู้ ใบที่ตรวจแล้วและลำดับไม่เกี่ยว", () => {
+  const leave = (id: string, more: Partial<LeaveRequest> = {}) => ({ id, status: "pending", ocrStatus: "done", checkIn: null, ...more }) as LeaveRequest;
+  const key = pendingKey([leave("1"), leave("2")]);
+  expect(pendingKey([leave("2"), leave("1"), leave("3", { status: "approved" })])).toBe(key);
+  expect(pendingKey([leave("1")])).not.toBe(key);
+  expect(pendingKey([leave("1", { ocrStatus: "pending" as never }), leave("2")])).not.toBe(key);
+  expect(pendingKey([leave("1", { checkIn: { status: "late", firstSeenAt: null } }), leave("2")])).not.toBe(key);
+  expect(pendingKey([])).toBe("");
 });

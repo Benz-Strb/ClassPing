@@ -1,41 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type BrowserContext, type Locator, type Page, type Route } from '@playwright/test';
+import { backend, setSession } from './site';
 
-const backend = 'http://127.0.0.1:3211';
 const course = { id: 'course-1', code: 'CS101', name: 'วิชาทดสอบ', section: null };
 const startsAt = '2026-12-11T02:00:00Z';
 const endsAt = '2026-12-11T04:00:00Z';
 const student = { studentCode: '66000001', fullName: 'นักศึกษาทดสอบ' };
-
-type Account = 'teacher' | 'student' | 'admin' | 'wrong-domain' | 'revoked' | 'outage';
-
-async function setSession(context: BrowserContext, account: Account, expiresIn = 3600) {
-  const expiresAt = Math.floor(Date.now() / 1000) + expiresIn;
-  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
-  const user = {
-    id: 'e2e-user',
-    email: `${account}@example.test`,
-    aud: 'authenticated',
-    user_metadata: {},
-    app_metadata: {},
-  };
-  // Supabase's HS256 claims path validates the session with the local /auth/v1/user fixture.
-  const signature = Buffer.from(account).toString('base64url');
-  const accessToken = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ exp: expiresAt, sub: user.id })}.${signature}`;
-  await context.addCookies([{
-    name: 'sb-127-auth-token',
-    value: `base64-${encode({
-      access_token: accessToken,
-      refresh_token: 'local-refresh',
-      expires_at: expiresAt,
-      expires_in: expiresIn,
-      token_type: 'bearer',
-      user,
-    })}`,
-    domain: '127.0.0.1',
-    path: '/',
-  }]);
-}
 
 async function mockCourse(page: Page) {
   await page.route(`${backend}/courses/${course.id}`, (route) =>
@@ -816,29 +786,27 @@ test('the home timetable places classes by hour, gives neighbours different colo
   expect(second.x).toBe(first.x);
 });
 
-test('admin previews the DPU room workbook and skips existing rooms', async ({ page, context }) => {
-  const file = process.env.ROOM_IMPORT_TEST_FILE;
-  test.skip(!file, 'Provide an Excel file matching the DPU 245-room sample');
+test('admin previews the room workbook and skips existing rooms', async ({ page, context }) => {
+  const file = 'e2e/fixtures/rooms.xlsx';
   await setSession(context, 'admin');
   let calls = 0;
   await page.route(backend + '/admin/rooms', route => route.fulfill({ json: { data: [{ id: '1', name: '141' }] } }));
   await page.route(backend + '/admin/rooms/import', route => {
     calls++;
     const names: string[] = route.request().postDataJSON().names;
-    expect(names).toHaveLength(244);
-    expect(names).not.toContain('141');
-    expect(names).toEqual(expect.arrayContaining(['213A', '213B', '1A', '1B', '1C']));
+    expect(names).toEqual(['213A', '213B', '1A', '1B', '1C', '3102']);
     return route.fulfill({ json: { data: { added: names.map(name => ({ id: name, name })), skipped: 0 } } });
   });
   await page.goto('/admin/rooms');
+  await page.getByRole('button', { name: 'นำเข้า Excel' }).click();
   const input = page.getByLabel('ไฟล์เลขห้อง');
-  await input.setInputFiles(file!);
-  const save = page.getByRole('button', { name: 'ยืนยันเพิ่ม 244 ห้อง' });
+  await input.setInputFiles(file);
+  const save = page.getByRole('button', { name: 'ยืนยันเพิ่ม 6 ห้อง' });
   await expect(save).toBeVisible();
   expect(calls).toBe(0);
   await save.click();
-  await expect(page.getByText('เพิ่มแล้ว 244 ห้อง · ข้าม 1 รายการ')).toBeVisible();
-  await input.setInputFiles(file!);
+  await expect(page.getByText('เพิ่มแล้ว 6 ห้อง · ข้าม 2 รายการ')).toBeVisible();
+  await input.setInputFiles(file);
   await expect(page.getByRole('button', { name: 'ยืนยันเพิ่ม 0 ห้อง' })).toBeDisabled();
   expect(calls).toBe(1);
 });
@@ -932,7 +900,7 @@ test('course pages recover after the server comes back', async ({ context, page 
     ? route.fulfill({ status: 503, json: { error: { code: 'DB_DOWN', message: 'ระบบขัดข้อง' } } })
     : route.fulfill({ json: { data } });
   await page.route(`${backend}/courses/${course.id}`, answer(course));
-  await page.route(`${backend}/courses/${course.id}/rules`, answer({ lateAfterMin: 15, absentAfterMin: 30, outOfRoomLimitMin: 15 }));
+  await page.route(`${backend}/courses/${course.id}/rules`, answer({ lateAfterMin: 15, absentAfterMin: 30, outOfRoomLimitMin: 15, maxMissed: null }));
   await page.goto(`/courses/${course.id}/rules`);
   await expect(page.getByRole('heading', { level: 1, name: 'รายวิชา' })).toBeVisible();
   down = false;
@@ -1282,7 +1250,7 @@ test('live page connects by itself when the camera opens and clears a stale erro
   const before = asked;
   open = true;
   await page.clock.runFor(31_000);
-  expect(asked).toBeGreaterThan(before);
+  await expect.poll(() => asked).toBeGreaterThan(before);
   await expect(page.getByText('ตอนนี้กล้องของคาบนี้ไม่ได้เปิด')).toHaveCount(0);
   await expect(page.getByText('ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง')).toHaveCount(0);
 });
@@ -1512,7 +1480,7 @@ test('the menu stays narrow and opens over the page on hover or keyboard focus',
 test('a refresh in the background does not overwrite rules being edited', async ({ context, page }) => {
   await setSession(context, 'teacher');
   await mockCourse(page);
-  const rules = { lateAfterMin: 15, absentAfterMin: 60, outOfRoomLimitMin: 15 };
+  const rules = { lateAfterMin: 15, absentAfterMin: 60, outOfRoomLimitMin: 15, maxMissed: null };
   let saved: Record<string, number> | null = null;
   let release = () => {};
   let gate: Promise<void> | null = null;
@@ -1569,6 +1537,28 @@ test('a new review arriving does not swap the student the teacher is looking at'
   expect(confirmed).toContain('66000002');
 });
 
+test('the review shows the registered photo and gets a new link when the camera photo has expired', async ({ context, page }) => {
+  await setSession(context, 'teacher');
+  await mockCourse(page);
+  const photo = (name: string) => `${backend}/photo/${name}.svg`;
+  await page.route(`${backend}/photo/*`, (route) => route.request().url().includes('expired')
+    ? route.fulfill({ status: 403 })
+    : route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>' }));
+  const registered = (studentCode: string) => ({ ...student, studentCode, hasLoggedIn: true, faceEnrolled: true, faceImageUrl: photo(studentCode) });
+  await page.route(`${backend}/courses/${course.id}/students`, (route) => route.fulfill({ json: { data: [registered('66000002'), registered(student.studentCode)] } }));
+  // คาบจบแล้ว ดึงเองทุก 4 นาที รูปใหม่ที่ได้ทันทีจึงมาจากการเห็นว่ารูปเสีย
+  let link = photo('expired');
+  await page.route(`${backend}/sessions/session-1/attendance`, (route) => {
+    const row = { ...attendanceRow, status: 'pending', confidence: 0.4, imageUrl: link };
+    link = photo('fresh');
+    return route.fulfill({ json: { data: { ...attendance, rows: [row] } } });
+  });
+  await page.goto(`/courses/${course.id}/checkin/session-1`);
+  const review = page.getByRole('region', { name: 'ตรวจใบหน้า' });
+  await expect(review.getByAltText('รูปที่ลงทะเบียน')).toHaveAttribute('src', photo(student.studentCode));
+  await expect(review.getByAltText('รูปจากกล้อง')).toHaveAttribute('src', photo('fresh'));
+});
+
 test('older sessions stay in the picker after opening one of them', async ({ context, page }) => {
   await setSession(context, 'teacher');
   await mockCourse(page);
@@ -1587,6 +1577,9 @@ test('older sessions stay in the picker after opening one of them', async ({ con
     await earlier.click();
     await expect(page).toHaveURL(new RegExp(`/checkin/${id}$`));
   }
+  await earlier.click();
+  await expect(page.getByText('ไม่มีคาบก่อนหน้านี้')).toBeVisible();
+  await expect(earlier).toBeDisabled();
   for (const id of ['old-1', 'new-1']) {
     await page.getByRole('button', { name: 'คาบถัดไป' }).click();
     await expect(page).toHaveURL(new RegExp(`/checkin/${id}$`));

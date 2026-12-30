@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MIN_RECT_SIDE, latestOf, newestFirst, rectFromDrag, rectProblem, toImagePoint, zonesProblem, type CommandView, type DraftZones } from './zone-setup';
+import { MIN_RECT_SIDE, latestOf, newestFirst, rectFromDrag, rectProblem, toImagePoint, toZonesBody, zonesProblem, type CommandView, type DraftZones } from './zone-setup';
 
 // ภาพ 1600x900 แสดงในกล่อง 800x450 ที่มุม (100, 50)
 const box = { left: 100, top: 50, width: 800, height: 450 };
@@ -100,5 +100,52 @@ describe('newestFirst', () => {
   it('เวลาเท่ากัน ตัวที่ API ส่งทีหลังถือว่าใหม่กว่า', () => {
     const t = '2026-11-26T02:00:00.000Z';
     expect(newestFirst([cmd('a', 'goto', 'done', t), cmd('b', 'goto', 'queued', t)]).map((c) => c.id)).toEqual(['b', 'a']);
+  });
+});
+
+it('ชุดที่บันทึกตัดช่องว่าง และไม่ได้ตั้งมุมพักส่ง null', () => {
+  const rect = { x1: 0.1, y1: 0.1, x2: 0.5, y2: 0.5 };
+  const zones = [{ name: ' หน้าห้อง ', widePreset: ' 1 ', zooms: [{ name: ' ซ้าย ', preset: ' 2 ', rect }] }];
+  const saved = [{ name: 'หน้าห้อง', widePreset: '1', zooms: [{ name: 'ซ้าย', preset: '2', rect }] }];
+  expect(toZonesBody({ restPreset: ' 9 ', zones } as unknown as DraftZones)).toEqual({ restPreset: '9', zones: saved });
+  for (const restPreset of ['  ', null]) expect(toZonesBody({ restPreset, zones } as unknown as DraftZones).restPreset).toBeNull();
+});
+
+describe('ขอบของค่าที่รับได้', () => {
+  const zoom = { name: 'ซ้าย', preset: '2', rect: { x1: 0, y1: 0, x2: 0.02, y2: 0.02 } };
+  const zone = { name: 'หน้า', widePreset: '1', zooms: [zoom] };
+  const problem = (zones: DraftZones['zones'], restPreset: string | null = null) => zonesProblem({ restPreset, zones });
+  it('ภาพสูงกว่ากล่อง มีขอบดำบนล่าง', () => {
+    const tall = { left: 0, top: 0, width: 800, height: 650 };
+    expect(toImagePoint({ x: 0, y: 100 }, tall, natural)).toEqual({ x: 0, y: 0 });
+    expect(toImagePoint({ x: 400, y: 325 }, tall, natural)).toEqual({ x: 0.5, y: 0.5 });
+    expect(toImagePoint({ x: 800, y: 550 }, tall, natural)).toEqual({ x: 1, y: 1 });
+  });
+  it.each([[{ width: 0, height: 900 }, box], [{ width: 1600, height: 0 }, box], [natural, { ...box, width: 0 }], [natural, { ...box, height: 0 }]])('ยังไม่รู้ขนาดภาพหรือกล่อง (%o) ไม่ให้พิกัดมั่ว', (size, frame) => {
+    expect(toImagePoint({ x: 300, y: 140 }, frame, size)).toBeNull();
+    expect(rectFromDrag({ x: 300, y: 140 }, { x: 700, y: 365 }, frame, size)).toBeNull();
+  });
+  it('กรอบเต็มภาพและกรอบเล็กสุดพอดีใช้ได้ ด้านเท่ากันใช้ไม่ได้', () => {
+    expect(rectProblem({ x1: 0, y1: 0, x2: 1, y2: 1 })).toBeNull();
+    expect(rectProblem(zoom.rect)).toBeNull();
+    expect(rectProblem({ x1: 0.5, y1: 0, x2: 0.5, y2: 1 })).toBe('ซ้ายต้องน้อยกว่าขวา');
+    expect(rectProblem({ x1: 0, y1: 0.5, x2: 1, y2: 0.5 })).toBe('บนต้องน้อยกว่าล่าง');
+    expect(rectProblem({ x1: 0, y1: 0, x2: 0.5, y2: Number.NaN })).toContain('0-1');
+  });
+  it('จำนวนและความยาวเต็มพอดียังบันทึกได้ เกินไปหนึ่งบอกว่าอยู่ตรงไหน', () => {
+    const name = 'ก'.repeat(64);
+    expect(problem(Array(12).fill({ name, widePreset: name, zooms: Array(8).fill({ ...zoom, name, preset: name }) }), name)).toBeNull();
+    expect(problem(Array(13).fill(zone))).toBe('ตั้งได้ไม่เกิน 12 โซน');
+    expect(problem([zone, { ...zone, zooms: Array(9).fill(zoom) }])).toBe('โซน 2: ซูมได้ไม่เกิน 8 จุดต่อโซน');
+    expect(problem([zone], `${name}ก`)).toContain('preset พักยาวเกิน');
+    expect(problem([zone, { ...zone, name: `${name}ก` }])).toBe('โซน 2: ชื่อโซนยาวเกิน 64 ตัว');
+    expect(problem([{ ...zone, widePreset: `${name}ก` }])).toBe('โซน 1: preset มุมกว้าง ยาวเกิน 64 ตัว');
+    expect(problem([{ ...zone, zooms: [zoom, { ...zoom, name: ' ' }] }])).toBe('โซน 1 ซูม 2: กรุณาใส่ชื่อซูม');
+  });
+  it('คำสั่งเรียงล่าสุดก่อน เวลาเท่ากันตัวที่เพิ่มทีหลังอยู่ก่อน', () => {
+    const command = (id: string, minute: number, type: CommandView['type'] = 'goto') => ({ id, type, createdAt: `2026-12-24T09:0${minute}:00Z` }) as CommandView;
+    const list = newestFirst([command('a', 1), command('b', 3, 'presets'), command('c', 2), command('d', 2)]);
+    expect(list.map(({ id }) => id)).toEqual(['b', 'd', 'c', 'a']);
+    expect([latestOf(list, 'goto')?.id, latestOf(list, 'snapshot')]).toEqual(['d', undefined]);
   });
 });

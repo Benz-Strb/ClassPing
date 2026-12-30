@@ -53,3 +53,11 @@ it("บอกเหตุผลเมื่อยังส่งออกไม�
   expect(exportProblem(DEFAULT_FILE, preview)).toBe("");
   expect(exportProblem(DEFAULT_FILE, null)).toBe("");
 });
+
+it("บอกตัวกรองครบทุกช่องที่ตั้งไว้ ไฟล์ที่ส่งออกจะได้รู้ว่ากรองอะไรมา", () => {
+  const all = { ...NO_FILTERS, students: ["1", "2"], rate: "from" as const, percent: 90, minAbsent: 2, minLate: 3, minOut: 15, sessions: ["a", "b", "c"], kind: "exam" as const, rooms: ["593"], source: "camera" as const };
+  const said = describeFilters(all, String);
+  expect(said.slice(0, 8)).toEqual(["นักศึกษา 2 คน", "อัตราตั้งแต่ 90%", "ขาดตั้งแต่ 2 ครั้ง", "สายตั้งแต่ 3 ครั้ง", "นอกห้องตั้งแต่ 15 นาที", "เลือก 3 คาบ", "คาบสอบ", "593"]);
+  expect(said).toHaveLength(9);
+  expect(describeFilters({ ...NO_FILTERS, kind: "class" }, String)).toEqual(["คาบเรียน"]);
+});

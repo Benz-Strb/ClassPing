@@ -15,3 +15,13 @@ describe('room workbook', () => {
     expect(() => readRoomNames([['เลขห้อง'], [true]])).toThrow('แถวที่ 2');
   });
 });
+
+it('ชื่อยาวเกิน 100 ตัว สูตร และไฟล์เกิน 1,000 ห้อง ไม่รับ', () => {
+  const sheet = (...names: string[]) => [['เลขห้อง'], ...names.map((name) => [name])];
+  expect(readRoomNames(sheet('ก'.repeat(100)))).toHaveLength(1);
+  expect(() => readRoomNames(sheet('ก'.repeat(101)))).toThrow('แถวที่ 2');
+  for (const formula of ['=1+1', '+66', '@SUM(A1)']) expect(() => readRoomNames(sheet('593', formula))).toThrow('แถวที่ 3');
+  const many = Array.from({ length: 1000 }, (_, index) => String(index));
+  expect(readRoomNames(sheet(...many))).toHaveLength(1000);
+  expect(() => readRoomNames(sheet(...many, 'เกิน'))).toThrow('1,000');
+});

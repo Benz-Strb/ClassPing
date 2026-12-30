@@ -31,3 +31,25 @@ describe('placePopover', () => {
     expect(placePopover(field(900), screen, { content: 100 }).top).toBe(844 - 34 - 8 - 100);
   });
 });
+
+describe('ขอบของ placePopover', () => {
+  const at = (y: number, content: number) => placePopover(field(y), screen, { content });
+  it('พอดีข้างล่างยังอยู่ล่าง เกินไป 1 ขึ้นบน พอดีข้างบนก็อยู่บน', () => {
+    // จอใช้ได้ 58 ถึง 802 กล่องสูง 52 เว้น 6
+    expect(at(600, 144)).toMatchObject({ top: 658, height: 144, above: false });
+    expect(at(600, 145)).toMatchObject({ top: 449, above: true });
+    expect(at(600, 536)).toMatchObject({ top: 58, above: true });
+    expect(at(600, 537)).toMatchObject({ top: 802 - 537, above: false });
+  });
+  it('รายการกว้างกว่ากล่องยังเว้นขอบจอทั้งสองข้าง', () => {
+    const wide = placePopover(field(200, 100, 100), screen, { content: 100, minWidth: 900 });
+    expect([wide.left, wide.width]).toEqual([8, 390 - 16]);
+    expect(placePopover(field(200, 0, 100), screen, { content: 100 }).left).toBe(8);
+    expect(placePopover(field(200, 282, 100), screen, { content: 100 })).toMatchObject({ left: 282, width: 100 });
+    expect(placePopover(field(200, 300, 100), screen, { content: 100 }).left).toBe(282);
+  });
+});
+
+it('รายการล้นขอบขวาแค่นิดเดียวก็จัดชิดขวาของกล่อง', () => {
+  expect(placePopover(field(200, 190, 100), screen, { content: 100, minWidth: 200 }).left).toBe(90);
+});

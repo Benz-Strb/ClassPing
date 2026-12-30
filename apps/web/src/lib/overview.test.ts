@@ -22,6 +22,11 @@ describe('buildOverview', () => {
     expect(result.courses.map((item) => item.course.id)).toEqual(['B', 'A']);
   });
 
+  it('มาสายนับเป็นปัญหาเหมือนขาด', () => {
+    const result = buildOverview([course('A'), course('B')], { A: report(session('2026-12-01', 8, 0, 2)), B: report(session('2026-12-01', 5, 4, 1)) }, '', null);
+    expect(result.courses.map((item) => item.course.id)).toEqual(['B', 'A']);
+  });
+
   it('กรองตามวิชาและวันที่เริ่ม', () => {
     const result = buildOverview(courses, reports, 'A', '2026-12-07');
     expect(result.sessions).toBe(1);
@@ -40,6 +45,11 @@ describe('buildOverview', () => {
     const data = { A: { sessions: [], students: [student] } as unknown as ReportData };
     expect(buildOverview([course('A')], data, '', null).absences.map((item) => item.streak)).toEqual([3]);
     expect(buildOverview([course('A')], data, '', '2026-12-14').absences).toEqual([]);
+    // ครั้งที่มาเรียนและครั้งก่อนช่วงที่เลือกไม่นับเป็นขาด
+    const present = { ...absent('2026-12-10'), status: 'present' };
+    const mixed = { ...student, sessions: [absent('2026-12-01'), absent('2026-12-08'), present, absent('2026-12-15'), absent('2026-12-17')] };
+    const [found] = buildOverview([course('A')], { A: { sessions: [], students: [mixed] } as unknown as ReportData }, '', '2026-12-07').absences;
+    expect([found.streak, found.absent]).toEqual([2, 3]);
   });
 
   it('วิชาที่มีแต่รอตรวจไม่ขึ้นในกราฟ', () => {
@@ -71,4 +81,29 @@ it('คาบล่วงหน้าและคาบที่ไม่มี�
   expect(result.sessions).toBe(1);
   expect(result.courses[0].sessions).toBe(1);
   expect(result.weeks).toHaveLength(1);
+});
+
+it('ขาดบ่อยจากหลายวิชารวมกัน ขาดติดกันนานสุดขึ้นก่อน เท่ากันดูจำนวนขาดรวม', () => {
+  const student = (studentCode: string, absent: number, ...statuses: string[]) => ({
+    studentCode, fullName: null, counts: { absent },
+    sessions: statuses.map((status, index) => ({ onDate: `2026-12-0${index + 1}`, startsAt: `2026-12-0${index + 1}T02:00:00Z`, status })),
+  });
+  const of = (...students: unknown[]) => ({ sessions: [], students }) as unknown as ReportData;
+  const seen = buildOverview([course('A'), course('B'), course('C')], {
+    A: of(student('สองรวมสอง', 2, 'absent', 'absent')),
+    B: of(student('สามติด', 3, 'absent', 'absent', 'absent')),
+    C: of(student('สองรวมสี่', 4, 'absent', 'absent', 'present', 'absent', 'absent')),
+  }, '', null).absences;
+  expect(seen.map((item) => [item.course.id, item.studentCode])).toEqual([['B', 'สามติด'], ['C', 'สองรวมสี่'], ['A', 'สองรวมสอง']]);
+});
+
+it('วันจันทร์ที่เริ่มนับรวมด้วย และเที่ยงตรงเป็นภาคบ่าย', () => {
+  const noon = { ...session('2026-12-07', 1, 0, 0), startsAt: '2026-12-07T05:00:00Z' };
+  const result = buildOverview([course('A')], { A: report(noon) }, '', '2026-12-07');
+  expect(result.slots.map((slot) => [slot.weekday, slot.period])).toEqual([[1, 'afternoon']]);
+});
+
+it('วิชาที่รอตรวจเยอะ คิดสัดส่วนขาดจากคนที่ตัดสินแล้ว', () => {
+  const data = { A: report(session('2026-12-01', 1, 0, 1, 8)), B: report(session('2026-12-01', 6, 0, 4)) };
+  expect(buildOverview([course('A'), course('B')], data, '', null).courses.map((item) => item.course.id)).toEqual(['A', 'B']);
 });

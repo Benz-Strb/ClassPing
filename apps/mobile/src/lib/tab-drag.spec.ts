@@ -27,3 +27,10 @@ it('กรอบเมนูขยับตามทางที่ลาก ย
   expect(give(160, 16) - give(80, 16)).toBeLessThan(give(80, 16));
   expect(give(10_000, 16)).toBeLessThan(16);
 });
+
+it('ลากเกิน 8 จุดและออกข้างมากกว่าขึ้นลงจึงนับ', () => {
+  expect([isTabDrag(8, 0), isTabDrag(9, 0), isTabDrag(20, 20), isTabDrag(21, 20)]).toEqual([false, true, false, true]);
+});
+it('นิ้วอยู่กึ่งกลางพอดี ได้แท็บซ้าย', () => {
+  expect(tabUnder(85, lefts, 80)).toBe(0);
+});

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { countAttendance, firstNameOf, initialOf, keepPlace, matchesCount, needsAttention } from './attendance.ts';
+import { countAttendance, firstNameOf, initialOf, isOutNow, keepPlace, matchesCount, needsAttention } from './attendance.ts';
 import type { AttendanceRow } from './types.ts';
 
 const trip = { id: 't', outAt: '', backAt: null, backBy: null, seconds: 60, brief: false, imageUrl: null, suggestedBackAt: null };
@@ -53,4 +53,21 @@ test('มีคนรอตรวจเพิ่มแทรกข้างห�
   // ตรวจคนนั้นเสร็จแล้วไปคนถัดไป หมดท้ายรายการวนกลับคนแรก
   assert.deepEqual(keepPlace(items('a', 'c'), { key: 'b', index: 1 }), { item: { key: 'c' }, index: 1 });
   assert.deepEqual(keepPlace(items('a', 'b'), { key: 'c', index: 2 }), { item: { key: 'a' }, index: 0 });
+});
+
+test('ต้องดูก่อนคนอื่น: รอตรวจ ออกยังไม่กลับ หายนาน และหายไม่กลับ', () => {
+  const away = (label: 'gone' | 'gone_no_return') => ({ outOfRoom: { totalSeconds: 60, minutes: 1, label, trips: [] } });
+  assert.equal(needsAttention(row('pending'), 'ended'), true);
+  assert.equal(needsAttention(row('present', out), 'live'), true);
+  assert.equal(needsAttention(row('present', away('gone')), 'ended'), true);
+  assert.equal(needsAttention(row('present', away('gone_no_return')), 'ended'), true);
+  assert.equal(needsAttention(row(null, { absentByTime: true }), 'live'), false);
+});
+
+test('ออกแป๊บเดียวหรือกลับมาแล้ว ไม่ขึ้นว่ากำลังอยู่นอกห้อง', () => {
+  const trips = (...list: Partial<typeof trip>[]) => row('present', { outOfRoom: { totalSeconds: 0, minutes: 0, label: null, trips: list.map((more) => ({ ...trip, ...more })) as never } });
+  assert.equal(isOutNow(trips({ brief: true }), 'live'), false);
+  assert.equal(isOutNow(trips({ backAt: '2026-12-24T03:00:00Z' as never }), 'live'), false);
+  assert.equal(isOutNow(trips({ brief: true }, {}), 'live'), true);
+  assert.equal(countAttendance({ rows: [row('pending')], tripReviews: [{}, {}] as never, session: { status: 'live' } }).review, 3);
 });
