@@ -1,0 +1,30 @@
+# ปิดทุกอย่างไว้ก่อน เปิดเฉพาะที่ต้องใช้ ไฟล์ลับกับรูปหน้าจะได้ไม่หลุดเข้า image
+*
+!package.json
+!package-lock.json
+!apps/api
+!apps/web
+!apps/mobile/package.json
+# เว็บใช้โค้ดคำนวณบางไฟล์ร่วมกับแอป
+!apps/mobile/src/lib
+!services/face/app
+!services/face/pyproject.toml
+!services/face/uv.lock
+
+**/node_modules
+**/dist
+**/.next
+**/__pycache__
+**/.DS_Store
+**/.env
+**/.env.*
+**/*.tsbuildinfo
+**/*.spec.ts
+**/*.spec.tsx
+**/*.test.ts
+**/*.test.tsx
+apps/api/test
+apps/api/scripts
+apps/web/e2e
+apps/web/test-results
+apps/web/.impeccable

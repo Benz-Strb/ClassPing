@@ -1,0 +1,88 @@
+# รันทั้งระบบในเครื่องเดียว เช่น บอร์ด ROCK 5 (compose.yaml คือชุดที่ใช้ตอนพัฒนา)
+#   1. คัดลอก .env.example เป็น .env แล้วกรอก
+#   2. กรอก apps/api/.env กับ services/face/.env เหมือนตอนพัฒนา ที่อยู่ของแต่ละส่วนไฟล์นี้ตั้งให้เอง
+#   3. docker compose -f compose.prod.yaml up -d --build
+# กล้องของบอร์ดไม่ได้อยู่ใน Docker ใช้ services/camera/board/install.sh
+name: classping-prod
+
+x-common: &common
+  restart: unless-stopped
+  logging:
+    options: { max-size: 10m, max-file: "3" }
+
+services:
+  web:
+    <<: *common
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://${CLASSPING_HOST:?ยังไม่ได้ตั้งใน .env}:3001
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:?ยังไม่ได้ตั้งใน .env}
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:?ยังไม่ได้ตั้งใน .env}
+    environment:
+      API_URL: http://api:3001
+    ports: ["3000:3000"]
+    depends_on:
+      api: { condition: service_healthy }
+
+  api:
+    <<: *common
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: api
+    env_file: apps/api/.env
+    environment:
+      PORT: 3001
+      ALLOWED_ORIGINS: http://${CLASSPING_HOST}:3000
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      FACE_SERVICE_URL: http://face:8001
+      MEDIA_API_URL: http://media:9997
+      MEDIA_PLAYBACK_URL: http://media:9996
+      MEDIA_WEBRTC_URL: http://${CLASSPING_HOST}:8889
+      MEDIA_RTSP_URL: rtsp://${CLASSPING_HOST}:8554
+    ports: ["3001:3001"]
+    depends_on:
+      redis: { condition: service_healthy }
+      face: { condition: service_healthy }
+
+  face:
+    <<: *common
+    build:
+      context: .
+      dockerfile: services/face/Dockerfile
+    env_file: services/face/.env
+    environment:
+      FACE_PROVIDER: cpu
+      LIVENESS_MODEL: ${LIVENESS_MODEL-/home/face/.insightface/models/liveness/liveness.onnx}
+    volumes:
+      - type: bind
+        source: ${FACE_MODELS:-${HOME}/.insightface/models}
+        target: /home/face/.insightface/models
+        read_only: true
+        bind: { create_host_path: false }
+
+  redis:
+    <<: *common
+    image: redis:7.4-alpine
+    # คิวภาพเก็บเฉพาะในหน่วยความจำ ไม่เขียนลงดิสก์
+    command: ["redis-server", "--appendonly", "no", "--save", ""]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+
+  media:
+    <<: *common
+    image: bluenviron/mediamtx:1.21.2
+    environment:
+      MTX_AUTHHTTPADDRESS: http://api:3001/media/auth
+      MTX_WEBRTCADDITIONALHOSTS: ${CLASSPING_HOST}
+    ports:
+      - "8554:8554"
+      - "8889:8889"
+      - "8189:8189/udp"
+    volumes:
+      - ./services/media/mediamtx.yml:/mediamtx.yml:ro
+      - ./recordings:/recordings
