@@ -45,5 +45,5 @@ it('ปิดหน้าต่างเลือกไฟล์ไม่ได�
 it('อ่านไฟล์ต้นทางไม่ได้ ไม่บอกว่าต่อเซิร์ฟเวอร์ไม่ได้', async () => {
   picked('content://drive/1', 'a.pdf');
   state.broken = true;
-  await expect(pickDocument()).rejects.toThrow('เปิดไฟล์นี้ไม่ได้ กรุณาเลือกไฟล์อื่น');
+  await expect(pickDocument()).rejects.toThrow('เปิดไฟล์นี้ไม่ได้ เลือกไฟล์อื่น');
 });

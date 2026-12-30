@@ -29,7 +29,7 @@ export function WeeklyTimetable({ rows, title }: { rows: TimetableEntry[]; title
       </div>
       <Image unoptimized src={svgUrl(grid.xml)} width={grid.width} height={grid.height} alt={title} onClick={() => setZoomed(true)}
         className="h-auto w-full cursor-zoom-in rounded-xl border border-cp-border bg-white cp-paper" />
-      {!!grid.omitted && <p className="mt-2 text-sm text-cp-warning">{t(`ยังแสดงไม่ได้ ${grid.omitted} คาบ ตรวจวันและเวลาอีกครั้ง`)}</p>}
+      {!!grid.omitted && <p className="mt-2 text-sm text-cp-warning">{t(`ยังแสดงไม่ได้ ${grid.omitted} คาบ ตรวจวันและเวลา`)}</p>}
       <TimetableViewer open={zoomed} title={title} grid={zoomed ? drawTable(rows, t, { hourWidth: 140 }) : grid} onClose={() => setZoomed(false)} />
     </section>
   );

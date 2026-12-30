@@ -60,7 +60,7 @@ export const STATUS_LABEL: Record<LeaveStatus, string> = {
 export const OCR_STATUS_LABEL: Record<OcrStatus, string> = {
   pending: "กำลังอ่านข้อความ",
   completed: "อ่านข้อความแล้ว",
-  failed: "อ่านข้อความไม่สำเร็จ กรุณาตรวจหลักฐานโดยตรง",
+  failed: "อ่านข้อความไม่ได้ ดูจากหลักฐานแทน",
 };
 
 const EVIDENCE_EXTENSION: Record<string, string> = {

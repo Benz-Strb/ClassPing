@@ -44,7 +44,7 @@ export function redisConnection(config: AppConfig) {
 }
 
 const unavailable = () =>
-  new AppError(503, 'QUEUE_UNAVAILABLE', 'ระบบคิวภาพใช้งานไม่ได้ตอนนี้ ลองใหม่อีกครั้ง');
+  new AppError(503, 'QUEUE_UNAVAILABLE', 'ระบบคิวภาพใช้งานไม่ได้ตอนนี้ ลองใหม่');
 
 @Injectable()
 export class BullFrameQueue implements FrameQueue, OnModuleDestroy {

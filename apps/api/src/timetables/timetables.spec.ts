@@ -520,7 +520,7 @@ describe('timetable import and enrollment', () => {
   it('อาจารย์เอาออกแล้ว นักศึกษาเข้าเองไม่ได้', async () => {
     roster.removedCourseIds.mockResolvedValue([course.id]);
     const { results } = await service.enroll(student, { ownershipProof, rows: [row] });
-    expect(results).toEqual([{ index: 0, status: 'removed', message: 'อาจารย์เอาชื่อออกจากวิชานี้แล้ว ติดต่ออาจารย์ให้เพิ่มชื่อ' }]);
+    expect(results).toEqual([{ index: 0, status: 'removed', message: 'อาจารย์เอาชื่อออกจากวิชานี้แล้ว' }]);
     expect(roster.addCodes).not.toHaveBeenCalled();
     // อาจารย์เพิ่มกลับแล้ว ประวัติที่เคยเอาออกไม่มีผล
     roster.courseIdsOf.mockResolvedValue([course.id]);

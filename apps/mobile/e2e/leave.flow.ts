@@ -51,9 +51,9 @@ test('ไฟล์ผิดชนิด ใหญ่เกิน หรือเ
   const { asked } = await openForm(page);
   await choose(page, /CE360/, /26 ธ\.ค\./);
   await pick(page, 'ไฟล์', { name: 'ใบลา.docx', mimeType: 'application/octet-stream', buffer: Buffer.from('x') });
-  await expect(text(page, 'กรุณาเลือกไฟล์ PDF, JPG หรือ PNG')).toBeVisible();
+  await expect(text(page, 'เลือกไฟล์ PDF, JPG หรือ PNG')).toBeVisible();
   await pick(page, 'คลังภาพ', { name: 'เสีย.png', mimeType: 'image/png', buffer: Buffer.from('ไม่ใช่รูป') });
-  await expect(text(page, 'เปิดหลักฐานไม่ได้ กรุณาลองใหม่หรือเลือกวิธีแนบไฟล์อื่น')).toBeVisible();
+  await expect(text(page, 'เปิดหลักฐานไม่ได้ ลองใหม่หรือเลือกไฟล์อื่น')).toBeVisible();
   // ขนาดไฟล์มาจากเครื่อง เบราว์เซอร์ไม่มีให้
   const size = (bytes: number) => page.evaluate((bytes) => { Object.defineProperty(Object.prototype, 'size', { value: bytes, configurable: true, writable: true }); }, bytes);
   await size(25 * 1024 * 1024 + 1);
@@ -70,7 +70,7 @@ test('ไฟล์ผิดชนิด ใหญ่เกิน หรือเ
 test('แนบหลักฐานก่อนเลือกคาบ รอเลือกคาบแล้วค่อยอ่านให้', async ({ page }) => {
   const { asked } = await openForm(page);
   await attach(page);
-  await expect(text(page, 'เลือกคาบที่ต้องการลาก่อน แล้วระบบจะช่วยกรอกข้อมูลจากหลักฐานให้')).toBeVisible();
+  await expect(text(page, 'เลือกคาบก่อน แล้วจะกรอกจากหลักฐานให้')).toBeVisible();
   expect(asked()).toBe(0);
   await choose(page, /CE360/, /26 ธ\.ค\./);
   await expect(reason(page)).toHaveValue('มีไข้สูง');
@@ -88,7 +88,7 @@ test('อ่านไม่สำเร็จกดอ่านอีกคร�
   await reason(page).fill('ปวดท้อง');
   api['POST /leave-requests/preview'] = read;
   await button(page, 'อ่านหลักฐานอีกครั้ง').click();
-  await expect(text(page, 'กรอกข้อมูลจากหลักฐานให้แล้ว ตรวจอีกครั้งก่อนส่ง')).toBeVisible();
+  await expect(text(page, 'กรอกให้แล้ว ตรวจก่อนส่ง')).toBeVisible();
   await expect(reason(page)).toHaveValue('ปวดท้อง');
   await expect(page.getByRole('alert').filter({ visible: true })).toHaveCount(0);
   await expect(button(page, 'อ่านหลักฐานอีกครั้ง')).toHaveCount(0);
@@ -101,9 +101,9 @@ test('กรอกไม่ครบส่งไม่ได้ บอกที�
     'POST /leave-requests': (route: Route) => { turns++; body = route.request().postData() ?? ''; return json(route, { id: 'l1', status: 'pending', ocrStatus: 'pending' }); },
   });
   for (const [message, next] of [
-    ['กรุณาเลือกคาบที่ต้องการลา', () => choose(page, /CE360/, /26 ธ\.ค\./)],
-    ['กรุณาเลือกหลักฐานการลา', () => attach(page)],
-    ['กรุณาระบุเหตุผลการลา', () => reason(page).fill('  ไปหาหมอ  ')],
+    ['เลือกคาบที่ต้องการลา', () => choose(page, /CE360/, /26 ธ\.ค\./)],
+    ['เลือกหลักฐานการลา', () => attach(page)],
+    ['ใส่เหตุผลการลา', () => reason(page).fill('  ไปหาหมอ  ')],
   ] as const) {
     await send(page).click();
     await expect(text(page, message)).toBeVisible();
@@ -156,7 +156,7 @@ test('ลาครบทุกคาบแล้ว ยื่นเพิ่ม�
 test('โหลดหน้าการลาไม่ได้ กดลองใหม่แล้วขึ้น', async ({ page }) => {
   const api = await start(page, { api: replies({ 'GET /leave-requests/mine': offline }) });
   await tab(page, 'การลา').click();
-  await expect(text(page, 'ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง')).toBeVisible();
+  await expect(text(page, 'ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่')).toBeVisible();
   await expect(button(page, 'ยื่นคำขอลา')).toHaveCount(0);
   api['GET /leave-requests/mine'] = [];
   await button(page, 'ลองใหม่').click();

@@ -40,7 +40,7 @@ export function AttendanceSummarySection({ active, refreshTick, quiet, onOpenAcc
         if (!current) return;
         const denied = cause instanceof ApiError && cause.status === 403;
         setForbidden(denied);
-        setError(denied ? 'บัญชีนี้ยังไม่มีสิทธิ์ดูสถิติการเข้าเรียน' : 'ยังโหลดสถิติไม่ได้ กรุณาลองอีกครั้ง');
+        setError(denied ? 'บัญชีนี้ยังไม่มีสิทธิ์ดูสถิติการเข้าเรียน' : 'ยังโหลดสถิติไม่ได้ ลองใหม่');
       });
     return () => { current = false; };
   }, [reload, active, refreshTick]);

@@ -84,7 +84,7 @@ export function CourseDetail({ course: ref, active, onBack, refreshTick, onRepla
       await apiGet<StudentStudies>('/me/studies').then(setData, () => undefined);
       onReplace({ id: connected.courseId! });
     } catch (cause) {
-      setConnectError(errorMessage(cause, 'เข้าร่วมรายวิชาไม่สำเร็จ กรุณาลองใหม่'));
+      setConnectError(errorMessage(cause, 'เข้าร่วมรายวิชาไม่สำเร็จ ลองใหม่'));
     } finally {
       setConnecting(false);
     }

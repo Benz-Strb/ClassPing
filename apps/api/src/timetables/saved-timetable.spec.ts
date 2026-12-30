@@ -45,7 +45,7 @@ describe('ตารางที่ตรวจแล้วก่อนบัน�
   it('ช่องที่ว่างบอกว่าช่องไหน', () => {
     expect(problem({})).toBeNull();
     expect([{ courseCode: ' ' }, { courseName: '' }, { section: '' }, { teacherName: '' }, { roomName: '' }].map(problem))
-      .toEqual(['กรุณาตรวจรหัสวิชา', 'กรุณาตรวจชื่อวิชา', 'กรุณาตรวจกลุ่มเรียน', 'กรุณาตรวจอาจารย์ผู้สอน', 'กรุณาตรวจห้องเรียน หรือระบุออนไลน์']);
+      .toEqual(['ตรวจรหัสวิชา', 'ตรวจชื่อวิชา', 'ตรวจกลุ่มเรียน', 'ตรวจอาจารย์ผู้สอน', 'ตรวจห้องเรียน หรือใส่ว่าออนไลน์']);
   });
   it('เวลาต้องเป็นเวลาจริง และเลิกหลังเริ่ม', () => {
     expect([{ startTime: '24:00' }, { startTime: '9:00' }, { endTime: '12:60' }, { endTime: '09:00' }, { weekday: 7 }, { weekday: null }].map((patch) => problem(patch) !== null)).toEqual(Array(6).fill(true));

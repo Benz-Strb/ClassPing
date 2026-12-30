@@ -70,7 +70,7 @@ describe('readDocumentName', () => {
   ])('%s', (text, expected) => expect(readDocumentName(text)).toBe(expected));
 
   it('ข้อความบอกทั้งสองชื่อ หรือบอกว่าไม่พบชื่อ', () => {
-    expect(nameMismatchMessage('นายมานะ รักเรียน', student)).toContain('“มานะ รักเรียน” ไม่ตรงกับชื่อบัญชี “สมมติ ตัวอย่าง”');
+    expect(nameMismatchMessage('นายมานะ รักเรียน', student)).toContain('“มานะ รักเรียน” ไม่ตรงกับบัญชี “สมมติ ตัวอย่าง”');
     expect(nameMismatchMessage('ใบลาป่วย', student)).toContain('ไม่พบชื่อ “สมมติ ตัวอย่าง”');
   });
 });
@@ -80,7 +80,7 @@ describe('checkLeaveDates', () => {
   const none = { facility: '', documentDate: '', leaveStartDate: '', leaveEndDate: '' };
   const cert = 'ใบรับรองแพทย์\nวันที่ 25 ธันวาคม 2569\nควรหยุดพัก ตั้งแต่วันที่ 25 ธันวาคม 2569 ถึงวันที่ 27 ธันวาคม 2569';
   const oneDay = 'ใบลากิจ\nขอลากิจในวันที่ 25 ธันวาคม 2569';
-  const warned = (days: string) => `วันลาในเอกสารคือ ${days} ไม่ตรงกับวันของคาบนี้ กรุณาตรวจเอกสาร`;
+  const warned = (days: string) => `วันลาในเอกสาร ${days} ไม่ตรงกับคาบนี้`;
 
   it.each([
     [cert, '2026-12-25', null],

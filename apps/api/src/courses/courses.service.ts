@@ -13,15 +13,15 @@ export const DEFAULT_RULES: CourseRules = {
 };
 
 const code = z
-  .string({ error: 'กรุณาใส่รหัสวิชา' })
+  .string({ error: 'ใส่รหัสวิชา' })
   .trim()
-  .min(1, { error: 'กรุณาใส่รหัสวิชา' })
+  .min(1, { error: 'ใส่รหัสวิชา' })
   .max(30, { error: 'รหัสวิชายาวเกิน 30 ตัว' })
   .transform((v) => v.toUpperCase());
 const name = z
-  .string({ error: 'กรุณาใส่ชื่อวิชา' })
+  .string({ error: 'ใส่ชื่อวิชา' })
   .trim()
-  .min(1, { error: 'กรุณาใส่ชื่อวิชา' })
+  .min(1, { error: 'ใส่ชื่อวิชา' })
   .max(200, { error: 'ชื่อวิชายาวเกิน 200 ตัว' });
 const section = z
   .string()
@@ -30,7 +30,7 @@ const section = z
   .nullish()
   .transform((v) => v || null);
 
-const teacherId = z.uuid({ error: 'กรุณาเลือกอาจารย์ผู้สอน' }).optional();
+const teacherId = z.uuid({ error: 'เลือกอาจารย์ผู้สอน' }).optional();
 const createSchema = z.object({ code, name, section, teacherId });
 const updateSchema = z.object({
   code: code.optional(),
@@ -77,7 +77,7 @@ export class CoursesService {
   async create(user: AppUser, body: unknown): Promise<Course> {
     const input = parseBody(createSchema, body);
     if (user.role === 'admin' && !input.teacherId) {
-      throw new AppError(400, 'TEACHER_REQUIRED', 'กรุณาเลือกอาจารย์ผู้สอน');
+      throw new AppError(400, 'TEACHER_REQUIRED', 'เลือกอาจารย์ผู้สอน');
     }
     await this.checkTeacher(user, input.teacherId);
     const course = await this.repo.insert({ ...input, teacherId: input.teacherId ?? user.id });

@@ -16,7 +16,7 @@ export async function pickDocument(): Promise<{ uri: string; name: string } | nu
   try {
     await new File(uri).copy(copy);
   } catch {
-    throw new Error('เปิดไฟล์นี้ไม่ได้ กรุณาเลือกไฟล์อื่น');
+    throw new Error('เปิดไฟล์นี้ไม่ได้ เลือกไฟล์อื่น');
   }
   return { uri: copy.uri, name };
 }

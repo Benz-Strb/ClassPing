@@ -107,7 +107,7 @@ test.describe('ตารางทั้งสัปดาห์', () => {
     await expect(page.getByRole('heading', { name: /^วัน/ })).toHaveCount(7);
     await expect(page.getByText('ไม่มีเรียน')).toHaveCount(6);
     await expect(text(page, '13:00–15:00')).toBeVisible();
-    await expect(text(page, /อีก 1 วิชายังไม่มีวันหรือเวลาครบ/)).toBeVisible();
+    await expect(text(page, /อีก 1 วิชาวันเวลาไม่ครบ/)).toBeVisible();
     await button(page, 'ปิดตารางเรียน').click();
     await expect(page.getByText('ตารางเรียนรายสัปดาห์')).toHaveCount(0);
     await expect(tab(page, 'ตารางเรียน')).toBeVisible();
@@ -116,9 +116,9 @@ test.describe('ตารางทั้งสัปดาห์', () => {
   test('บันทึกเป็นรูป PNG ได้ สร้างไม่ได้ก็บอกและกดใหม่ได้', async ({ page }) => {
     await open(page);
     const save = button(page, 'บันทึกหรือแชร์เป็นรูป');
-    await page.evaluate(() => { const real = Image.prototype.decode; Image.prototype.decode = async () => { Image.prototype.decode = real; throw new Error('สร้างรูปไม่ได้ กรุณาลองใหม่'); }; });
+    await page.evaluate(() => { const real = Image.prototype.decode; Image.prototype.decode = async () => { Image.prototype.decode = real; throw new Error('สร้างรูปไม่ได้ ลองใหม่'); }; });
     await save.click();
-    await expect(page.getByRole('alert').filter({ visible: true })).toHaveText('สร้างรูปไม่ได้ กรุณาลองใหม่');
+    await expect(page.getByRole('alert').filter({ visible: true })).toHaveText('สร้างรูปไม่ได้ ลองใหม่');
     const waiting = page.waitForEvent('download');
     await save.click();
     const file = await waiting;

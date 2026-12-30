@@ -14,7 +14,7 @@ export async function signInWithGooglePopup(signal: AbortSignal): Promise<Me> {
   const popup = window.open('/auth/popup?waiting=1', `classping-google-${attempt}`, `popup=yes,menubar=no,toolbar=no,status=no,scrollbars=yes,resizable=yes,width=${width},height=${height},left=${left},top=${top}`);
 
   if (!popup) {
-    throw new Error('เบราว์เซอร์บล็อกหน้าต่างเลือกบัญชี กรุณาอนุญาตป๊อปอัปสำหรับเว็บนี้ แล้วกดเข้าสู่ระบบอีกครั้ง');
+    throw new Error('เบราว์เซอร์บล็อกป๊อปอัป อนุญาตแล้วเข้าสู่ระบบอีกครั้ง');
   }
   try {
     popup.resizeTo(width, height);
@@ -42,19 +42,19 @@ export async function signInWithGooglePopup(signal: AbortSignal): Promise<Me> {
       if (settled) return;
       settled = true;
       cleanup();
-      reject(error instanceof Error ? error : new Error('เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่'));
+      reject(error instanceof Error ? error : new Error('เข้าสู่ระบบไม่สำเร็จ ลองใหม่'));
     };
     const receive = async (data: unknown) => {
       if (settled || checking || !data || typeof data !== 'object') return;
       const result = data as { type?: string; attempt?: string; error?: string };
       if (result.type !== 'classping:oauth' || result.attempt !== attempt) return;
-      if (result.error) { fail(new Error('เข้าสู่ระบบไม่สำเร็จ กรุณาเลือกบัญชีอีกครั้ง')); return; }
+      if (result.error) { fail(new Error('เข้าสู่ระบบไม่สำเร็จ เลือกบัญชีอีกครั้ง')); return; }
       checking = true;
       try {
         const user = await apiFetch<Me>('/me', { signal });
         if (user.role !== 'admin' && user.role !== 'teacher') {
           await supabase.auth.signOut({ scope: 'local' });
-          throw new Error('เว็บไซต์สำหรับอาจารย์และผู้ดูแลระบบ นักศึกษากรุณาใช้แอป ClassPing');
+          throw new Error('เว็บนี้สำหรับอาจารย์และผู้ดูแลระบบ นักศึกษาใช้แอป ClassPing');
         }
         if (settled) return;
         settled = true;
@@ -66,7 +66,7 @@ export async function signInWithGooglePopup(signal: AbortSignal): Promise<Me> {
       if (event.origin === window.location.origin && event.source === popup) void receive(event.data);
     };
     const onAbort = () => fail(new Error('ยกเลิกการเข้าสู่ระบบแล้ว'));
-    const timeout = window.setTimeout(() => fail(new Error('หมดเวลาการเข้าสู่ระบบ กรุณาลองใหม่')), 300_000);
+    const timeout = window.setTimeout(() => fail(new Error('หมดเวลาเข้าสู่ระบบ ลองใหม่')), 300_000);
     window.addEventListener('message', onMessage);
     signal.addEventListener('abort', onAbort, { once: true });
     if (channel) channel.onmessage = (event) => void receive(event.data);

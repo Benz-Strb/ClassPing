@@ -50,7 +50,7 @@ export function RoomImport({ rooms, onAdded }: { rooms: Room[]; onAdded: (added:
         setError(cause instanceof Error ? cause.message : "ตรวจสอบข้อมูลเลขห้อง");
       }
     } catch {
-      setError("เปิดไฟล์ Excel ไม่ได้ กรุณาตรวจไฟล์แล้วเลือกใหม่");
+      setError("เปิดไฟล์ Excel ไม่ได้ เลือกไฟล์ใหม่");
     } finally {
       setBusy(null);
     }

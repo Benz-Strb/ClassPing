@@ -157,7 +157,7 @@ test.describe('exams', () => {
   test('exams of a course with no limit never ask who lost the right, and a failed list says so', async ({ context, page }) => {
     const asked: string[] = [];
     const api: Record<string, unknown> = replies({ 'GET /courses/c1/exams': [exam('last', 'สอบปลายภาค', '2027-01-20', '09:00', '12:00')] });
-    api['GET /courses/c1/reports/exam-rights'] = (route: Route) => { asked.push('rights'); return fail(503, 'DB_UNAVAILABLE', 'ลองใหม่อีกครั้ง')(route); };
+    api['GET /courses/c1/reports/exam-rights'] = (route: Route) => { asked.push('rights'); return fail(503, 'DB_UNAVAILABLE', 'ลองใหม่')(route); };
     await open(context, page, 'teacher', '/courses/c1/exams', api);
     await expect(row(page, 'สอบปลายภาค')).toBeVisible();
     await expect(row(page, 'สอบปลายภาค')).not.toContainText('สิทธิ์สอบ');
@@ -166,7 +166,7 @@ test.describe('exams', () => {
     // ตั้งไว้แต่โหลดรายชื่อไม่ได้ ต้องไม่บอกว่าทุกคนมีสิทธิ์
     api['GET /courses/c1/rules'] = { ...courseRules, maxMissed: 3 };
     await page.reload();
-    await expect(alertBox(page)).toHaveText('ลองใหม่อีกครั้ง');
+    await expect(alertBox(page)).toHaveText('ลองใหม่');
     await expect(row(page, 'สอบปลายภาค')).not.toContainText('สิทธิ์สอบ');
   });
 
@@ -343,7 +343,7 @@ test.describe('course schedule', () => {
     await ask.getByRole('button', { name: 'ยกเลิก' }).click();
     const count = sent.length;
     await live.getByRole('button', { name: 'งดคาบนี้' }).click();
-    await expect(ask).toContainText('คาบนี้เริ่มแล้ว ถ้างด คาบนี้จะถูกลบ');
+    await expect(ask).toContainText('คาบนี้เริ่มแล้ว ถ้างดจะถูกลบ');
     await expect.poll(() => sent).toHaveLength(count);
     api['GET /courses/c1/sessions'] = [];
     api['GET /courses/c1/overrides'] = [override('thu', '2026-12-24', { cancelled: true })];
@@ -410,7 +410,7 @@ test.describe('camera zones', () => {
     await page.getByRole('button', { name: 'เพิ่มโซน' }).click();
     await expect(page.getByText('เลือก preset มุมกว้างของโซนนี้ก่อน')).toBeVisible();
     await save.click();
-    await expect(alertBox(page)).toHaveText('โซน 1: กรุณาใส่ชื่อโซน');
+    await expect(alertBox(page)).toHaveText('โซน 1: ใส่ชื่อโซน');
     expect(saves()).toEqual([]);
     const zone = zones(page).first();
     await zone.getByLabel('ชื่อโซน').fill('แถวหน้า');
@@ -453,7 +453,7 @@ test.describe('camera zones', () => {
     expect(Math.abs(box.height / whole.height - 0.4)).toBeLessThan(0.02);
 
     await save.click();
-    await expect(alertBox(page)).toHaveText('โซน 1 ซูม 1: กรุณาใส่ชื่อซูม');
+    await expect(alertBox(page)).toHaveText('โซน 1 ซูม 1: ใส่ชื่อซูม');
     await zone.getByLabel('ชื่อ', { exact: true }).fill('ซ้ายสุด');
     await choose(page, zone.getByLabel('preset ซูม'), 'p3');
     for (const [index, value] of ['0.2', '0.3', '0.6', '0.7'].entries()) await sides.nth(index).fill(value);
@@ -521,7 +521,7 @@ test.describe('camera zones', () => {
 
   for (const [name, change, message] of [
     ['is waiting', { presets: null }, 'รอบอร์ดตอบ...'],
-    ['did not answer', { presets: null, job: ['expired'] }, 'บอร์ดไม่ตอบ (คำสั่งหมดเวลา) ตรวจว่าบอร์ดเปิดอยู่และต่อเน็ตได้'],
+    ['did not answer', { presets: null, job: ['expired'] }, 'บอร์ดไม่ตอบ ตรวจว่าเปิดอยู่และต่อเน็ตได้'],
     ['cannot read the presets', { presets: null, job: ['error', 'รหัสผ่านกล้องผิด'] }, 'บอร์ดอ่านรายการ preset ไม่ได้: รหัสผ่านกล้องผิด'],
     ['has no presets', { presets: [] }, 'กล้องยังไม่มี preset ตั้งในหน้าเว็บของกล้องก่อน'],
   ] as const) {
@@ -845,7 +845,7 @@ test.describe('class camera', () => {
     await player(page).getByRole('button', { name: 'กลับไปสด' }).click();
     await expect(player(page).getByRole('button', { name: 'สด', exact: true })).toBeDisabled();
     await page.clock.runFor(50_000);
-    await expect(player(page).getByText('คาบจบแล้ว กดเล่นหรือลากแถบเวลาเพื่อดูย้อนหลัง')).toBeVisible();
+    await expect(player(page).getByText('คาบจบแล้ว กดเล่นเพื่อดูย้อนหลัง')).toBeVisible();
     await expect(clock(page)).toHaveText('10:00:30');
     await expect(player(page).getByRole('button', { name: 'เล่น', exact: true })).toBeVisible();
   });
@@ -1621,7 +1621,7 @@ test.describe('people, rules and rooms', () => {
 
   test('a file that is not a room list says why, and a failed import can be sent again', async ({ context, page }) => {
     const api: Record<string, unknown> = { 'GET /admin/rooms': [{ id: 'r1', name: '141' }] };
-    api['POST /admin/rooms/import'] = fail(503, 'DB_UNAVAILABLE', 'ลองใหม่อีกครั้ง');
+    api['POST /admin/rooms/import'] = fail(503, 'DB_UNAVAILABLE', 'ลองใหม่');
     await open(context, page, 'admin', '/admin/rooms', api);
     await page.getByRole('button', { name: 'นำเข้า Excel' }).click();
     const form = dialog(page, 'นำเข้าห้องจาก Excel');
@@ -1631,11 +1631,11 @@ test.describe('people, rules and rooms', () => {
     await file.setInputFiles({ name: 'big.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.alloc(5 * 1024 * 1024 + 1) });
     await expect(alertBox(form)).toHaveText('เลือกไฟล์ .xlsx ขนาดไม่เกิน 5 MB');
     await file.setInputFiles({ name: 'broken.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('ไม่ใช่ไฟล์ Excel') });
-    await expect(alertBox(form)).toHaveText('เปิดไฟล์ Excel ไม่ได้ กรุณาตรวจไฟล์แล้วเลือกใหม่');
+    await expect(alertBox(form)).toHaveText('เปิดไฟล์ Excel ไม่ได้ เลือกไฟล์ใหม่');
     await file.setInputFiles('e2e/fixtures/rooms.xlsx');
     const save = form.getByRole('button', { name: /^ยืนยันเพิ่ม/ });
     await save.click();
-    await expect(alertBox(form)).toHaveText('ลองใหม่อีกครั้ง');
+    await expect(alertBox(form)).toHaveText('ลองใหม่');
     await expect(save).toBeEnabled();
     await form.getByRole('button', { name: 'ยกเลิก' }).click();
     await expect(save).toHaveCount(0);
@@ -1644,7 +1644,7 @@ test.describe('people, rules and rooms', () => {
 
   test('an admin resets a face or withdraws consent for the right person', async ({ context, page }) => {
     const api: Record<string, unknown> = { 'GET /admin/users': [user('u1', 'หนึ่ง ทดสอบ', 'student', { hasFace: true, studentId: '66000001' }), user('u2', null, 'teacher', { hasFace: true })] };
-    api['DELETE /users/u1/face'] = fail(503, 'DB_UNAVAILABLE', 'ลองใหม่อีกครั้ง');
+    api['DELETE /users/u1/face'] = fail(503, 'DB_UNAVAILABLE', 'ลองใหม่');
     const urls: string[] = [];
     page.on('request', (request) => { if (request.method() === 'DELETE') urls.push(request.url().replace(/^.*(?=\/users)/, '')); });
     await open(context, page, 'admin', '/admin/users', api);
@@ -1658,7 +1658,7 @@ test.describe('people, rules and rooms', () => {
 
     await row('u1@').getByRole('button', { name: 'รีเซ็ตใบหน้า' }).click();
     await reset.getByRole('button', { name: 'รีเซ็ต', exact: true }).click();
-    await expect(alertBox(page)).toHaveText('ลองใหม่อีกครั้ง');
+    await expect(alertBox(page)).toHaveText('ลองใหม่');
     await expect(row('u1@')).toContainText('ลงทะเบียนแล้ว');
     api['DELETE /users/u1/face'] = {};
     await row('u1@').getByRole('button', { name: 'รีเซ็ตใบหน้า' }).click();
@@ -1673,7 +1673,7 @@ test.describe('people, rules and rooms', () => {
     api['DELETE /users/u2/face'] = {};
     const withdraw = dialog(page, 'ถอนความยินยอม?');
     await row('u2@').getByRole('button', { name: 'ถอนความยินยอม' }).click();
-    await expect(withdraw).toContainText('ข้อมูลใบหน้าและความยินยอมของ u2@example.test จะถูกลบ');
+    await expect(withdraw).toContainText('ลบข้อมูลใบหน้าและความยินยอมของ u2@example.test');
     await withdraw.getByRole('button', { name: 'ยกเลิก' }).click();
     await expect(withdraw).toBeHidden();
     await row('u2@').getByRole('button', { name: 'ถอนความยินยอม' }).click();
@@ -1734,18 +1734,18 @@ test.describe('teaching timetable upload', () => {
 
     // บางคาบไม่ผ่าน แก้แล้วส่งใหม่ได้ แก้เมื่อไหร่ผลเก่าหายไป
     const result = (index: number, status: string, message: string) => ({ index, status, message });
-    api['POST /teacher/timetable/import'] = { results: [result(0, 'imported', 'บันทึกแล้ว'), result(1, 'failed', 'กรุณาเลือกวัน')], joined: 0 };
+    api['POST /teacher/timetable/import'] = { results: [result(0, 'imported', 'บันทึกแล้ว'), result(1, 'failed', 'เลือกวัน')], joined: 0 };
     await save.click();
-    await expect(slot(2).getByRole('status')).toHaveText('กรุณาเลือกวัน');
-    await expect(alertBox(form)).toHaveText('บางคาบยังไม่บันทึก แก้รายการด้านล่างแล้วบันทึกอีกครั้ง');
+    await expect(slot(2).getByRole('status')).toHaveText('เลือกวัน');
+    await expect(alertBox(form)).toHaveText('บางคาบยังไม่บันทึก แก้แล้วบันทึกอีกครั้ง');
     await expect(form.getByText('เพิ่มนักศึกษาที่ตารางเรียนตรงกันให้แล้ว')).toHaveCount(0);
     await expect.poll(() => sent.at(-1)).toEqual(['POST /teacher/timetable/import', { rows: [row('CE401', { weekday: 3, roomName: '999' }), { courseCode: 'CE500', courseName: '', section: '', teacherName: '', weekday: null, startTime: '', endTime: '', roomName: '' }] }]);
     await form.getByRole('button', { name: 'ลบแถว 2' }).click();
     await expect(alertBox(form)).toHaveCount(0);
     await expect(slot(1).getByRole('status')).toHaveText('');
-    api['POST /teacher/timetable/import'] = fail(503, 'DB_UNAVAILABLE', 'ลองใหม่อีกครั้ง');
+    api['POST /teacher/timetable/import'] = fail(503, 'DB_UNAVAILABLE', 'ลองใหม่');
     await save.click();
-    await expect(alertBox(form)).toHaveText('ลองใหม่อีกครั้ง');
+    await expect(alertBox(form)).toHaveText('ลองใหม่');
     api['POST /teacher/timetable/import'] = { results: [result(0, 'imported', 'บันทึกแล้ว')], joined: 0 };
     await save.click();
     await expect(slot(1).getByRole('status')).toHaveText('บันทึกแล้ว');
@@ -1757,14 +1757,14 @@ test.describe('teaching timetable upload', () => {
 
   test('uploading into one course sends the file there and hides the course name', async ({ context, page }) => {
     const sent = await open(context, page, 'teacher', '/courses', {
-      'GET /courses': [course], 'GET /rooms': fail(503, 'DB_UNAVAILABLE', 'ลองใหม่อีกครั้ง'), 'GET /courses/c1/sessions': [],
+      'GET /courses': [course], 'GET /rooms': fail(503, 'DB_UNAVAILABLE', 'ลองใหม่'), 'GET /courses/c1/sessions': [],
       'POST /teacher/timetable/preview': { rows: [row('CE360')], warnings: ['อ่านชื่อผู้สอนไม่ได้'] },
       'POST /courses/c1/timetable/preview': { rows: [row('CE360')], warnings: [] },
       'POST /courses/c1/timetable/import': { results: [{ index: 0, status: 'imported', message: 'บันทึกแล้ว' }], joined: 0 },
     });
     const form = await start(page);
     // รายชื่อห้องโหลดไม่ได้ก็ต้องบอก
-    await expect(alertBox(form)).toHaveText('ลองใหม่อีกครั้ง');
+    await expect(alertBox(form)).toHaveText('ลองใหม่');
     await form.getByLabel('ไฟล์ตารางเรียน').setInputFiles(pdf());
     await expect(form.getByLabel('ชื่อวิชา')).toBeVisible();
     await expect(form.getByText('วิชาที่ยังไม่มีจะสร้างให้')).toBeVisible();
@@ -1865,11 +1865,11 @@ test.describe('reports', () => {
     const api: Record<string, unknown> = {
       'GET /courses/c1': course,
       'GET /courses/c1/reports/attendance': { ...report, sessions: [...sessions.map((session) => ({ ...session, endsAt: at(session.onDate, '12:00') })), held('s4', '2026-12-21', { roomName: '593' }), held('s5', '2026-12-28')] },
-      'GET /courses/c1/reports/attendance/preview': fail(503, 'DB_UNAVAILABLE', 'ลองใหม่อีกครั้ง'),
+      'GET /courses/c1/reports/attendance/preview': fail(503, 'DB_UNAVAILABLE', 'ลองใหม่'),
     };
     await open(context, page, 'teacher', '/courses/c1/reports/export', api);
     const file = page.getByRole('complementary', { name: 'ไฟล์ที่จะได้' });
-    await expect(file.getByRole('alert')).toContainText('ลองใหม่อีกครั้ง');
+    await expect(file.getByRole('alert')).toContainText('ลองใหม่');
     await expect(file.getByRole('button', { name: 'ดูตัวอย่าง' })).toBeDisabled();
     api['GET /courses/c1/reports/attendance/preview'] = (route: Route) => { asked.push(Object.fromEntries(new URL(route.request().url()).searchParams)); return json(route, preview); };
     await file.getByRole('button', { name: 'ลองใหม่', exact: true }).click();
@@ -1920,7 +1920,7 @@ test.describe('login window and menu', () => {
 
   test('the login window tells the page behind it and closes itself', async ({ context, page }) => {
     await page.goto('/login');
-    for (const [query, error, text] of [['', null, 'ยืนยันบัญชีแล้ว กลับไปที่หน้าหลักได้เลย'], ['&error=denied', 'denied', 'เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่']] as const) {
+    for (const [query, error, text] of [['', null, 'ยืนยันบัญชีแล้ว กลับไปที่หน้าหลักได้เลย'], ['&error=denied', 'denied', 'เข้าสู่ระบบไม่สำเร็จ ลองใหม่']] as const) {
       await page.evaluate((id) => {
         const heard: unknown[] = [];
         Object.assign(window, { heard });
@@ -2031,7 +2031,7 @@ test.describe('leave requests', () => {
     await page.locator('#request-a').getByRole('button').click();
     await expect(detail).toContainText('กำลังอ่านข้อความ');
     await page.locator('#request-b').getByRole('button').click();
-    await expect(detail).toContainText('อ่านข้อความไม่สำเร็จ กรุณาตรวจหลักฐานโดยตรง');
+    await expect(detail).toContainText('อ่านข้อความไม่ได้ ดูจากหลักฐานแทน');
     await page.locator('#request-c').getByRole('button').click();
     await expect(detail).toContainText('ข้อความที่อ่านได้');
     await expect(detail).not.toContainText('อ่านข้อความแล้ว');

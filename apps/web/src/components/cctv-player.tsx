@@ -164,7 +164,7 @@ export function CctvPlayer({
           setMode("replay");
           setPlaying(false);
           setT(s.endsAt - 30_000);
-          setMessage("คาบจบแล้ว กดเล่นหรือลากแถบเวลาเพื่อดูย้อนหลัง");
+          setMessage("คาบจบแล้ว กดเล่นเพื่อดูย้อนหลัง");
         }
         return;
       }
@@ -277,7 +277,7 @@ export function CctvPlayer({
       }
       const list = targets.map(({ camera, span }) => `${LABEL[camera]} ${spanText(span)}`).join(", ");
       setMessage(targets.length > 1
-        ? `กำลังดาวน์โหลด ${list} ถ้าเบราว์เซอร์ถามว่าให้ดาวน์โหลดหลายไฟล์ไหม กดอนุญาต`
+        ? `กำลังดาวน์โหลด ${list} ถ้าเบราว์เซอร์ถาม กดอนุญาต`
         : `กำลังดาวน์โหลด ${list}`);
     } catch (e) {
       setMessage(await handleApiError(e, router));

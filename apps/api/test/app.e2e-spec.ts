@@ -35,7 +35,7 @@ describe('API (e2e)', () => {
       .get('/me')
       .expect(401)
       .expect({
-        error: { code: 'UNAUTHORIZED', message: 'กรุณาเข้าสู่ระบบใหม่' },
+        error: { code: 'UNAUTHORIZED', message: 'เข้าสู่ระบบใหม่' },
       });
   });
 

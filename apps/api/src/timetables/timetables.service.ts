@@ -120,7 +120,7 @@ export class TimetablesService {
   }
   private async readDocument(file?: TimetableFile) {
     if (!file)
-      throw new AppError(400, 'DOCUMENT_REQUIRED', 'กรุณาเลือกไฟล์ตารางเรียน');
+      throw new AppError(400, 'DOCUMENT_REQUIRED', 'เลือกไฟล์ตารางเรียน');
     if (
       !file.size ||
       file.size > 10 * 1024 * 1024 ||
@@ -184,12 +184,12 @@ export class TimetablesService {
       const { courseCode: code, section, courseName: name } = group[0];
       let courseId: string | undefined;
       try {
-        if (!code || !section) throw new AppError(400, 'MISSING_KEY', 'กรุณากรอกรหัสวิชาและกลุ่มเรียน');
+        if (!code || !section) throw new AppError(400, 'MISSING_KEY', 'กรอกรหัสวิชาและกลุ่มเรียน');
         const matches = owned.filter(item => normalizeCode(item.code) === normalizeCode(code)
           && normalizeSection(item.section ?? '') === normalizeSection(section));
-        if (matches.length > 1) throw new AppError(409, 'DUPLICATE_COURSE', 'พบหลายวิชาที่มีรหัสและกลุ่มเดียวกัน กรุณาเลือกวิชาโดยตรง');
+        if (matches.length > 1) throw new AppError(409, 'DUPLICATE_COURSE', 'มีหลายวิชาที่รหัสและกลุ่มตรงกัน เลือกวิชาเอง');
         if (!matches.length && group.some(row => row.courseName !== name))
-          throw new AppError(400, 'NAME_CONFLICT', 'กรุณาใช้ชื่อเดียวกันทุกคาบของวิชานี้');
+          throw new AppError(400, 'NAME_CONFLICT', 'ใช้ชื่อเดียวกันทุกคาบของวิชานี้');
         const course = matches[0] ?? await this.courses.create(user, { code, name, section });
         courseId = course.id;
         const prefix = matches.length ? 'ใช้วิชาเดิม' : 'สร้างวิชาแล้ว';
@@ -237,7 +237,7 @@ export class TimetablesService {
           savedAt: savedAt.toISOString(), expiresAt,
         });
       } catch {
-        saveError = 'อ่านตารางแล้ว แต่บันทึกอัตโนมัติไม่สำเร็จ กรุณากดบันทึกอีกครั้ง';
+        saveError = 'ยังไม่ได้บันทึก กดบันทึกอีกครั้ง';
       }
     }
     const results = savedTimetable && user.studentId ? await this.join(user.studentId, savedTimetable.rows, courses) : [];
@@ -285,7 +285,7 @@ export class TimetablesService {
           !/^([01]\d|2[0-3]):[0-5]\d$/.test(row.startTime) ||
           !/^([01]\d|2[0-3]):[0-5]\d$/.test(row.endTime)
         )
-          throw new AppError(400, 'INVALID_TIME', 'กรุณาระบุวันและเวลาให้ครบ');
+          throw new AppError(400, 'INVALID_TIME', 'ใส่วันและเวลาให้ครบ');
         checkTimes(row.startTime, row.endTime);
         const hits = rooms.filter(
           (room) => normalizeCode(room.name) === normalizeCode(row.roomName),
@@ -294,7 +294,7 @@ export class TimetablesService {
           throw new AppError(
             400,
             'ROOM_NOT_FOUND',
-            'กรุณาเลือกห้องที่มีในระบบ',
+            'เลือกห้องที่มีในระบบ',
           );
         const roomId = hits[0].id;
         if (

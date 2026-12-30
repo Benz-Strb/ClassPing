@@ -19,14 +19,14 @@ export const MAX_ZOOMS = 8;
 
 const uuid = z.uuid({ error: 'รหัสกล้องไม่ถูกต้อง' });
 const preset = z
-  .string({ error: 'กรุณาเลือก preset' })
+  .string({ error: 'เลือก preset' })
   .trim()
-  .min(1, { error: 'กรุณาเลือก preset' })
+  .min(1, { error: 'เลือก preset' })
   .max(64, { error: 'ชื่อ preset ยาวเกิน 64 ตัว' });
 const name = z
-  .string({ error: 'กรุณาใส่ชื่อ' })
+  .string({ error: 'ใส่ชื่อ' })
   .trim()
-  .min(1, { error: 'กรุณาใส่ชื่อ' })
+  .min(1, { error: 'ใส่ชื่อ' })
   .max(64, { error: 'ชื่อยาวเกิน 64 ตัว' });
 const unit = z.number({ error: 'กรอบต้องเป็นตัวเลข' }).min(0).max(1);
 const rectError = 'กรอบต้องอยู่ในภาพ (0–1) และมุมซ้ายบนต้องอยู่ก่อนมุมขวาล่าง';
@@ -133,7 +133,7 @@ export class CameraSetupService {
       throw new AppError(
         409,
         'PATROL_ACTIVE',
-        'กล้องกำลังหมุนเช็กชื่อในคาบนี้ ถ้าจะสั่งจริงให้ยืนยันอีกครั้ง',
+        'กล้องกำลังเช็กชื่ออยู่ ถ้าจะสั่งให้ยืนยันอีกครั้ง',
       );
     }
     return this.commandStore.enqueue(camera.id, type, input.preset, force);

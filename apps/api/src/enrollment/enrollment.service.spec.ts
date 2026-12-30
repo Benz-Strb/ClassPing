@@ -524,7 +524,7 @@ describe('EnrollmentService.verifyIdentity', () => {
   it('OCR service ไม่พร้อม ส่ง 503 ต่อ', async () => {
     const { service, ocr } = setup();
     ocr.readCard = async () => {
-      throw new AppError(503, 'CARD_OCR_UNAVAILABLE', 'อ่านบัตรไม่ได้ตอนนี้ ลองใหม่อีกครั้ง');
+      throw new AppError(503, 'CARD_OCR_UNAVAILABLE', 'อ่านบัตรไม่ได้ตอนนี้ ลองใหม่');
     };
     expect(await rejection(service.verifyIdentity(unverified(), png(), jpeg()))).toMatchObject({
       status: 503,
@@ -548,7 +548,7 @@ describe('EnrollmentService.verifyIdentity', () => {
     const me = unverified();
     for (const pose of POSES) await storeRow(repo, me.id, pose);
     repo.uploadImage = async () => {
-      throw new AppError(503, 'DB_UNAVAILABLE', 'เชื่อมต่อฐานข้อมูลไม่ได้ ลองใหม่อีกครั้ง');
+      throw new AppError(503, 'DB_UNAVAILABLE', 'เชื่อมต่อฐานข้อมูลไม่ได้ ลองใหม่');
     };
     expect(await rejection(service.verifyIdentity(me, png(), jpeg()))).toMatchObject({
       status: 503,
@@ -838,7 +838,7 @@ describe('EnrollmentService.savePose', () => {
     const me = await verified(repo);
     await storeRow(repo, me.id, 'left');
     repo.savePose = async () => {
-      throw new AppError(503, 'DB_UNAVAILABLE', 'เชื่อมต่อฐานข้อมูลไม่ได้ ลองใหม่อีกครั้ง');
+      throw new AppError(503, 'DB_UNAVAILABLE', 'เชื่อมต่อฐานข้อมูลไม่ได้ ลองใหม่');
     };
     expect(await rejection(shoot(service, face, me, 'left'))).toMatchObject({
       status: 503,
@@ -853,7 +853,7 @@ describe('EnrollmentService.savePose', () => {
     const { service, face, repo } = setup();
     const me = await verified(repo);
     repo.uploadImage = async () => {
-      throw new AppError(503, 'DB_UNAVAILABLE', 'เชื่อมต่อฐานข้อมูลไม่ได้ ลองใหม่อีกครั้ง');
+      throw new AppError(503, 'DB_UNAVAILABLE', 'เชื่อมต่อฐานข้อมูลไม่ได้ ลองใหม่');
     };
     expect(await rejection(shoot(service, face, me, 'left'))).toMatchObject({ status: 503 });
     expect((await repo.listByUser(me.id)).map((r) => r.pose)).toEqual(['front']);

@@ -126,7 +126,7 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
       <View style={[styles.columns, wide && styles.columnsWide]}>
         <View style={[styles.group, wide && styles.main]}>
           {error !== null && <View style={styles.feedback}>
-            <Text accessibilityRole="alert" style={styles.muted}>{t(error === 403 ? 'บัญชีนี้ยังไม่มีสิทธิ์ดูตารางเรียน' : 'ยังโหลดตารางเรียนไม่ได้ กรุณาลองอีกครั้ง')}</Text>
+            <Text accessibilityRole="alert" style={styles.muted}>{t(error === 403 ? 'บัญชีนี้ยังไม่มีสิทธิ์ดูตารางเรียน' : 'ยังโหลดตารางเรียนไม่ได้ ลองใหม่')}</Text>
             <Pressable onPress={error === 403 ? onOpenAccount : () => setReload(value => value + 1)} style={styles.retry}><Text style={styles.link}>{t(error === 403 ? 'ตรวจสอบบัญชี' : 'ลองใหม่')}</Text></Pressable>
           </View>}
           {!(ready && noCourses) && (studies || error === null) && <DayStrip key={week[0]} days={week} today={today} value={day} counts={counts} onChange={setPicked} />}

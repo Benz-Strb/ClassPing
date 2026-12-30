@@ -50,7 +50,7 @@ export function EvidenceButton({ request }: { request: LeaveRequest }) {
       const url = URL.createObjectURL(blob);
       // ไฟล์มาแล้วแต่แสดงไม่ได้ ยังดาวน์โหลดไปเปิดเองได้
       const content = await read(blob, url, mime).catch((reason: unknown) => {
-        if (!signal.aborted) setError(reason instanceof Error && reason.name === "PasswordException" ? "ไฟล์นี้ตั้งรหัสผ่านไว้ ดาวน์โหลดแล้วใส่รหัสเพื่อเปิด" : "แสดงไฟล์นี้ไม่ได้ ลองดาวน์โหลดไปเปิดในเครื่อง");
+        if (!signal.aborted) setError(reason instanceof Error && reason.name === "PasswordException" ? "ไฟล์นี้ตั้งรหัสผ่านไว้ ดาวน์โหลดแล้วใส่รหัสเพื่อเปิด" : "แสดงไฟล์นี้ไม่ได้ ดาวน์โหลดไปเปิดแทน");
         return null;
       });
       if (signal.aborted) {
@@ -61,7 +61,7 @@ export function EvidenceButton({ request }: { request: LeaveRequest }) {
       setFile({ url, content });
     } catch (reason) {
       if (signal.aborted) return;
-      const message = reason instanceof ApiError ? await handleApiError(reason, router) : "โหลดไฟล์ไม่ได้ ลองใหม่อีกครั้ง";
+      const message = reason instanceof ApiError ? await handleApiError(reason, router) : "โหลดไฟล์ไม่ได้ ลองใหม่";
       if (message) setError(message);
       else setOpen(false);
     }

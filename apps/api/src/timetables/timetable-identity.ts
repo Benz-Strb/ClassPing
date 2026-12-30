@@ -43,9 +43,9 @@ export function documentTeachers(courses: DocumentCourse[], code: string, sectio
 
 // ใช้เลขนักศึกษาอย่างเดียว ชื่อในบัญชีอาจเป็นภาษาอังกฤษหรือสะกดต่างจากเอกสารได้
 export function checkTimetableIdentity(user: Pick<AppUser, 'studentId'>, identity: TimetableIdentity | null): asserts identity is TimetableIdentity {
-  if (!identity) throw new AppError(400, 'TIMETABLE_IDENTITY_MISSING', 'ไม่พบเลขนักศึกษาและชื่อในช่องเลขทะเบียน กรุณาอัปโหลดเอกสารที่เห็นส่วนหัวครบ');
+  if (!identity) throw new AppError(400, 'TIMETABLE_IDENTITY_MISSING', 'ไม่พบชื่อและเลขนักศึกษา ใช้รูปที่เห็นหัวเอกสารครบ');
   if (identity.studentId !== user.studentId)
-    throw new AppError(403, 'TIMETABLE_OWNER_MISMATCH', 'เลขนักศึกษาในเอกสารไม่ตรงกับบัญชี กรุณาใช้ตารางเรียนของคุณเอง');
+    throw new AppError(403, 'TIMETABLE_OWNER_MISMATCH', 'เลขนักศึกษาในเอกสารไม่ตรงกับบัญชี');
 }
 
 export function signTimetableIdentity(userId: string, identity: TimetableIdentity, expiresAt: string | null, secret: string, courses: DocumentCourse[] = []): string {
@@ -76,6 +76,6 @@ export function readTimetableProof(user: Pick<AppUser, 'id' | 'studentId'>, proo
     return { identity: data.identity, courses, expiresAt: data.expiresAt };
   } catch (error) {
     if (error instanceof AppError) throw error;
-    throw new AppError(403, 'TIMETABLE_VERIFICATION_REQUIRED', 'กรุณาอัปโหลดตารางเรียนเพื่อตรวจสอบเลขนักศึกษาอีกครั้ง');
+    throw new AppError(403, 'TIMETABLE_VERIFICATION_REQUIRED', 'อัปโหลดตารางเรียนใหม่เพื่อยืนยันเลขนักศึกษา');
   }
 }

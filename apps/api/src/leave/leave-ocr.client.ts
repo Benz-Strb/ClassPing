@@ -10,7 +10,7 @@ export interface LeaveOcrResult {
 
 export const FAR_PHOTO = 'ถ่ายไกลไป โปรดถ่ายใหม่';
 
-const unavailable = () => new AppError(503, 'LEAVE_OCR_UNAVAILABLE', 'บริการอ่านข้อความหลักฐานยังไม่พร้อม กรุณาลองใหม่หรือกรอกเหตุผลเอง');
+const unavailable = () => new AppError(503, 'LEAVE_OCR_UNAVAILABLE', 'อ่านหลักฐานไม่ได้ตอนนี้');
 
 @Injectable()
 export class LeaveOcrClient {
@@ -21,7 +21,7 @@ export class LeaveOcrClient {
   async readTimetableDocument(image: Buffer, mime: string): Promise<LeaveOcrResult> {
     try { return await this.readLeaveDocument(image, mime, '/schedules/ocr'); }
     catch (error) {
-      if (error instanceof AppError && error.getStatus() === 503) throw new AppError(503, 'TIMETABLE_OCR_UNAVAILABLE', 'บริการอ่านตารางเรียนยังไม่พร้อม กรุณาลองใหม่');
+      if (error instanceof AppError && error.getStatus() === 503) throw new AppError(503, 'TIMETABLE_OCR_UNAVAILABLE', 'อ่านตารางเรียนไม่ได้ตอนนี้ ลองใหม่');
       throw error;
     }
   }
@@ -31,7 +31,7 @@ export class LeaveOcrClient {
   async readCard(image: Buffer, mime: string): Promise<LeaveOcrResult> {
     try { return await this.readLeaveDocument(image, mime, '/leave/ocr?kind=card', 40_000); }
     catch (error) {
-      if (error instanceof AppError && error.getStatus() === 503) throw new AppError(503, 'CARD_OCR_UNAVAILABLE', 'อ่านบัตรไม่ได้ตอนนี้ ลองใหม่อีกครั้ง');
+      if (error instanceof AppError && error.getStatus() === 503) throw new AppError(503, 'CARD_OCR_UNAVAILABLE', 'อ่านบัตรไม่ได้ตอนนี้ ลองใหม่');
       throw error;
     }
   }
@@ -64,7 +64,7 @@ export class LeaveOcrClient {
     } | null;
     if (!response.ok) {
       if ([400, 413].includes(response.status)) {
-        throw new AppError(response.status, 'INVALID_EVIDENCE', payload?.error?.message ?? 'อ่านไฟล์หลักฐานไม่ได้ กรุณาเลือกไฟล์ใหม่');
+        throw new AppError(response.status, 'INVALID_EVIDENCE', payload?.error?.message ?? 'อ่านไฟล์ไม่ได้ เลือกไฟล์ใหม่');
       }
       this.logger.warn(`Typhoon ตอบ ${response.status} (${route})${response.status === 401 ? ' LEAVE_OCR_SERVICE_TOKEN สองฝั่งไม่ตรงกัน' : ''}`);
       throw unavailable();

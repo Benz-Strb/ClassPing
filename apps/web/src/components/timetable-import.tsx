@@ -103,7 +103,7 @@ export function TimetableImport({ courses, onImported }: { courses: Course[]; on
           {busy && <p role="status">{t(busy === 'read' ? 'กำลังอ่านไฟล์ รอสักครู่...' : 'กำลังบันทึก...')}</p>}
           {warnings.map(warning => <p className="text-sm text-cp-warning" key={warning}>{t(warning)}</p>)}
           <WeeklyTimetable title={t("ภาพตัวอย่างก่อนบันทึก")} rows={rows} />
-          {results.some(item => item.status === 'failed') && <p role="alert">{t("บางคาบยังไม่บันทึก แก้รายการด้านล่างแล้วบันทึกอีกครั้ง")}</p>}
+          {results.some(item => item.status === 'failed') && <p role="alert">{t("บางคาบยังไม่บันทึก แก้แล้วบันทึกอีกครั้ง")}</p>}
           {results.length > 0 && joined > 0 && <p role="status">{t(`เพิ่มนักศึกษาที่ตารางเรียนตรงกันให้แล้ว ${joined} คน`)}</p>}
           {rows.length > 0 && <h3 className="text-lg">{t(`ตรวจก่อนบันทึก ${rows.length} คาบ`)}</h3>}
           {rows.map((row, index) => {

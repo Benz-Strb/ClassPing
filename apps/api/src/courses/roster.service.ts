@@ -33,7 +33,7 @@ const MAX_CODES_PER_ADD = 500;
 const MAX_STUDENTS = 1000;
 
 const addSchema = z.object({
-  codes: z.string({ error: 'กรุณาวางรหัสนักศึกษา' }).max(20_000, {
+  codes: z.string({ error: 'วางรหัสนักศึกษา' }).max(20_000, {
     error: `วางได้ครั้งละไม่เกิน ${MAX_CODES_PER_ADD} รหัส`,
   }),
 });

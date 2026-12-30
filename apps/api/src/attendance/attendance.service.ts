@@ -89,9 +89,9 @@ const reviewSchema = z.discriminatedUnion(
     z.object({
       action: z.literal('reassign'),
       toCode: z
-        .string({ error: 'กรุณาเลือกนักศึกษา' })
+        .string({ error: 'เลือกนักศึกษา' })
         .trim()
-        .min(1, { error: 'กรุณาเลือกนักศึกษา' }),
+        .min(1, { error: 'เลือกนักศึกษา' }),
     }),
   ],
   { error: 'คำสั่งไม่ถูกต้อง' },
@@ -276,7 +276,7 @@ export class AttendanceService {
       throw new AppError(
         409,
         'PENDING_REVIEW',
-        'รายการนี้รอตรวจอยู่ ให้ใช้ปุ่มยืนยัน เปลี่ยนคน หรือไม่ใช่นักศึกษาวิชานี้',
+        'รายการนี้รอตรวจ กดยืนยัน เปลี่ยนคน หรือไม่ใช่นักศึกษาวิชานี้',
       );
     }
     await this.repo.setStatus(sessionId, student, status, user.id);

@@ -61,7 +61,7 @@ def pick_enrollment_face(
     if x1 < 0 or y1 < 0 or x2 > width or y2 > height:
         raise FaceError(422, "FACE_CUT_OFF", "หน้าอยู่ชิดขอบ ขยับให้หน้าอยู่กลางจอ")
     if face_size(face.bbox) < settings.enroll_min_face_px:
-        raise FaceError(422, "FACE_TOO_SMALL", "หน้าเล็กไป ขยับเข้ามาใกล้กล้องอีกหน่อย")
+        raise FaceError(422, "FACE_TOO_SMALL", "หน้าเล็กไป ขยับเข้ามาอีกหน่อย")
     if face.det_score < settings.enroll_min_det_score:
         raise FaceError(422, "LOW_QUALITY", "หน้าไม่ชัด ลองถ่ายในที่สว่างกว่านี้")
     if sharpness(image, face.bbox) < settings.enroll_min_sharpness:

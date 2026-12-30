@@ -147,7 +147,7 @@ test('กล้องถ่ายไม่ติดลองใหม่เอ�
   await expect(text(page, HINTS[1])).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await skip(page, 1500);
-  await expect(page.getByRole('alert')).toHaveText('ถ่ายรูปไม่สำเร็จ ลองใหม่อีกครั้ง');
+  await expect(page.getByRole('alert')).toHaveText('ถ่ายรูปไม่สำเร็จ ลองใหม่');
   expect(poses()).toEqual([]);
   await setCamera(page, { broken: false });
   await button(page, 'ลองอีกครั้ง').click();

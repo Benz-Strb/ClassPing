@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { parseBody } from './validate.js';
 
 const schema = z.object({
-  name: z.string().trim().min(1, { error: 'กรุณาใส่ชื่อวิชา' }),
+  name: z.string().trim().min(1, { error: 'ใส่ชื่อวิชา' }),
   count: z.number().int(),
 });
 
@@ -28,7 +28,7 @@ describe('parseBody', () => {
     expect(rejection({ name: ' ', count: 1 })).toEqual({
       status: 400,
       code: 'BAD_REQUEST',
-      message: 'กรุณาใส่ชื่อวิชา',
+      message: 'ใส่ชื่อวิชา',
     });
   });
 

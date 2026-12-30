@@ -4,9 +4,9 @@ const LEAVE_TITLE = /^(?:(?:โรงพยาบาล|รพ\.|คลินิ
 const OTHER_TITLE = /^(?:ใบเสร็จ|ใบแจงหนี|ใบแจงคา|ใบสำคัญรับเงิน|ใบนัด|บัตรนัด|ใบสังยา|ใบแสดงผล|ผลการเรียน|ใบระเบียน|ใบรับรองผล|ประกาศ|ตารางเรียน|บัตรประจำตัว|receipt|invoice|tax invoice|appointment|transcript|prescription|official student)/i;
 const LEAVE_WORDS = /หยุดพัก|พักรักษาตัว|พักฟืน|พักผอนรักษา|ขอลา|ลาปวย|ลากิจ|ลาเรียน|หยุดเรียน|หยุดงาน|should rest|needs? rest|rest for|sick leave|unfit for/i;
 
-export const NOT_LEAVE = 'เอกสารนี้ไม่เหมือนใบรับรองแพทย์หรือใบลา กรุณาตรวจว่าแนบถูกไฟล์';
-export const NAME_MISSING = 'ไม่พบชื่อหรือรหัสนักศึกษาของผู้ส่งในเอกสาร กรุณาตรวจว่าแนบถูกใบ ถ้ารูปไม่ชัดให้ถ่ายใหม่';
-export const NAME_UNCHECKED = 'ระบบเทียบชื่อในเอกสารกับชื่อบัญชีไม่ได้ เพราะเขียนคนละภาษา กรุณาตรวจชื่อเอง';
+export const NOT_LEAVE = 'เอกสารนี้ไม่เหมือนใบรับรองแพทย์หรือใบลา';
+export const NAME_MISSING = 'ไม่พบชื่อหรือรหัสของผู้ส่งในเอกสาร';
+export const NAME_UNCHECKED = 'ชื่อในเอกสารเป็นคนละภาษากับบัญชี ตรวจชื่ออีกครั้ง';
 
 export type NameCheck = 'match' | 'mismatch' | 'unknown';
 export interface LeaveStudent { studentId: string | null; fullName: string | null }
@@ -69,8 +69,8 @@ export function checkLeaveName(text: string, student: LeaveStudent): NameCheck {
 export function nameMismatchMessage(text: string, student: LeaveStudent): string {
   const found = readDocumentName(text);
   return found
-    ? `ชื่อในเอกสารคือ “${found}” ไม่ตรงกับชื่อบัญชี “${student.fullName}” จึงส่งใบลานี้ไม่ได้ กรุณาแนบใบของตัวเอง ถ้าเป็นใบของคุณแต่ระบบอ่านผิด ให้ถ่ายใหม่ให้ชัด`
-    : `ไม่พบชื่อ “${student.fullName}” ในเอกสาร จึงส่งใบลานี้ไม่ได้ กรุณาแนบใบของตัวเอง หรือถ่ายใหม่ให้เห็นชื่อชัด`;
+    ? `ชื่อในเอกสาร “${found}” ไม่ตรงกับบัญชี “${student.fullName}” ถ้าเป็นใบของคุณ ถ่ายใหม่ให้ชัด`
+    : `ไม่พบชื่อ “${student.fullName}” ในเอกสาร ถ่ายใหม่ให้เห็นชื่อชัด`;
 }
 
 // ชนิดเอกสารเตือนอย่างเดียว เพราะหลักฐานลากิจมีหลายแบบ ส่วนชื่อไม่ตรงถูกกันตั้งแต่ตอนส่ง
@@ -105,5 +105,5 @@ export function checkLeaveDates(text: string, details: DocumentDetails | undefin
   const { leaveStartDate: from, leaveEndDate } = read.leaveStartDate ? read : { leaveStartDate: '', leaveEndDate: '', ...details };
   const to = leaveEndDate || from;
   if (!from || (onDate >= from && onDate <= to)) return null;
-  return `วันลาในเอกสารคือ ${thaiDays(from, to)} ไม่ตรงกับวันของคาบนี้ กรุณาตรวจเอกสาร`;
+  return `วันลาในเอกสาร ${thaiDays(from, to)} ไม่ตรงกับคาบนี้`;
 }

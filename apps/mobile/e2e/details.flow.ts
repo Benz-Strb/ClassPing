@@ -29,7 +29,7 @@ test('ตารางที่อ่านได้ไม่ครบ บอก�
   // กดบันทึกทั้งที่ยังขาด ช่องของวิชานั้นกางให้เลย กรอกทีละช่องก็ยังไม่ผ่านจนกว่าจะครบ
   const blocked = async (name: string) => {
     await button(page, 'บันทึก').click();
-    await expect(text(page, `กรุณาตรวจข้อมูลทั้ง 7 รายการของวิชา ${name} ให้ครบ`)).toBeVisible();
+    await expect(text(page, `วิชา ${name} ข้อมูลไม่ครบ`)).toBeVisible();
   };
   await blocked('1');
   for (const [name, value] of [['รหัสวิชา', 'GE202'], ['กลุ่มเรียน', '003'], ['ชื่อวิชา', 'สถิติ'], ['ห้องเรียน / ออนไลน์', '305'], ['อาจารย์ผู้สอน', 'อ. ทดสอบ'], ['เวลาเริ่มเรียน', '09:00'], ['เวลาสิ้นสุดเรียน', '12:00']]) {
@@ -44,7 +44,7 @@ test('ตารางที่อ่านได้ไม่ครบ บอก�
     await blocked('GE202');
     await field(page, new RegExp(`^${name}`)).fill(right);
     // แก้แล้วข้อความเดิมหายไปก่อน ไม่ต้องรอกดบันทึก
-    await expect(page.getByText(/กรุณาตรวจข้อมูลทั้ง 7 รายการ/)).toHaveCount(0);
+    await expect(page.getByText(/ข้อมูลไม่ครบ หรือเวลา/)).toHaveCount(0);
   }
   expect(sent).toEqual([]);
   api['GET /me/timetable'] = timetable;
@@ -151,7 +151,7 @@ test('เน็ตหลุดในหน้าวิชา เตือนท�
   await button(page, 'ย้อนกลับ').click();
   await button(page, /CE360/).click();
   const alerts = page.getByRole('alert').filter({ visible: true }), retry = page.getByRole('button', { name: 'ลองใหม่' }).filter({ visible: true });
-  await expect(alerts).toHaveText(['ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง']);
+  await expect(alerts).toHaveText(['ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่']);
   await expect(retry).toHaveCount(1);
   // ข้อมูลที่โหลดไว้แล้วยังดูได้
   await expect(page.getByRole('heading', { name: 'ประวัติเข้าเรียน' })).toBeVisible();
@@ -159,7 +159,7 @@ test('เน็ตหลุดในหน้าวิชา เตือนท�
   // โหลดไม่ได้แค่ผลเข้าเรียน ต้องยังบอก
   paths.forEach((path, index) => { if (!path.endsWith('c1')) api[path] = loaded[index]; });
   await retry.click();
-  await expect(alerts).toHaveText(['ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง']);
+  await expect(alerts).toHaveText(['ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่']);
   api[paths[3]] = loaded[3];
   await retry.click();
   await expect(alerts).toHaveCount(0);
@@ -245,7 +245,7 @@ test.describe('ใบลา', () => {
     await expect(page.getByRole('combobox', { name: 'รายวิชา' })).toContainText('เลือกรายวิชาที่ต้องการลา');
     await expect(page.getByRole('combobox', { name: 'วันและคาบเรียน' })).toHaveCount(0);
     await expect(button(page, 'ถ่ายรูป')).toBeEnabled();
-    for (const left of ['ใบรับรองแพทย์.pdf', 'ข้อมูลในหลักฐาน', /ตรวจอีกครั้งก่อนส่ง/, /ไม่ตรงกับบัญชี/, /^กรุณา/, 'กำลังอ่านหลักฐาน…'])
+    for (const left of ['ใบรับรองแพทย์.pdf', 'ข้อมูลในหลักฐาน', /ตรวจก่อนส่ง/, /ไม่ตรงกับบัญชี/, /^(เลือกคาบที่ต้องการลา|เลือกหลักฐานการลา|ใส่เหตุผลการลา)$/, 'กำลังอ่านหลักฐาน…'])
       await expect(page.getByText(left).filter({ visible: true })).toHaveCount(0);
   };
 
@@ -280,7 +280,7 @@ test.describe('ใบลา', () => {
     await expect(page.getByText('ข้อมูลในหลักฐาน').filter({ visible: true })).toHaveCount(0);
     answer();
     await expect(text(page, 'ชื่อในเอกสารเป็นของคนอื่น')).toBeVisible();
-    await expect(text(page, /ส่งไม่ได้ เพราะชื่อในหลักฐานไม่ตรงกับบัญชี/)).toBeVisible();
+    await expect(text(page, /ส่งไม่ได้ ชื่อในหลักฐานไม่ตรงกับบัญชี/)).toBeVisible();
     await expect(page.getByText('กำลังอ่านหลักฐาน…')).toHaveCount(0);
 
     api['POST /leave-requests/preview'] = read;
@@ -308,7 +308,7 @@ test.describe('ใบลา', () => {
     let turns = 0, answer = () => {};
     await start(page, { api: replies({
       'POST /leave-requests/preview': read,
-      'POST /leave-requests': (route: Route) => { turns++; answer = () => void fail(503, 'DB_UNAVAILABLE', 'ระบบไม่พร้อม ลองใหม่อีกครั้ง')(route); },
+      'POST /leave-requests': (route: Route) => { turns++; answer = () => void fail(503, 'DB_UNAVAILABLE', 'ระบบไม่พร้อม ลองใหม่')(route); },
     }) });
     await open(page);
     await choose(page);
@@ -320,14 +320,14 @@ test.describe('ใบลา', () => {
     await expect(reason(page)).not.toBeEditable();
     await expect(button(page, /^นำคาบออก/)).toBeDisabled();
     answer();
-    await expect(text(page, 'ระบบไม่พร้อม ลองใหม่อีกครั้ง')).toBeVisible();
+    await expect(text(page, 'ระบบไม่พร้อม ลองใหม่')).toBeVisible();
     await expect(button(page, 'ส่งคำขอลา')).toBeEnabled();
     await expect(reason(page)).toBeEditable();
     // ส่งอีกครั้ง ข้อความเดิมหายไประหว่างรอ
     await button(page, 'ส่งคำขอลา').click();
-    await expect(page.getByText('ระบบไม่พร้อม ลองใหม่อีกครั้ง')).toHaveCount(0);
+    await expect(page.getByText('ระบบไม่พร้อม ลองใหม่')).toHaveCount(0);
     answer();
-    await expect(text(page, 'ระบบไม่พร้อม ลองใหม่อีกครั้ง')).toBeVisible();
+    await expect(text(page, 'ระบบไม่พร้อม ลองใหม่')).toBeVisible();
     await expect.poll(() => turns).toBe(2);
     await button(page, 'ย้อนกลับ').click();
     await expect(button(page, 'ยื่นคำขอลา')).toBeVisible();
@@ -459,16 +459,16 @@ test.describe('ใบลา', () => {
     await expect(button(page, 'ยื่นคำขอลา')).toBeEnabled();
     const loaded = api['GET /leave-requests/sessions'];
     await tab(page, 'บัญชี').click();
-    api['GET /leave-requests/sessions'] = fail(503, 'DB_UNAVAILABLE', 'ระบบไม่พร้อม ลองใหม่อีกครั้ง');
+    api['GET /leave-requests/sessions'] = fail(503, 'DB_UNAVAILABLE', 'ระบบไม่พร้อม ลองใหม่');
     await page.clock.runFor(31_000);
     await tab(page, 'การลา').click();
-    await expect(text(page, 'ระบบไม่พร้อม ลองใหม่อีกครั้ง')).toBeVisible();
+    await expect(text(page, 'ระบบไม่พร้อม ลองใหม่')).toBeVisible();
     await tab(page, 'บัญชี').click();
     api['GET /leave-requests/sessions'] = loaded;
     await page.clock.runFor(31_000);
     await tab(page, 'การลา').click();
     await expect(button(page, 'ยื่นคำขอลา')).toBeEnabled();
-    await expect(page.getByText('ระบบไม่พร้อม ลองใหม่อีกครั้ง')).toHaveCount(0);
+    await expect(page.getByText('ระบบไม่พร้อม ลองใหม่')).toHaveCount(0);
   });
 });
 
@@ -494,14 +494,14 @@ test.describe('วิชาจากตารางที่อัปโหล�
     await tab(page, 'รายวิชา').click();
     await expect(button(page, /GE101/)).toBeVisible();
     const loaded = api['GET /me/studies'];
-    api['GET /me/studies'] = fail(503, 'DB_UNAVAILABLE', 'ระบบไม่พร้อม ลองใหม่อีกครั้ง');
+    api['GET /me/studies'] = fail(503, 'DB_UNAVAILABLE', 'ระบบไม่พร้อม ลองใหม่');
     await page.clock.runFor(31_000);
     await button(page, /GE101/).click();
-    await expect(text(page, 'ระบบไม่พร้อม ลองใหม่อีกครั้ง')).toBeVisible();
+    await expect(text(page, 'ระบบไม่พร้อม ลองใหม่')).toBeVisible();
     await expect(page.getByText('ไม่พบรายวิชา')).toHaveCount(0);
     api['GET /me/studies'] = loaded;
     await button(page, 'ลองใหม่').click();
-    await expect(page.getByText('ระบบไม่พร้อม ลองใหม่อีกครั้ง')).toHaveCount(0);
+    await expect(page.getByText('ระบบไม่พร้อม ลองใหม่')).toHaveCount(0);
     await expect(text(page, 'เข้าร่วมรายวิชานี้ก่อน จึงจะเห็นผลเข้าเรียน')).toBeVisible();
   });
 

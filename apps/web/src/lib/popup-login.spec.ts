@@ -63,7 +63,7 @@ it('ไม่ยอมรับ message ต่าง origin, ต่างหน�
 
 it('popup ถูกบล็อกต้องแจ้งผู้ใช้ โดยไม่เปลี่ยนไปล็อกอินเต็มหน้า', async () => {
   open.mockReturnValue(null);
-  await expect(signInWithGooglePopup(new AbortController().signal)).rejects.toThrow('อนุญาตป๊อปอัป');
+  await expect(signInWithGooglePopup(new AbortController().signal)).rejects.toThrow('บล็อกป๊อปอัป');
   expect(oauth).not.toHaveBeenCalled();
 });
 

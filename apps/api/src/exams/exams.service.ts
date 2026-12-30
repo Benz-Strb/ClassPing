@@ -68,11 +68,11 @@ const minutes = (label: string, min: number) =>
 const examSchema = z
   .object({
     title: z
-      .string({ error: 'กรุณาใส่ชื่อการสอบ' })
+      .string({ error: 'ใส่ชื่อการสอบ' })
       .trim()
-      .min(1, { error: 'กรุณาใส่ชื่อการสอบ' })
+      .min(1, { error: 'ใส่ชื่อการสอบ' })
       .max(100, { error: 'ชื่อการสอบยาวไม่เกิน 100 ตัวอักษร' }),
-    date: z.string({ error: 'กรุณาเลือกวันสอบ' }).refine(isDate, { error: 'วันที่ไม่ถูกต้อง' }),
+    date: z.string({ error: 'เลือกวันสอบ' }).refine(isDate, { error: 'วันที่ไม่ถูกต้อง' }),
     start: time,
     end: time,
     roomId,

@@ -43,9 +43,9 @@ const reviewSchema = z.discriminatedUnion(
     z.object({
       action: z.literal('reassign'),
       toCode: z
-        .string({ error: 'กรุณาเลือกนักศึกษา' })
+        .string({ error: 'เลือกนักศึกษา' })
         .trim()
-        .min(1, { error: 'กรุณาเลือกนักศึกษา' }),
+        .min(1, { error: 'เลือกนักศึกษา' }),
       // อาจารย์กรอกเวลากลับพร้อมระบุตัว (รอบที่กล้องไม่เห็นตอนกลับ)
       backAt: z.iso.datetime({ offset: true, error: 'เวลากลับไม่ถูกต้อง' }).optional(),
     }),
@@ -147,7 +147,7 @@ export class TripsService {
         throw new AppError(
           400,
           'STUDENT_NOT_IN_COURSE',
-          'นักศึกษาคนนี้ออกจากรายชื่อวิชาแล้ว ยืนยันไม่ได้ เลือกคนอื่นหรือปฏิเสธรอบนี้',
+          'นักศึกษาคนนี้ไม่อยู่ในวิชาแล้ว เลือกคนอื่นหรือปฏิเสธ',
         );
       }
       if (!(await this.door.identify(sessionId, tripId, trip.userId!, 'keep'))) {

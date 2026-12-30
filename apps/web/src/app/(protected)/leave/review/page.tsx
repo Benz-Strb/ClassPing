@@ -280,7 +280,7 @@ function LeaveDetail({ request, onReview }: { request: LeaveRequest; onReview: (
           </label>
           {checkIn && (
             <p role="status" className="rounded-xl bg-cp-warning-bg px-4 py-3 text-cp-warning">
-              {t(`เช็กชื่อคาบนี้แล้ว (${[t(checkIn.status === "present" ? "มา" : "สาย"), checkIn.firstSeenAt && formatTime(checkIn.firstSeenAt)].filter(Boolean).join(" ")}) ถ้าอนุมัติ ผลจะเปลี่ยนเป็นลาและแก้กลับไม่ได้`)}
+              {t(`เช็กชื่อแล้ว (${[t(checkIn.status === "present" ? "มา" : "สาย"), checkIn.firstSeenAt && formatTime(checkIn.firstSeenAt)].filter(Boolean).join(" ")}) ถ้าอนุมัติจะเปลี่ยนเป็นลา แก้กลับไม่ได้`)}
             </p>
           )}
           <div className="flex flex-wrap gap-2.5">

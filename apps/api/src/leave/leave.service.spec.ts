@@ -167,7 +167,7 @@ describe('LeaveService', () => {
 
     const rows = await service.listForTeacher(teacher);
     expect(rows.map((row) => row.checkIn)).toEqual([checkIn, null, null]);
-    expect(rows[0].warnings).toEqual(['วันลาในเอกสารคือ 25 ต.ค. 2569 ไม่ตรงกับวันของคาบนี้ กรุณาตรวจเอกสาร']);
+    expect(rows[0].warnings).toEqual(['วันลาในเอกสาร 25 ต.ค. 2569 ไม่ตรงกับคาบนี้']);
     // ใบที่อนุมัติแล้วเปลี่ยนไม่ได้อีก ไม่ต้องถามฐาน
     expect(repo.checkIns).toHaveBeenCalledWith([{ sessionId: SESSION_ID, studentId: 'u1' }, { sessionId: SESSION_ID, studentId: 'u2' }]);
   });
@@ -294,7 +294,7 @@ describe('LeaveService', () => {
   it('อ่านใบลาโดยยังไม่เลือกคาบ ได้ 400 ไม่ถามฐานข้อมูลและไม่ส่งไปอ่าน', async () => {
     const { service, repo, ocr } = setup();
     for (const sessionId of [undefined, '', 'not-a-uuid', [SESSION_ID]]) {
-      await expect(service.preview(student, sessionId as string, evidence)).rejects.toMatchObject({ status: 400, message: 'กรุณาเลือกคาบที่ต้องการลา' });
+      await expect(service.preview(student, sessionId as string, evidence)).rejects.toMatchObject({ status: 400, message: 'เลือกคาบที่ต้องการลา' });
     }
     expect(repo.studentCanRequest).not.toHaveBeenCalled();
     expect(ocr.readLeaveDocument).not.toHaveBeenCalled();

@@ -91,7 +91,7 @@ export default function CoursesPage() {
   }
 
   async function clearTimetable() {
-    if (!(await confirmAction("ตารางประจำทุกวิชาและคาบที่เปลี่ยนเฉพาะวันจะถูกลบทั้งหมด กู้คืนไม่ได้\nรายวิชาและประวัติเช็กชื่อยังอยู่", { title: "ล้างตารางสอน?", confirmLabel: "ล้างตาราง", danger: true }))) return;
+    if (!(await confirmAction("ลบตารางทุกวิชาและคาบที่เปลี่ยนเฉพาะวัน กู้คืนไม่ได้\nรายวิชาและประวัติเช็กชื่อยังอยู่", { title: "ล้างตารางสอน?", confirmLabel: "ล้างตาราง", danger: true }))) return;
     setClearing(true);
     setError(null);
     try {

@@ -51,7 +51,7 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   try {
     res = await fetch(`${API_URL}${path}`, { ...init, headers });
   } catch {
-    throw new ApiError(0, "NETWORK", "ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง");
+    throw new ApiError(0, "NETWORK", "ต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่");
   }
   const body = await res.json().catch(() => null);
 
@@ -63,7 +63,7 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
     );
   }
   if (!body || typeof body !== "object" || !("data" in body)) {
-    throw new ApiError(res.status, "INVALID_RESPONSE", "เซิร์ฟเวอร์ตอบข้อมูลไม่ถูกต้อง ลองใหม่อีกครั้ง");
+    throw new ApiError(res.status, "INVALID_RESPONSE", "เซิร์ฟเวอร์ตอบข้อมูลไม่ถูกต้อง ลองใหม่");
   }
   return body.data as T;
 }
