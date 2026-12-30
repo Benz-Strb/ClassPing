@@ -27,6 +27,7 @@ import { shortDate } from "./agenda";
 import { formatBuddhistDate, inDays, parseFilterDate, type DayRange } from "./attendance";
 import { File } from "expo-file-system";
 import { apiFetch } from "./api";
+import { courseLabel } from "./timetable-grid";
 import type { LeaveRequest, LeaveSession } from "./types";
 
 const LEAVE_TIMEOUT_MS = 120_000;
@@ -59,12 +60,11 @@ export const filterLeaves = (requests: LeaveRequest[], { status, courseId, days 
 export const sentOn = (createdAt: string) => new Date(Date.parse(createdAt) + 7 * 3_600_000).toISOString().slice(0, 10);
 
 export function formatLeaveSession(session: LeaveSession) {
-  const section = session.section ? ` กลุ่ม ${session.section}` : "";
-  const room = session.roomName ? ` · ${session.roomName.startsWith('ห้อง') ? '' : 'ห้อง '}${session.roomName}` : "";
+  const room = session.roomName ? `, ${session.roomName.startsWith('ห้อง') ? '' : 'ห้อง '}${session.roomName}` : "";
   // แอนดรอยด์ใส่ปีเป็น ค.ศ. ให้ จึงเขียนวันที่เอง
   const startsAt = `${formatBuddhistDate(session.onDate)} ${bangkokClock(session.startsAt)}`;
   const cancelled = session.cancelled ? "\nคาบนี้ถูกลบแล้ว" : "";
-  return `${session.courseCode}${section} · ${session.courseName}\n${startsAt}${room}${cancelled}`;
+  return `${courseLabel(session.courseCode, session.section)}, ${session.courseName}\n${startsAt}${room}${cancelled}`;
 }
 
 const bangkokClock = (at: string) => new Date(Date.parse(at) + 7 * 3_600_000).toISOString().slice(11, 16);

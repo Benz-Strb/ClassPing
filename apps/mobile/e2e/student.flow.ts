@@ -256,7 +256,7 @@ test('ประวัติเข้าเรียน ไม่มีคาบ�
   await expect(page.getByRole('button', { name: /09:00–12:00, (มาเรียน|มาสาย|ขาด)/ })).toHaveCount(rest.length);
   await expect(page.getByLabel(/ยังไม่มีผล/)).toHaveCount(0);
   await expect(text(page, 'คาบถัดไป')).toBeVisible();
-  await expect(text(page, 'พ. 30 ธ.ค. · 09:00–12:00')).toBeVisible();
+  await expect(text(page, 'พ. 30 ธ.ค., 09:00–12:00')).toBeVisible();
   await button(page, 'ตัวกรอง').click();
   await page.getByRole('radio', { name: 'ขาด', exact: true }).click();
   await button(page, /12 ธันวาคม.*1 คาบ/).click();
@@ -282,7 +282,7 @@ test('ประวัติเข้าเรียน ไม่มีคาบ�
   // แตะสองวันได้ทั้งช่วง แตะวันหลังก่อนก็ได้
   await button(page, 'ตัวกรอง').click();
   await button(page, /12 ธันวาคม.*1 คาบ/).click();
-  await expect(text(page, '12 ธ.ค. 2569 · แตะอีกวันเพื่อเลือกเป็นช่วง')).toBeVisible();
+  await expect(text(page, '12 ธ.ค. 2569, แตะอีกวันเพื่อเลือกเป็นช่วง')).toBeVisible();
   await button(page, /11 ธันวาคม.*1 คาบ/).click();
   await button(page, 'ดู 2 คาบ').click();
   await expect(rows).toHaveCount(2);
@@ -1047,7 +1047,7 @@ for (const [lang, names] of [
     await clean();
     await button(page, names.ask).click();
     await page.getByRole('combobox', { name: names.course }).click();
-    const course = page.getByText(`CE360 · ${courses[0].name}`);
+    const course = page.getByText(`CE360 ${names.section}, ${courses[0].name}`);
     await expect(course).toBeVisible();
     await clean();
     await course.click();

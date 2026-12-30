@@ -245,7 +245,7 @@ export function TimetableUpload({ onImported, working }: { onImported: () => voi
     <View style={styles.summary}>
       <View style={styles.summaryText}>
         <Text accessibilityRole="header" style={styles.heading}>{t('รายวิชาที่อ่านได้')}</Text>
-        <Text style={styles.note}>{t(`${new Set(rows.map(row => courseKey(row.courseCode, row.section))).size} วิชา · ${rows.length} ช่วงเรียน`)}</Text>
+        <Text style={styles.note}>{t(`${new Set(rows.map(row => courseKey(row.courseCode, row.section))).size} วิชา, ${rows.length} ช่วงเรียน`)}</Text>
       </View>
       {persisted && rows.length > 0 && <Pressable bare disabled={!!busy} style={styles.link} onPress={() => { setPersisted(false); setEditing(null); setError(null); }}><Text style={styles.linkText}>{t('แก้ไข')}</Text></Pressable>}
     </View>
@@ -293,8 +293,8 @@ function CourseText({ row }: { row: Row }) {
   const part = (value: string, missing: string) => value ? <Text style={styles.note}>{value}</Text> : <Text style={styles.missing}>{t(missing)}</Text>;
   return <View style={styles.course}>
     {row.courseName ? <Text style={styles.name}>{row.courseName}</Text> : <Text style={[styles.name, styles.missing]}>{t('ไม่พบชื่อวิชา')}</Text>}
-    <Text style={styles.note}>{part(row.courseCode, 'ไม่พบรหัสวิชา')} · {part(row.section && t(`กลุ่ม ${row.section}`), 'ยังไม่ระบุกลุ่ม')}</Text>
-    <Text style={styles.note}>{part(row.weekday === null ? '' : t(`วัน${days[row.weekday]}`), 'ยังไม่ระบุวัน')} · {part(row.startTime && row.endTime && `${row.startTime}–${row.endTime}`, 'ยังไม่ระบุเวลา')} · {part(row.roomName && t(roomLabel(row.roomName)), 'ยังไม่ระบุห้อง')}</Text>
+    <Text style={styles.note}>{part(row.courseCode, 'ไม่พบรหัสวิชา')} {part(row.section && t(`กลุ่ม ${row.section}`), 'ยังไม่ระบุกลุ่ม')}</Text>
+    <Text style={styles.note}>{part(row.weekday === null ? '' : t(`วัน${days[row.weekday]}`), 'ยังไม่ระบุวัน')}, {part(row.startTime && row.endTime && `${row.startTime}–${row.endTime}`, 'ยังไม่ระบุเวลา')}, {part(row.roomName && t(roomLabel(row.roomName)), 'ยังไม่ระบุห้อง')}</Text>
     {part(row.teacherName, 'ยังไม่ระบุอาจารย์ผู้สอน')}
   </View>;
 }

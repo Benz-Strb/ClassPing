@@ -6,6 +6,10 @@ import { AppIcon } from './AppIcon';
 import { Pressable, Text } from './primitives';
 import { TextSwap } from './TextSwap';
 import { useInsets } from './screen';
+import { themes } from './theme';
+
+// หน้าเข้าสู่ระบบมีสีของตัวเอง ใช้เหมือนกันทั้งสองโหมด
+const { colors } = themes.light;
 
 const SHORT: Record<Lang, string> = { th: 'TH', en: 'EN', zh: '中' };
 
@@ -52,7 +56,7 @@ export function LanguageMenu({ reduced, disabled }: { reduced: boolean; disabled
     {open && <Pressable still accessible={false} tabIndex={-1} style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />}
     <View pointerEvents="box-none" style={[styles.corner, { top: top + 8, right: right + 16 }]}>
       <Pressable still accessibilityRole="button" accessibilityLabel={`${t('ภาษา')}: ${LANGUAGES.find(item => item.code === lang)?.name}`} accessibilityState={{ expanded: open, disabled }} disabled={disabled} onPress={() => setOpen(!open)} style={({ pressed }) => [styles.trigger, (open || pressed) && styles.triggerActive]}>
-        <Animated.View style={{ transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }}><AppIcon name="globe" size={20} color="#FFFFFF" /></Animated.View>
+        <Animated.View style={{ transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }}><AppIcon name="globe" size={20} color={colors.ink} /></Animated.View>
         <TextSwap id={lang} reduced={reduced}><Text maxFontSizeMultiplier={1.3} style={styles.code}>{SHORT[lang]}</Text></TextSwap>
       </Pressable>
       {(open || mounted) && <Animated.View accessibilityRole="radiogroup" accessibilityLabel={t('ภาษา')} pointerEvents={open ? 'auto' : 'none'} style={[styles.menu, {
@@ -68,7 +72,7 @@ export function LanguageMenu({ reduced, disabled }: { reduced: boolean; disabled
           }}>
             <Pressable still accessibilityRole="radio" accessibilityState={{ checked: selected }} onPress={() => { setLang(item.code); setOpen(false); }} style={({ pressed }) => [styles.option, selected && styles.selected, pressed && styles.pressed]}>
               <Text maxFontSizeMultiplier={1.4} style={[styles.name, selected && styles.selectedName]}>{item.name}</Text>
-              {selected && <AppIcon name="check" size={18} color="#A9CDEC" />}
+              {selected && <AppIcon name="check" size={18} color={colors.action} />}
             </Pressable>
           </Animated.View>;
         })}
@@ -79,13 +83,13 @@ export function LanguageMenu({ reduced, disabled }: { reduced: boolean; disabled
 
 const styles = StyleSheet.create({
   corner: { position: 'absolute', alignItems: 'flex-end', gap: 8 },
-  trigger: { minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 13, borderRadius: 22, borderWidth: 1, borderColor: 'rgba(205,225,245,0.24)', backgroundColor: 'rgba(13,29,47,0.6)' },
-  triggerActive: { backgroundColor: 'rgba(60,92,124,0.75)' },
-  code: { minWidth: 20, textAlign: 'center', fontSize: 13, lineHeight: 20, fontWeight: '600', color: '#FFFFFF' },
-  menu: { width: 184, padding: 6, gap: 2, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(205,225,245,0.24)', backgroundColor: '#16293D', boxShadow: '0 16px 36px rgba(4,12,22,0.5)', transformOrigin: 'top right' },
+  trigger: { minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 13, borderRadius: 22, borderWidth: 1, borderColor: '#C9D6E2', backgroundColor: colors.surface },
+  triggerActive: { backgroundColor: colors.selected },
+  code: { minWidth: 20, textAlign: 'center', fontSize: 13, lineHeight: 20, fontWeight: '600', color: colors.ink },
+  menu: { width: 184, padding: 6, gap: 2, borderRadius: 18, backgroundColor: colors.surface, boxShadow: '0 12px 32px rgba(22,42,62,0.24)', transformOrigin: 'top right' },
   option: { minHeight: 46, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 12 },
-  selected: { backgroundColor: 'rgba(184,214,242,0.14)' },
-  pressed: { backgroundColor: 'rgba(184,214,242,0.22)' },
-  name: { fontSize: 15, lineHeight: 24, color: '#C5D7E9' },
-  selectedName: { color: '#FFFFFF', fontWeight: '600' },
+  selected: { backgroundColor: colors.selected },
+  pressed: { backgroundColor: '#DDEBF7' },
+  name: { fontSize: 15, lineHeight: 24, color: colors.ink },
+  selectedName: { color: colors.onSelected, fontWeight: '600' },
 });

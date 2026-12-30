@@ -72,7 +72,7 @@ test('orders a day by start time first, then by end time', () => {
 
 test('puts the student name on the picture only when given', () => {
   const named = buildTimetableGrid([entry], { fullName: 'สมหญิง ใจดี', studentId: '66000001' }).xml;
-  assert.ok(named.includes('สมหญิง ใจดี · เลขนักศึกษา 66000001'));
+  assert.ok(named.includes('สมหญิง ใจดี, เลขนักศึกษา 66000001'));
   assert.ok(!buildTimetableGrid([entry]).xml.includes('เลขนักศึกษา'));
 });
 
@@ -184,7 +184,7 @@ test('teacher layout drops the teacher name and shares a line for time and room 
 
 test('says what is missing instead of leaving the card blank', () => {
   const { cards, texts } = drawn([{ ...entry, courseCode: '', courseName: '', section: '', roomName: '', teacherName: '', endTime: '12:00' }]);
-  assert.deepEqual(inside(cards[0], texts).map(line => line.value), ['ไม่ระบุรหัส · กลุ่ม —', 'ยังไม่ระบุชื่อวิชา', '09:00 – 12:00', 'ห้อง —', 'ยังไม่ระบุผู้สอน']);
+  assert.deepEqual(inside(cards[0], texts).map(line => line.value), ['ไม่ระบุรหัส กลุ่ม —', 'ยังไม่ระบุชื่อวิชา', '09:00 – 12:00', 'ห้อง —', 'ยังไม่ระบุผู้สอน']);
 });
 
 test('orders cards that start together by when they end', () => {

@@ -181,14 +181,14 @@ test.describe('แก้และลบตารางเรียน', () => {
     const api = await start(page, { api: replies({ 'GET /me/timetable': saved }) });
     api['PUT /me/timetable'] = (route: Route) => { sent = route.request().postDataJSON(); return json(route, { ...saved, ...sent, savedAt: '2026-12-24T01:40:00Z', results: [] }); };
     await open(page);
-    await expect(text(page, '2 วิชา · 2 ช่วงเรียน')).toBeVisible();
+    await expect(text(page, '2 วิชา, 2 ช่วงเรียน')).toBeVisible();
     await button(page, 'แก้ไข').click();
     await button(page, 'แก้ไขวิชา GE202').click();
     await page.getByRole('combobox', { name: 'วันเรียน' }).click();
     await page.getByRole('radio', { name: 'พฤหัสบดี' }).click();
     await button(page, 'แก้ไขวิชา GE101').click();
     await button(page, 'ลบวิชา GE101').click();
-    await expect(text(page, '1 วิชา · 1 ช่วงเรียน')).toBeVisible();
+    await expect(text(page, '1 วิชา, 1 ช่วงเรียน')).toBeVisible();
     await button(page, 'บันทึก').click();
     await expect(button(page, 'แก้ไข')).toBeVisible();
     await expect.poll(() => sent).toEqual({ rows: [{ ...second, weekday: 4 }], ownershipProof: 'proof' });

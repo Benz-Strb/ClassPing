@@ -5,7 +5,7 @@ import { ApiError, apiGet } from '../lib/api';
 import { formatRate, HISTORY_STATUS } from '../lib/attendance';
 import { expireResponses, recall, watch } from '../lib/memory';
 import { useT } from '../lib/preferences';
-import type { TimetableEntry } from '../lib/timetable-grid';
+import { courseLabel, type TimetableEntry } from '../lib/timetable-grid';
 import type { StudentAttendanceSummary, StudentStudies } from '../lib/types';
 import { AppIcon } from '../ui/AppIcon';
 import { Band } from '../ui/Band';
@@ -91,8 +91,8 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
     <View style={[styles.times, times, large && styles.timesStacked]}><Text style={[styles.start, dimmed && styles.dimmed]}>{clock(item.start)}</Text><Text style={styles.muted}>{clock(item.end)}</Text></View>
     <View style={styles.details}>
       <Text style={[styles.name, dimmed && styles.dimmed]}>{item.name || item.code}</Text>
-      <Text style={styles.muted}>{[item.code, item.room || t('ยังไม่ระบุห้อง')].filter(Boolean).join(' · ')}</Text>
-      {item.kind === 'exam' && <Text style={styles.exam}>{t('สอบ')}{item.title ? ` · ${item.title}` : ''}</Text>}
+      <Text style={styles.muted}>{[item.code, item.room || t('ยังไม่ระบุห้อง')].filter(Boolean).join(', ')}</Text>
+      {item.kind === 'exam' && <Text style={styles.exam}>{t('สอบ')}{item.title ? `, ${item.title}` : ''}</Text>}
       {'uploaded' in item.course && <Text style={styles.source}>{t('จากตารางที่อัปโหลด')}</Text>}
       {item.result && <View style={styles.result}><ResultChip {...item.result} /></View>}
     </View>
@@ -196,7 +196,7 @@ function FeaturedClass({ item, now, today, onPress }: { item: AgendaItem; now: n
   const exam = item.kind === 'exam';
   const label = t(ongoing ? exam ? 'กำลังสอบ' : 'กำลังเรียน' : exam ? 'สอบถัดไป' : 'คาบถัดไป');
   const when = t(ongoing ? `เหลืออีก ${duration(item.end - now)}` : item.onDate === today ? `อีก ${duration(item.start - now)}` : longDate(item.onDate));
-  const course = [item.code, item.section && t(`กลุ่ม ${item.section}`), exam && item.title].filter(Boolean).join(' · ');
+  const course = [t(courseLabel(item.code, item.section)), exam && item.title].filter(Boolean).join(', ');
   // ห้องที่มีแต่เลขต้องมีคำว่าห้องนำ ส่วนชื่อห้องหรือออนไลน์ใช้ตามเดิม
   const room = t(!item.room ? 'ยังไม่ระบุห้อง' : /^\d/.test(item.room) ? `ห้อง ${item.room}` : item.room);
   const passed = ongoing ? Math.min(100, (now - item.start) / (item.end - item.start) * 100) : 0;

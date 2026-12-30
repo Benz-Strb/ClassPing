@@ -88,10 +88,10 @@ function Next({ sessions, now }: { sessions: AttendedSession[]; now: number }) {
   // ใช้คำเดียวกับการ์ดในหน้าแรก
   const exam = next.kind === 'exam';
   const label = Date.parse(next.startsAt) <= now ? exam ? 'กำลังสอบ' : 'กำลังเรียน' : exam ? 'สอบถัดไป' : 'คาบถัดไป';
-  const about = [t(next.roomName ? roomLabel(next.roomName) : 'ยังไม่ระบุห้อง'), next.title].filter(Boolean).join(' · ');
+  const about = [t(next.roomName ? roomLabel(next.roomName) : 'ยังไม่ระบุห้อง'), next.title].filter(Boolean).join(', ');
   return <Reveal order={1}><View accessible style={styles.next}>
     <Text style={styles.nextLabel}>{t(label)}</Text>
-    <View style={styles.nextText}><Text style={[styles.time, styles.nextLine]}>{`${t(shortDate(next.onDate))} · ${clock(Date.parse(next.startsAt))}–${clock(Date.parse(next.endsAt))}`}</Text><Text style={[styles.muted, styles.nextLine]}>{about}</Text></View>
+    <View style={styles.nextText}><Text style={[styles.time, styles.nextLine]}>{`${t(shortDate(next.onDate))}, ${clock(Date.parse(next.startsAt))}–${clock(Date.parse(next.endsAt))}`}</Text><Text style={[styles.muted, styles.nextLine]}>{about}</Text></View>
   </View></Reveal>;
 }
 
@@ -163,8 +163,8 @@ function HistoryRow({ session, before, onRefresh }: { session: AttendedSession; 
   const status = t(HISTORY_STATUS[session.status]);
   const out = formatOutOfRoom(session.outOfRoomSeconds ?? 0);
   const time = `${clock(Date.parse(session.startsAt))}–${clock(Date.parse(session.endsAt))}`;
-  const note = [session.kind === 'exam' && t('สอบ'), out && t(out)].filter(Boolean).join(' · ');
-  const when = [time, note].filter(Boolean).join(' · ');
+  const note = [session.kind === 'exam' && t('สอบ'), out && t(out)].filter(Boolean).join(', ');
+  const when = [time, note].filter(Boolean).join(', ');
   const details = [
     [t('หัวข้อ'), session.title],
     [t('ห้องเรียน'), session.roomName],

@@ -8,6 +8,7 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from './src/lib/supabase';
 import { onSessionEnded, savedSession } from './src/lib/session';
 import { watchSignInReturn } from './src/lib/sign-in-return';
+import { ROOM } from './src/lib/classroom';
 import { forgetAll } from './src/lib/memory';
 import { loadPreferences, useScheme } from './src/lib/preferences';
 import { LoginScreen } from './src/screens/LoginScreen';
@@ -71,7 +72,7 @@ export default function App() {
       ) : (
         <LoginScreen key={loginError ?? ''} error={loginError} returning={returning} />
       )}
-      <StatusBar style={session === null || scheme === 'dark' ? 'light' : 'dark'} />
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
     </SafeAreaView>
     </LookStage>
     </SafeAreaProvider>
@@ -80,6 +81,6 @@ export default function App() {
 
 const useStyles = themed(({ colors }) => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surface },
-  login: { backgroundColor: '#102133' },
+  login: { backgroundColor: ROOM.wall },
   authenticatedScreen: { flex: 1, backgroundColor: colors.surface },
 }));

@@ -11,7 +11,7 @@ import { themed, useTheme } from '../ui/theme';
 import { TopBlur } from '../ui/TopBlur';
 import { errorMessage } from '../lib/errors';
 import { dayOf, WEEKDAYS, WEEKDAYS_SHORT, weekdayOf } from '../lib/agenda';
-import { buildTimetableGrid, roomLabel, weekDays, type TimetableEntry } from '../lib/timetable-grid';
+import { buildTimetableGrid, courseLabel, roomLabel, weekDays, type TimetableEntry } from '../lib/timetable-grid';
 import { useT } from '../lib/preferences';
 import { useInsets } from '../ui/screen';
 
@@ -95,7 +95,7 @@ export function TimetableGrid({ rows, identity }: { rows: TimetableEntry[]; iden
                 {classes.map((row, at) => <View key={at}>
                   <Text style={styles.time}>{row.startTime}–{row.endTime}</Text>
                   <Text style={styles.name}>{row.courseName || t('ยังไม่ระบุชื่อวิชา')}</Text>
-                  <Text style={styles.muted}>{[row.courseCode, row.section && t(`กลุ่ม ${row.section}`), row.roomName && t(roomLabel(row.roomName))].filter(Boolean).join(' · ')}</Text>
+                  <Text style={styles.muted}>{[t(courseLabel(row.courseCode, row.section)), row.roomName && t(roomLabel(row.roomName))].filter(Boolean).join(', ')}</Text>
                   {!!row.teacherName && <Text style={styles.muted}>{row.teacherName}</Text>}
                 </View>)}
               </View>

@@ -1,6 +1,6 @@
 import { errorMessage } from '../lib/errors';
 import { uploadedCourses } from '../lib/uploaded-courses';
-import type { TimetableEntry } from '../lib/timetable-grid';
+import { courseLabel, type TimetableEntry } from '../lib/timetable-grid';
 import { AppIcon } from '../ui/AppIcon';
 import { themed, useTheme } from '../ui/theme';
 import { useEffect, useState } from 'react';
@@ -109,7 +109,7 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onBack, onR
       {found.length > 0 && <Reveal order={1} style={styles.list}>{found.map((item, index) => {
         const result = report?.courses.find(({ course: { id } }) => id === item.id);
         return <Pressable still key={item.id} onPress={() => onOpen({ id: item.id })} style={[styles.course, index > 0 && styles.divided]}>
-          <View style={styles.courseText}><Text style={styles.courseName}>{item.name}</Text><Text style={styles.muted}>{item.code}{t(item.section ? ` · กลุ่ม ${item.section}` : '')}</Text></View>
+          <View style={styles.courseText}><Text style={styles.courseName}>{item.name}</Text><Text style={styles.muted}>{t(courseLabel(item.code, item.section))}</Text></View>
           {!report && !reportFailed && <Skeleton label={t("กำลังโหลดสถิติการเข้าเรียน")} style={styles.result}><TextBone like={styles.rate} width={50} /><TextBone like={styles.muted} width={36} /></Skeleton>}
           {result && <View style={styles.result}><Text style={styles.rate}>{formatRate(result.counts, result.attendanceRate)}</Text><MissedNote result={result} /></View>}
           <AppIcon name="chevron" size={18} color={colors.muted} />
@@ -120,7 +120,7 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onBack, onR
     {(data || error) && filteredImported.length > 0 && <>
       <Text accessibilityRole="header" style={styles.heading}>{t("จากตารางที่อัปโหลด")}</Text>
       <Reveal order={2} style={styles.list}>{filteredImported.map((item, index) => <Pressable still key={item.key} accessibilityLabel={t(`ดูรายละเอียด ${item.code} จากตารางที่อัปโหลด`)} onPress={() => onOpen({ uploaded: item.key })} style={[styles.course, index > 0 && styles.divided]}>
-        <View style={styles.courseText}><Text style={styles.courseName}>{item.name || t('ยังไม่ระบุชื่อวิชา')}</Text><Text style={styles.muted}>{item.code}{t(item.section ? ` · กลุ่ม ${item.section}` : '')}</Text></View>
+        <View style={styles.courseText}><Text style={styles.courseName}>{item.name || t('ยังไม่ระบุชื่อวิชา')}</Text><Text style={styles.muted}>{t(courseLabel(item.code, item.section))}</Text></View>
         <AppIcon name="chevron" size={18} color={colors.muted} />
       </Pressable>)}</Reveal>
     </>}
