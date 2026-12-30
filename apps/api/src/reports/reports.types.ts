@@ -57,6 +57,12 @@ export interface StudentSessionStatus {
   outOfRoomSeconds?: number;
 }
 
+// ขาดและลารวมกันทั้งวิชา ไม่ขึ้นกับตัวกรอง เกิน max แล้วหมดสิทธิ์สอบ
+export interface Missed {
+  count: number;
+  max: number;
+}
+
 export interface StudentAttendanceReport {
   studentCode: string;
   fullName: string | null;
@@ -66,6 +72,8 @@ export interface StudentAttendanceReport {
   attendanceRate: number;
   // รวมวินาทีนอกห้องทุกคาบที่ไม่ถูกลบในตัวกรองนี้ service เติมให้ (repo ใส่ 0)
   outOfRoomSeconds: number;
+  // null = วิชานี้ไม่จำกัด
+  missed: Missed | null;
   sessions: StudentSessionStatus[];
 }
 
@@ -99,6 +107,16 @@ export interface StudentCourseAttendanceSummary {
   course: CourseInfo;
   counts: AttendanceCounts;
   attendanceRate: number;
+  missed: Missed | null;
+}
+
+// คนที่หมดสิทธิ์ของแต่ละคาบสอบ max = null คือวิชานี้ไม่จำกัด
+export interface ExamRights {
+  max: number | null;
+  exams: {
+    sessionId: string;
+    students: { studentCode: string; fullName: string | null; count: number }[];
+  }[];
 }
 
 export interface StudentAttendanceSummaryResponse {

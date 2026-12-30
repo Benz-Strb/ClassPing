@@ -11,10 +11,12 @@ import { renderPdf } from './export-pdf.js';
 import { toPreview, type ExportPreview } from './export-preview.js';
 import { buildExport, type ExportSource } from './export-tables.js';
 import { renderXlsx } from './export-xlsx.js';
+import { countMissed } from './missed.js';
 import { REPORTS_REPO, type ReportsRepo } from './reports.repo.js';
 import type {
   AttendanceFilterDto,
   AttendanceReportResponse,
+  ExamRights,
   StudentAttendanceSummaryResponse,
 } from './reports.types.js';
 
@@ -59,6 +61,29 @@ export class ReportsService {
       throw new AppError(404, 'COURSE_NOT_FOUND', 'ไม่พบรายวิชานี้');
     }
     return this.withOutOfRoom(courseId, report);
+  }
+
+  async getExamRights(user: AppUser, courseId: string): Promise<ExamRights> {
+    const { maxMissed: max } = await this.courses.getRules(user, courseId);
+    if (max === null) return { max, exams: [] };
+    const now = this.now();
+    const report = await this.repo.getAttendanceReport(courseId, { kind: 'all' }, now);
+    if (!report) throw new AppError(404, 'COURSE_NOT_FOUND', 'ไม่พบรายวิชานี้');
+    return {
+      max,
+      exams: report.sessions
+        .filter((session) => session.kind === 'exam')
+        .map((exam) => ({
+          sessionId: exam.sessionId,
+          students: report.students
+            .map(({ studentCode, fullName, sessions }) => ({
+              studentCode,
+              fullName,
+              count: countMissed(sessions, now, exam.onDate),
+            }))
+            .filter(({ count }) => count > max),
+        })),
+    };
   }
 
   async getStudentCourseAttendance(

@@ -32,6 +32,17 @@ export interface Rules {
   outOfRoomLimitMin: number;
 }
 
+export interface CourseRules extends Rules {
+  // ขาดและลารวมกันได้กี่ครั้ง null = ไม่จำกัด
+  maxMissed: number | null;
+}
+
+// คนที่ขาดและลาเกินที่ตั้งไว้ นับถึงก่อนวันสอบของแต่ละคาบสอบ
+export interface ExamRights {
+  max: number | null;
+  exams: { sessionId: string; students: { studentCode: string; fullName: string | null; count: number }[] }[];
+}
+
 export interface RosterEntry {
   studentCode: string;
   fullName: string | null;

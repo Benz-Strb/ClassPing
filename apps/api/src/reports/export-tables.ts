@@ -1,4 +1,4 @@
-import type { Rules } from '../courses/courses.repo.js';
+import type { CourseRules } from '../courses/courses.repo.js';
 import { attendanceRate, hasDecided } from './report-status.js';
 import {
   partsFor,
@@ -11,6 +11,7 @@ import type {
   AttendanceCounts,
   AttendanceReportResponse,
   CourseInfo,
+  Missed,
   SessionSummaryReport,
   StudentAttendanceReport,
   StudentSessionStatus,
@@ -18,7 +19,7 @@ import type {
 
 export interface ExportSource {
   report: AttendanceReportResponse;
-  rules: Rules;
+  rules: CourseRules;
   // `${sessionId}|${studentCode}` ที่อาจารย์เป็นคนบันทึก
   edited: Set<string>;
   leaveReasons: Map<string, string>;
@@ -138,6 +139,7 @@ interface StudentRow {
   counts: AttendanceCounts;
   lateMinutes: number;
   outMinutes: number;
+  missed: Missed | null;
   entries: Entry[];
 }
 
@@ -214,6 +216,7 @@ function toRow(source: ExportSource, student: StudentAttendanceReport, sessions:
     lateMinutes: entries.reduce((sum, entry) => sum + entry.lateMinutes, 0),
     // รวมวินาทีก่อนปัด ให้ตรงกับหน้ารายงาน
     outMinutes: Math.floor(sessions.reduce((sum, s) => sum + (found.get(s.sessionId)?.outOfRoomSeconds ?? 0), 0) / 60),
+    missed: student.missed,
     entries,
   };
 }
@@ -247,7 +250,17 @@ const countsOf = (students: StudentRow[], index: number) => {
   return counts;
 };
 
-function studentTable({ students }: Selected, options: ExportOptions): Table {
+const lostRight = ({ missed }: StudentRow) => missed !== null && missed.count > missed.max;
+const rightCells = (student: StudentRow): Cell[] => {
+  if (!student.missed) return [];
+  const lost = lostRight(student);
+  return [
+    lost ? { v: student.missed.count, ink: 'absent' } : number(student.missed.count),
+    lost ? { v: 'หมดสิทธิ์', ink: 'absent' } : { v: 'มีสิทธิ์' },
+  ];
+};
+
+function studentTable({ students }: Selected, options: ExportOptions, { maxMissed }: CourseRules): Table {
   const extra = (key: 'late' | 'out') => options.extra?.includes(key);
   return {
     part: 'students',
@@ -261,6 +274,7 @@ function studentTable({ students }: Selected, options: ExportOptions): Table {
       rateColumn(),
       ...(extra('late') ? [col('สายรวม (นาที)', 76, 'right')] : []),
       ...(extra('out') ? [col('นอกห้อง (นาที)', 80, 'right')] : []),
+      ...(maxMissed === null ? [] : [col('ขาด+ลา (ครั้ง)', 72, 'right'), col('สิทธิ์สอบ', 60)]),
     ],
     rows: students.map((student, index) => [
       { v: index + 1, ink: 'muted' },
@@ -271,6 +285,7 @@ function studentTable({ students }: Selected, options: ExportOptions): Table {
       rateCell(student.counts),
       ...(extra('late') ? [number(student.lateMinutes)] : []),
       ...(extra('out') ? [number(student.outMinutes)] : []),
+      ...rightCells(student),
     ]),
     foot: [],
   };
@@ -428,7 +443,7 @@ function describeFilters(options: ExportOptions): [string, string][] {
   return out;
 }
 
-function summarize({ sessions, students }: Selected, options: ExportOptions, rules: Rules, exportedAt: string): Summary {
+function summarize({ sessions, students }: Selected, options: ExportOptions, rules: CourseRules, exportedAt: string): Summary {
   const counts = total(students.map((student) => student.counts));
   const filters = describeFilters(options);
   return {
@@ -445,6 +460,7 @@ function summarize({ sessions, students }: Selected, options: ExportOptions, rul
       ['นักศึกษา', `${students.length} คน`],
       ['คาบ', sessions.length ? `${sessions.length} คาบ ${thaiRange(sessions[0].onDate, sessions[sessions.length - 1].onDate)}` : '-'],
       ...(filters.length ? filters : ([['ตัวกรอง', 'ไม่ได้กรอง']] as [string, string][])),
+      ...(rules.maxMissed === null ? [] : ([['หมดสิทธิ์สอบ', `${students.filter(lostRight).length} คน`]] as [string, string][])),
       ['ส่งออกเมื่อ', exportedAt],
     ],
     rules: [
@@ -452,6 +468,7 @@ function summarize({ sessions, students }: Selected, options: ExportOptions, rul
       ['ขาด', rules.absentAfterMin === null ? 'ไม่มาจนจบคาบ' : `มาหลังเริ่มคาบเกิน ${rules.absentAfterMin} นาที`],
       ['นอกห้อง', `ไม่เกิน ${rules.outOfRoomLimitMin} นาที`],
       ...(sessions.some((session) => session.kind === 'exam') ? ([['คาบสอบ', 'ใช้เกณฑ์ที่ตั้งไว้ในแต่ละคาบ']] as [string, string][]) : []),
+      ...(rules.maxMissed === null ? [] : ([['สิทธิ์สอบ', `ขาดและลารวมกันไม่เกิน ${rules.maxMissed} ครั้ง ไม่นับคาบสอบ`]] as [string, string][])),
       ['อัตรา', RATE_NOTE],
     ],
     counts,
@@ -469,7 +486,7 @@ export function buildExport(source: ExportSource, options: ExportOptions, format
   const local = bangkok(now);
   const exportedAt = `${thaiDate(local.slice(0, 10))} ${local.slice(11, 16)}`;
   const makers = {
-    students: () => studentTable(selected, options),
+    students: () => studentTable(selected, options, source.rules),
     sessions: () => sessionTable(selected),
     grid: () => gridTable(selected),
     log: () => logTable(selected, options),

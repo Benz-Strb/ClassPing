@@ -7,7 +7,7 @@ import { byMonth, filterHistory, formatDays, formatOutOfRoom, HISTORY_STATUS, ne
 import { expireResponses, recall } from '../lib/memory';
 import { useT } from '../lib/preferences';
 import { roomLabel } from '../lib/timetable-grid';
-import type { AttendanceCounts } from '../lib/types';
+import type { AttendanceCounts, Missed, StudentAttendanceSummary } from '../lib/types';
 import { AppIcon } from '../ui/AppIcon';
 import { Filterable, FilterableSkeleton, type FilterGroup } from '../ui/FilterSheet';
 import { MonthCalendar } from '../ui/MonthCalendar';
@@ -24,9 +24,13 @@ interface CourseAttendance {
     counts: AttendanceCounts;
     attendanceRate: number;
     outOfRoomSeconds?: number;
+    missed?: Missed | null;
     sessions: AttendedSession[];
   };
 }
+
+const SUMMARY = '/me/reports/attendance';
+const listed = (courseId: string) => recall<StudentAttendanceSummary>(SUMMARY)?.courses.find(({ course }) => course.id === courseId);
 
 // คาบล่าสุดที่เห็นก่อนกดดูทั้งหมด
 const RECENT = 6;
@@ -55,11 +59,13 @@ export function AttendanceCourseSection({ courseId, refreshTick = 0 }: { courseI
 
   const refresh = () => { expireResponses(); setReload(value => value + 1); };
   const student = data?.student;
+  // หน้ารายวิชารู้แล้วว่าวิชานี้จำกัดหรือไม่ เผื่อที่ไว้ตั้งแต่ตอนโหลด
+  const limited = !!listed(courseId)?.missed;
 
   return <View style={styles.root}>
     {error && <View style={styles.error}><Text accessibilityRole="alert" style={styles.errorText}>{t(error)}</Text><Pressable style={styles.textButton} onPress={refresh}><Text style={styles.link}>{t('ลองใหม่')}</Text></Pressable></View>}
-    {!student && !error && <><AttendanceOverviewSkeleton label="อัตราเข้าเรียน" /><NextSkeleton /></>}
-    {student && <Arrived waited={waited}><Reveal><AttendanceOverview label="อัตราเข้าเรียน" counts={student.counts} rate={student.attendanceRate} outOfRoomSeconds={student.outOfRoomSeconds} /></Reveal><Next sessions={student.sessions} /></Arrived>}
+    {!student && !error && <><AttendanceOverviewSkeleton label="อัตราเข้าเรียน" limited={limited} /><NextSkeleton /></>}
+    {student && <Arrived waited={waited}><Reveal><AttendanceOverview label="อัตราเข้าเรียน" counts={student.counts} rate={student.attendanceRate} outOfRoomSeconds={student.outOfRoomSeconds} missed={student.missed} /></Reveal><Next sessions={student.sessions} /></Arrived>}
     {student ? <Arrived waited={waited}><History sessions={student.sessions} onRefresh={refresh} /></Arrived> : !error && <HistorySkeleton />}
   </View>;
 }

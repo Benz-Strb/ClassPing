@@ -1,7 +1,7 @@
 import { Animated, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { formatOutOfRoom, formatRate, HISTORY_STATUS } from '../lib/attendance';
+import { formatOutOfRoom, formatRate, HISTORY_STATUS, missedNote } from '../lib/attendance';
 import { useT } from '../lib/preferences';
-import type { AttendanceCounts } from '../lib/types';
+import type { AttendanceCounts, Missed } from '../lib/types';
 import { useEnter } from './motion';
 import { Text } from './primitives';
 import { Bone, Skeleton, TextBone } from './Skeleton';
@@ -25,7 +25,7 @@ function useNoteSpace() {
 const COUNTS = ['present', 'late', 'absent', 'leave'] as const;
 
 // สรุปผลเข้าเรียน ใช้ทั้งของทุกวิชารวมกันและของวิชาเดียว
-export function AttendanceOverview({ label, counts, rate, outOfRoomSeconds = 0 }: { label: string; counts: AttendanceCounts; rate: number; outOfRoomSeconds?: number }) {
+export function AttendanceOverview({ label, counts, rate, outOfRoomSeconds = 0, missed }: { label: string; counts: AttendanceCounts; rate: number; outOfRoomSeconds?: number; missed?: Missed | null }) {
   const t = useT();
   const styles = useStyles();
   const noteSpace = useNoteSpace();
@@ -42,10 +42,23 @@ export function AttendanceOverview({ label, counts, rate, outOfRoomSeconds = 0 }
       <Text style={[styles.number, counts[key] > 0 ? styles[`${key}Number`] : styles.zero]}>{counts[key]}</Text><Text style={styles.countLabel}>{t(HISTORY_STATUS[key])}</Text>
     </View>)}</View>
     <View style={[styles.note, noteSpace]}><Text style={styles.noteText}>{notes}</Text></View>
+    {missed && <MissedLine missed={missed} exams={counts.absent + counts.leave > missed.count} />}
   </View>;
 }
 
-export function AttendanceOverviewSkeleton({ label }: { label: string }) {
+// exams: ตัวเลขด้านบนมีคาบสอบที่ขาดหรือลาอยู่ด้วย บอกว่าทำไมไม่เท่ากัน
+function MissedLine({ missed, exams }: { missed: Missed; exams: boolean }) {
+  const t = useT();
+  const styles = useStyles();
+  const { text, tone } = missedNote(missed);
+  return <View accessible style={styles.missed}>
+    <Text style={styles.missedCount}>{t(`ขาดและลา ${missed.count}/${missed.max} ครั้ง`)}</Text>
+    <Text style={[styles.missedNote, tone && styles[tone]]}>{t(text)}</Text>
+    {exams && <Text style={[styles.noteText, styles.examsNote]}>{t('ไม่นับคาบสอบ')}</Text>}
+  </View>;
+}
+
+export function AttendanceOverviewSkeleton({ label, limited = false }: { label: string; limited?: boolean }) {
   const t = useT();
   const styles = useStyles();
   const noteSpace = useNoteSpace();
@@ -54,6 +67,7 @@ export function AttendanceOverviewSkeleton({ label }: { label: string }) {
     <Bone style={styles.meterBone} />
     <View style={styles.counts}>{COUNTS.map(key => <View key={key} style={styles.count}><TextBone like={styles.number} width={22} /><Text style={styles.countLabel}>{t(HISTORY_STATUS[key])}</Text></View>)}</View>
     <View style={[styles.note, noteSpace]}><TextBone like={styles.noteText} width={150} /></View>
+    {limited && <View style={styles.missed}><TextBone like={styles.missedCount} width={140} /><TextBone like={styles.missedNote} width={110} /></View>}
   </Skeleton>;
 }
 
@@ -76,4 +90,11 @@ const useStyles = themed(({ colors, cardSurface }) => StyleSheet.create({
   countLabel: { fontSize: 13, lineHeight: 21, color: colors.muted },
   note: { borderTopWidth: 1, borderColor: colors.border, paddingTop: 10 },
   noteText: { fontSize: 13, lineHeight: 21, color: colors.muted },
+  // จอแคบหรือตัวหนังสือใหญ่ คำอธิบายลงบรรทัดใหม่
+  missed: { borderTopWidth: 1, borderColor: colors.border, paddingTop: 10, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 12 },
+  missedCount: { fontSize: 14, lineHeight: 22, fontWeight: '500', color: colors.ink, fontVariant: ['tabular-nums'] },
+  missedNote: { fontSize: 14, lineHeight: 22, color: colors.muted },
+  examsNote: { width: '100%' },
+  warning: { color: colors.warning },
+  danger: { color: colors.danger, fontWeight: '500' },
 }));

@@ -5,7 +5,7 @@ import { renderCsv } from './export-csv.js';
 import { exportOptionsSchema, type ExportFormat } from './export-options.js';
 import { renderPdf } from './export-pdf.js';
 import { toPreview } from './export-preview.js';
-import { buildExport, cellText, paginate, type ExportSource } from './export-tables.js';
+import { buildExport, cellText, paginate, PART_NAMES, type ExportSource } from './export-tables.js';
 import { renderXlsx } from './export-xlsx.js';
 
 const now = new Date('2026-12-25T02:40:00Z');
@@ -61,6 +61,8 @@ describe('ตัวกรองของไฟล์', () => {
     [{ students: '66000001,66000003' }, ['66000001', '66000003']],
     [{ studentCode: '66000002' }, ['66000002']],
     [{ rateBelow: '80' }, ['66000001', '66000003']],
+    // คนที่อัตรา 75% พอดีไม่ใช่ต่ำกว่า 75%
+    [{ rateBelow: '75' }, ['66000003']],
     [{ rateFrom: '75' }, ['66000001', '66000002']],
     [{ minAbsent: '2' }, ['66000003']],
     [{ minLate: '1' }, ['66000001']],
@@ -125,12 +127,14 @@ describe('ตัวกรองของไฟล์', () => {
   });
 
   it('บอกตัวกรองที่ใช้ไว้ในหน้าสรุป', () => {
-    const { info } = build({ rateBelow: '80', minAbsent: '1', days: '0,2', startDate: '2026-09-01' }).summary;
+    const { info } = build({ rateBelow: '80', minAbsent: '1', days: '0,2', startDate: '2026-09-01', kind: 'class', rooms: ['ห้อง 1', 'ห้อง 2, อาคาร 5'] }).summary;
     expect(info).toEqual(expect.arrayContaining([
       ['อัตรา', 'ต่ำกว่า 80%'],
       ['ขาด', 'ตั้งแต่ 1 ครั้ง'],
       ['ช่วงวันที่', 'ตั้งแต่ 1 ก.ย. 2569'],
       ['วันที่สอน', 'อังคาร, อาทิตย์'],
+      ['ประเภท', 'คาบเรียน'],
+      ['ห้อง', 'ห้อง 1, ห้อง 2, อาคาร 5'],
     ]));
     expect(build().summary.info).toContainEqual(['ตัวกรอง', 'ไม่ได้กรอง']);
   });
@@ -139,6 +143,44 @@ describe('ตัวกรองของไฟล์', () => {
     'ไม่รับค่าที่ผิด %j',
     (query) => expect(exportOptionsSchema.safeParse(query).success).toBe(false),
   );
+});
+
+describe('สิทธิ์สอบในไฟล์', () => {
+  // คาบที่สองเป็นคาบสอบ ขาดหรือลาคาบเรียน: คนที่ 1 สองครั้ง คนที่ 2 ไม่เคย คนที่ 3 หนึ่งครั้ง
+  const marks = [
+    ['present', 'late', 'absent', 'leave'],
+    ['present', 'present', 'present', 'present'],
+    ['absent', 'absent', 'pending', 'unrecorded'],
+  ] as const;
+  const limited = (maxMissed: number | null) => sampleSource(marks.map((row) => [...row]), { maxMissed });
+  const rights = (query: Record<string, unknown>, maxMissed = 1) => text(table('students', query, limited(maxMissed)).rows).map((row) => row.slice(-2));
+
+  it('วิชาที่ตั้งไว้มีจำนวนครั้งและสิทธิ์สอบต่อท้าย ครบพอดียังมีสิทธิ์', () => {
+    expect(table('students', {}, limited(1)).columns.slice(-2).map((column) => column.label)).toEqual(['ขาด+ลา (ครั้ง)', 'สิทธิ์สอบ']);
+    expect(rights({})).toEqual([['2', 'หมดสิทธิ์'], ['0', 'มีสิทธิ์'], ['1', 'มีสิทธิ์']]);
+    expect(rights({}, 0)).toEqual([['2', 'หมดสิทธิ์'], ['0', 'มีสิทธิ์'], ['1', 'หมดสิทธิ์']]);
+  });
+
+  it('เลือกช่วงวันหรือคาบไหน สิทธิ์สอบยังคิดจากทั้งวิชา', () => {
+    expect(rights({ endDate: '2026-09-01' })[0]).toEqual(['2', 'หมดสิทธิ์']);
+  });
+
+  it('หน้าสรุปบอกเกณฑ์และจำนวนคนที่หมดสิทธิ์', () => {
+    const { info, rules } = build({}, 'xlsx', limited(1)).summary;
+    expect(rules).toContainEqual(['สิทธิ์สอบ', 'ขาดและลารวมกันไม่เกิน 1 ครั้ง ไม่นับคาบสอบ']);
+    expect(info).toContainEqual(['หมดสิทธิ์สอบ', '1 คน']);
+  });
+
+  it('วิชาที่ไม่จำกัดไม่มีเรื่องสิทธิ์สอบในไฟล์', () => {
+    expect(JSON.stringify(build({}, 'xlsx', limited(null)))).not.toMatch(/สิทธิ์|ขาด\+ลา/);
+  });
+
+  it('CSV หัวกับข้อมูลจำนวนช่องเท่ากัน', () => {
+    const [head, first] = renderCsv(build({}, 'csv', limited(1))).split('\r\n');
+    expect(head).toMatch(/,ขาด\+ลา \(ครั้ง\),สิทธิ์สอบ$/);
+    expect(first).toMatch(/,2,หมดสิทธิ์$/);
+    expect(first.split(',')).toHaveLength(head.split(',').length);
+  });
 });
 
 describe('CSV', () => {
@@ -190,6 +232,16 @@ describe('Excel', () => {
   it('แยกแผ่นตามที่เลือก', async () => {
     expect((await open()).worksheets.map((sheet) => sheet.name)).toEqual(['สรุป', 'รายคน', 'รายคาบ', 'ตารางเช็กชื่อ', 'รายครั้ง']);
     expect((await open({ parts: 'log,summary' })).worksheets.map((sheet) => sheet.name)).toEqual(['สรุป', 'รายครั้ง']);
+  });
+
+  it('หมายเหตุอยู่ใต้ตาราง เฉพาะตารางที่มี', async () => {
+    const { tables } = build();
+    const book = await open();
+    expect(tables.filter((table) => table.note)).not.toEqual([]);
+    for (const table of tables) {
+      const sheet = book.getWorksheet(PART_NAMES[table.part])!;
+      expect(sheet.getCell(table.rows.length + table.foot.length + 3, 1).value).toBe(table.note ?? null);
+    }
   });
 
   it('ตัวเลขและวันที่เป็นค่าจริง คำนวณและเรียงต่อได้', async () => {
@@ -257,5 +309,46 @@ describe('ตัวอย่างบนเว็บ', () => {
     const [preview] = toPreview(doc, 'csv').tables;
     const file = renderCsv(doc).replace('\uFEFF', '').split('\r\n').map((line) => line.split(','));
     expect([preview.columns.map((column) => column.label), ...preview.rows, ...preview.foot]).toEqual(file);
+  });
+});
+
+describe('บอกตัวกรองในไฟล์ครบทุกแบบ', () => {
+  it.each([
+    [{ minOut: '10' }, ['นอกห้อง', 'ตั้งแต่ 10 นาที']],
+    [{ minLate: '2' }, ['สาย', 'ตั้งแต่ 2 ครั้ง']],
+    [{ rateFrom: '75' }, ['อัตรา', 'ตั้งแต่ 75%']],
+    [{ endDate: '2026-09-15' }, ['ช่วงวันที่', 'ถึง 15 ก.ย. 2569']],
+    [{ startDate: '2026-09-01', endDate: '2026-09-15' }, ['ช่วงวันที่', '1 ก.ย. 2569 – 15 ก.ย. 2569']],
+    [{ startDate: '2026-09-08', endDate: '2026-09-08' }, ['ช่วงวันที่', '8 ก.ย. 2569']],
+  ])('%j', (query, line) => {
+    expect(build(query).summary.info).toContainEqual(line);
+  });
+
+  it('หน้าสรุปเรียงคนที่เข้าเรียนน้อยสุดก่อน อัตราเท่ากันเรียงตามรหัส คนที่ยังไม่มีผลไม่อยู่', () => {
+    const from = sampleSource([
+      ['present', 'present'], ['present', 'absent'], ['absent', 'absent'], ['late', 'absent'], ['pending', 'unrecorded'],
+    ]);
+    expect(build({}, 'xlsx', from).summary.lowest.map(({ code, rate, absent }) => [code, rate, absent])).toEqual([
+      ['66000003', '0%', 2], ['66000002', '50%', 1], ['66000004', '50%', 1], ['66000001', '100%', 0],
+    ]);
+  });
+
+  it('ตารางรายครั้งบอกเวลาที่กล้องเห็นครั้งแรกตามเวลาไทย คนที่ไม่มาไม่มีเวลา', () => {
+    const rows = text(table('log', { extra: 'seen', students: '66000001' }).rows);
+    expect(rows.map((row) => row.at(-1))).toEqual(['09:03', '09:20', '-', '-']);
+  });
+
+  it('ไฟล์บอกวันเวลาไทยที่ส่งออก และแต่ละหน้าบอกว่าเป็นหน้าที่เท่าไรของตาราง', () => {
+    expect(build().exportedAt).toBe('25 ธ.ค. 2569 09:40');
+    const from = sampleSource(Array.from({ length: 30 }, () => ['present' as const]));
+    expect(paginate(build({ parts: 'students' }, 'pdf', from)).map((page) => page.title.slice(-5))).toEqual(['(1/2)', '(2/2)']);
+    expect(paginate(build({ parts: 'students' }, 'pdf')).map((page) => page.title)).toEqual([PART_NAMES.students]);
+  });
+
+  it('Excel ตรึงชื่อนักศึกษาไว้ตอนเลื่อนไปทางขวา เฉพาะตารางที่กว้าง', async () => {
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load((await renderXlsx(build())) as unknown as ArrayBuffer);
+    const pinned = (name: string) => (book.getWorksheet(name)!.views[0] as { xSplit?: number }).xSplit ?? 0;
+    expect([pinned('ตารางเช็กชื่อ'), pinned('รายคน'), pinned('รายคาบ'), pinned('รายครั้ง')]).toEqual([2, 3, 0, 0]);
   });
 });

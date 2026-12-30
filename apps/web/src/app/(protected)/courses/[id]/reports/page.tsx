@@ -11,7 +11,7 @@ import { handleApiError } from "@/lib/auth-error";
 import { REPORT_FRESH_MS } from "@/lib/memory";
 import { buildReportQuery, formatRate, rateOf, type AttendanceCounts, type ReportData, type ReportFilters, type SessionSummary, type StudentReport, type StudentSessionStatus } from "@/lib/reports";
 import { formatDay, formatTime } from "@/lib/time";
-import { ui } from "@/lib/ui";
+import { badgeClass, ui } from "@/lib/ui";
 import { TableSkeleton, TextBone, titleWidth } from "@/components/skeleton";
 import { LoadError } from "@/components/retry-button";
 import { useT } from "@/lib/i18n";
@@ -188,6 +188,7 @@ function CountCells({ counts }: { counts: AttendanceCounts }) {
 
 function StudentTable({ students }: { students: StudentReport[] }) {
   const t = useT();
+  const limited = students.some((student) => student.missed);
   return (
     <div className={ui.tableWrap}>
       <table>
@@ -195,19 +196,27 @@ function StudentTable({ students }: { students: StudentReport[] }) {
           <tr>
             <th scope="col">{t("นักศึกษา")}</th>
             {COUNTS.map((item) => <th key={item.key} scope="col" className="!text-right">{t(item.label)}</th>)}
+            {limited && <th scope="col" className="!text-right" data-tip={t("นับทั้งวิชา ไม่นับคาบสอบ")}>{t("ขาด+ลา")}</th>}
             <th scope="col" className="!text-right">{t("นอกห้อง (นาที)")}</th>
             <th scope="col" className="!text-right">{t("อัตรา")}</th>
           </tr>
         </thead>
         <tbody>
-          {students.map((student) => (
-            <tr key={student.studentCode}>
-              <td><strong className="mr-2.5 font-semibold">{student.fullName ?? t("ยังไม่มีชื่อ")}</strong><span className="text-cp-muted">{student.studentCode}</span></td>
-              <CountCells counts={student.counts} />
-              <td className={number}>{Math.floor(student.outOfRoomSeconds / 60)}</td>
-              <td className={`${number} font-semibold`}>{formatRate(student.counts, student.attendanceRate)}</td>
-            </tr>
-          ))}
+          {students.map((student) => {
+            const lost = student.missed != null && student.missed.count > student.missed.max;
+            return (
+              <tr key={student.studentCode}>
+                <td>
+                  <strong className="mr-2.5 font-semibold">{student.fullName ?? t("ยังไม่มีชื่อ")}</strong><span className="mr-2.5 text-cp-muted">{student.studentCode}</span>
+                  {lost && <span className={badgeClass("danger")}>{t("หมดสิทธิ์สอบ")}</span>}
+                </td>
+                <CountCells counts={student.counts} />
+                {limited && <td className={`${number} ${lost ? "text-cp-danger" : ""}`}>{student.missed ? `${student.missed.count}/${student.missed.max}` : "-"}</td>}
+                <td className={number}>{Math.floor(student.outOfRoomSeconds / 60)}</td>
+                <td className={`${number} font-semibold`}>{formatRate(student.counts, student.attendanceRate)}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

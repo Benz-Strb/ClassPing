@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put } from
 import { CurrentUser, Roles } from '../auth/auth.decorators.js';
 import { AutoEnrollService } from '../timetables/auto-enroll.service.js';
 import type { AppUser } from '../users/users.service.js';
-import type { Course, Rules } from './courses.repo.js';
+import type { Course, CourseRules } from './courses.repo.js';
 import { CoursesService } from './courses.service.js';
 import { RosterService, type AddResult, type RosterView } from './roster.service.js';
 
@@ -43,7 +43,7 @@ export class CoursesController {
   }
 
   @Get(':id/rules')
-  getRules(@CurrentUser() user: AppUser, @Param('id') id: string): Promise<Rules> {
+  getRules(@CurrentUser() user: AppUser, @Param('id') id: string): Promise<CourseRules> {
     return this.courses.getRules(user, id);
   }
 
@@ -59,7 +59,7 @@ export class CoursesController {
     @CurrentUser() user: AppUser,
     @Param('id') id: string,
     @Body() body: unknown,
-  ): Promise<Rules> {
+  ): Promise<CourseRules> {
     return this.courses.setRules(user, id, body);
   }
 

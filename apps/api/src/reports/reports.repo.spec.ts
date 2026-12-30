@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { SupabaseReportsRepo } from './reports.repo.js';
 import { dbFails, fakeDb, page } from '../../test/fixtures/fake-db.js';
+import type { AttendanceFilterDto } from './reports.types.js';
 
 describe('SupabaseReportsRepo', () => {
   it.each(['present', 'late', 'absent', 'leave', 'pending'] as const)(
@@ -633,6 +634,20 @@ describe('SupabaseReportsRepo', () => {
   });
 });
 
+it('ขอรายงานคาบเดียว ถามฐานเฉพาะคาบนั้นของวิชานั้น', async () => {
+  const { db, requests } = fakeDb((request) => {
+    if (request.path === 'courses') return request.single ? { id: 'c', code: 'CS101', name: 'ทดสอบ', section: null } : [{ id: 'c', code: 'CS101', name: 'ทดสอบ', section: null }];
+    return page([], request);
+  });
+  await new SupabaseReportsRepo(db).getAttendanceReport('c', { kind: 'all', sessionId: 's1' }, new Date('2026-12-01T00:00:00Z'));
+  await new SupabaseReportsRepo(db).getAttendanceReport('c', { kind: 'all' }, new Date('2026-12-01T00:00:00Z'));
+  const asked = requests.filter(({ path }) => path === 'sessions').map(({ query }) => [query.course_id, query.id]);
+  expect(asked).toEqual([['eq.c', 'eq.s1'], ['eq.c', undefined]]);
+  // รายชื่อในรายงานเรียงตามรหัสนักศึกษา คาบเรียงตามวัน
+  expect(requests.find(({ path }) => path === 'enrollments')!.query.order).toContain('student_code.asc');
+  expect(requests.find(({ path }) => path === 'sessions')!.query.order).toMatch(/^(on_date|starts_at)\.asc/);
+});
+
 describe('คาบล่วงหน้าที่อนุมัติลาแล้ว', () => {
   const report = async (now: string) => {
     const session = (id: string, day: string) => ({
@@ -684,7 +699,7 @@ describe('คาบล่วงหน้าที่อนุมัติลา�
     const session = { id: 's1', course_id: 'c', on_date: '2026-11-01', kind: 'class', starts_at: '2026-11-01T02:00:00Z', ends_at: '2026-11-01T05:00:00Z' };
     const rows: Record<string, Record<string, unknown>[]> = {
       courses: [{ id: 'c', code: 'CS101', name: 'ทดสอบ', section: null }],
-      attendance_rules: [{ course_id: 'c', late_after_min: 10, absent_after_min: 30, out_of_room_limit_min: 5 }],
+      attendance_rules: [{ course_id: 'c', late_after_min: 10, absent_after_min: 30, out_of_room_limit_min: 5, max_missed: 2 }],
       sessions: [session],
       enrollments: [{ course_id: 'c', student_code: '66000001' }, { course_id: 'c', student_code: '66000002' }],
       users: [{ id: 'u1', student_id: '66000001' }, { id: 'u2', student_id: '66000002' }],
@@ -716,7 +731,7 @@ describe('คาบล่วงหน้าที่อนุมัติลา�
     const source = (await repo.getExportSource('c', new Date('2026-11-02T00:00:00Z')))!;
     expect([...source.edited]).toEqual(['s1|66000002']);
     expect([...source.leaveReasons]).toEqual([['s1|66000002', 'ป่วย']]);
-    expect(source.rules).toEqual({ lateAfterMin: 10, absentAfterMin: 30, outOfRoomLimitMin: 5 });
+    expect(source.rules).toEqual({ lateAfterMin: 10, absentAfterMin: 30, outOfRoomLimitMin: 5, maxMissed: 2 });
     expect(await repo.getExportSource('none', new Date())).toBeNull();
     // รายงานปกติที่นักศึกษาก็ใช้ ต้องไม่มีสองอย่างนี้
     const report = await repo.getAttendanceReport('c', { kind: 'all' }, new Date('2026-11-02T00:00:00Z'));
@@ -772,5 +787,75 @@ describe('สรุปการมาเรียนของนักศึก�
 
   it.each(['enrollments', 'courses', 'attendance_rules', 'sessions', 'users', 'attendance'])('อ่าน %s ไม่ได้ ไม่สรุปว่าขาดเรียน', async (table) => {
     await expect(new SupabaseReportsRepo(answer(table).db).getStudentAttendanceSummary('66000001', now)).rejects.toMatchObject({ code: 'DB_UNAVAILABLE' });
+  });
+});
+
+describe('จำนวนครั้งที่ขาดและลาเทียบกับที่อาจารย์ตั้งไว้', () => {
+  const now = new Date('2026-12-10T00:00:00Z');
+  const session = (id: string, day: string, kind = 'class', change = {}) => ({
+    id, course_id: 'c1', on_date: day, starts_at: `${day}T02:00:00Z`, ends_at: `${day}T05:00:00Z`, kind, title: null,
+    late_after_min: null, absent_after_min: null, out_of_room_limit_min: null, cancelled_at: null, rooms: null, ...change,
+  });
+  const row = (session_id: string, student_id: string, status: string) => ({ session_id, student_id, status, first_seen_at: null, image_path: null, updated_by: null });
+  // u1 ขาด 3 พ.ย. ลา 10 พ.ย. ขาดสอบ 17 พ.ย. ขาด 24 พ.ย. = 3 ครั้ง · u2 มาทุกคาบ
+  const make = (max: number | null) => {
+    const tables: Record<string, Record<string, unknown>[]> = {
+      courses: [{ id: 'c1', code: 'CS101', name: 'ก', section: null, teacher_id: 't1' }],
+      attendance_rules: [{ course_id: 'c1', late_after_min: 15, absent_after_min: null, out_of_room_limit_min: 15, max_missed: max }],
+      sessions: [
+        session('s1', '2026-11-03'), session('s2', '2026-11-10'), session('mid', '2026-11-17', 'exam'), session('s3', '2026-11-24'),
+        session('งด', '2026-12-01', 'class', { cancelled_at: '2026-11-30T00:00:00Z' }), session('กล้องไม่ทำงาน', '2026-12-08'), session('หน้า', '2026-12-15'),
+      ],
+      enrollments: ['66000001', '66000002'].map((student_code) => ({ course_id: 'c1', student_code, added_at: '2026-11-01T00:00:00Z' })),
+      users: [{ id: 'u1', student_id: '66000001', full_name: 'ก' }, { id: 'u2', student_id: '66000002', full_name: 'ข' }],
+      attendance: [
+        row('s1', 'u2', 'present'), row('s2', 'u1', 'leave'), row('s2', 'u2', 'late'), row('mid', 'u2', 'present'), row('s3', 'u1', 'absent'), row('s3', 'u2', 'present'),
+        row('งด', 'u1', 'absent'), row('หน้า', 'u1', 'leave'),
+      ],
+    };
+    return fakeDb((request) => {
+      let rows = tables[request.path] ?? [];
+      for (const [column, rules] of Object.entries(request.query)) for (const rule of rules.split(' & ')) {
+        const value = rule.slice(rule.indexOf('.') + 1);
+        if (rule.startsWith('eq.')) rows = rows.filter((item) => item[column] === value);
+        if (rule.startsWith('gte.')) rows = rows.filter((item) => String(item[column]) >= value);
+        if (rule.startsWith('lte.')) rows = rows.filter((item) => String(item[column]) <= value);
+        if (rule.startsWith('in.(')) rows = rows.filter((item) => rule.slice(4, -1).replaceAll('"', '').split(',').includes(String(item[column])));
+      }
+      return page(rows, request);
+    });
+  };
+  const missed = async (max: number | null, filter: Partial<AttendanceFilterDto> = {}) => {
+    const { db, requests } = make(max);
+    const report = await new SupabaseReportsRepo(db).getAttendanceReport('c1', { kind: 'all', ...filter }, now);
+    return { all: report!.students.map((student) => student.missed), report: report!, people: requests.filter((request) => request.path === 'enrollments').map((request) => request.query.student_code), asked: requests.filter((request) => request.path === 'sessions' && !Number(request.query.offset)).length };
+  };
+
+  it('ไม่นับคาบสอบ คาบที่งด คาบที่กล้องไม่ได้เก็บข้อมูล และคาบล่วงหน้า', async () => {
+    expect((await missed(2)).all).toEqual([{ count: 3, max: 2 }, { count: 0, max: 2 }]);
+  });
+
+  it('กรองรายงานแบบไหน จำนวนครั้งยังนับจากทั้งวิชา', async () => {
+    const expected = [{ count: 3, max: 2 }, { count: 0, max: 2 }];
+    for (const filter of [{ kind: 'exam' }, { kind: 'class' }, { startDate: '2026-11-20' }, { endDate: '2026-11-05' }, { sessionId: 's1' }] as const) {
+      expect((await missed(2, filter)).all, JSON.stringify(filter)).toEqual(expected);
+    }
+    const { all, report, people } = await missed(2, { startDate: '2026-11-20', studentCode: '66000001' });
+    expect(all).toEqual([{ count: 3, max: 2 }]);
+    // ขอของคนเดียวต้องไม่โหลดทั้งห้อง
+    expect(new Set(people)).toEqual(new Set(['eq.66000001']));
+    expect(report.students[0].counts).toMatchObject({ absent: 1, leave: 0, total: 1 });
+  });
+
+  it('วิชาที่ไม่จำกัดไม่มีจำนวนให้เทียบ และไม่ถามฐานข้อมูลเพิ่ม', async () => {
+    expect(await missed(null, { startDate: '2026-11-20' })).toMatchObject({ all: [null, null], asked: 1 });
+    expect((await missed(2)).asked).toBe(1);
+    expect((await missed(2, { startDate: '2026-11-20' })).asked).toBe(2);
+  });
+
+  it('นักศึกษาเห็นจำนวนของตัวเองในสรุปทุกวิชา', async () => {
+    const summary = await new SupabaseReportsRepo(make(3).db).getStudentAttendanceSummary('66000001', now);
+    expect(summary.courses.map((course) => course.missed)).toEqual([{ count: 3, max: 3 }]);
+    expect((await new SupabaseReportsRepo(make(null).db).getStudentAttendanceSummary('66000001', now)).courses[0].missed).toBeNull();
   });
 });

@@ -18,6 +18,7 @@ import { FaceReview, ReassignForm, reviewItems, type ReviewAction } from "./revi
 import { TripChip } from "./trip-chip";
 import { TripDialog, type TripResult } from "./trip-dialog";
 import { useAttendance, useRegisteredFaces } from "./use-attendance";
+import { useExamRights } from "./use-exam-rights";
 import { CheckinSkeleton, SessionLineSkeleton } from "./checkin-skeleton";
 import { LoadError } from "./retry-button";
 import { useT } from "@/lib/i18n";
@@ -90,6 +91,8 @@ function Loaded({ courseId, attendance, data, error }: { courseId: string; atten
   const count = countAttendance(data);
   const items = reviewItems(data).length;
   const faces = useRegisteredFaces(courseId, items > 0);
+  const { rights, error: rightsError } = useExamRights(courseId, session.kind === "exam");
+  const barred = rights?.exams.find((exam) => exam.sessionId === session.id)?.students;
   const hasSide = items > 0 || unknown.length > 0 || unknownTrips.length > 0;
   const backAtFor = (hhmm: string) => bangkokTimeToIso(session.onDate, hhmm, session.startsAt, session.endsAt);
 
@@ -127,6 +130,7 @@ function Loaded({ courseId, attendance, data, error }: { courseId: string; atten
               session={session}
               now={now}
               busy={attendance.busy}
+              missed={barred?.find((student) => student.studentCode === row.studentCode)?.count}
               onChange={(status) => attendance.setStatus(row.studentCode, status)}
               onOpenTrip={(tripId) => { setOpened((times) => times + 1); setOpenTrip({ code: row.studentCode, tripId }); }}
             />
@@ -150,7 +154,7 @@ function Loaded({ courseId, attendance, data, error }: { courseId: string; atten
         )}
       </section>
 
-      {error && <p role="alert">{t(error)}</p>}
+      {(error ?? rightsError) && <p role="alert">{t((error ?? rightsError)!)}</p>}
 
       <div className={`grid min-w-0 items-start gap-5 ${hasSide ? "lg:grid-cols-[minmax(0,1fr)_minmax(300px,352px)]" : ""}`}>
         <section className={ui.surface} aria-labelledby="roster-title">
@@ -236,6 +240,7 @@ function StudentRow({
   session,
   now,
   busy,
+  missed,
   onChange,
   onOpenTrip,
 }: {
@@ -243,6 +248,8 @@ function StudentRow({
   session: SessionAttendance["session"];
   now: number;
   busy: boolean;
+  // จำนวนครั้งที่ขาดและลาของคนที่หมดสิทธิ์สอบ คนอื่นไม่มีค่านี้
+  missed?: number;
   onChange: (status: string) => void;
   onOpenTrip: (tripId: string) => void;
 }) {
@@ -262,6 +269,7 @@ function StudentRow({
           <div className="min-w-0 leading-snug">
             <div className="font-semibold [overflow-wrap:anywhere]">{row.fullName ?? t("ยังไม่มีชื่อ")}</div>
             <div className="text-sm text-cp-muted">{row.studentCode}</div>
+            {missed !== undefined && <div className="text-sm text-cp-danger">{t(`หมดสิทธิ์สอบ ขาดและลา ${missed} ครั้ง`)}</div>}
             {!row.faceEnrolled && <div className="text-sm text-cp-warning">{t("ยังไม่ลงทะเบียนใบหน้า")}</div>}
           </div>
         </div>

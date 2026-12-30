@@ -45,7 +45,7 @@ test('อัตราเข้าเรียนใช้สูตรเดี�
 
 test('หาคนขาดบ่อยจากคาบล่าสุด ข้ามคาบที่ยังไม่มีผล', () => {
   const student = (code: string, statuses: string[]) => ({
-    studentCode: code, fullName: code, userId: null, totalSessions: statuses.length, attendanceRate: 0, outOfRoomSeconds: 0,
+    studentCode: code, fullName: code, userId: null, totalSessions: statuses.length, attendanceRate: 0, outOfRoomSeconds: 0, missed: null,
     counts: counts(0, 0, statuses.filter((status) => status === 'absent').length, 0, 0),
     sessions: statuses.map((status, index) => ({
       sessionId: `${index}`, onDate: `2026-12-0${index + 1}`, startsAt: `2026-12-0${index + 1}T06:00:00Z`, endsAt: '', kind: 'class' as const, title: null,
@@ -56,8 +56,10 @@ test('หาคนขาดบ่อยจากคาบล่าสุด ข�
     student('a', ['present', 'absent', 'absent', 'unrecorded']),
     student('b', ['absent', 'present', 'absent', 'present', 'absent', 'present']),
     student('c', ['absent', 'present', 'absent']),
+    // ขาดติดกันเท่ากัน คนที่ขาดรวมมากกว่าขึ้นก่อน
+    student('d', ['absent', 'present', 'absent', 'absent']),
   ]);
-  assert.deepEqual(list.map(({ studentCode, streak, absent }) => [studentCode, streak, absent]), [['a', 2, 2], ['b', 0, 3]]);
+  assert.deepEqual(list.map(({ studentCode, streak, absent }) => [studentCode, streak, absent]), [['d', 2, 3], ['a', 2, 2], ['b', 0, 3]]);
 });
 
 test('รวมคาบเป็นรายสัปดาห์ เริ่มวันจันทร์', () => {
@@ -75,7 +77,7 @@ test('ลาล่วงหน้าของคาบที่ยังไม�
     sessionId: day, onDate: `2026-12-${day}`, startsAt: `2026-12-${day}T06:00:00Z`, endsAt: '', kind: 'class' as const, title: null, status,
   });
   const student = {
-    studentCode: 'a', fullName: null, userId: null, totalSessions: 2, attendanceRate: 0, outOfRoomSeconds: 0,
+    studentCode: 'a', fullName: null, userId: null, totalSessions: 2, attendanceRate: 0, outOfRoomSeconds: 0, missed: null,
     counts: counts(0, 0, 2, 0, 0), sessions: [at('01', 'absent'), at('08', 'absent'), at('15', 'leave')],
   };
   assert.equal(frequentAbsences([student], Date.parse('2026-12-10T00:00:00Z'))[0]?.streak, 2);

@@ -9,6 +9,10 @@ export interface DbRequest {
   body: unknown;
   // วิธีเขียนที่ขอฐานข้อมูล เช่น เจอแถวซ้ำแล้วข้าม
   prefer: string;
+  // อัปโหลดไฟล์แบบทับของเดิมได้
+  overwrite: boolean;
+  // ขอแถวเดียว ต้องตอบเป็นแถว ไม่ใช่รายการ
+  single: boolean;
 }
 
 // ใช้ตัวเชื่อม Supabase ตัวจริง แต่คำขอไม่ออกเน็ต answer ตอบแทนฐานข้อมูล
@@ -23,12 +27,15 @@ export function fakeDb(answer: (request: DbRequest) => unknown) {
         for (const [key, value] of url.searchParams) {
           query[key] = key in query ? `${query[key]} & ${value}` : value;
         }
+        const headers = new Headers(init?.headers);
         const request: DbRequest = {
           method: init?.method ?? 'GET',
           path: url.pathname.replace(/^\/(rest|storage)\/v1\//, ''),
           query,
           body: typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body,
-          prefer: new Headers(init?.headers).get('prefer') ?? '',
+          prefer: headers.get('prefer') ?? '',
+          overwrite: headers.get('x-upsert') === 'true',
+          single: headers.get('accept')?.includes('pgrst.object') ?? false,
         };
         requests.push(request);
         const reply = answer(request);

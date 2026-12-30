@@ -110,7 +110,7 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onBack, onR
         return <Pressable still key={item.id} onPress={() => onOpen({ id: item.id })} style={[styles.course, index > 0 && styles.divided]}>
           <View style={styles.courseText}><Text style={styles.courseName}>{item.name}</Text><Text style={styles.muted}>{item.code}{t(item.section ? ` · กลุ่ม ${item.section}` : '')}</Text></View>
           {!report && !reportFailed && <Skeleton label={t("กำลังโหลดสถิติการเข้าเรียน")} style={styles.result}><TextBone like={styles.rate} width={50} /><TextBone like={styles.muted} width={36} /></Skeleton>}
-          {result && <View style={styles.result}><Text style={styles.rate}>{formatRate(result.counts, result.attendanceRate)}</Text>{result.counts.absent > 0 && <Text style={[styles.muted, styles.absent]}>{t(`ขาด ${result.counts.absent}`)}</Text>}</View>}
+          {result && <View style={styles.result}><Text style={styles.rate}>{formatRate(result.counts, result.attendanceRate)}</Text><MissedNote result={result} /></View>}
           <AppIcon name="chevron" size={18} color={colors.muted} />
         </Pressable>;
       })}</Reveal>}
@@ -127,6 +127,15 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onBack, onR
   </ScrollView></Scene>
     {opened && <Scene key={JSON.stringify(opened)} shown from={from} layer="over"><CourseDetail onBack={onBack} course={opened} active={active} refreshTick={refreshTick} onReplace={onReplace} onEnrollmentChanged={onEnrollmentChanged} /></Scene>}
   </View>;
+}
+
+// ใต้อัตราเข้าเรียนมีที่บรรทัดเดียว บอกเรื่องที่สำคัญกว่าก่อน
+function MissedNote({ result: { counts, missed } }: { result: StudentAttendanceSummary['courses'][number] }) {
+  const t = useT();
+  const styles = useStyles();
+  if (missed && missed.count > missed.max) return <Text style={[styles.muted, styles.absent]}>{t('หมดสิทธิ์สอบ')}</Text>;
+  if (missed && missed.count > 0 && missed.count === missed.max) return <Text style={[styles.muted, styles.used]}>{t('ขาดและลาครบแล้ว')}</Text>;
+  return counts.absent > 0 && <Text style={[styles.muted, styles.absent]}>{t(`ขาด ${counts.absent}`)}</Text>;
 }
 
 const useStyles = themed(({ colors, typography, cardSurface }) => StyleSheet.create({
@@ -147,6 +156,7 @@ const useStyles = themed(({ colors, typography, cardSurface }) => StyleSheet.cre
   result: { alignItems: 'flex-end' },
   rate: { fontSize: 18, lineHeight: 28, fontWeight: '600', color: colors.ink, fontVariant: ['tabular-nums'] },
   absent: { color: colors.danger },
+  used: { color: colors.warning },
   link: { fontSize: 14, lineHeight: 22, color: colors.action, textDecorationLine: 'underline' },
   back: { minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start', paddingHorizontal: 8 },
   empty: { ...cardSurface, paddingHorizontal: 14, paddingVertical: 32, fontSize: 16, lineHeight: 26, color: colors.muted, textAlign: 'center' },

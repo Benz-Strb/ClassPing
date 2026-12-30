@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { byMonth, filterHistory, formatBuddhistDate, formatDays, formatOutOfRoom, formatRate, nextSession, NO_HISTORY_FILTER, pickDay, parseFilterDate, startedSessions, type AttendedSession } from './attendance';
+import { byMonth, filterHistory, formatBuddhistDate, formatDays, formatOutOfRoom, formatRate, missedNote, nextSession, NO_HISTORY_FILTER, pickDay, parseFilterDate, startedSessions, type AttendedSession } from './attendance';
 
 it('แสดงวันที่เป็น พ.ศ.', () => {
   expect(formatBuddhistDate('2026-11-07')).toBe('7 พ.ย. 2569');
@@ -21,6 +21,15 @@ it('ช่องกรองวันที่ปฏิเสธรูปแบ�
 it('อัตราเป็น - เมื่อยังไม่มีคาบตัดสินผล', () => {
   expect(formatRate({ total: 1, pending: 1 }, 0)).toBe('-');
   expect(formatRate({ total: 2, pending: 0 }, 50)).toBe('50%');
+});
+
+it('ขาดและลาครบพอดียังสอบได้ เกินถึงหมดสิทธิ์', () => {
+  expect(missedNote({ count: 1, max: 3 })).toEqual({ text: 'ขาดหรือลาได้อีก 2 ครั้ง', tone: null });
+  expect(missedNote({ count: 3, max: 3 })).toEqual({ text: 'ขาดหรือลาอีกครั้งจะหมดสิทธิ์สอบ', tone: 'warning' });
+  expect(missedNote({ count: 4, max: 3 })).toEqual({ text: 'หมดสิทธิ์สอบ', tone: 'danger' });
+  // ตั้งไว้ 0 คือขาดหรือลาไม่ได้เลย
+  expect(missedNote({ count: 0, max: 0 }).tone).toBe('warning');
+  expect(missedNote({ count: 1, max: 0 }).tone).toBe('danger');
 });
 
 it('เวลานอกห้องแสดงเป็นนาที และไม่แสดงเมื่อเป็นศูนย์', () => {
