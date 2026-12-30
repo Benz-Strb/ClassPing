@@ -149,7 +149,7 @@ const asks: Record<string, number> = {
 describe.each(repos)('ฐานข้อมูลล่ม: %o', (Repo, calls, dep) => {
   it('ใส่ครบทุกคำสั่ง', () => {
     const methods = Object.getOwnPropertyNames(Repo.prototype).filter((name) => name !== 'constructor');
-    const inner = ['withCameras', 'writeZones', 'courseIds', 'listSlots', 'list', 'load'];
+    const inner = ['withCameras', 'writeZones', 'courseIds', 'listSlots', 'list', 'load', 'examToday'];
     expect(methods.filter((name) => !(name in calls) && !inner.includes(name))).toEqual([]);
   });
 

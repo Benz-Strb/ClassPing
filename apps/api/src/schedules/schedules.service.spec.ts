@@ -694,6 +694,21 @@ describe('SchedulesService แถวคาบค้างจริง', () => {
     });
   });
 
+  it('เอาคาบที่งดกลับมา พร้อมกับที่วิชาอื่นย้ายเข้าห้องเดียวกัน ได้แค่วิชาเดียว', async () => {
+    for (const clearFirst of [true, false]) {
+      const { owner, otherTeacher, cs101, cs102, roomA, roomB, service, monday } = setup();
+      const mine = await service.create(owner, cs101.id, monday({ roomId: roomA }));
+      const other = await service.create(otherTeacher, cs102.id, monday({ roomId: roomB }));
+      await service.setOverride(owner, mine.id, NEXT_MONDAY, { cancelled: true });
+
+      const clear = () => service.clearOverride(owner, mine.id, NEXT_MONDAY);
+      const move = () => service.setOverride(otherTeacher, other.id, NEXT_MONDAY, { cancelled: false, roomId: roomA });
+      const results = await Promise.allSettled((clearFirst ? [clear, move] : [move, clear]).map((run) => run()));
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      expect(results.find((r) => r.status === 'rejected')).toMatchObject({ reason: { code: 'ROOM_CONFLICT' } });
+    }
+  });
+
   it('เปลี่ยนเฉพาะวันไม่ชนแถวคาบของวิชาเดียวกัน และแถวที่จบไปแล้ว', async () => {
     const { owner, cs101, cs102, roomA, roomB, repo, service, monday } = setup();
     const mine = await service.create(owner, cs101.id, monday({ roomId: roomB, startTime: '13:00', endTime: '15:00' }));

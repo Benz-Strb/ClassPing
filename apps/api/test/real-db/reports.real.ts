@@ -237,7 +237,7 @@ describe('สิทธิ์สอบเมื่อขาดและลาเ�
     await setLimit(1);
     expect(await rights()).toMatchObject({ max: 1, exams: [{ sessionId: exam }] });
     expect(await lost()).toEqual([[away.code, absent.code, ghost].sort()]);
-    for (const query of ['', `?startDate=${days[1]}`, '?kind=exam']) {
+    for (const query of ['', `?startDate=${days[1]}`, '?kind=exam', '?kind=class']) {
       expect(await missedOf(query)).toEqual({ [early.code]: { count: 0, max: 1 }, [absent.code]: { count: 2, max: 1 }, [away.code]: { count: 2, max: 1 }, [ghost]: { count: 2, max: 1 } });
     }
     expect((await w.as(away).get('/me/reports/attendance').expect(200)).body.data.courses[0].missed).toEqual({ count: 2, max: 1 });
