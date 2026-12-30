@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { allowFiles, attach, button, courses, fail, history, json, leaveRequest, offline, replies, sessions, start, tab, text, timetable } from './app';
+import { allowFiles, attach, button, courses, fail, history, json, leaveRequest, offline, pass, replies, sessions, start, tab, text, timetable } from './app';
 
 const pdf = (name: string) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
 const field = (page: Page, name: string | RegExp) => page.getByRole('textbox', { name }).filter({ visible: true }).first();
@@ -131,7 +131,7 @@ test('คาบสอบใช้คำเดียวกันทั้งห�
   await expect(text(page, 'สอบถัดไป')).toBeVisible();
   await expect(text(page, 'ห้อง 593, กลางภาค')).toBeVisible();
   await page.clock.setSystemTime('2026-12-24T18:10:00+07:00');
-  await page.clock.runFor(60_000);
+  await pass(page, 60_000);
   await expect(text(page, 'กำลังสอบ')).toBeVisible();
   await expect(page.getByText(/กำลังเรียน|คาบถัดไป/).filter({ visible: true })).toHaveCount(0);
   await button(page, 'ย้อนกลับ').click();
@@ -203,6 +203,19 @@ test('การ์ดคาบถัดไป ชื่อสอบยาวแ�
   const label = (await page.getByText('สอบถัดไป', { exact: true }).filter({ visible: true }).boundingBox())!;
   expect((await page.getByText(/13:00–15:00/).filter({ visible: true }).first().boundingBox())!.y).toBeLessThan(label.y + label.height);
   expect(await right(/13:00–15:00/)).toBe(await right(/สอบกลางภาคภาคปฏิบัติ/));
+});
+
+test('มีคาบเรียนก่อนถึงวันสอบ หน้าวิชาบอกทั้งคาบถัดไปและสอบถัดไป', async ({ page }) => {
+  const { student } = replies()['GET /me/reports/attendance/c1'] as { student: { sessions: object[] } };
+  const at = (day: string, more: object) => ({ ...student.sessions[0], sessionId: day, onDate: day, startsAt: `${day}T13:00:00+07:00`, endsAt: `${day}T15:00:00+07:00`, status: 'unrecorded', ...more });
+  const sessions = [at('2027-01-08', { kind: 'exam', title: 'กลางภาค' }), at('2026-12-26', { kind: 'class', title: null }), ...student.sessions];
+  await start(page, { api: replies({ 'GET /me/reports/attendance/c1': { student: { ...student, sessions } } }) });
+  await tab(page, 'รายวิชา').click();
+  await button(page, /CE360/).click();
+  await expect(text(page, /26 ธ.ค., 13:00–15:00/)).toBeVisible();
+  await expect(text(page, 'คาบถัดไป')).toBeVisible();
+  await expect(text(page, 'สอบถัดไป')).toBeVisible();
+  await expect(text(page, /8 ม.ค., 13:00–15:00/)).toBeVisible();
 });
 
 test('วิชาที่ยังไม่มีคาบไหนเริ่ม บอกว่ายังไม่มี ไม่ใช่ว่ากรองแล้วไม่เจอ', async ({ page }) => {
