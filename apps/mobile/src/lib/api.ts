@@ -46,6 +46,9 @@ export async function apiFetch<T>(
   }
 }
 
+// บอกเซิร์ฟเวอร์เรื่องที่ไม่กระทบข้อมูลบนจอ ของที่โหลดไว้ยังใช้ต่อได้ ไม่ต้องล้าง
+export const apiQuiet = <T>(path: string, init: RequestInit, timeoutMs = TIMEOUT_MS) => request<T>(path, init, timeoutMs);
+
 // โหลดข้อมูลมาแสดง ถ้าเพิ่งโหลดไปไม่เกิน freshMs ใช้ของเดิม ไม่เรียก API ซ้ำ
 export function apiGet<T>(path: string, freshMs = FRESH_MS): Promise<T> {
   return reuse(path, freshMs, () => apiFetch<T>(path));

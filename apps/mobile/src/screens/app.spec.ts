@@ -1,10 +1,10 @@
 import { createElement } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { mount, parts, phone, run, startClock } from '../testing/phone';
+import { mount, parts, phone, run, startClock, wait } from '../testing/phone';
 
 const away = vi.hoisted(() => ({
   saved: null as unknown, change: (_event: string, _session: unknown) => {}, ended: (_message: string) => {}, returned: {} as { onStart: () => void; onEnd: (message: string | null) => void },
-  forgetAll: vi.fn(), stopped: [] as string[], fonts: [true, null] as [boolean, Error | null], preferences: Promise.resolve() as Promise<void>,
+  forgetAll: vi.fn(), dropDevice: vi.fn(async () => {}), stopped: [] as string[], fonts: [true, null] as [boolean, Error | null], preferences: Promise.resolve() as Promise<void>,
 }));
 vi.mock('react-native', async () => {
   const { part, reactNative } = await import('../testing/phone');
@@ -17,6 +17,7 @@ vi.mock('../lib/supabase', () => ({ supabase: { auth: { onAuthStateChange: (list
 vi.mock('../lib/session', () => ({ savedSession: async () => away.saved, onSessionEnded: (listener: typeof away.ended) => { away.ended = listener; return () => away.stopped.push('ended'); } }));
 vi.mock('../lib/sign-in-return', () => ({ watchSignInReturn: (listener: typeof away.returned) => { away.returned = listener; return () => away.stopped.push('return'); } }));
 vi.mock('../lib/memory', () => ({ forgetAll: away.forgetAll }));
+vi.mock('../lib/push', () => ({ dropDevice: away.dropDevice }));
 vi.mock('../lib/preferences', () => ({ loadPreferences: () => away.preferences, useScheme: () => 'light' }));
 vi.mock('../ui/LookChange', async () => ({ LookStage: (await import('../testing/phone')).part('LookStage') }));
 vi.mock('../ui/AuthEntrance', async () => {
@@ -39,6 +40,7 @@ beforeEach(() => {
   phone.os = 'android';
   Object.assign(away, { saved: null, stopped: [], fonts: [true, null], preferences: Promise.resolve() });
   away.forgetAll.mockClear();
+  away.dropDevice.mockClear();
 });
 
 it('ยังไม่เคยเข้าสู่ระบบเห็นหน้าเข้าสู่ระบบ เคยเข้าแล้วเข้าแอปเลย', async () => {
@@ -118,4 +120,27 @@ it('ปิดแอปแล้วเลิกฟังทุกอย่าง 
   const web = await open();
   await web.unmount();
   expect(away.stopped.sort()).toEqual(['auth', 'ended']);
+});
+
+it('ไม่มีใครเข้าสู่ระบบแล้ว เครื่องเลิกรับแจ้งเตือนของคนเดิม ระหว่างใช้งานไม่ยุ่ง', async () => {
+  away.saved = person('a');
+  await open();
+  run(() => away.change('TOKEN_REFRESHED', person('a')));
+  expect(away.dropDevice).not.toHaveBeenCalled();
+  run(() => away.ended('หมดเวลาใช้งาน'));
+  expect(away.dropDevice).toHaveBeenCalledTimes(1);
+  run(() => away.change('SIGNED_IN', person('b')));
+  run(() => away.change('SIGNED_OUT', null));
+  expect(away.dropDevice).toHaveBeenCalledTimes(2);
+});
+
+it('ออกจากระบบตอนไม่มีเน็ต ลองเลิกรับแจ้งเตือนซ้ำเองระหว่างค้างอยู่หน้าเข้าสู่ระบบ เข้าใหม่แล้วหยุด', async () => {
+  away.saved = person('a');
+  await open();
+  run(() => away.change('SIGNED_OUT', null));
+  await wait(65_000);
+  expect(away.dropDevice).toHaveBeenCalledTimes(3);
+  run(() => away.change('SIGNED_IN', person('b')));
+  await wait(65_000);
+  expect(away.dropDevice).toHaveBeenCalledTimes(3);
 });

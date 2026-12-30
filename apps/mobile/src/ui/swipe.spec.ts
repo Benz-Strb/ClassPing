@@ -301,3 +301,11 @@ it('เปิดหน้าซ้อนแบบไม่เลื่อน ห
   await page.update({ enabled: true });
   expect([page.x(), page.covered()]).toEqual([0, 1]);
 });
+
+it('หน้าข้างในรับการปัดเองอยู่ หน้านอกไม่แย่ง กลับมาที่หน้านอกแล้วปัดได้', async () => {
+  let inside = true;
+  const page = await openPage({ held: () => inside });
+  expect(page.touch().move(150).owns).toBe(false);
+  inside = false;
+  expect(page.touch().move(150).owns).toBe(true);
+});

@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import type { Page, Route } from '@playwright/test';
+import type { Page, Route, WebSocketRoute } from '@playwright/test';
 
 export const NOW = '2026-12-24T08:35:00+07:00';
 const at = (date: string, time: string) => `${date}T${time}:00+07:00`;
@@ -52,6 +52,8 @@ export function replies(changes: Record<string, Reply> = {}): Record<string, Rep
     'GET /me/reports/attendance/c2': { student: { counts, attendanceRate: 91.7, outOfRoomSeconds: 0, sessions: [] } },
     'GET /leave-requests/sessions': sessions.map(leaveSession),
     'GET /leave-requests/mine': [],
+    'GET /me/notices/unread': { unread: false },
+    'GET /me/notices/settings': { off: [] },
     ...changes,
   };
 }
@@ -73,6 +75,13 @@ export async function start(page: Page, { api = replies(), signedIn = true, toke
     const reply = api[key];
     return typeof reply === 'function' ? reply(route) : route.fulfill({ json: { data: reply }, headers: CORS });
   });
+  await page.routeWebSocket(/\/realtime\/v1\/websocket/, socket => {
+    lines.set(page, socket);
+    socket.onMessage(message => {
+      const [join, ref, topic] = JSON.parse(String(message)) as string[];
+      socket.send(JSON.stringify([join, ref, topic, 'phx_reply', { status: 'ok', response: {} }]));
+    });
+  });
   // ในแอปจริงใช้นิ้วปัด ไม่มีการลากคลุมข้อความแบบเมาส์ ปล่อยไว้การลากครั้งต่อไปจะกลายเป็นลากข้อความ
   await page.addInitScript(() => {
     const sheet = new CSSStyleSheet();
@@ -90,6 +99,18 @@ export async function start(page: Page, { api = replies(), signedIn = true, toke
   }, [signedIn, Date.parse(NOW) / 1000 + (tokenExpired ? -60 : 864_000), lang] as const);
   await page.goto('/');
   return api;
+}
+
+// เซิร์ฟเวอร์บอกว่ามีเรื่องใหม่ผ่านช่องส่งสด
+const lines = new WeakMap<Page, WebSocketRoute>();
+export const signal = (page: Page) => lines.get(page)!.send(JSON.stringify([null, null, 'realtime:notices-u1', 'broadcast', { type: 'broadcast', event: 'new', payload: {} }]));
+
+// ให้เวลาผ่านไปทีละช่วง สายสดต้องได้ตอบเซิร์ฟเวอร์ทุก 25 วินาที ข้ามทีเดียวจะนึกว่าสายหลุด
+export async function pass(page: Page, ms: number) {
+  for (let left = ms; left > 0; left -= 20_000) {
+    await page.clock.runFor(Math.min(left, 20_000));
+    await page.waitForTimeout(30);
+  }
 }
 
 export const json = (route: Route, data: unknown) => route.fulfill({ json: { data }, headers: CORS });

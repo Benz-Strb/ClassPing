@@ -1,11 +1,11 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { mount, phone, reactNative, startClock } from '../testing/phone';
 
-const device = vi.hoisted(() => ({ parts: {} }));
+const device = vi.hoisted(() => ({ parts: {}, frame: { x: 0, y: 0, width: 400, height: 860 } }));
 vi.mock('react-native', () => device.parts);
 device.parts = await reactNative();
 // จอจริงสูง 800 หน้าต่างที่ Android บอกไม่รวมแถบเวลากับแถบล่าง
-vi.mock('react-native-safe-area-context', () => ({ useSafeAreaFrame: () => ({ x: 0, y: 0, width: 400, height: 860 }), useSafeAreaInsets: () => phone.insets }));
+vi.mock('react-native-safe-area-context', () => ({ useSafeAreaFrame: () => device.frame, useSafeAreaInsets: () => phone.insets }));
 
 // ไฟล์นี้เลือกวิธีตามเครื่องตอนโหลด
 const load = (os: typeof phone.os) => { phone.os = os; vi.resetModules(); return import('./screen'); };
@@ -15,6 +15,17 @@ beforeEach(() => { startClock(); phone.insets = insets(30); phone.width = 400; p
 it('Android ใช้ความสูงทั้งจอ เครื่องอื่นใช้ขนาดหน้าต่าง', async () => {
   const height = async (os: typeof phone.os) => (await mount((await load(os)).useScreenSize, undefined)).out.current.height;
   expect([await height('android'), await height('ios')]).toEqual([860, 800]);
+});
+
+// หน้าเข้าสู่ระบบวาดห้องตามขนาดจอ ได้ 0 แล้ววาดไม่ได้ แอปปิดตัวเอง
+it.each([[0, 0], [0, 860], [400, 0]])('Android เพิ่งเปิดแอปยังไม่รู้ขนาดจอ (%i × %i) ใช้ขนาดหน้าต่างไปก่อน', async (width, height) => {
+  const real = device.frame;
+  device.frame = { x: 0, y: 0, width, height };
+  const page = await mount((await load('android')).useScreenSize, undefined);
+  expect(page.out.current).toMatchObject({ width: 400, height: 800 });
+  device.frame = real;
+  await page.update(undefined);
+  expect(page.out.current).toMatchObject({ width: 400, height: 860 });
 });
 
 it('Android แป้นพิมพ์เปิดแล้วเมนูล่างไม่ลอยขึ้นไปอยู่เหนือแป้น', async () => {

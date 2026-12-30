@@ -1,9 +1,11 @@
-import { createElement } from 'react';
+import { act, createElement } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { mount, parts, phone, pressBack, run, setStill, startClock, turnApp, wait } from '../testing/phone';
+import { finger, mount, parts, phone, pressBack, run, setStill, startClock, turnApp, wait } from '../testing/phone';
 import type { Me } from '../lib/types';
 
 const live = vi.hoisted(() => ({ asked: [] as string[], news: false }));
+const push = vi.hoisted(() => ({ state: 'none', registered: [] as string[], stopped: 0, expired: 0, lang: 'th', listener: {} as { onTap: (tapped: object) => void; onArrive: () => void } }));
+const signal = vi.hoisted(() => ({ of: [] as string[], stopped: 0, news: () => {} }));
 const bars = vi.hoisted(() => ({ show: vi.fn(), away: null }));
 vi.mock('react-native', async () => {
   const { part, reactNative } = await import('../testing/phone');
@@ -21,6 +23,17 @@ vi.mock('./CourseDetail', screen('CourseDetail'));
 vi.mock('./UploadScreen', screen('UploadScreen'));
 vi.mock('./LeaveScreen', screen('LeaveScreen'));
 vi.mock('./AccountScreen', screen('AccountScreen'));
+vi.mock('./NoticesScreen', screen('NoticesScreen'));
+vi.mock('../ui/PushCard', screen('PushCard'));
+vi.mock('../ui/NoticeSettings', screen('NoticeSettings'));
+vi.mock('../ui/PageEdge', screen('PageEdge'));
+vi.mock('../lib/api', () => ({}));
+vi.mock('../lib/memory', () => ({ expireResponses: () => { push.expired += 1; } }));
+vi.mock('../lib/push', () => ({
+  pushState: async () => push.state, askPush: async () => push.state = 'on', registerDevice: async (lang: string) => { push.registered.push(lang); },
+  watchPush: (listener: typeof push.listener) => { push.listener = listener; return () => { push.stopped += 1; }; },
+}));
+vi.mock('../lib/signal', () => ({ watchNews: (userId: string, onNews: () => void) => { signal.of.push(userId); signal.news = onNews; return () => { signal.stopped += 1; }; } }));
 vi.mock('../ui/primitives', screen('Pressable', 'Text'));
 vi.mock('../ui/TopBlur', screen('Behind', 'TopBlur'));
 vi.mock('../ui/StudentTabBar', async () => ({ ...await screen('StudentTabBar')(), TABS: ['home', 'courses', 'leave', 'account'].map(key => ({ key })), tabBarSpace: () => 60 }));
@@ -28,7 +41,7 @@ vi.mock('../ui/Bars', async () => ({ ...await screen('BarsProvider')(), useHidin
 vi.mock('../ui/screen', () => ({ useInsets: () => phone.insets, useScreenSize: () => ({ width: phone.width, height: phone.height }) }));
 vi.mock('../ui/theme', () => ({ layout: { tablet: 768 }, themed: () => () => ({}), useTheme: () => ({ workspace: {}, colors: {} }) }));
 vi.mock('../ui/motion', async original => ({ ...await original<object>(), ...await screen('Scene', 'Covered')() }));
-vi.mock('../lib/preferences', () => ({ useT: () => (text: string) => text }));
+vi.mock('../lib/preferences', () => ({ useT: () => (text: string) => text, useLang: () => push.lang }));
 vi.mock('../lib/live', () => ({ LIVE_MS: 60_000, hasNews: async (tab: string) => { live.asked.push(tab); return live.news; } }));
 vi.mock('../lib/prepare', () => ({ prepareTabs: async () => {} }));
 const { StudentNavigator } = await import('./StudentNavigator');
@@ -36,9 +49,9 @@ const { StudentNavigator } = await import('./StudentNavigator');
 type Go = (...input: unknown[]) => void;
 interface Scene { shown: boolean; from: number; side?: number; layer?: string | false; children: { type: { displayName: string } } | (false | { type: { displayName: string } })[] }
 const COURSE = { id: 'c1' };
-const me = { pdpaConsentAt: '2026-01-01' } as Me;
 
-async function openApp(more: { startTab?: 'home' | 'courses'; face?: { complete: boolean } } = {}) {
+interface Options { startTab?: 'home' | 'courses'; face?: { complete: boolean }; consent?: string | null }
+async function openApp(more: Options = {}) {
   const calls: string[] = [];
   await mount(() => null, {}, () => element({ calls, ...more }));
   await wait(20);
@@ -55,10 +68,10 @@ async function openApp(more: { startTab?: 'home' | 'courses'; face?: { complete:
     back: async () => { const taken = pressBack(); await wait(700); return taken; },
   };
 }
-const element = ({ calls, startTab = 'home', face = { complete: true } }: { calls: string[]; startTab?: 'home' | 'courses'; face?: { complete: boolean } }) =>
-  createElement(StudentNavigator, { me, face: face as never, startTab, onEnroll: from => calls.push(`ลงทะเบียน ${from}`), onRefresh: () => calls.push('ดึงบัญชี'), onSignOut: () => calls.push('ออก') });
+const element = ({ calls, startTab = 'home', face = { complete: true }, consent = '2026-01-01' }: Options & { calls: string[] }) =>
+  createElement(StudentNavigator, { me: { id: 'u1', pdpaConsentAt: consent } as Me, face: face as never, startTab, onEnroll: from => calls.push(`ลงทะเบียน ${from}`), onRefresh: () => calls.push('ดึงบัญชี'), onSignOut: () => calls.push('ออก') });
 
-beforeEach(() => { startClock(); setStill(false); Object.assign(live, { asked: [], news: false }); bars.show.mockClear(); Object.assign(phone, { width: 400, height: 800 }); });
+beforeEach(() => { startClock(); setStill(false); Object.assign(live, { asked: [], news: false }); Object.assign(push, { state: 'none', registered: [], stopped: 0, expired: 0, lang: 'th' }); bars.show.mockClear(); Object.assign(signal, { of: [], stopped: 0 }); Object.assign(phone, { width: 400, height: 800 }); });
 
 it('ปุ่มย้อนกลับของ Android ปิดหน้าซ้อนก่อน แล้วกลับหน้าแรก อยู่หน้าแรกแล้วปล่อยให้แอปปิด', async () => {
   const app = await openApp();
@@ -258,5 +271,124 @@ it('ลงทะเบียนใบหน้าไม่ครบ มีปุ
   expect(app.calls).toContain('ลงทะเบียน account');
   startClock();
   const done = await openApp();
-  expect(done.on('TimetableScreen').banner).toBe(false);
+  expect(done.on('AccountScreen').banner).toBe(false);
+});
+
+it('เปิดรายการแจ้งเตือนจากหน้าแรก กดเรื่องใบลาแล้วย้อนกลับ ได้กลับมาที่รายการ แล้วค่อยกลับหน้าแรก', async () => {
+  const app = await openApp();
+  await app.call('TimetableScreen', 'onOpenNotices');
+  expect([app.seen(), app.on('NoticesScreen').active, app.on('StudentTabBar').covered]).toEqual(['NoticesScreen', true, true]);
+  await app.call('NoticesScreen', 'onOpen', 'leave');
+  expect([app.seen(), app.on('NoticesScreen').active]).toEqual(['LeaveScreen', false]);
+  await app.back();
+  expect(app.seen()).toBe('NoticesScreen');
+  // iPhone กับคนที่ไม่ได้เปิดแจ้งเตือน หน้าแรกยังเป็นตารางก่อนเปลี่ยน ต้องโหลดใหม่
+  const tick = app.on('TimetableScreen').refreshTick as number;
+  await app.call('NoticesScreen', 'onOpen', 'home');
+  expect([app.seen(), app.on('NoticesScreen')]).toEqual(['TimetableScreen', undefined]);
+  expect([app.on('TimetableScreen').refreshTick, push.expired]).toEqual([tick + 1, 2]);
+});
+
+it('เปิดวิชาจากรายการแจ้งเตือนอยู่ ปุ่มย้อนกลับของเครื่องปิดวิชาก่อน ไม่ปิดรายการ', async () => {
+  const app = await openApp();
+  await app.call('TimetableScreen', 'onOpenNotices');
+  const closed = vi.fn();
+  const inner = app.on('NoticesScreen').inner as { current: (() => void) | null };
+  inner.current = closed;
+  // ปัดกลับก็เป็นของวิชาที่อยู่ข้างใน
+  const swipes = () => { const touch = finger(parts<Record<string, unknown>>('View').find(view => view.onMoveShouldSetResponder)!, 40).move(60); const { owns } = touch; touch.steal(); return owns; };
+  expect(swipes()).toBe(false);
+  expect(await app.back()).toBe(true);
+  expect([closed.mock.calls.length, app.seen()]).toEqual([1, 'NoticesScreen']);
+  // ไปแท็บอื่นแล้ว ปุ่มย้อนกลับเป็นของแท็บนั้น
+  await app.call('NoticesScreen', 'onOpen', 'leave');
+  await app.call('LeaveScreen', 'onWrite');
+  await app.back();
+  expect([closed.mock.calls.length, app.on('LeaveScreen').writing]).toEqual([1, false]);
+  await app.go('home');
+  inner.current = null;
+  expect(swipes()).toBe(true);
+  await wait(700);
+  await app.back();
+  expect(app.seen()).toBe('TimetableScreen');
+});
+
+it('กดข้อความที่เด้ง ไปหน้าของเรื่องนั้นพร้อมโหลดใหม่ ใบลาที่เขียนค้างไว้ไม่หาย', async () => {
+  const app = await openApp();
+  await app.go('leave');
+  await app.call('LeaveScreen', 'onWrite');
+  const tick = app.on('TimetableScreen').refreshTick as number;
+  run(() => push.listener.onTap({ kind: 'exam', courseId: 'c1' }));
+  await wait(700);
+  expect([app.tab(), app.on('CourseDetail').course, app.on('LeaveScreen').writing]).toEqual(['home', COURSE, true]);
+  expect([app.on('TimetableScreen').refreshTick, push.expired]).toEqual([tick + 1, 1]);
+  run(() => push.listener.onTap({ kind: 'class', courseId: 'c1' }));
+  await wait(700);
+  expect([app.seen(), app.on('CourseDetail')]).toEqual(['TimetableScreen', undefined]);
+  run(() => push.listener.onTap({ kind: 'leave', courseId: null }));
+  await wait(700);
+  expect([app.tab(), app.on('LeaveScreen').writing]).toEqual(['leave', true]);
+});
+
+it('มีข้อความเด้งตอนเปิดแอปอยู่ หน้าที่เปิดอยู่โหลดใหม่แต่ไม่ถูกพาไปไหน', async () => {
+  const app = await openApp();
+  await app.go('courses');
+  const tick = app.on('TimetableScreen').refreshTick as number;
+  run(() => push.listener.onArrive());
+  await wait(20);
+  expect([app.tab(), app.on('TimetableScreen').refreshTick, push.expired]).toEqual(['courses', tick + 1, 1]);
+});
+
+it('ได้สัญญาณสดว่ามีเรื่องใหม่ โหลดใหม่ทันที ข้อความที่เด้งตามมาไม่โหลดซ้ำ', async () => {
+  const app = await openApp();
+  await app.call('TimetableScreen', 'onOpenNotices');
+  const tick = app.on('TimetableScreen').refreshTick as number;
+  expect(signal.of).toEqual(['u1']);
+  run(() => signal.news());
+  await wait(1000);
+  run(() => push.listener.onArrive());
+  await wait(20);
+  expect([app.seen(), app.on('NoticesScreen').refreshTick, push.expired]).toEqual(['NoticesScreen', tick + 1, 1]);
+  // สัญญาณใหม่ไม่ถูกข้าม และข้อความที่เด้งโดยไม่มีสัญญาณมาก่อนยังโหลดให้
+  run(() => signal.news());
+  await wait(20);
+  expect([app.on('TimetableScreen').refreshTick, push.expired]).toEqual([tick + 2, 2]);
+  await wait(10_000);
+  run(() => push.listener.onArrive());
+  await wait(20);
+  expect([app.on('TimetableScreen').refreshTick, push.expired]).toEqual([tick + 3, 3]);
+  run(() => push.listener.onArrive());
+  await wait(20);
+  expect(push.expired).toBe(4);
+});
+
+const settings = (app: Awaited<ReturnType<typeof openApp>>) => (app.on('AccountScreen').notices as { props: { push: { state: string } } }).props.push;
+it('ลงทะเบียนเครื่องเมื่อเปิดสิทธิ์แล้วเท่านั้น ไปเปิดในตั้งค่าของเครื่องแล้วกลับมาก็ลงให้', async () => {
+  push.state = 'blocked';
+  const app = await openApp();
+  expect([push.registered, settings(app).state]).toEqual([[], 'blocked']);
+  push.state = 'on';
+  turnApp('background');
+  turnApp('active');
+  await wait(20);
+  expect([push.registered, settings(app).state]).toEqual([['th'], 'on']);
+  // เปลี่ยนภาษาแล้วข้อความที่เด้งเปลี่ยนตาม
+  push.lang = 'en';
+  await app.go('courses');
+  expect(push.registered).toEqual(['th', 'en']);
+});
+
+it('หน้าแรกชวนเปิดแจ้งเตือน กำลังลงทะเบียนใบหน้าให้ทำเรื่องนั้นก่อน คนที่ไม่ยินยอมชวนเลย', async () => {
+  push.state = 'ask';
+  type Card = { type: { displayName: string }; props: { push: { state: string; ask: () => Promise<void> } } };
+  const cards = (app: Awaited<ReturnType<typeof openApp>>) => (app.on('TimetableScreen').banner as { props: { children: (false | Card)[] } }).props.children.filter(card => card !== false);
+  const names = (app: Awaited<ReturnType<typeof openApp>>) => cards(app).map(({ type }) => type.displayName);
+  const app = await openApp();
+  expect([names(app), cards(app)[0].props.push.state]).toEqual([['PushCard'], 'ask']);
+  await act(() => cards(app)[0].props.push.ask());
+  expect([cards(app)[0].props.push.state, push.registered]).toEqual(['on', ['th']]);
+  startClock();
+  expect(names(await openApp({ face: { complete: false } }))).toEqual(['View']);
+  startClock();
+  expect(names(await openApp({ face: { complete: false }, consent: null }))).toEqual(['View', 'PushCard']);
 });

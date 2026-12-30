@@ -11,6 +11,7 @@ import { AppIcon } from '../ui/AppIcon';
 import { Band } from '../ui/Band';
 import { DayStrip } from '../ui/DayStrip';
 import { Arrived, Reveal, useWaited } from '../ui/motion';
+import { NoticeBell } from '../ui/NoticeBell';
 import { useNow } from '../ui/now';
 import { Pressable, ScrollView, Text } from '../ui/primitives';
 import { ResultChip } from '../ui/ResultChip';
@@ -21,11 +22,12 @@ import { TimetableGrid } from './TimetableGrid';
 
 interface SavedTimetable { rows: TimetableEntry[]; identity: { fullName: string; studentId: string }; expiresAt: string }
 
-export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCourse, onOpenCourses, onOpenAccount, onUpload }: {
+export function TimetableScreen({ active, wide, refreshTick, banner, onOpenNotices, onOpenCourse, onOpenCourses, onOpenAccount, onUpload }: {
   active: boolean;
   wide: boolean;
   refreshTick: number;
   banner: ReactNode;
+  onOpenNotices: () => void;
   onOpenCourse: (course: AgendaItem['course']) => void;
   onOpenCourses: () => void;
   onOpenAccount: () => void;
@@ -121,7 +123,10 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
           <Text accessibilityRole="header" style={styles.title}>{t('ตารางเรียน')}</Text>
           <Text style={styles.onBand}>{t(longDate(day))}</Text>
         </View>
-        {timetable && <TimetableGrid rows={timetable.rows} identity={timetable.identity} />}
+        <View style={styles.actions}>
+          {timetable && <TimetableGrid rows={timetable.rows} identity={timetable.identity} />}
+          <NoticeBell active={active} refreshTick={refreshTick} onPress={onOpenNotices} />
+        </View>
       </View></Band>
       <View style={[styles.columns, wide && styles.columnsWide]}>
         <View style={[styles.group, wide && styles.main]}>
@@ -222,6 +227,7 @@ const useStyles = themed(({ colors, typography, cardSurface, hero, workspace }) 
   content: { paddingTop: 18, paddingBottom: 32, gap: 16 },
   heading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   headingText: { flexShrink: 1 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   title: { ...typography.pageTitle },
   columns: { gap: 16 },
   columnsWide: { flexDirection: 'row', alignItems: 'flex-start', gap: 24 },

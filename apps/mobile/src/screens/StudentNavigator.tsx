@@ -1,8 +1,7 @@
 import { layout, themed } from '../ui/theme';
 import { startTransition, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Animated, AppState, BackHandler, Keyboard, StyleSheet, View } from 'react-native';
+import { AppState, BackHandler, Keyboard, StyleSheet, View } from 'react-native';
 import { Pressable, Text } from '../ui/primitives';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import type { FaceStatus, Me } from '../lib/types';
 import { TimetableScreen } from './TimetableScreen';
 import { CoursesScreen } from './CoursesScreen';
@@ -10,27 +9,28 @@ import { CourseDetail } from './CourseDetail';
 import { UploadScreen } from './UploadScreen';
 import { LeaveScreen } from './LeaveScreen';
 import { AccountScreen } from './AccountScreen';
+import { NoticesScreen } from './NoticesScreen';
 import { StudentTabBar, TABS, tabBarSpace } from '../ui/StudentTabBar';
 import { Behind, TopBlur } from '../ui/TopBlur';
 import { useInsets, useScreenSize } from '../ui/screen';
 import { BarsProvider, useHidingBars } from '../ui/Bars';
 import { Covered, Scene, SceneDragContext, useDirection } from '../ui/motion';
+import { NoticeSettings } from '../ui/NoticeSettings';
+import { PageEdge } from '../ui/PageEdge';
+import { PushCard } from '../ui/PushCard';
 import { useBackSwipe, useTabSwipe } from '../ui/swipe';
 import { hasNews, LIVE_MS } from '../lib/live';
+import { expireResponses } from '../lib/memory';
+import { placeOf, type Tapped } from '../lib/notices';
 import { close, courseAt, goBack, goTo, open, replaceCourse, startAt, type CourseRef, type Opened, type Place, type Tab } from '../lib/places';
 import { useT } from '../lib/preferences';
 import { prepareTabs } from '../lib/prepare';
+import { watchPush } from '../lib/push';
+import { watchNews } from '../lib/signal';
+import { usePush } from '../lib/use-push';
 
-// เงาขอบซ้ายของหน้าที่เลื่อนตามนิ้ว ปกติอยู่นอกจอ
-const EDGE_SHADE = 18;
-function PageEdge({ drag }: { drag: Animated.Value }) {
-  return <Animated.View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: -EDGE_SHADE, width: EDGE_SHADE, transform: [{ translateX: drag }] }}>
-    <Svg width={EDGE_SHADE} height="100%">
-      <Defs><LinearGradient id="pageEdge" x1="0" y1="0" x2="1" y2="0"><Stop offset="0" stopColor="#08101c" stopOpacity={0} /><Stop offset="1" stopColor="#08101c" stopOpacity={0.16} /></LinearGradient></Defs>
-      <Rect width="100%" height="100%" fill="url(#pageEdge)" />
-    </Svg>
-  </Animated.View>;
-}
+// สัญญาณสดกับข้อความที่เด้งเป็นเรื่องเดียวกัน มาห่างกันไม่กี่วินาที
+const SAME_NEWS_MS = 10_000;
 
 export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSignOut }: {
   me: Me;
@@ -115,7 +115,11 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
     else if (next === tab) swipe.leave();
     else move(goTo(place, next));
   };
-  const swipe = useBackSwipe({ enabled: !!opened[tab], width, page: place, onStart: () => { Keyboard.dismiss(); bars.show(); }, onBack: () => move(close(place)) });
+  // ปิดวิชาที่เปิดจากรายการแจ้งเตือน ว่างคือไม่ได้เปิดวิชาอยู่
+  const inner = useRef<(() => void) | null>(null);
+  const noticesOpen = opened.home === 'notices';
+  const closeInner = () => tab === 'home' && noticesOpen ? inner.current : null;
+  const swipe = useBackSwipe({ enabled: !!opened[tab], held: () => !!closeInner(), width, page: place, onStart: () => { Keyboard.dismiss(); bars.show(); }, onBack: () => move(close(place)) });
   // กดกลับแล้วหน้าเลื่อนออกเหมือนตอนปัด หน้าเดิมรออยู่ข้างหลังแล้ว
   const back = swipe.leave;
   const index = TABS.findIndex(({ key }) => key === tab);
@@ -159,6 +163,34 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
     <Pressable accessibilityRole="button" style={styles.action} onPress={() => onEnroll(tab)}><Text style={styles.actionText}>{t("ลงทะเบียนใบหน้า")}</Text></Pressable>
   </View>;
 
+  const push = usePush(focusTick);
+  // กดข้อความที่เด้ง ใบลาหรือไฟล์ที่ทำค้างไว้ในแท็บอื่นยังอยู่
+  const openTapped = useRef((_tapped: Tapped) => {});
+  openTapped.current = (tapped) => {
+    const to = placeOf(tapped);
+    expireResponses();
+    refresh();
+    if (to === 'leave') move({ ...place, tab: 'leave' });
+    else move({ tab: 'home', opened: { ...opened, home: to === 'home' ? undefined : { course: to } } });
+  };
+  // เรื่องในรายการใหม่กว่าหน้าที่เปิดค้างไว้
+  const openFromList = (to: 'home' | 'leave') => {
+    expireResponses();
+    refresh();
+    if (to === 'home') back(); else move(goTo(place, to));
+  };
+  const heardAt = useRef(-Infinity);
+  useEffect(() => {
+    const reload = () => { expireResponses(); setFocusTick((value) => value + 1); };
+    const stopNews = watchNews(me.id, () => { heardAt.current = Date.now(); reload(); });
+    const stopPush = watchPush({
+      onTap: tapped => openTapped.current(tapped),
+      // สัญญาณสดมาไม่ถึง ข้อความที่เด้งช่วยแทน
+      onArrive: () => { if (Date.now() - heardAt.current >= SAME_NEWS_MS) reload(); },
+    });
+    return () => { stopNews(); stopPush(); };
+  }, [me.id]);
+
   // ส่งใบลาเสร็จทีหลัง ตอนนั้นอาจอยู่หน้าอื่นแล้ว
   const closeForm = useRef(() => {});
   closeForm.current = () => { if (tab === 'leave' && opened.leave) back(); else setPlace(current => close(current, 'leave')); };
@@ -166,7 +198,7 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
   // ลงทะเบียนครั้งเดียว ทุกหน้าย้อนกลับผ่านที่นี่ จะได้ไม่แย่งกัน
   const pressBack = useRef<() => boolean>(() => false);
   pressBack.current = () => {
-    if (opened[tab]) { back(); return true; }
+    if (opened[tab]) { (closeInner() ?? back)(); return true; }
     const previous = goBack(place);
     if (previous) move(previous);
     return !!previous;
@@ -180,12 +212,13 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
     <View style={[styles.main, wide && { paddingBottom: bottom }]}>
       <Behind ref={pages} style={styles.scenes}><BarsProvider top={top} bottom={wide ? 0 : tabHeight} motion={bars} toTop={toTop}><View style={styles.scenes} {...tabSwipe.handlers}><View style={styles.scenes} {...swipe.handlers}>
       {TABS.map(({ key }) => visited.has(key) && <Scene key={key} shown={tab === key && (key === 'courses' || key === 'leave' || !opened[key])} from={from} side={key === 'courses' || key === 'leave' || !opened[key] ? sideOf(key) : 0} layer={tab === key && !!opened[key] && 'under'}>
-        {key === 'home' && <TimetableScreen active={tab === 'home'} wide={wide} refreshTick={focusTick} banner={enrollBanner} onOpenCourse={course => show({ course })} onOpenCourses={() => move({ ...close(place, 'courses'), tab: 'courses' })} onOpenAccount={() => move(goTo(place, 'account'))} onUpload={() => show('upload')} />}
+        {key === 'home' && <TimetableScreen active={tab === 'home'} wide={wide} refreshTick={focusTick} banner={<>{enrollBanner}{(!needsFace || !me.pdpaConsentAt) && <PushCard push={push} />}</>} onOpenNotices={() => show('notices')} onOpenCourse={course => show({ course })} onOpenCourses={() => move({ ...close(place, 'courses'), tab: 'courses' })} onOpenAccount={() => move(goTo(place, 'account'))} onUpload={() => show('upload')} />}
         {key === 'courses' && <CoursesScreen active={tab === 'courses'} refreshTick={focusTick} opened={courseAt(place, 'courses')} onOpen={course => show({ course })} onBack={back} onReplace={course => replace('courses', course)} onOpenAccount={() => move(goTo(place, 'account'))} onEnrollmentChanged={refresh} />}
         {key === 'leave' && <LeaveScreen active={tab === 'leave'} focusTick={focusTick} writing={opened.leave === 'form'} onWrite={() => show('form')} onBack={back} onClose={() => closeForm.current()} />}
-        {key === 'account' && <AccountScreen me={me} face={face} banner={enrollBanner} onUpload={() => show('upload')} onSignOut={onSignOut} />}
+        {key === 'account' && <AccountScreen me={me} face={face} notices={<NoticeSettings active={tab === 'account'} refreshTick={focusTick} push={push} />} banner={enrollBanner} onUpload={() => show('upload')} onSignOut={onSignOut} />}
       </Scene>)}
       {homeCourse && <Scene key={JSON.stringify(homeCourse)} shown={tab === 'home'} from={from} side={sideOf('home')} layer="over"><CourseDetail onBack={back} course={homeCourse} active={tab === 'home'} refreshTick={focusTick} onReplace={course => replace('home', course)} onEnrollmentChanged={refresh} /></Scene>}
+      {noticesOpen && <Scene shown={tab === 'home'} from={from} side={sideOf('home')} layer="over"><NoticesScreen active={tab === 'home'} refreshTick={focusTick} width={width} inner={inner} onBack={back} onOpen={openFromList} onEnrollmentChanged={refresh} /></Scene>}
       {uploaded && <Scene shown={opened[tab] === 'upload'} from={from} side={uploadSide ? sideOf(uploadSide) : 0} layer="over"><UploadScreen onBack={back} onImported={refresh} working={uploading} /></Scene>}
       </View></View></BarsProvider></Behind>
       {!!opened[tab] && <PageEdge drag={swipe.scene.drag} />}

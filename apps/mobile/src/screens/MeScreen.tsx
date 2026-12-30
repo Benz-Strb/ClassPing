@@ -6,6 +6,7 @@ import { errorMessage } from "../lib/errors";
 import { decideScreen, canEnrollFace } from "../lib/access";
 import { ApiError, apiFetch, apiGet } from "../lib/api";
 import { discardCached, type CardImage } from "../lib/face";
+import { leaveDevice } from "../lib/push";
 import { endSession } from "../lib/session";
 import type { Tab } from "../lib/places";
 import type { FaceStatus, Me } from "../lib/types";
@@ -44,9 +45,10 @@ export function MeScreen({ onReady }: Props) {
   // ภาพบัตรที่ค้างอยู่ต้องไม่ติดเครื่องเมื่อออกจากระบบกลางทาง
   useEffect(() => () => discardCached(cardRef.current), []);
 
-  const signOut = () => {
+  const signOut = async () => {
     discardCached(cardRef.current);
-    return endSession();
+    await leaveDevice();
+    await endSession();
   };
 
   // ดึงสถานะใหม่ เช่นแอดมินรีเซ็ตใบหน้าหรือถอนความยินยอม

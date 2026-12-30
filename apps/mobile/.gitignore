@@ -43,3 +43,10 @@ yarn-error.*
 # เทสต์การใช้งานจริงบนเบราว์เซอร์
 /e2e/.site/
 /e2e/test-results/
+
+# ไฟล์ของ Firebase และกุญแจเซ็นแอป ใส่ไว้ในเว็บ Expo
+google-services.json
+*service-account*.json
+*firebase-adminsdk*.json
+credentials.json
+*.keystore

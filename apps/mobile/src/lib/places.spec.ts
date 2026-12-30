@@ -46,3 +46,8 @@ it('หน้าที่เปิดอยู่ไม่ใช่วิชา 
   expect(courseAt(open(startAt('leave'), 'form'), 'leave')).toBeNull();
   expect(courseAt(startAt('leave'), 'leave')).toBeNull();
 });
+it('รายการแจ้งเตือนเปิดค้างไว้ ไปดูใบลาแล้วกลับหน้าแรก ยังอยู่ที่รายการ', () => {
+  const place = goTo(open(startAt('home'), 'notices'), 'leave');
+  expect(goBack(place)).toEqual(open(startAt('home'), 'notices'));
+  expect(goBack(goBack(place)!)).toEqual(startAt('home'));
+});
