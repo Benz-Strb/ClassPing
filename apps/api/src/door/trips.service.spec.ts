@@ -136,7 +136,7 @@ function setup(now: Date = at(60)) {
   const reply = { session: {}, rows: [], unknown: [] } as unknown as SessionAttendance;
   const attendance = {
     owned: async (user: AppUser, id: string) => {
-      if (user.id !== 't1' || id !== SESSION_ID) {
+      if ((user.role !== 'admin' && user.id !== 't1') || id !== SESSION_ID) {
         throw new AppError(404, 'SESSION_NOT_FOUND', 'ไม่พบคาบนี้');
       }
       return session;
@@ -180,6 +180,23 @@ function setup(now: Date = at(60)) {
   return { door, service, reply, removed, openTrips, openUsers, dbOpenUsers, signed };
 }
 
+it('อาจารย์วิชาอื่นแก้ ลบ หรือตรวจรอบไม่ได้ และข้อมูลไม่ถูกแตะ', async () => {
+  const { service, door, removed } = setup();
+  door.trips = [trip({ id: TRIP_ID, backAt: at(20) }), trip({ id: OTHER_ID, status: 'pending' })];
+  const other = { ...teacher, id: 't2' };
+  const before = structuredClone(door.trips);
+  for (const attempt of [
+    service.setBack(other, SESSION_ID, TRIP_ID, { backAt: at(25).toISOString() }),
+    service.remove(other, SESSION_ID, TRIP_ID),
+    service.review(other, SESSION_ID, OTHER_ID, { action: 'confirm' }),
+    service.review(other, SESSION_ID, OTHER_ID, { action: 'reject' }),
+  ]) {
+    await expect(attempt).rejects.toMatchObject({ status: 404, code: 'SESSION_NOT_FOUND' });
+  }
+  expect(door.trips).toEqual(before);
+  expect(removed).toEqual([]);
+});
+
 describe('TripsService.setBack (PATCH)', () => {
   it('ตั้งเวลากลับ ตั้ง back_by teacher และคืนผลทั้งคาบ', async () => {
     const { service, door, reply } = setup();
@@ -219,6 +236,13 @@ describe('TripsService.setBack (PATCH)', () => {
     expect(door.calls.some((c) => c[0] === 'setBack')).toBe(false);
     await service.setBack(teacher, SESSION_ID, TRIP_ID, { backAt: at(60).toISOString() });
     expect(door.trips[0].backAt).toEqual(at(60));
+  });
+
+  it('ส่งเวลาไทยแบบ +07:00 ได้ บันทึกเป็นเวลาเดียวกัน', async () => {
+    const { service, door } = setup();
+    door.trips = [trip({ id: TRIP_ID, backAt: at(20) })];
+    await service.setBack(teacher, SESSION_ID, TRIP_ID, { backAt: '2026-10-23T09:25:00+07:00' });
+    expect(door.calls).toContainEqual(['setBack', SESSION_ID, TRIP_ID, at(25), 't1']);
   });
 
   it('ไม่ใช่เวลา ISO ได้ 400', async () => {
@@ -335,6 +359,15 @@ describe('TripsService.remove (DELETE)', () => {
     await service.remove(teacher, SESSION_ID, TRIP_ID);
     expect(await openUsers()).toEqual([]);
     expect(await dbOpenUsers()).toEqual([]);
+  });
+
+  it('ลบรอบเก่าที่กลับแล้ว คนเดิมที่กำลังอยู่นอกห้องยังนับว่าอยู่นอกห้อง', async () => {
+    const { service, door, openUsers, dbOpenUsers } = setup();
+    door.trips = [trip({ id: TRIP_ID, backAt: at(20) }), trip({ id: OTHER_ID, outAt: at(30) })];
+    expect(await openUsers()).toEqual(['u1']);
+    await service.remove(teacher, SESSION_ID, TRIP_ID);
+    expect(await openUsers()).toEqual(['u1']);
+    expect(await dbOpenUsers()).toEqual(['u1']);
   });
 
   it('รอบ unknown ไม่มีคน ลบได้และไม่แตะ OpenTrips', async () => {
@@ -859,4 +892,21 @@ it('อีกแท็บจัดการรอบนี้ไปก่อน�
   expect(await code('confirmed', (t) => t.service.setBack(teacher, SESSION_ID, TRIP_ID, { backAt: at(25).toISOString() }))).toBe('TRIP_NOT_CONFIRMED');
   expect(await code('pending', (t) => t.service.review(teacher, SESSION_ID, TRIP_ID, { action: 'confirm' }))).toBe('TRIP_NOT_REVIEWABLE');
   expect(await code('pending', (t) => t.service.review(teacher, SESSION_ID, TRIP_ID, { action: 'reject' }))).toBe('TRIP_NOT_FOUND');
+});
+
+describe('รอบออกที่ต่อกันพอดี', () => {
+  it('กลับเวลาเดียวกับที่ออกรอบถัดไปไม่ถือว่าทับ ช้ากว่านั้นวินาทีเดียวถือว่าทับ', async () => {
+    const { service, door } = setup(at(60));
+    door.trips = [trip({ id: TRIP_ID, outAt: at(10) }), trip({ id: OTHER_ID, outAt: at(20), backAt: at(30) })];
+    await expect(service.setBack(teacher, SESSION_ID, TRIP_ID, { backAt: new Date(at(20).getTime() + 1000).toISOString() })).rejects.toMatchObject({ code: 'TRIP_OVERLAP' });
+    await service.setBack(teacher, SESSION_ID, TRIP_ID, { backAt: at(20).toISOString() });
+    expect(door.trips[0].backAt).toEqual(at(20));
+  });
+
+  it('แก้รอบหลังได้ แม้รอบก่อนหน้ากลับเวลาเดียวกับที่รอบนี้ออก', async () => {
+    const { service, door } = setup(at(60));
+    door.trips = [trip({ id: OTHER_ID, outAt: at(10), backAt: at(20) }), trip({ id: TRIP_ID, outAt: at(20) })];
+    await service.setBack(teacher, SESSION_ID, TRIP_ID, { backAt: at(25).toISOString() });
+    expect(door.trips[1].backAt).toEqual(at(25));
+  });
 });

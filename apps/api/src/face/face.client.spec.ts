@@ -224,3 +224,20 @@ describe('FaceClient', () => {
     });
   });
 });
+
+describe('FaceClient ตอบผิดปกติ', () => {
+  const error = () => rejection(new FaceClient(config).detect(image, 'image/jpeg'));
+  const down = { status: 503, code: 'FACE_SERVICE_UNAVAILABLE' };
+
+  it('รหัสที่ผู้ใช้แก้เองไม่ได้ ไม่ส่งข้อความภายในออกไป แม้มาพร้อมข้อความที่เคยใช้', async () => {
+    for (const reply of [json(422, { error: { code: 'SECRET_DETAIL', message: 'stack trace' } }), json(422, { error: {} }), json(422, {}), json(500, { error: { code: 'NO_FACE', message: 'x' } }), new Response('<html>', { status: 200 })]) {
+      stubFetch(() => reply);
+      expect(await error()).toMatchObject(down);
+    }
+  });
+
+  it('รหัสที่ผู้ใช้แก้ได้แต่ไม่มีข้อความมา ยังมีข้อความให้อ่าน', async () => {
+    stubFetch(() => json(422, { error: { code: 'NO_FACE' } }));
+    expect(await error()).toEqual({ status: 422, code: 'NO_FACE', message: 'ตรวจใบหน้าไม่สำเร็จ' });
+  });
+});

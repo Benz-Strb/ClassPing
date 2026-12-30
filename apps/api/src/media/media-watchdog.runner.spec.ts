@@ -136,3 +136,22 @@ describe('MediaWatchdogRunner เปลี่ยนคาบในห้อง�
     expect(viewers.sessionOf('closed')).toBeUndefined();
   });
 });
+
+describe('MediaWatchdogRunner ทำงานเป็นรอบ', () => {
+  it('เริ่มแล้วตรวจเองเป็นรอบ ปิดแล้วหยุด ไม่ได้ตั้งรหัสไม่เริ่มเลย', async () => {
+    vi.useFakeTimers();
+    try {
+      const on = setup([conn('rtsp', 'p-idle', `cam/${IDLE_CAM}`)]);
+      on.runner.start();
+      expect(vi.getTimerCount()).toBe(1);
+      await vi.advanceTimersToNextTimerAsync();
+      expect(on.kicked).toEqual(['rtsp:p-idle']);
+      on.runner.onModuleDestroy();
+      expect(vi.getTimerCount()).toBe(0);
+      setup([], { secret: false }).runner.start();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

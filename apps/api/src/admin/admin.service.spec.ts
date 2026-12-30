@@ -157,6 +157,7 @@ describe('AdminService', () => {
       service.listVideoViews({ from: '2026-11-05', to: '2026-11-01' }),
     ).rejects.toMatchObject({ status: 400 });
     await expect(service.listVideoViews({ from: 'x' })).rejects.toMatchObject({ status: 400 });
+    await expect(service.listVideoViews({ from: '2026-11-01', to: '2026-11-01' })).resolves.toEqual([]);
     await expect(service.listVideoViews({ from: '2026-10-02', to: '2026-11-01' })).resolves.toEqual(
       [],
     );

@@ -50,6 +50,16 @@ describe('LiveFaces', () => {
     expect(store.recent('none', at(30))).toEqual([]);
   });
 
+  it('คาบที่จบไปแล้วไม่ค้างในหน่วยความจำ แม้ไม่มีใครเปิดดู', () => {
+    const store = new LiveFaces();
+    const { seen } = store as unknown as { seen: Map<string, unknown> };
+    store.set('s1', T0, [{ box: [0, 0, 0.1, 0.1], userId: 'a', kind: 'match' }], false);
+    store.set('s2', at(60), [], false);
+    expect([...seen.keys()]).toEqual(['s1']);
+    store.set('s2', at(61), [], false);
+    expect(seen.size).toBe(0);
+  });
+
   it('เฟรมเก่ามาช้าไม่ทับเวลาที่เห็นล่าสุด', () => {
     const store = new LiveFaces();
     store.set('s1', at(10), [{ box: [0, 0, 0.1, 0.1], userId: 'a', kind: 'match' }], false);

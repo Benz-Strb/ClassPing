@@ -18,6 +18,7 @@
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
+    "test:real": "REAL_DB_TEST=1 vitest run --config ./vitest.config.real.ts",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "seed:rooms": "node --env-file=.env scripts/seed-rooms.ts",
     "seed:camera": "node --env-file=.env scripts/seed-camera.ts"

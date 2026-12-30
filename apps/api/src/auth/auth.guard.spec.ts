@@ -253,12 +253,17 @@ describe('AuthGuard', () => {
     expect(await guard.canActivate(context({ headers: {} }))).toBe(true);
   });
 
-  it('ต่อ Supabase ไม่ได้ ได้ 503 DB_UNAVAILABLE', async () => {
+  it.each([
+    { name: 'AuthRetryableFetchError', status: 0 },
+    { name: 'AuthRetryableFetchError', status: 522 },
+    { name: 'AuthApiError', status: 500 },
+    { name: 'AuthUnknownError' },
+  ])('Supabase ล่ม (%o) ได้ 503 DB_UNAVAILABLE ไม่เด้งออกจากระบบ', async (error) => {
     const guard = new AuthGuard(
       reflector(),
       db(async () => ({
         data: { user: null },
-        error: { name: 'AuthRetryableFetchError', status: 0 },
+        error,
       })),
       config,
       users,

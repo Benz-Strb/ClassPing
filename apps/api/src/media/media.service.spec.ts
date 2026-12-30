@@ -209,6 +209,23 @@ describe('MediaService.authorize คนดูสด', () => {
     );
   });
 
+  it('token ที่หมดอายุแล้วไม่ต้องจำต่อ เปิดระบบไว้นานหน่วยความจำไม่บวม', async () => {
+    let now = NOW;
+    const service = new MediaService(
+      { findById: async (id: string) => byId[id] ?? null },
+      { liveSessionFor: async () => session },
+      { mediaTokenSecret: TOKEN_SECRET, mediaServerSecret: SERVER_SECRET } as AppConfig,
+      () => now,
+      new ViewerSessions(),
+    );
+    for (const minute of [0, 2, 4]) {
+      now = new Date(NOW.getTime() + minute * 60_000);
+      const token = viewer({ exp: now.getTime() + 60_000 });
+      await expect(service.authorize({ ...read(token), id: `conn-${minute}` })).resolves.toBe(true);
+      expect(service['usedReads'].size).toBe(1);
+    }
+  });
+
   it('MediaMTX ถามก่อนเริ่มต่อ (ไม่มีรหัสสาย) ไม่ทำให้ token ใช้ไม่ได้', async () => {
     const service = setup();
     const token = viewer();

@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import type { AppConfig } from '../config/config.js';
 import { LeaveOcrClient } from './leave-ocr.client.js';
 
@@ -25,6 +26,28 @@ it.each([401, 429, 500, 503])('returns an OCR-specific error for provider status
 it('handles a stopped worker without mentioning face scanning', async () => {
   vi.stubGlobal('fetch', async () => { throw new TypeError('connection refused'); });
   await expect(read()).rejects.toMatchObject({ code: 'LEAVE_OCR_UNAVAILABLE' });
+});
+
+it.each([
+  '{}', '{"data":{"lines":"ข้อความ"}}', '{"data":{"lines":[null]}}', '{"data":{"lines":[{"text":"ก"}]}}',
+  '{"data":{"lines":[{"text":"ก","score":"0.9"}]}}', '{"data":{"lines":[{"text":"ก","score":1e999}]}}',
+  '{"data":{"lines":[{"text":"ก","score":0.9},{"text":5,"score":0.9}]}}', 'ไม่ใช่ JSON',
+])('คำตอบที่รูปแบบไม่ถูกต้องไม่เอามาใช้: %s', async (reply) => {
+  vi.stubGlobal('fetch', async () => new Response(reply));
+  await expect(read()).rejects.toMatchObject({ status: 503, code: 'LEAVE_OCR_UNAVAILABLE' });
+});
+
+it('log แยกให้เห็นว่าอ่านนานเกินหรือต่อไม่ได้', async () => {
+  const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+  for (const [error, message] of [
+    [new DOMException('x', 'TimeoutError'), 'อ่าน /leave/ocr ไม่เสร็จใน 110 วินาที'],
+    [new TypeError('fetch failed'), 'ต่อ Typhoon ไม่ได้ (/leave/ocr)'],
+  ] as const) {
+    vi.stubGlobal('fetch', async () => { throw error; });
+    await expect(read()).rejects.toMatchObject({ code: 'LEAVE_OCR_UNAVAILABLE' });
+    expect(warn).toHaveBeenLastCalledWith(expect.stringContaining(message));
+  }
+  warn.mockRestore();
 });
 
 it('rejects malformed success payloads', async () => {

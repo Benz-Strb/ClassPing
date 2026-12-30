@@ -320,6 +320,12 @@ describe('CameraService.acceptDoorCrossing', () => {
     expect(outs).toHaveLength(1);
   });
 
+  it('บอร์ดไม่ส่ง crossingId หรือส่งผิดรูปแบบ จดทุกครั้ง ไม่เอาไปรวมกับของคนอื่น', async () => {
+    const { service, outs } = setup();
+    for (const id of [undefined, 'x', 'x', 5, 5]) await service.acceptDoorCrossing(door, 'out', [], undefined, id);
+    expect(outs).toHaveLength(5);
+  });
+
   it('ขาเข้าที่ส่งซ้ำนับคนเดียว ส่วนคนละคนที่ข้ามพร้อมกันนับแยก', async () => {
     const { service, entries } = setup();
     const at = new Date(NOW.getTime() - 60_000);

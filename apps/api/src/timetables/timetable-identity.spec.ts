@@ -49,6 +49,11 @@ describe('timetable owner verification', () => {
     expect(() => verifyTimetableIdentity({ ...user, id: 'other' }, proof, 'secret')).toThrow();
     expect(() => verifyTimetableIdentity(user, signTimetableIdentity(user.id, identity, '2020-01-01', 'secret'), 'secret')).toThrow();
   });
+  it('รหัสในบัญชีเปลี่ยนไปหลังอัปโหลด บอกว่าเอกสารไม่ตรงกับบัญชี', () => {
+    const proof = signTimetableIdentity(user.id, identity, null, 'secret');
+    expect(() => verifyTimetableIdentity({ ...user, studentId: '66112127' }, proof, 'secret'))
+      .toThrow(expect.objectContaining({ code: 'TIMETABLE_OWNER_MISMATCH' }));
+  });
   it('accepts permanent server proofs while still rejecting forged permanent proofs', () => {
     const proof = signTimetableIdentity(user.id, identity, null, 'secret');
     expect(verifyTimetableIdentity(user, proof, 'secret')).toEqual(identity);
@@ -87,5 +92,29 @@ describe('timetable owner verification', () => {
       { courseCode: `CE${300 + i}`, section: '001', teacherName: `ผศ.ดร.${'ก'.repeat(190)}${i}` })));
     const ownershipProof = signTimetableIdentity(user.id, identity, null, 'secret', courses);
     expect(saveTimetableSchema.shape.ownershipProof.safeParse(ownershipProof).success).toBe(true);
+  });
+});
+
+describe('หลักฐานตารางเรียนที่ถูกแก้', () => {
+  const proof = () => signTimetableIdentity(user.id, identity, null, 'secret');
+  it.each([
+    ['ลายเซ็นยาวเท่าเดิมแต่ผิด', (text: string) => { const [body, sign] = text.split('.'); return `${body}.${sign[0] === 'A' ? 'B' : 'A'}${sign.slice(1)}`; }],
+    ['เนื้อหาถูกแก้', (text: string) => { const [body, sign] = text.split('.'); return `${Buffer.from(Buffer.from(body, 'base64url').toString().replace('66112126', '66112127')).toString('base64url')}.${sign}`; }],
+    ['ไม่มีลายเซ็น', (text: string) => text.split('.')[0]],
+    ['มีส่วนเกินต่อท้าย', (text: string) => `${text}.x`],
+    ['เซ็นด้วยรหัสอื่น', () => signTimetableIdentity(user.id, identity, null, 'other')],
+  ])('%s ใช้ไม่ได้', (_name, change) => {
+    expect(() => verifyTimetableIdentity(user, proof(), 'secret')).not.toThrow();
+    expect(() => verifyTimetableIdentity(user, change(proof()), 'secret')).toThrow();
+  });
+
+  it('บอกได้ว่าเอกสารไม่มีชื่อ หรือเป็นของคนอื่น', () => {
+    const failure = (read: Parameters<typeof checkTimetableIdentity>[1]) => { try { checkTimetableIdentity(user, read); } catch (error) { const e = error as { getStatus(): number; code: string }; return [e.getStatus(), e.code]; } };
+    expect(failure(null)).toEqual([400, 'TIMETABLE_IDENTITY_MISSING']);
+    expect(failure({ ...identity, studentId: '66000009' })).toEqual([403, 'TIMETABLE_OWNER_MISMATCH']);
+  });
+
+  it('แถวที่ไม่มีรหัสวิชาไม่เข้าไปในหลักฐาน', () => {
+    expect(documentCourses([{ courseCode: ' ', section: '1' }, { courseCode: 'CE360', section: null }])).toEqual([{ code: 'CE360', section: '', teachers: [] }]);
   });
 });

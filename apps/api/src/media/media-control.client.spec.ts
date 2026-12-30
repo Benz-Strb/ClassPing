@@ -63,3 +63,8 @@ describe('HttpMediaControl', () => {
     ]);
   });
 });
+
+it('สั่งตัดสายไม่สำเร็จต้องรู้ ไม่เงียบไป', async () => {
+  stubFetch(() => ({ status: 500 }));
+  await expect(new HttpMediaControl(config).kick({ kind: 'rtsp', id: 'r1', state: 'publish', path: 'cam/a' })).rejects.toThrow('500');
+});

@@ -181,3 +181,31 @@ it('ข้อความยาวผิดปกติต้องอ่าน�
   for (const unit of ['12 / ', 'ตั้งแต่วันที่ 1 ', '21 ธันวาคม 2569 ']) extractLeaveDraft(unit.repeat(20_000));
   expect(performance.now() - start).toBeLessThan(1000);
 });
+
+describe('วันที่ที่เขียนไม่ครบหรืออยู่ปลายขอบ', () => {
+  const read = (text: string) => extractLeaveDraft(text).documentDetails;
+  const period = (text: string) => [read(text).leaveStartDate, read(text).leaveEndDate];
+
+  it('เขียนปีไว้ที่วันสุดท้ายที่เดียว ลาข้ามปีได้ปีก่อนหน้าให้วันเริ่ม', () => {
+    expect(period('ตั้งแต่วันที่ 21 ธันวาคม ถึงวันที่ 22 ธันวาคม 2569')).toEqual(['2026-12-21', '2026-12-22']);
+    expect(period('ตั้งแต่วันที่ 28 ธันวาคม ถึงวันที่ 3 มกราคม 2570')).toEqual(['2026-12-28', '2027-01-03']);
+  });
+
+  it('วันสิ้นสุดอ่านได้แค่เลขวัน วันเดียวกับวันเริ่มใช้ได้ ก่อนวันเริ่มไม่ใช้', () => {
+    expect(period('ตั้งแต่วันที่ 29 ตุลาคม 2569 ถึง 29')).toEqual(['2026-10-29', '2026-10-29']);
+    expect(period('ตั้งแต่วันที่ 29 ตุลาคม 2569 ถึง 28')).toEqual(['2026-10-29', '']);
+  });
+
+  it('วันที่ออกเอกสารอยู่บรรทัดเดียวกับป้าย หรือท้ายบรรทัดแรกๆ ของจดหมาย', () => {
+    expect(read('วันที่: 5 พฤศจิกายน 2569\n6 พฤศจิกายน 2569').documentDate).toBe('2026-11-05');
+    const letter = (lines: number) => `${'บรรทัดหัวจดหมาย\n'.repeat(lines)}เขียนที่ บ้าน วันที่ 5 พฤศจิกายน 2569`;
+    expect(read(letter(7)).documentDate).toBe('2026-11-05');
+    // ลึกกว่านั้นเป็นเนื้อความ ไม่ใช่วันที่ออก
+    expect(read(letter(8)).documentDate).toBe('');
+  });
+
+  it('รับเฉพาะปีที่เป็นไปได้', () => {
+    const accepts = (documentDate: string) => documentDetailsSchema.safeParse({ documentDate }).success;
+    expect(['1900-01-01', '2200-12-31', '1899-12-31', '2201-01-01', '2026-02-29'].map(accepts)).toEqual([true, true, false, false, false]);
+  });
+});

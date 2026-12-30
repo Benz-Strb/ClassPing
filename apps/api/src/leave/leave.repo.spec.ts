@@ -322,6 +322,17 @@ describe('ผลเช็กชื่อของคาบที่ขอลา'
     expect(from).toHaveBeenCalledTimes(2);
   });
 
+  it('ใบลาของวิชาตัวเอง ได้ผลเช็กชื่อของคาบและนักศึกษาในใบนั้น ยังไม่มีผลได้ null', async () => {
+    const calls: unknown[][] = [];
+    const rows = [{ session_id: 's0', student_id: 'u0', status: 'late', first_seen_at: null }];
+    const from = vi.fn((table: string) => query(table === 'leave_requests' ? { session_id: 's0', student_id: 'u0' } : rows, calls));
+    const repo = new SupabaseLeaveRepo({ from } as unknown as SupabaseClient);
+    await expect(repo.checkInOf('leave-1', 'teacher-1')).resolves.toEqual({ sessionId: 's0', studentId: 'u0', status: 'late', firstSeenAt: null });
+    expect(calls).toContainEqual(['or', 'and(session_id.eq.s0,student_id.eq.u0)']);
+    rows.pop();
+    await expect(repo.checkInOf('leave-1', 'teacher-1')).resolves.toBeNull();
+  });
+
   it('ใบลาของวิชาอาจารย์คนอื่น ไม่บอกว่าเช็กชื่อแล้วหรือยัง', async () => {
     const calls: unknown[][] = [];
     const from = vi.fn(() => query(null, calls));
@@ -450,5 +461,36 @@ describe('ใบลากับฐานข้อมูล', () => {
   it('อนุมัติใบที่มีใบใหม่แทนแล้วบอกว่าซ้ำ ไม่บอกว่าระบบล่ม', async () => {
     const { db } = realDb(() => dbFails('23505', 'dup', 409));
     await expect(new SupabaseLeaveRepo(db).reviewRequest('q1', 't1', 'approved', null)).rejects.toMatchObject({ code: 'LEAVE_REQUEST_DUPLICATE' });
+  });
+});
+
+describe('คำสั่งที่ส่งไปฐานข้อมูลของใบลา', () => {
+  it('ไฟล์หลักฐานไม่เขียนทับของเดิม และลิงก์เปิดดูอยู่ได้ 10 นาที', async () => {
+    const tables: Record<string, unknown> = {
+      leave_requests: [{ student_id: 'u1', session_id: 's1' }],
+      leave_attachments: [{ storage_path: 'u1/a.pdf' }],
+      'object/leave-evidence/u1/a.pdf': { Key: 'x' },
+      'object/sign/leave-evidence/u1/a.pdf': { signedURL: '/object/sign/leave-evidence/u1/a.pdf?token=x' },
+    };
+    const { db, requests } = realDb(({ path }) => tables[path] ?? []);
+    const repo = new SupabaseLeaveRepo(db);
+    await repo.uploadEvidence('u1/a.pdf', Buffer.from('x'), 'application/pdf');
+    await repo.signedEvidenceUrl('q1', 'u1', 'student');
+    expect(requests[0]).toMatchObject({ method: 'POST', path: 'object/leave-evidence/u1/a.pdf', overwrite: false });
+    expect(requests.at(-1)).toMatchObject({ path: 'object/sign/leave-evidence/u1/a.pdf', body: { expiresIn: 600 } });
+  });
+
+  it('ใบลาของตัวเองเรียงใหม่สุดก่อน', async () => {
+    const { db, requests } = realDb(() => []);
+    await new SupabaseLeaveRepo(db).listByStudent('u1');
+    expect(requests[0].query).toMatchObject({ student_id: 'eq.u1', order: 'created_at.desc,id.asc' });
+  });
+
+  it('ยังไม่มีรหัสนักศึกษา ไม่ถามรายวิชาต่อ', async () => {
+    const { db, requests } = realDb(({ path }) => (path === 'sessions' ? { course_id: 'c1' } : { student_id: null }));
+    const repo = new SupabaseLeaveRepo(db);
+    expect(await repo.studentCanRequest('u1', 's1')).toBe(false);
+    expect(await repo.listEligibleSessions('u1')).toEqual([]);
+    expect(requests.map(({ path }) => path)).not.toContain('enrollments');
   });
 });

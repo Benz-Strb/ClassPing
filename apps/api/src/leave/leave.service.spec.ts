@@ -6,7 +6,7 @@ import { LeaveController } from './leave.controller.js';
 import type { CheckIn, LeaveRepo, LeaveSessionOption } from './leave.repo.js';
 import { nameMismatchMessage, NOT_LEAVE } from './leave-check.js';
 import { extractLeaveDraft, documentDetailsSchema } from './leave-draft.js';
-import { LeaveService } from './leave.service.js';
+import { evidenceName, LeaveService } from './leave.service.js';
 import { PreviewLimitGuard, SubmitLimitGuard } from './preview-limit.guard.js';
 
 const student: AppUser = {
@@ -281,6 +281,15 @@ describe('LeaveService', () => {
     expect(repo.studentCanRequest).not.toHaveBeenCalled();
   });
 
+  it('อ่านใบลาโดยยังไม่เลือกคาบ ได้ 400 ไม่ถามฐานข้อมูลและไม่ส่งไปอ่าน', async () => {
+    const { service, repo, ocr } = setup();
+    for (const sessionId of [undefined, '', 'not-a-uuid', [SESSION_ID]]) {
+      await expect(service.preview(student, sessionId as string, evidence)).rejects.toMatchObject({ status: 400, message: 'กรุณาเลือกคาบที่ต้องการลา' });
+    }
+    expect(repo.studentCanRequest).not.toHaveBeenCalled();
+    expect(ocr.readLeaveDocument).not.toHaveBeenCalled();
+  });
+
   it('ปฏิเสธไฟล์ที่ Content-Type ไม่ตรงกับข้อมูลจริง', async () => {
     const { service, repo } = setup();
 
@@ -303,6 +312,15 @@ describe('LeaveService', () => {
       status: 409,
       code: 'LEAVE_REQUEST_DUPLICATE',
     });
+  });
+
+  it('ลาหลายคาบแล้วมีคาบที่ส่งไปแล้ว ตอบ 409 และลบไฟล์ที่เพิ่งอัปโหลด', async () => {
+    const { service, repo } = setup();
+    repo.createBatch.mockRejectedValue(new Error('LEAVE_REQUEST_DUPLICATE'));
+    await expect(service.submit(student, [SESSION_ID, '22222222-2222-4222-8222-222222222222'], 'ป่วย', evidence))
+      .rejects.toMatchObject({ status: 409, code: 'LEAVE_REQUEST_DUPLICATE' });
+    const [[path]] = repo.uploadEvidence.mock.calls as unknown as [string][];
+    expect(repo.deleteEvidence).toHaveBeenCalledExactlyOnceWith(path);
   });
 
   it('มีคำขอที่ยังไม่ถูกปฏิเสธอยู่แล้ว ตอบ 409 โดยไม่เรียก OCR', async () => {
@@ -626,5 +644,33 @@ describe('ข้อความที่ผู้ใช้เห็นเมื�
     await expect(service.evidenceUrl(admin, ID)).rejects.toMatchObject(forbidden);
     await expect(async () => service.listMine(teacher)).rejects.toMatchObject(forbidden);
     for (const call of [repo.reviewRequest, repo.listForTeacher, repo.signedEvidenceUrl, repo.listByStudent]) expect(call).not.toHaveBeenCalled();
+  });
+});
+
+describe('ขอบของการส่งใบลา', () => {
+  const ids = (count: number) => Array.from({ length: count }, (_, index) => `11111111-1111-4111-8111-${String(index).padStart(12, '0')}`);
+
+  it('ลาได้ครั้งละ 30 คาบ เกินไปหนึ่ง ไม่เลือกเลย หรือเลขคาบผิด ไม่รับ', async () => {
+    const { service, repo } = setup();
+    await expect(service.submit(student, ids(30), 'ป่วย', evidence)).resolves.toMatchObject({ ocrStatus: 'completed' });
+    repo.createBatch.mockClear();
+    for (const wrong of [ids(31), [], ['x'], [SESSION_ID, 'x'], [SESSION_ID, 7] as never])
+      await expect(service.submit(student, wrong, 'ป่วย', evidence)).rejects.toMatchObject({ status: 400, code: 'BAD_REQUEST' });
+    expect(repo.createBatch).not.toHaveBeenCalled();
+    expect(repo.createRequest).not.toHaveBeenCalled();
+  });
+
+  it('ชื่อไฟล์ยาวเกิน 255 ตัดให้พอดีโดยเก็บนามสกุลไว้', () => {
+    const fits = `${'ก'.repeat(251)}.png`;
+    expect(evidenceName(fits, 'temp')).toBe(fits);
+    expect(evidenceName(`ก${fits}`, 'temp')).toBe(fits);
+  });
+
+  it('ส่งไม่สำเร็จแล้วกดส่งใหม่ ใช้ข้อความที่อ่านไว้ ไม่อ่านเอกสารซ้ำ', async () => {
+    const { service, repo, ocr } = setup();
+    repo.createRequest.mockRejectedValueOnce(new Error('db down'));
+    await expect(service.submit(student, SESSION_ID, 'ป่วย', evidence)).rejects.toThrow();
+    await expect(service.submit(student, SESSION_ID, 'ป่วย', evidence)).resolves.toMatchObject({ id: 'leave-1' });
+    expect(ocr.readLeaveDocument).toHaveBeenCalledTimes(1);
   });
 });

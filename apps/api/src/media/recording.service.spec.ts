@@ -1,7 +1,7 @@
 import type { AppConfig } from '../config/config.js';
 import type { AppUser } from '../users/users.service.js';
 import type { LiveRepo } from './live.repo.js';
-import { verifyMediaToken } from './media-token.js';
+import { signMediaToken, verifyMediaToken, type MediaTokenPayload } from './media-token.js';
 import type { PlaybackClient } from './playback.client.js';
 import { RecordingService } from './recording.service.js';
 import { latestUse, type WatchableSession } from './video-access.js';
@@ -248,6 +248,12 @@ describe('RecordingService.link', () => {
   });
 });
 
+it('ขอลิงก์ด้วยเวลาไทยแบบ +07:00 ได้คลิปช่วงเดียวกับเวลา UTC', async () => {
+  const { service } = setup();
+  const { url } = await service.link(owner, S1, body({ start: '2026-10-24T17:20:00+07:00' }));
+  expect((await service.openClip(url.slice('/clips/'.length))).start).toEqual(new Date('2026-10-24T10:20:00Z'));
+});
+
 describe('RecordingService.openClip', () => {
   it('token ถูกต้องได้ path ช่วงเวลา และชื่อไฟล์ตอนดาวน์โหลด', async () => {
     const { service } = setup();
@@ -264,7 +270,22 @@ describe('RecordingService.openClip', () => {
 
   it('token หมดอายุ แก้ไข หรือเป็น token ดูสด ได้ 401', async () => {
     const { service } = setup();
-    expect((await rejection(service.openClip('abc'))).status).toBe(401);
+    const good: MediaTokenPayload = {
+      sub: owner.id, path: `cam/${CAM}`, act: 'clip', sid: S1, exp: NOW.getTime() + 60_000, start: '2026-10-24T10:20:00.000Z', dur: 600,
+    };
+    const open = (patch: Partial<MediaTokenPayload>, secret = SECRET) => service.openClip(signMediaToken(secret, { ...good, ...patch }));
+    await expect(open({})).resolves.toMatchObject({ duration: 600 });
+    for (const attempt of [
+      service.openClip('abc'),
+      open({}, 'x'.repeat(32)),
+      open({ exp: NOW.getTime() }),
+      open({ act: 'read' }),
+      open({ act: 'publish' }),
+      open({ start: undefined }),
+      open({ dur: undefined }),
+    ]) {
+      expect(await rejection(attempt)).toEqual({ status: 401, code: 'LINK_EXPIRED' });
+    }
   });
 
   // คลิป 17:20-17:30
@@ -318,5 +339,20 @@ describe('RecordingService กล้องประตู', () => {
     expect(result).toMatchObject({ segments: [], cameras: ['front'] });
     expect((await rejection(service.link(owner, S1, doorLink))).code).toBe('NO_RECORDING');
     expect((await rejection(service.list(owner, S1, 'side'))).code).toBe('BAD_REQUEST');
+  });
+});
+
+describe('คลิปที่ปลายคาบ', () => {
+  const link = (duration: number, start = '2026-10-24T10:57:00.000Z', opts = {}) => setup(opts).service.link(owner, S1, body({ start, duration }));
+  it('จบตรงเวลาหมดคาบได้ เผื่อเศษวินาทีของไฟล์ให้หนึ่งวินาที เกินกว่านั้นไม่ได้', async () => {
+    await expect(link(60)).resolves.toBeDefined();
+    await expect(link(61)).resolves.toBeDefined();
+    expect((await rejection(link(61.5))).status).toBe(400);
+  });
+
+  it('ลบคาบหลังหมดเวลาแล้ว ดูได้ถึงเวลาหมดคาบ ไม่ยาวไปถึงตอนที่ลบ', async () => {
+    const { service, listed } = setup({ cancelledAt: new Date('2026-10-24T10:59:30Z') });
+    await service.list(owner, S1);
+    expect(listed[0].to).toEqual(session.endsAt);
   });
 });

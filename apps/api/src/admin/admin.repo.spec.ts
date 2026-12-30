@@ -43,7 +43,7 @@ describe('admin database safety boundaries', () => {
       created_at: `2026-11-05T0${n % 10}:00:00Z`,
       kind: 'live',
       user_id: userId,
-      users: { full_name: null, email: `${userId}@x` },
+      users: { full_name: n ? null : 'สมศักดิ์', email: `${userId}@x` },
       sessions: {
         starts_at: 'a',
         ends_at: 'b',
@@ -74,7 +74,9 @@ describe('admin database safety boundaries', () => {
     expect(result).toHaveLength(1500);
     expect(range).toHaveBeenCalledTimes(3);
     expect(result.slice(0, 3).map((r) => r.isTeacherOfCourse)).toEqual([true, true, false]);
+    expect(result[1].viewerName).toBeNull();
     expect(result[0]).toMatchObject({
+      viewerName: 'สมศักดิ์',
       courseCode: 'CS1',
       roomName: 'R1',
       sessionKind: 'exam',

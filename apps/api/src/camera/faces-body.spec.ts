@@ -97,7 +97,12 @@ describe('หน้าที่บอร์ดส่งมา', () => {
   });
   it('ปฏิเสธ norm 0.5', () =>
     reject(body({ faces: [face({ embedding: unit().map((v) => v * 0.5) })] })));
+  it('หน้าที่ชิดขอบภาพพอดีรับได้', () => {
+    const edge = body({ faces: [face({ bbox: [0, 0, 640, 480] })] });
+    expect(parseFacesBody(edge, 'buffalo_l').faces[0].bbox).toEqual([0, 0, 640, 480]);
+  });
   it('ปฏิเสธ bbox นอกภาพ', () => reject(body({ faces: [face({ bbox: [10, 10, 641, 100] })] })));
+  it.each([[[50, 10, 50, 100]], [[50, 10, 90, 10]]])('ปฏิเสธ bbox ที่ไม่มีพื้นที่ %j', (bbox) => reject(body({ faces: [face({ bbox })] })));
   it('ปฏิเสธ bbox กลับด้าน', () => reject(body({ faces: [face({ bbox: [50, 10, 40, 100] })] })));
   it('ปฏิเสธ liveness 1.2', () => reject(body({ faces: [face({ liveness: 1.2 })] })));
   it('ปฏิเสธ crop ที่ไม่ใช่ JPEG', () =>
@@ -183,5 +188,13 @@ describe('parseFrameId', () => {
     for (const bad of [undefined, '', 'abc', ['a', 'b'], FRAME_ID.slice(1)]) {
       rejectWith(() => parseFrameId(bad), 'INVALID_FRAME_ID');
     }
+  });
+});
+
+describe('ความยาวของค่าหน้าที่บอร์ดส่งมา', () => {
+  const scaled = (size: number) => body({ faces: [face({ embedding: unit().map((value) => value * size) })] });
+  it('ใกล้หนึ่งรับได้ สั้นหรือยาวเกินไปแปลว่าคำนวณผิด ไม่รับ', () => {
+    for (const size of [0.99, 1, 1.01]) expect(() => parseFacesBody(scaled(size), 'buffalo_l')).not.toThrow();
+    for (const size of [0, 0.5, 2]) expect(() => parseFacesBody(scaled(size), 'buffalo_l')).toThrow(expect.objectContaining({ status: 400 }));
   });
 });

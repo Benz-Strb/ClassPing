@@ -129,3 +129,9 @@ describe('overlaps', () => {
     expect(overlaps(range(MONDAY, '09:00', '12:00'), range(MONDAY, '12:00', '15:00'))).toBe(false);
   });
 });
+
+describe('overlaps', () => {
+  const at = (from: number, to: number) => ({ startsAt: new Date(from), endsAt: new Date(to) });
+  it.each([[[0, 10], [10, 20], false], [[10, 20], [0, 10], false], [[0, 11], [10, 20], true], [[10, 20], [0, 11], true], [[0, 30], [10, 20], true]])(
+    '%j กับ %j ทับกัน = %s', (a, b, hit) => expect(overlaps(at(...(a as [number, number])), at(...(b as [number, number])))).toBe(hit));
+});

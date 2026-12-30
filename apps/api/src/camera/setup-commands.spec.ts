@@ -212,3 +212,30 @@ describe('SetupCommands', () => {
     }).toThrow(expect.objectContaining({ status: 429, code: 'TOO_MANY_COMMANDS' }));
   });
 });
+
+describe('รายการคำสั่งในหน้าแอดมิน', () => {
+  it('คำสั่งที่บอร์ดไม่ตอบเปลี่ยนเป็นหมดเวลาเอง แม้บอร์ดไม่ได้ถามเข้ามา', () => {
+    const { store, advance } = make();
+    store.enqueue('cam1', 'snapshot', '1', false);
+    expect(store.list('cam1')[0].status).toBe('queued');
+    advance(COMMAND_TTL_MS + 1);
+    expect(store.list('cam1')[0].status).toBe('expired');
+  });
+
+  it('บอร์ดตอบช้ากว่า 5 นาที บอกว่าหมดเวลา ไม่นับเป็นสำเร็จ', () => {
+    const { store, advance } = make();
+    const { id } = store.enqueue('cam1', 'goto', '1', false);
+    store.poll(front);
+    advance(COMMAND_TTL_MS);
+    expect(() => store.ack(front, id, { ok: true }, undefined)).toThrow(expect.objectContaining({ status: 409, code: 'COMMAND_EXPIRED' }));
+    expect(store.list('cam1')[0].status).toBe('expired');
+  });
+
+  it('ขอภาพนิ่งแล้วบอร์ดตอบว่าสำเร็จโดยไม่มีภาพ ไม่รับ คำสั่งยังรอภาพอยู่', () => {
+    const { store } = make();
+    const { id } = store.enqueue('cam1', 'snapshot', '1', false);
+    store.poll(front);
+    expect(() => store.ack(front, id, { ok: true }, undefined)).toThrow(expect.objectContaining({ status: 400 }));
+    expect(store.list('cam1')[0].status).toBe('delivered');
+  });
+});
