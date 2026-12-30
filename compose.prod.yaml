@@ -3,6 +3,7 @@
 #   2. กรอก apps/api/.env กับ services/face/.env เหมือนตอนพัฒนา ที่อยู่ของแต่ละส่วนไฟล์นี้ตั้งให้เอง
 #   3. docker compose -f compose.prod.yaml up -d --build
 # กล้องของบอร์ดไม่ได้อยู่ใน Docker ใช้ services/camera/board/install.sh
+# ทุกส่วนเป็น http ไม่เข้ารหัส ใช้เฉพาะในเครือข่ายของเราเอง ห้ามเปิดออกอินเทอร์เน็ตตรง ๆ
 name: classping-prod
 
 x-common: &common
