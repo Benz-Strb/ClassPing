@@ -46,6 +46,12 @@ export default function AdminUsersPage() {
       );
   }, [router, setUsers]);
 
+  // Next เก็บหน้าที่เพิ่งออกไว้ทั้งหน้า ข้อความของครั้งก่อนจะได้ไม่ค้าง
+  useEffect(() => () => {
+    setStatus(null);
+    setError(null);
+  }, []);
+
   // ทำทีละคน ระหว่างรอปิดปุ่มเฉพาะแถวนั้น
   async function run(user: AdminUser, done: string, action: () => Promise<AdminUser>) {
     setBusyIds((current) => new Set(current).add(user.id));

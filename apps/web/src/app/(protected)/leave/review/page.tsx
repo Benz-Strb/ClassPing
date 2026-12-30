@@ -110,6 +110,7 @@ function TeacherLeaveReviewPage() {
 
   function pick(id: string) {
     setSelectedId(id);
+    // อยู่แท็บเดิมไว้ ใครจะย้ายแท็บด้วยต้องสั่งหลังเรียกฟังก์ชันนี้
     setFilter(filter);
     setError(null);
     // จอแคบรายละเอียดอยู่ใต้รายการ
@@ -184,7 +185,7 @@ function TeacherLeaveReviewPage() {
           <div ref={detail} className="grid min-w-0 scroll-mt-4 gap-5">
             {!selected && shown.length > 0 && <p className={EMPTY_DETAIL}>{t("เลือกใบลาเพื่อดูรายละเอียด")}</p>}
             {selected && <LeaveDetail key={selected.id} request={selected} onReview={review} />}
-            {selected && <History request={selected} requests={requests} onOpen={(request) => { setFilter("all"); setQuery(""); pick(request.id); }} />}
+            {selected && <History request={selected} requests={requests} onOpen={(request) => { pick(request.id); setFilter("all"); setQuery(""); }} />}
           </div>
         </div>
       )}
