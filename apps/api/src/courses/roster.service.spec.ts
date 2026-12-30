@@ -236,4 +236,14 @@ describe('RosterService', () => {
     ];
     expect(await service.enrolledUserIds(course.id)).toEqual(['u1']);
   });
+
+  it('accountIds รวมคนที่ยังไม่ได้ยืนยันบัตร (ใช้ส่งแจ้งเตือน) คนที่ไม่เคย login ไม่มี', async () => {
+    const { owner, course, repo, service } = setup();
+    await service.add(owner, course.id, { codes: '66112106 66112199 66112200' });
+    repo.accounts = [
+      { studentCode: '66112106', userId: 'u1', fullName: null, identityVerified: true },
+      { studentCode: '66112199', userId: 'u2', fullName: null, identityVerified: false },
+    ];
+    expect(await service.accountIds(course.id)).toEqual(['u1', 'u2']);
+  });
 });

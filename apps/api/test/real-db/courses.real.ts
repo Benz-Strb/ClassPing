@@ -300,4 +300,7 @@ it('ลบวิชาแล้วข้อมูลที่ผูกอยู�
     expect(await w.rows(table, { course_id: id })).toEqual([]);
   }
   expect(await w.rows('schedule_overrides', { schedule_id: body.data.id })).toEqual([]);
+  // งานแจ้งเตือนที่ฝากไว้ก่อนลบ ตัวส่งจะทิ้งเองเมื่อถึงเวลา ที่นี่ไม่มีตัวส่งจึงลบให้
+  await vi.waitFor(async () => expect(await w.rows('notice_jobs', { 'payload->>courseId': id })).toHaveLength(1), { timeout: 10_000, interval: 200 });
+  expect((await w.db.from('notice_jobs').delete().eq('payload->>courseId', id)).error).toBeNull();
 });

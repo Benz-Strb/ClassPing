@@ -8,6 +8,7 @@ import { RosterService } from '../courses/roster.service.js';
 import { DoorEntries } from '../door/door-entries.js';
 import { DOOR_REPO, type DoorRepo, type StoredTrip } from '../door/door.repo.js';
 import { inSession, isBrief, outOfRoom, tripSeconds, type OutLabel } from '../door/out-of-room.js';
+import { NoticeQueue } from '../notices/notice-queue.js';
 import { statusWithoutRow } from '../reports/report-status.js';
 import type { SessionView } from '../sessions/sessions.service.js';
 import type { AppUser } from '../users/users.service.js';
@@ -113,6 +114,7 @@ export class AttendanceService {
     private readonly rejected: RejectedGuesses,
     @Inject(DOOR_REPO) private readonly door: DoorRepo,
     private readonly doorEntries: DoorEntries,
+    @Inject(NoticeQueue) private readonly notices: Pick<NoticeQueue, 'checkedIn'>,
   ) {}
 
   async view(user: AppUser, sessionId: string): Promise<SessionAttendance> {
@@ -312,6 +314,7 @@ export class AttendanceService {
     }
 
     const status = await this.statusFor(session, row);
+    let studentId = userId;
     if (input.action === 'confirm') {
       await this.repo.setStatus(sessionId, userId, status, user.id);
     } else {
@@ -320,8 +323,15 @@ export class AttendanceService {
         throw new AppError(409, 'ALREADY_RECORDED', 'นักศึกษาคนนี้มีผลเช็กชื่อในคาบนี้แล้ว');
       }
       await this.repo.moveRow(sessionId, userId, toUserId, status, user.id);
+      studentId = toUserId;
       // คนที่กล้องเดาผิดจะไม่กลับมารอตรวจในชื่อเดิมทันที เหมือนกด "ไม่ใช่"
       if (row.reviewReason !== 'spoof') this.rejected.reject(sessionId, userId, session.endsAt);
+    }
+    // หมดคาบแล้วค่อยมาตรวจ เด้งบอกว่าเช็กชื่อแล้วตอนนั้นจะงง
+    const now = this.now();
+    if ((status === 'present' || status === 'late') && now <= session.endsAt) {
+      const { courseId } = session;
+      void this.notices.checkedIn({ sessionId, courseId, studentId, status, seenAt: row.firstSeenAt ?? now });
     }
     return this.view(user, sessionId);
   }

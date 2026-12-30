@@ -5,6 +5,7 @@ import { CLOCK, type Clock } from '../common/clock.js';
 import { parseBody } from '../common/validate.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { CoursesService } from '../courses/courses.service.js';
+import { NoticeQueue } from '../notices/notice-queue.js';
 import { RoomsRepo } from '../rooms/rooms.repo.js';
 import { SCHEDULES_REPO, type SchedulesRepo } from '../schedules/schedules.repo.js';
 import {
@@ -107,6 +108,14 @@ const uniqueTimes = <T extends Slot>(list: T[]): T[] =>
       ) === i,
   );
 
+const beforeChange = (exam: ExamRow) => ({
+  title: exam.title,
+  startsAt: exam.startsAt.toISOString(),
+  endsAt: exam.endsAt.toISOString(),
+  roomId: exam.roomId,
+  roomName: exam.roomName,
+});
+
 @Injectable()
 export class ExamsService {
   private readonly logger = new Logger(ExamsService.name);
@@ -119,6 +128,7 @@ export class ExamsService {
     @Inject(SessionsService)
     private readonly sessions: Pick<SessionsService, 'clearClassesFor' | 'syncCourse'>,
     @Inject(CLOCK) private readonly now: Clock,
+    @Inject(NoticeQueue) private readonly notices: Pick<NoticeQueue, 'examChanged'>,
     @Optional() @Inject(APP_CONFIG) private readonly config?: AppConfig,
   ) {}
 
@@ -141,6 +151,7 @@ export class ExamsService {
       // บันทึกไม่สำเร็จ คาบเรียนที่เอาออกไปแล้วก็กลับมา
       await this.sync(courseId);
     }
+    void this.notices.examChanged({ examId: id, courseId, before: null });
     return this.view((await this.repo.findById(id))!);
   }
 
@@ -171,6 +182,12 @@ export class ExamsService {
         await (replaces ? this.sessions.clearClassesFor(current.courseId, exam, save) : save());
       } finally {
         await this.sync(current.courseId);
+        // เวลาอาจเปลี่ยนไปแล้วแม้บันทึกคนคุมสอบไม่สำเร็จ ถ้าไม่มีอะไรเปลี่ยน ตัวส่งจะไม่ส่งเอง
+        void this.notices.examChanged({
+          examId,
+          courseId: current.courseId,
+          before: beforeChange(current),
+        });
       }
     }
     return this.view((await this.repo.findById(examId))!);
@@ -182,6 +199,11 @@ export class ExamsService {
     await this.repo.remove(examId);
     // คาบเรียนที่เคยถูกแทนกลับมา
     await this.sync(current.courseId);
+    void this.notices.examChanged({
+      examId,
+      courseId: current.courseId,
+      before: beforeChange(current),
+    });
   }
 
   // บันทึกไปแล้ว ถ้าสร้างคาบไม่สำเร็จ รอบทุกชั่วโมงจะสร้างให้เอง

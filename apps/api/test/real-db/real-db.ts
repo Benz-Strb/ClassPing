@@ -6,6 +6,7 @@ export const TEST_EMAIL = /^classping-test-[a-z]+-\d+@example\.com$/;
 export const TEST_ROOM = 'ZZT';
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+const JOB_ROWS = /^\/rest\/v1\/notice_jobs\?id=(eq\.\d+|in\.\([\d,]+\))$/;
 const READS = /\/storage\/v1\/object\/(list|sign)\//;
 
 export interface DbCall {
@@ -40,10 +41,13 @@ export async function connect(): Promise<RealDb> {
         const method = init?.method ?? 'GET';
         const path = target.replace(/^https?:\/\/[^/]+/, '');
         if (!['GET', 'HEAD'].includes(method) && !READS.test(path)) {
-          const sent = path + (typeof init?.body === 'string' ? init.body : '');
+          let sent = path + (typeof init?.body === 'string' ? init.body : '');
+          // งานแจ้งเตือนใช้เลขลำดับ ต้องเปิดดูก่อนว่าเป็นของใคร
+          const jobs = JOB_ROWS.exec(path)?.[1];
+          if (jobs) sent += await (await fetch(`${url}/rest/v1/notice_jobs?select=payload&id=${jobs}`, { headers: init?.headers })).text();
           const hit = real.find((id) => sent.includes(id));
           if (hit) throw new Error(`คำสั่ง ${method} ${path} แตะข้อมูลจริง`);
-          if (/^\/rest\/v1\/(?!rpc)/.test(path) && ['PATCH', 'DELETE'].includes(method) && !UUID.test(path)) {
+          if (/^\/rest\/v1\/(?!rpc)/.test(path) && ['PATCH', 'DELETE'].includes(method) && !jobs && !UUID.test(path)) {
             throw new Error(`คำสั่ง ${method} ${path} ไม่ได้ระบุแถว`);
           }
         }
@@ -124,8 +128,10 @@ export async function removeTestData(db: SupabaseClient, run = '') {
     if (courses.length) {
       const sessions = await must(db.from('sessions').select('id').in('course_id', courses).limit(1000));
       await emptyFolders(db, 'captures', sessions.map((s) => s.id as string));
+      await must(db.from('notice_jobs').delete().in('payload->>courseId', courses));
       await must(db.from('courses').delete().in('id', courses));
     }
+    await must(db.from('notice_jobs').delete().in('payload->>studentId', people));
     await emptyFolders(db, 'faces', people);
     await emptyFolders(db, 'leave-evidence', people);
   }
@@ -139,7 +145,8 @@ export async function removeTestData(db: SupabaseClient, run = '') {
   }
   if (people.length) {
     const left = await must(db.from('users').select('id').in('id', people));
-    if (left.length) throw new Error('ลบบัญชีทดสอบไม่หมด');
+    const jobs = await must(db.from('notice_jobs').select('id').in('payload->>studentId', people));
+    if (left.length || jobs.length) throw new Error('ลบบัญชีทดสอบไม่หมด');
   }
   return { people: people.length, rooms: rooms.length };
 }

@@ -6,6 +6,8 @@ import { inTurn } from '../common/in-turn.js';
 import { parseBody } from '../common/validate.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { CoursesService } from '../courses/courses.service.js';
+import { stateOn } from '../notices/changes.js';
+import { NoticeQueue } from '../notices/notice-queue.js';
 import { RoomsRepo } from '../rooms/rooms.repo.js';
 import {
   addDays,
@@ -123,6 +125,7 @@ export class SchedulesService {
     @Inject(SCHEDULES_REPO) private readonly repo: SchedulesRepo,
     @Inject(SESSION_SYNCER) private readonly syncer: SessionSyncer,
     @Inject(CLOCK) private readonly now: Clock,
+    @Inject(NoticeQueue) private readonly notices: Pick<NoticeQueue, 'classChanged'>,
     @Optional() @Inject(APP_CONFIG) private readonly config?: AppConfig,
   ) {}
 
@@ -227,11 +230,22 @@ export class SchedulesService {
       if (override.roomId) await this.checkRoom(override.roomId);
     }
     await this.checkNotStarted(schedule, date, override);
-    const saved = await this.inTurn(async () => {
+    const { before, saved } = await this.inTurn(async () => {
       if (!override.cancelled) await this.checkDayConflict(schedule, override);
-      return this.repo.saveOverride(override);
+      // ใช้บอกนักศึกษาว่าเปลี่ยนจากอะไร อ่านไม่ได้ก็ยังบันทึกต่อ
+      const current = await this.overrideOn(scheduleId, date).catch(() => undefined);
+      return {
+        before: stateOn(schedule, current),
+        saved: await this.repo.saveOverride(override),
+      };
     });
     await this.sync(schedule.courseId);
+    void this.notices.classChanged({
+      scheduleId,
+      courseId: schedule.courseId,
+      date,
+      before,
+    });
     return saved;
   }
 
@@ -240,11 +254,9 @@ export class SchedulesService {
     const notFound = () => new AppError(404, 'OVERRIDE_NOT_FOUND', 'วันนี้ไม่ได้เปลี่ยนอะไรไว้');
     if (!isDate(date)) throw notFound();
     await this.checkNotStarted(schedule, date, null);
-    await this.inTurn(async () => {
+    const before = await this.inTurn(async () => {
       // ระหว่างที่งดหรือย้ายออก ช่องเดิมอาจถูกวิชาอื่นใช้แล้ว กลับไปต้องไม่ทับ
-      const current = (await this.repo.listOverridesOnDate(date)).find(
-        (o) => o.scheduleId === scheduleId,
-      );
+      const current = await this.overrideOn(scheduleId, date);
       if (current) {
         await this.checkDayConflict(schedule, {
           scheduleId,
@@ -256,8 +268,20 @@ export class SchedulesService {
         });
       }
       if (!(await this.repo.removeOverride(scheduleId, date))) throw notFound();
+      return stateOn(schedule, current);
     });
     await this.sync(schedule.courseId);
+    void this.notices.classChanged({
+      scheduleId,
+      courseId: schedule.courseId,
+      date,
+      before,
+    });
+  }
+
+  private async overrideOn(scheduleId: string, date: string) {
+    const overrides = await this.repo.listOverridesOnDate(date);
+    return overrides.find((o) => o.scheduleId === scheduleId);
   }
 
   private async owned(user: AppUser, scheduleId: string): Promise<Schedule> {

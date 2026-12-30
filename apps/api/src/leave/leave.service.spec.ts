@@ -70,10 +70,12 @@ function setup() {
       lines: [{ text: OWN_LEAVE, score: null }],
     })),
   };
+  const notices = { leaveReviewed: vi.fn(async () => {}) };
   return {
     repo,
     ocr,
-    service: new LeaveService(repo, ocr as unknown as LeaveOcrClient),
+    notices,
+    service: new LeaveService(repo, ocr as unknown as LeaveOcrClient, notices),
   };
 }
 
@@ -682,5 +684,26 @@ describe('ขอบของการส่งใบลา', () => {
     await expect(service.submit(student, SESSION_ID, 'ป่วย', evidence)).rejects.toThrow();
     await expect(service.submit(student, SESSION_ID, 'ป่วย', evidence)).resolves.toMatchObject({ id: 'leave-1' });
     expect(ocr.readLeaveDocument).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('LeaveService.review ฝากแจ้งเตือนนักศึกษา', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+
+  it('อนุมัติหรือไม่อนุมัติก็บอก ตรวจไม่สำเร็จไม่บอก', async () => {
+    const { service, repo, notices } = setup();
+    await service.review(teacher, id, 'approved');
+    await service.review(teacher, id, 'rejected');
+    expect(notices.leaveReviewed.mock.calls).toEqual([[id], [id]]);
+    repo.reviewRequest.mockRejectedValueOnce(new Error('LEAVE_REQUEST_NOT_PENDING'));
+    await expect(service.review(teacher, id, 'approved')).rejects.toMatchObject({ status: 409 });
+    expect(notices.leaveReviewed).toHaveBeenCalledTimes(2);
+  });
+
+  it('แจ้งเตือนค้าง การตรวจใบลาไม่รอ', async () => {
+    const { service, notices } = setup();
+    notices.leaveReviewed.mockReturnValue(new Promise<void>(() => {}));
+    await service.review(teacher, id, 'approved');
+    expect(notices.leaveReviewed).toHaveBeenCalledOnce();
   });
 });

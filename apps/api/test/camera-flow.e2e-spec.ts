@@ -14,6 +14,7 @@ import { FRAME_DEPS, FrameProcessor, type FrameDeps } from './../src/attendance/
 import { LiveFaces } from './../src/attendance/live-faces.js';
 import { LiveStreaks } from './../src/attendance/live-streaks.js';
 import { RejectedGuesses } from './../src/attendance/rejected-guesses.js';
+import { NoticeQueue } from '../src/notices/notice-queue.js';
 import { StudentZones } from './../src/attendance/student-zones.js';
 import { ZONE_VISITS, ZoneVisits } from './../src/attendance/zone-visits.js';
 import { CameraController } from './../src/camera/camera.controller.js';
@@ -281,6 +282,7 @@ describe('flow กล้อง 3 ตัว (e2e)', () => {
         FrameProcessor,
         DoorProcessor,
         { provide: CAMERA_REPO, useValue: cameraRepo },
+        { provide: NoticeQueue, useValue: { checkedIn: async () => {} } },
         { provide: ATTENDANCE_REPO, useValue: attendanceRepo },
         { provide: DOOR_REPO, useValue: doorRepo },
         { provide: FRAME_DEPS, useValue: frameDeps },

@@ -8,6 +8,7 @@ import { stopOnSignal } from './common/stop-on-signal.js';
 import { OrphanFilesRunner } from './cleanup/orphan-files.runner.js';
 import { MediaWatchdogRunner } from './media/media-watchdog.runner.js';
 import { LeaveService } from './leave/leave.service.js';
+import { NoticeSender } from './notices/notice-sender.js';
 import { SessionSyncRunner } from './sessions/session-sync.runner.js';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
@@ -23,5 +24,6 @@ async function bootstrap() {
   app.get(UnknownCleanupRunner).start();
   app.get(OrphanFilesRunner).start();
   app.get(MediaWatchdogRunner).start();
+  app.get(NoticeSender).start();
 }
 await bootstrap();

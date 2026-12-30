@@ -17,7 +17,8 @@ const access: Record<string, string[]> = {
   ],
   'student': [
     'POST /leave-requests', 'GET /leave-requests/mine', 'POST /leave-requests/preview', 'GET /leave-requests/sessions', 'GET /me/reports/attendance',
-    'GET /me/reports/attendance/:courseId', 'GET /me/studies', 'DELETE /me/timetable', 'GET /me/timetable', 'PUT /me/timetable',
+    'GET /me/reports/attendance/:courseId', 'GET /me/notices', 'POST /me/notices/seen', 'GET /me/notices/settings', 'PUT /me/notices/settings',
+    'GET /me/notices/unread', 'DELETE /me/push-device', 'PUT /me/push-device', 'GET /me/studies', 'DELETE /me/timetable', 'GET /me/timetable', 'PUT /me/timetable',
     'POST /me/timetable/enroll', 'POST /me/timetable/preview', 'POST /me/timetable/verify-owner',
   ],
   'student teacher': [
