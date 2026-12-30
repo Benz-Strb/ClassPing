@@ -18,6 +18,7 @@ export function sampleSource(marks: Mark[][], { count = marks[0]?.length ?? 0, m
       kind: index === 1 ? ('exam' as const) : ('class' as const),
       title: index === 1 ? 'สอบกลางภาค' : null,
       roomName: index % 2 ? 'ห้อง 2, อาคาร 5' : 'ห้อง 1',
+      recorded: true,
       counts: { ...NONE },
     };
   });
@@ -35,7 +36,7 @@ export function sampleSource(marks: Mark[][], { count = marks[0]?.length ?? 0, m
         totalSessions: count,
         attendanceRate: 0,
         outOfRoomSeconds: 0,
-        missed: maxMissed === null ? null : { count: countMissed(sessions.map((session, at) => ({ ...session, status: row[at] })), new Date('2030-01-01')), max: maxMissed },
+        missed: maxMissed === null ? null : { count: countMissed(sessions.map((session, at) => ({ ...session, status: row[at] })), new Set(sessions.map((session) => session.sessionId)), new Date('2030-01-01')), max: maxMissed },
         sessions: sessions.map((session, at): StudentSessionStatus => ({
           ...session,
           status: row[at],

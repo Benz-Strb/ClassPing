@@ -516,7 +516,7 @@ export class SupabaseReportsRepo implements ReportsRepo {
         missed:
           courseRules.maxMissed === null
             ? null
-            : { count: countMissed(studentSessions, now, examToday), max: courseRules.maxMissed },
+            : { count: countMissed(studentSessions, sessionsWithRows, now, examToday), max: courseRules.maxMissed },
         sessions: studentSessions,
       });
     }
@@ -538,6 +538,7 @@ export class SupabaseReportsRepo implements ReportsRepo {
         kind: s.kind,
         title: s.title,
         roomName: s.rooms?.name ?? '-',
+        recorded: sessionsWithRows.has(s.id),
         counts,
       });
     }

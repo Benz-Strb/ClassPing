@@ -836,6 +836,27 @@ describe('จำนวนครั้งที่ขาดและลาเท�
     expect((await missed(2)).all).toEqual([{ count: 3, max: 2 }, { count: 0, max: 2 }]);
   });
 
+  it('คาบที่มีแค่ใบลา กล้องไม่ได้ทำงาน ไม่นับทั้งคนลาและคนขาด มีผลของคนอื่นแล้วจึงนับทั้งคู่', async () => {
+    const read = async (attendance: Record<string, unknown>[], filter: Partial<AttendanceFilterDto> = {}) =>
+      (await new SupabaseReportsRepo(make(2, { sessions: [session('s1', '2026-11-03'), session('s2', '2026-11-10')], attendance }).db)
+        .getAttendanceReport('c1', { kind: 'all', ...filter }, now))!;
+    const rows = [row('s1', 'u1', 'present'), row('s1', 'u2', 'present'), row('s2', 'u1', 'leave')];
+    const count = (report: Awaited<ReturnType<typeof read>>) => report.students.map((student) => student.missed!.count);
+    const quiet = await read(rows);
+    expect(count(quiet)).toEqual([0, 0]);
+    expect(quiet.sessions.map((item) => item.recorded)).toEqual([true, false]);
+    // ใบลายังแสดงในรายงานตามเดิม
+    expect(quiet.students[0].counts).toMatchObject({ present: 1, leave: 1 });
+    expect(quiet.students.map((student) => student.sessions[1].status)).toEqual(['leave', 'unrecorded']);
+    for (const filter of [{ startDate: '2026-11-10' }, { sessionId: 's2' }, { studentCode: '66000001' }] as const)
+      expect(count(await read(rows, filter))[0], JSON.stringify(filter)).toBe(0);
+
+    // คนที่สามมีผลในคาบนั้น แปลว่ากล้องทำงานหรืออาจารย์เช็กให้แล้ว
+    const ran = [...rows, row('s2', 'u3', 'present')];
+    expect(count(await read(ran))).toEqual([1, 1]);
+    expect(count(await read(ran, { studentCode: '66000001' }))).toEqual([1]);
+  });
+
   it('กรองรายงานแบบไหน จำนวนครั้งยังนับจากทั้งวิชา', async () => {
     const expected = [{ count: 3, max: 2 }, { count: 0, max: 2 }];
     for (const filter of [{ kind: 'exam' }, { kind: 'class' }, { startDate: '2026-11-20' }, { endDate: '2026-11-05' }, { sessionId: 's1' }] as const) {
