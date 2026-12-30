@@ -40,7 +40,8 @@ const AnimatedPressable = Animated.createAnimatedComponent(NativePressable);
 
 // กดแล้วยุบลงเล็กน้อย ใส่ still เมื่อปุ่มนั้นมี motion ของตัวเองหรือเป็นแถวเต็มความกว้าง
 // ใส่ bare เมื่อปุ่มไม่มีกรอบของตัวเอง ปิดใช้แล้วจะได้ไม่มีกรอบโผล่มา
-export const Pressable = forwardRef<ComponentRef<typeof NativePressable>, PressableProps & { still?: boolean; bare?: boolean }>(function Pressable({ style, children, disabled, accessibilityState, still, bare, onPressIn, onPressOut, ...props }, ref) {
+// onPress ที่คืน promise จะกดซ้ำไม่ได้จนกว่างานเดิมจะเสร็จ กันแตะรัวแล้วส่งซ้ำก่อนปุ่มทันปิด
+export const Pressable = forwardRef<ComponentRef<typeof NativePressable>, PressableProps & { still?: boolean; bare?: boolean }>(function Pressable({ style, children, disabled, accessibilityState, still, bare, onPress, onPressIn, onPressOut, ...props }, ref) {
   const styles = useStyles();
   const { colors } = useTheme();
   const inactive = disabled || accessibilityState?.disabled;
@@ -57,8 +58,18 @@ export const Pressable = forwardRef<ComponentRef<typeof NativePressable>, Pressa
     animation.start();
     return () => animation.stop();
   }, [scale, shrunk]);
+  const running = useRef<unknown>(null);
+  // หน้าจอปิดปุ่มเองแล้ว เปิดกลับมาเมื่อไรก็กดได้เลย
+  useEffect(() => { if (inactive) running.current = null; }, [inactive]);
+  const press: PressableProps['onPress'] = event => {
+    if (running.current) return;
+    const job: unknown = onPress?.(event);
+    if (!(job instanceof Promise)) return;
+    running.current = job;
+    void job.finally(() => { if (running.current === job) running.current = null; });
+  };
   const state = { pressed, hovered: false };
-  return <AnimatedPressable ref={ref} accessibilityRole="button" {...props} disabled={inactive} accessibilityState={accessibilityState} onPressIn={event => { setHeld(true); onPressIn?.(event); }} onPressOut={event => { setHeld(false); onPressOut?.(event); }}
+  return <AnimatedPressable ref={ref} accessibilityRole="button" {...props} disabled={inactive} accessibilityState={accessibilityState} onPress={onPress && press} onPressIn={event => { setHeld(true); onPressIn?.(event); }} onPressOut={event => { setHeld(false); onPressOut?.(event); }}
     style={[styles.target, typeof style === 'function' ? style(state) : style, pressed && styles.pressed, inactive && !bare && styles.disabled, !still && { transform: [{ scale }] }]}>
     <InactiveControl.Provider value={!!inactive}>{Children.map(typeof children === 'function' ? children(state) : children, child => {
       if (!inactive) return child;

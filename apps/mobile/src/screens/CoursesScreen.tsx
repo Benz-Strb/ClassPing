@@ -10,7 +10,7 @@ import { Arrived, Reveal, Scene, useDirection, useWaited } from '../ui/motion';
 import { Band } from '../ui/Band';
 import { Pressable, ScrollView, Text, TextInput } from '../ui/primitives';
 import { apiGet } from '../lib/api';
-import { expireResponses, recall } from '../lib/memory';
+import { expireResponses, recall, watch } from '../lib/memory';
 import type { CourseRef } from '../lib/places';
 import { formatRate } from '../lib/attendance';
 import type { StudentAttendanceSummary, StudentStudies } from '../lib/types';
@@ -77,6 +77,7 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onBack, onR
     return () => { current = false; };
   }, [active, reload, refreshTick]);
 
+  useEffect(() => watch('/me/reports/attendance', setReport), []);
   // ใช้คำตอบเดียวกับการ์ดสถิติด้านบน ไม่ได้ถามเซิร์ฟเวอร์เพิ่ม
   useEffect(() => {
     if (!active) return;

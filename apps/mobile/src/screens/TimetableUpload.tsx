@@ -218,7 +218,7 @@ export function TimetableUpload({ onImported, working }: { onImported: () => voi
   // อยู่ใกล้ปุ่มที่กด หน้าที่มีรายวิชาแล้วปุ่มอยู่ด้านล่าง
   const status = <>
     {busy && <View style={styles.busy}><ActivityIndicator color={colors.action} /><Text accessibilityRole="alert" style={styles.busyText}>{t(busy)}</Text></View>}
-    {error && <View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>{loadFailed && <Pressable bare style={styles.link} onPress={() => void load()}><Text style={styles.linkText}>{t('ลองใหม่')}</Text></Pressable>}</View>}
+    {error && <View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>{loadFailed && <Pressable bare style={styles.link} onPress={() => load()}><Text style={styles.linkText}>{t('ลองใหม่')}</Text></Pressable>}</View>}
   </>;
   const primary = (label: string, onPress: () => void) => <Pressable disabled={!!busy} style={styles.primary} onPress={onPress}><Text style={styles.primaryText}>{t(label)}</Text></Pressable>;
 

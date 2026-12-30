@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { apiFetch, apiGet } from './api';
-import { expireResponses, forgetAll, recall } from './memory';
+import { expireResponses, forgetAll, recall, watch } from './memory';
 
 vi.mock('expo-constants', () => ({ default: { expoConfig: { hostUri: 'localhost:8081' } } }));
 vi.mock('./supabase', () => ({ supabase: { auth: { getSession: async () => ({ data: { session: null } }) } } }));
@@ -24,6 +24,24 @@ it('คำขอเดียวกันพร้อมกันยิงคร�
   fetchMock.mockResolvedValue(reply([]));
   await Promise.all([apiGet('/me/studies'), apiGet('/me/studies')]);
   expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it('สั่งโหลดใหม่เฉพาะอันเดียว อันอื่นยังใช้ของเดิม และทุกหน้าที่ใช้อันนั้นได้ค่าใหม่', async () => {
+  fetchMock.mockResolvedValueOnce(reply(1)).mockResolvedValueOnce(reply('a')).mockResolvedValueOnce(reply(2));
+  await apiGet('/me/reports/attendance');
+  await apiGet('/me/studies');
+  const shown = vi.fn();
+  const stop = watch('/me/reports/attendance', shown);
+  expireResponses('/me/reports/attendance');
+  await apiGet('/me/studies');
+  await apiGet('/me/reports/attendance');
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(shown.mock.calls).toEqual([[2]]);
+  stop();
+  fetchMock.mockResolvedValueOnce(reply(3));
+  expireResponses('/me/reports/attendance');
+  await apiGet('/me/reports/attendance');
+  expect(shown).toHaveBeenCalledTimes(1);
 });
 
 it('แก้ข้อมูลหรือดึงลงเองแล้วโหลดใหม่ แต่ยังมีของเดิมให้แสดง', async () => {
@@ -54,5 +72,25 @@ it('ออกจากระบบระหว่างโหลด คำตอ
   forgetAll();
   finish(reply('ของคนก่อน'));
   await late;
+  expect(recall('/me/studies')).toBeUndefined();
+});
+
+it('ลบข้อมูลแล้วของที่ลบไม่โผล่ในหน้าอื่นระหว่างรอโหลดใหม่', async () => {
+  fetchMock.mockResolvedValue(reply('ใบลา'));
+  await apiGet('/leave-requests/mine');
+  await apiFetch('/leave-requests/1', { method: 'delete' });
+  expect(recall('/leave-requests/mine')).toBeUndefined();
+});
+
+it('ใช้ของเดิมได้ถึง 30 วินาที แสดงระหว่างโหลดได้ถึง 30 นาที', async () => {
+  fetchMock.mockImplementation(async () => reply(fetchMock.mock.calls.length));
+  await apiGet('/me/studies');
+  vi.advanceTimersByTime(29_999);
+  expect(await apiGet('/me/studies')).toBe(1);
+  vi.advanceTimersByTime(1);
+  expect(await apiGet('/me/studies')).toBe(2);
+  vi.advanceTimersByTime(30 * 60_000);
+  expect(recall('/me/studies')).toBe(2);
+  vi.advanceTimersByTime(1);
   expect(recall('/me/studies')).toBeUndefined();
 });

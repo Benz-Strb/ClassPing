@@ -15,6 +15,13 @@ export function missedNote({ count, max }: Missed): { text: string; tone: "dange
   return { text: `ขาดหรือลาได้อีก ${max - count} ครั้ง`, tone: null };
 }
 
+interface CourseResult { counts: AttendanceCounts; attendanceRate: number; missed?: Missed | null }
+
+export const sameResult = (a: CourseResult, b: CourseResult) =>
+  a.attendanceRate === b.attendanceRate
+  && (Object.keys(a.counts) as (keyof AttendanceCounts)[]).every((key) => a.counts[key] === b.counts[key])
+  && a.missed?.count === b.missed?.count && a.missed?.max === b.missed?.max;
+
 export const MONTHS_SHORT = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 
 // วันที่จาก API (YYYY-MM-DD ค.ศ.) แสดงเป็น พ.ศ. เช่น 7 พ.ย. 2569

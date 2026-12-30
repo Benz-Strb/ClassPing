@@ -109,7 +109,7 @@ export function TimetableGrid({ rows, identity }: { rows: TimetableEntry[]; iden
           </View>
         </View>
         {error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
-        <Pressable disabled={exporting} style={styles.primary} onPress={() => void download()}><Text style={styles.primaryText}>{t(exporting ? 'กำลังสร้างรูป…' : 'บันทึกหรือแชร์เป็นรูป')}</Text></Pressable>
+        <Pressable disabled={exporting} style={styles.primary} onPress={() => download()}><Text style={styles.primaryText}>{t(exporting ? 'กำลังสร้างรูป…' : 'บันทึกหรือแชร์เป็นรูป')}</Text></Pressable>
       </View>
     </Modal>
   </>;

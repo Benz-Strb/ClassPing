@@ -36,9 +36,8 @@ export function IdentityScreen({ error, onPicked, onSignOut }: Props) {
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1, exif: true });
       const asset = result.canceled ? null : result.assets[0];
       if (!asset) return;
-      const uri = await prepareCard(asset);
-      // สำเนาที่ตัวเลือกรูปคัดลอกมาไม่ใช้แล้ว
-      discardCached(asset.uri);
+      // สำเนาที่ตัวเลือกรูปคัดลอกมาไม่ใช้แล้ว เปิดไม่ได้ก็ต้องลบ
+      const uri = await prepareCard(asset).finally(() => discardCached(asset.uri));
       onPicked({ uri, takenOn: takenOn(asset) });
     } catch {
       setProblem('เปิดภาพไม่สำเร็จ ลองเลือกใหม่อีกครั้ง');

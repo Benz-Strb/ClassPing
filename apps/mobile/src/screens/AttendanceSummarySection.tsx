@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ApiError, apiGet } from '../lib/api';
-import { recall } from '../lib/memory';
+import { recall, watch } from '../lib/memory';
 import { useT } from '../lib/preferences';
 import type { StudentAttendanceSummary } from '../lib/types';
 import { Arrived, Reveal, useWaited } from '../ui/motion';
@@ -28,6 +28,7 @@ export function AttendanceSummarySection({ active, refreshTick, quiet, onOpenAcc
   const [forbidden, setForbidden] = useState(false);
   const [reload, setReload] = useState(0);
 
+  useEffect(() => watch('/me/reports/attendance', setData), []);
   useEffect(() => {
     if (!active) return;
     let current = true;

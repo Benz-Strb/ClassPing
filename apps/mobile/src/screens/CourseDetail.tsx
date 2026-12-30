@@ -98,7 +98,7 @@ export function CourseDetail({ course: ref, active, onBack, refreshTick, onRepla
     {error && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text><Pressable style={styles.retry} onPress={retry}><Text style={styles.link}>{t("ลองใหม่")}</Text></Pressable></View>}
     {missing && !error && <Text style={styles.empty}>{t("ไม่พบรายวิชา")}</Text>}
     {/* รู้รหัสวิชาอยู่แล้ว โหลดผลเข้าเรียนไปพร้อมกันได้ ไม่ต้องรอชื่อวิชา */}
-    {'id' in ref && (course || loading) && <AttendanceCourseSection courseId={ref.id} refreshTick={refreshTick + reload} />}
+    {'id' in ref && (course || loading) && <AttendanceCourseSection courseId={ref.id} active={active} refreshTick={refreshTick + reload} quiet={!!error} />}
     {'uploaded' in ref && loading && <Skeleton label={t("กำลังโหลดรายวิชา")} style={styles.rows}>
       <Text style={styles.heading}>{t('เวลาเรียน')}</Text>
       <View style={styles.list}><View style={styles.session}><View style={styles.sessionText}><TextBone like={styles.day} width={92} /><TextBone like={styles.muted} width={148} /><TextBone like={styles.muted} width={110} /></View></View></View>
@@ -116,7 +116,7 @@ export function CourseDetail({ course: ref, active, onBack, refreshTick, onRepla
       <View style={styles.panel}>
         <Text accessibilityRole="header" style={styles.panelTitle}>{t("ผลเข้าเรียนของฉัน")}</Text>
         <Text style={styles.muted}>{t('เข้าร่วมรายวิชานี้ก่อน จึงจะเห็นผลเข้าเรียน')}</Text>
-        <Pressable disabled={connecting || !ownershipProof} accessibilityState={{ disabled: connecting || !ownershipProof, busy: connecting }} style={styles.action} onPress={() => void connect()}><Text style={styles.actionText}>{t(connecting ? 'กำลังเข้าร่วม…' : 'เข้าร่วมรายวิชา')}</Text></Pressable>
+        <Pressable disabled={connecting || !ownershipProof} accessibilityState={{ disabled: connecting || !ownershipProof, busy: connecting }} style={styles.action} onPress={() => connect()}><Text style={styles.actionText}>{t(connecting ? 'กำลังเข้าร่วม…' : 'เข้าร่วมรายวิชา')}</Text></Pressable>
         {connectError && <Text accessibilityRole="alert" style={styles.error}>{t(connectError)}</Text>}
       </View>
     </Reveal></Arrived>}
