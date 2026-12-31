@@ -27,10 +27,12 @@ const capsuleHeight = tabHeight + inset * 2 + 2;
 // iPhone ลอยใกล้ขีดล่างจอได้ ส่วน Android ต้องพ้นปุ่มของเครื่อง
 const gapBelow = (bottom: number) => Platform.OS === 'ios' ? Math.max(12, bottom - 10) : bottom + 12;
 export const tabBarSpace = (bottom: number) => capsuleHeight + gapBelow(bottom);
+// แตะแล้วทั้งแถบขยายออกข้างละราว 8 จุด ปล่อยแล้วดีดกลับ
+const HOP = {size: 1.048, spring: {stiffness: 300, damping: 17.3, mass: 1}};
 // เงาฟุ้งขึ้นเหนือเมนูอีกหน่อย ซ่อนแล้วต้องพ้นจอไปด้วย
 const shadowAbove = 24;
 
-function TabItem({item, me, selected, current, localIndicator, wide, motion, onPress, onFocus, onLayout}: {
+function TabItem({item, me, selected, current, localIndicator, wide, motion, onHold, onPress, onFocus, onLayout}: {
   item: typeof TABS[number];
   // ว่างคือยังโหลดบัญชีไม่เสร็จ
   me: Me | null;
@@ -40,6 +42,8 @@ function TabItem({item, me, selected, current, localIndicator, wide, motion, onP
   localIndicator: boolean;
   wide: boolean;
   motion: boolean;
+  // นิ้วแตะอยู่หรือปล่อยแล้ว
+  onHold: (held: boolean) => void;
   onPress: () => void;
   onFocus: () => void;
   onLayout: (event: LayoutChangeEvent) => void;
@@ -69,8 +73,8 @@ function TabItem({item, me, selected, current, localIndicator, wide, motion, onP
     accessibilityState={{selected: current}}
     onPress={onPress}
     onFocus={onFocus}
-    onPressIn={() => { setTouched(true); animatePress(true); }}
-    onPressOut={() => { setTouched(false); animatePress(false); }}
+    onPressIn={() => { setTouched(true); if (wide) animatePress(true); else onHold(true); }}
+    onPressOut={() => { setTouched(false); if (wide) animatePress(false); else onHold(false); }}
     onLayout={onLayout}
     style={wide ? styles.railTab : [styles.tab, localIndicator && selected && styles.selected]}
   >
@@ -107,6 +111,14 @@ export function StudentTabBar({me, tab, wide, top, bottom, bars, covered, onNavi
   // ระยะที่แถบเลือกยังตามนิ้วไม่ทัน ตอนเริ่มลากจากแท็บอื่น
   const [lag] = useState(() => new Animated.Value(0));
   const [lift] = useState(() => new Animated.Value(0));
+  const [hop] = useState(() => new Animated.Value(0));
+  const held = useRef(false);
+  const hold = (next: boolean) => {
+    if (held.current === next) return;
+    held.current = next;
+    if (live.current.motion) Animated.spring(hop, {toValue: next ? 1 : 0, ...HOP.spring, useNativeDriver: true}).start();
+    else hop.setValue(0);
+  };
   const [pill] = useState(() => {
     const grow = lift.interpolate({inputRange: [0, 1], outputRange: [1, 1.06]});
     return {transform: [{translateX: Animated.add(indicator, lag)}, {scale: grow}]};
@@ -120,7 +132,7 @@ export function StudentTabBar({me, tab, wide, top, bottom, bars, covered, onNavi
   const [frame] = useState(() => {
     const x = Animated.add(pull.x, rebound.x);
     const stretch = (most: number) => x.interpolate({inputRange: [-20, 0, 20], outputRange: [most, 1, most], extrapolate: 'clamp'});
-    const grow = lift.interpolate({inputRange: [0, 1], outputRange: [1, 1.025]});
+    const grow = hop.interpolate({inputRange: [0, 1], outputRange: [1, HOP.size]});
     return {transform: [{translateX: x}, {translateY: Animated.add(pull.y, rebound.y)}, {scaleX: Animated.multiply(grow, stretch(1.04))}, {scaleY: Animated.multiply(grow, stretch(0.965))}]};
   });
   const at = useRef({indicator: 0, lag: 0, reboundX: 0, reboundY: 0});
@@ -144,6 +156,7 @@ export function StudentTabBar({me, tab, wide, top, bottom, bars, covered, onNavi
   live.current = {tab, order, tabWidth, capsuleLeft, motion, target, onNavigate};
   const [pan] = useState(() => {
     const raise = (to: 0 | 1) => {
+      hold(to === 1);
       if (!live.current.motion) { lift.setValue(0); return; }
       Animated.timing(lift, {toValue: to, duration: to ? MOTION.press : MOTION.release, easing: Easing.out(Easing.cubic), useNativeDriver: true}).start();
     };
@@ -223,6 +236,8 @@ export function StudentTabBar({me, tab, wide, top, bottom, bars, covered, onNavi
     localIndicator={target === undefined}
     wide={wide}
     motion={motion}
+    // ลากอยู่ปุ่มถูกแจ้งว่าปล่อย แต่นิ้วยังแตะแถบอยู่
+    onHold={next => { if (!dragging.current) hold(next); }}
     // เลื่อนด้วยแป้นพิมพ์มาถึงตอนซ่อนอยู่ ต้องเห็นว่าอยู่ตรงไหน
     onFocus={bars.show}
     // เบราว์เซอร์นับการปล่อยนิ้วหลังลากเป็นการกดด้วย

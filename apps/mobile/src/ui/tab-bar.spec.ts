@@ -100,6 +100,59 @@ it('แตะแท็บไหนไอคอนเน้นตั้งแต�
   expect(onNavigate.mock.calls).toEqual([['leave']]);
 });
 
+const size = () => transform(capsule().style, 'scaleX') as number;
+const icon = (label: string) => transform(parts<Props>('Animated.View').filter(one => flat(one.style).height === 27)[names.indexOf(label)].style, 'scale');
+
+it.each([['ที่เปิดอยู่ซ้ำ', 'ตารางเรียน', 'home'], ['อื่น', 'การลา', 'leave']] as const)('แตะแท็บ%s ทั้งแถบเมนูเด้งขยาย ปล่อยแล้วดีดกลับเท่าเดิม ไอคอนไม่ยุบสวนทาง', async (_which, label, key) => {
+  const { set, settle, onNavigate } = await open();
+  settle();
+  call(item(label), 'onPressIn', {});
+  // แตะเร็วแค่ไหนเครื่องก็นับว่ากดอย่างน้อย 130 ms
+  await wait(130);
+  expect(size()).toBeGreaterThan(1.04);
+  expect(transform(capsule().style, 'scaleY')).toBeCloseTo(size());
+  expect(icon(label)).toBe(1);
+  call(item(label), 'onPress', {});
+  // หน้าเปลี่ยนก่อนเครื่องแจ้งว่าปล่อยนิ้ว
+  await set({ tab: key });
+  call(item(label), 'onPressOut', {});
+  await wait(200);
+  expect(size()).toBeLessThan(1);
+  await wait(1000);
+  expect(size()).toBeCloseTo(1);
+  expect(at()).toBe(11 + 80 * names.indexOf(label));
+  expect(onNavigate.mock.calls).toEqual([[key]]);
+});
+
+it('แตะแล้วลากต่อ แถบเมนูใหญ่ค้างไว้ตลอดจนปล่อยนิ้ว ไม่ยุบกลางทาง', async () => {
+  const { settle } = await open();
+  settle();
+  call(item('ตารางเรียน'), 'onPressIn', {});
+  await wait(130);
+  const one = finger(capsule(), 28 + 11 + 40, 780).move(80);
+  // แถบรับการลากไปแล้ว ปุ่มจึงถูกแจ้งว่าปล่อย
+  call(item('ตารางเรียน'), 'onPressOut', {});
+  // แถบยืดตามแรงลากด้วย ดูพื้นที่รวมแทนด้านเดียว
+  for (let step = 0; step < 10; step += 1) { await wait(50); expect(size() * (transform(capsule().style, 'scaleY') as number)).toBeGreaterThan(1.08); }
+  one.release();
+  await wait(1500);
+  expect(size()).toBeCloseTo(1);
+});
+
+it('ตั้งเครื่องให้ลดการเคลื่อนไหว แถบเมนูไม่เด้ง เปิดระหว่างกดค้างก็ไม่ค้างใหญ่', async () => {
+  const { settle } = await open();
+  settle();
+  call(item('การลา'), 'onPressIn', {});
+  await wait(130);
+  expect(size()).toBeGreaterThan(1.04);
+  run(() => setStill(true));
+  call(item('การลา'), 'onPressOut', {});
+  expect(size()).toBe(1);
+  call(item('การลา'), 'onPressIn', {});
+  await wait(130);
+  expect(size()).toBe(1);
+});
+
 it('ลากแถบเลือกไปแท็บอื่น ไอคอนใต้นิ้วเน้นตาม ปล่อยแล้วไปแท็บนั้น ไม่นับเป็นการกดซ้ำ', async () => {
   const { set, settle, onNavigate } = await open();
   settle();
