@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Animated, Easing, Platform, StyleSheet, useWindowDimensions, View, type DimensionValue, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { useReducedMotion } from './motion';
+import { useReducedMotion, useShown } from './motion';
 import { useTheme } from './theme';
 
 // โครงหน้าระหว่างรอข้อมูล แบบเดียวกับเว็บ (apps/web/src/components/skeleton.tsx)
@@ -11,7 +11,7 @@ const SHINE = 150;
 const SLANT = 0.36;
 const SWEEP_MS = 1800;
 
-// แสงเส้นเดียววิ่งผ่านทั้งจอ ทุกแท่งใช้ค่าเดียวกัน หยุดเมื่อไม่มีแท่งเหลือ
+// แสงเส้นเดียววิ่งผ่านทั้งจอ ทุกแท่งใช้ค่าเดียวกัน หยุดเมื่อไม่มีแท่งเหลือบนจอ
 const sweep = new Animated.Value(0);
 let bones = 0;
 let running: Animated.CompositeAnimation | null = null;
@@ -79,11 +79,12 @@ export function Bone({ style }: { style?: StyleProp<ViewStyle> }) {
   const { bone } = useTheme();
   const { base, light } = bone[useContext(ToneContext)];
   const reduced = useReducedMotion();
+  const shown = useShown();
   const { width, height } = useWindowDimensions();
   const id = `shine${useId().replace(/\W/g, '')}`;
   const box = useRef<ComponentRef<typeof View>>(null);
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
-  useEffect(() => reduced ? undefined : joinSweep(), [reduced]);
+  useEffect(() => reduced || !shown ? undefined : joinSweep(), [reduced, shown]);
   // แท่งที่อยู่ต่ำกว่าได้แสงช้ากว่าเล็กน้อย แสงจึงเอียงต่อกันทั้งจอ
   const start = at && -SHINE - at.x - at.y * SLANT;
   return <View ref={box} onLayout={() => box.current?.measureInWindow((x, y) => setAt(current => current?.x === x && current.y === y ? current : { x, y }))}
