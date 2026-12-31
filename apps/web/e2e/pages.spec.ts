@@ -1421,6 +1421,10 @@ test.describe('overview and history', () => {
       'GET /courses': [course], 'GET /admin/rooms': rooms, 'GET /admin/cameras': [], 'GET /live/sessions': [], 'GET /admin/video-views': [],
       'GET /courses/c1/reports/attendance': report, 'GET /courses/c1/schedules': [slot('r1', '51106', '09:00', '12:00'), slot('r2', '593', '13:00', '14:30')],
     });
+    // กราฟวาดเมื่ออยู่ในจอ ต้องรอเส้นขึ้นก่อนค่อยเลื่อนลง ไม่งั้นเครื่องช้าจะเลื่อนผ่านไปก่อน
+    const line = page.getByRole('region', { name: 'อัตราเข้าเรียนรายสัปดาห์' });
+    await line.scrollIntoViewIfNeeded();
+    await expect(line.locator('.cp-draw')).toBeVisible();
     const used = page.getByRole('region', { name: 'ชั่วโมงใช้ห้องต่อสัปดาห์' });
     await used.scrollIntoViewIfNeeded();
     await page.getByRole('region', { name: 'ลงทะเบียนใบหน้าตามชั้นปี' }).scrollIntoViewIfNeeded();
@@ -1428,7 +1432,6 @@ test.describe('overview and history', () => {
     await expect.poll(async () => new Set((await started()).map(({ target }) => target.includes('cp-draw') ? 'line' : 'bar')).size).toBe(2);
     for (const { target, end } of await started()) expect(end, target).toBeLessThanOrEqual(500);
     // ตัวเลขบนเส้นต้องไม่อยู่ในรูปที่กำลังวาด และตัวเลขท้ายแท่งไม่เลื่อนตามแท่ง
-    const line = page.getByRole('region', { name: 'อัตราเข้าเรียนรายสัปดาห์' });
     await expect(line.getByText('90.0%', { exact: true })).toBeVisible();
     await expect(line.locator('.cp-draw').getByText('90.0%', { exact: true })).toHaveCount(0);
     const spots = await used.locator('.cp-bar').first().evaluate((bar) => {
