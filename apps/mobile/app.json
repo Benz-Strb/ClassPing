@@ -43,6 +43,14 @@
       ],
       "expo-sharing",
       [
+        "expo-splash-screen",
+        {
+          "image": "./assets/classping-logo.png",
+          "imageWidth": 160,
+          "backgroundColor": "#E6F0F9"
+        }
+      ],
+      [
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
