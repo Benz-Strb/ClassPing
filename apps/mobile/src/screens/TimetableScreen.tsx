@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { buildAgenda, clock, dayOf, duration, featuredItem, longDate, weekOf, type AgendaItem } from '../lib/agenda';
 import { ApiError, apiGet } from '../lib/api';
@@ -22,7 +22,7 @@ import { TimetableGrid } from './TimetableGrid';
 
 interface SavedTimetable { rows: TimetableEntry[]; identity: { fullName: string; studentId: string }; expiresAt: string }
 
-export function TimetableScreen({ active, wide, refreshTick, banner, onOpenNotices, onOpenCourse, onOpenCourses, onOpenAccount, onUpload }: {
+export const TimetableScreen = memo(function TimetableScreen({ active, wide, refreshTick, banner, onOpenNotices, onOpenCourse, onOpenCourses, onOpenAccount, onUpload }: {
   active: boolean;
   wide: boolean;
   refreshTick: number;
@@ -149,7 +149,7 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenNotic
         </View>}
       </View>
   </ScrollView>;
-}
+});
 
 const resultText = ({ result }: AgendaItem, t: (text: string) => string) => result && [t(HISTORY_STATUS[result.status]), result.at].filter(Boolean).join(' ');
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLang } from './preferences';
 import { askPush, pushState, registerDevice, type PushState } from './push';
 
@@ -15,5 +15,6 @@ export function usePush(tick: number): Push {
   }, [tick]);
   // ลงทะเบียนไม่สำเร็จจะลองใหม่ตอนกลับเข้าแอปครั้งหน้า
   useEffect(() => { if (state === 'on') void registerDevice(lang).catch(() => undefined); }, [lang, state, tick]);
-  return { state, ask: async () => setState(await askPush()) };
+  const ask = useCallback(async () => setState(await askPush()), []);
+  return useMemo(() => ({ state, ask }), [ask, state]);
 }

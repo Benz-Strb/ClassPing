@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, useSyncExterna
 import { AccessibilityInfo, Animated, Platform } from 'react-native';
 import { followScroll, isFling, restingPlace, type BarScroll } from '../lib/scroll-hide';
 import { GLIDE, useReducedMotion } from './motion';
+import type { Under } from './under';
 
 // ความสูงของหัวหน้าซ้อน และระยะบนสุดของทุกหน้าที่เมนูล่างยังไม่ซ่อน
 export const BACK_ROW = 52;
@@ -91,6 +92,8 @@ interface Bars {
   toTop: number;
   // หน้าซ้อนไม่มีเมนูล่าง เลื่อนแล้วไม่มีอะไรต้องซ่อน
   fixed?: boolean;
+  // บอกหัวของหน้าว่ามีเนื้อหาอยู่ข้างใต้
+  under?: Under;
 }
 const BarsContext = createContext<Bars | null>(null);
 export const useBars = () => useContext(BarsContext);
@@ -114,7 +117,7 @@ export function useHidingBars() {
 
 export const useBarsHidden = (motion: BarMotion) => useSyncExternalStore(motion.watch, motion.hidden, motion.hidden);
 
-export function BarsProvider({ top, bottom, motion, toTop, fixed, children }: Bars & { children: ReactNode }) {
-  const value = useMemo(() => ({ top, bottom, motion, toTop, fixed }), [top, bottom, motion, toTop, fixed]);
+export function BarsProvider({ top, bottom, motion, toTop, fixed, under, children }: Bars & { children: ReactNode }) {
+  const value = useMemo(() => ({ top, bottom, motion, toTop, fixed, under }), [top, bottom, motion, toTop, fixed, under]);
   return <BarsContext.Provider value={value}>{children}</BarsContext.Provider>;
 }

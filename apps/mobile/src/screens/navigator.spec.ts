@@ -1,6 +1,6 @@
 import { act, createElement } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { finger, mount, parts, phone, pressBack, run, setStill, startClock, turnApp, wait } from '../testing/phone';
+import { finger, mount, parts, phone, pressBack, run, setStill, startClock, turnApp, wait, watchDrawn } from '../testing/phone';
 import type { Me } from '../lib/types';
 
 const live = vi.hoisted(() => ({ asked: [] as string[], news: false }));
@@ -39,15 +39,15 @@ vi.mock('../ui/TopBlur', screen('Behind', 'TopBlur'));
 vi.mock('../ui/StudentTabBar', async () => ({ ...await screen('StudentTabBar')(), TABS: ['home', 'courses', 'leave', 'account'].map(key => ({ key })), tabBarSpace: () => 60 }));
 vi.mock('../ui/Bars', async () => ({ ...await screen('BarsProvider')(), useHidingBars: () => bars }));
 vi.mock('../ui/screen', () => ({ useInsets: () => phone.insets, useScreenSize: () => ({ width: phone.width, height: phone.height }) }));
-vi.mock('../ui/theme', () => ({ layout: { tablet: 768 }, themed: () => () => ({}), useTheme: () => ({ workspace: {}, colors: {} }) }));
+vi.mock('../ui/theme', () => { const styles = {}, theme = { workspace: {}, colors: {} }; return { layout: { tablet: 768 }, themed: () => () => styles, useTheme: () => theme }; });
 vi.mock('../ui/motion', async original => ({ ...await original<object>(), ...await screen('Scene', 'Covered')() }));
-vi.mock('../lib/preferences', () => ({ useT: () => (text: string) => text, useLang: () => push.lang }));
+vi.mock('../lib/preferences', () => { const t = (text: string) => text; return { useT: () => t, useLang: () => push.lang }; });
 vi.mock('../lib/live', () => ({ LIVE_MS: 60_000, hasNews: async (tab: string) => { live.asked.push(tab); return live.news; } }));
 vi.mock('../lib/prepare', () => ({ prepareTabs: async () => {} }));
 const { StudentNavigator } = await import('./StudentNavigator');
 
 type Go = (...input: unknown[]) => void;
-interface Scene { shown: boolean; from: number; side?: number; layer?: string | false; children: { type: { displayName: string } } | (false | { type: { displayName: string } })[] }
+interface Scene { shown: boolean; change: { from: number; above: boolean }; side?: number; layer?: string | false; children: { type: { displayName: string } } | (false | { type: { displayName: string } })[] }
 const COURSE = { id: 'c1' };
 
 interface Options { startTab?: 'home' | 'courses'; face?: { complete: boolean }; consent?: string | null }
@@ -106,7 +106,7 @@ it('เห็นทีละหน้าเดียวเสมอ เปิด
   for (const [name, step, page, from] of steps) {
     await step();
     expect([name, app.seen()]).toEqual([name, page]);
-    expect([name, app.scenes().find(({ shown }) => shown)!.from]).toEqual([name, from]);
+    expect([name, app.scenes().find(({ shown }) => shown)!.change.from]).toEqual([name, from]);
     // ไม่ได้ปัดอยู่ ไม่มีหน้าไหนรออยู่ข้างๆ
     expect(app.scenes().filter(({ side }) => side).map(({ page }) => page)).toEqual([]);
   }
@@ -391,4 +391,60 @@ it('หน้าแรกชวนเปิดแจ้งเตือน กำ
   expect(names(await openApp({ face: { complete: false } }))).toEqual(['View']);
   startClock();
   expect(names(await openApp({ face: { complete: false }, consent: null }))).toEqual(['View', 'PushCard']);
+});
+
+const page = { home: 'TimetableScreen', courses: 'CoursesScreen', leave: 'LeaveScreen', account: 'AccountScreen' };
+it('เปลี่ยนแท็บแล้วหน้าที่ไม่เกี่ยวได้ค่าเดิมทุกตัว จึงไม่ต้องวาดใหม่ ปุ่มในทุกหน้าก็เป็นตัวเดิม', async () => {
+  push.state = 'ask';
+  const app = await openApp({ face: { complete: false }, consent: null });
+  const tabs = Object.entries(page);
+  const all = () => Object.fromEntries(tabs.map(([tab, name]) => [tab, { ...app.on(name) }]));
+  // เปิดหน้าซ้อนค้างไว้ในแท็บอื่นด้วย
+  await app.go('courses');
+  await app.call('CoursesScreen', 'onOpen', COURSE);
+  await app.go('leave');
+  await app.go('home');
+  for (const [from, to] of [['home', 'courses'], ['courses', 'leave'], ['leave', 'account'], ['account', 'home']]) {
+    const before = all();
+    await app.go(to);
+    const after = all();
+    const changed = tabs.flatMap(([tab]) => Object.keys(after[tab]).filter(key => !Object.is(after[tab][key], before[tab][key])).map(key => `${tab}.${key}`)).sort();
+    // หน้าบัญชีไม่มี active ของตัวเอง ส่วนตั้งค่าแจ้งเตือนข้างในมี
+    const expected = [from, to].map(tab => tab === 'account' ? 'account.notices' : `${tab}.active`).sort();
+    expect([from, to, changed]).toEqual([from, to, expected]);
+  }
+  // ปุ่มตัวเดิมต้องทำงานกับหน้าล่าสุด ไม่ใช่หน้าตอนเปิดแอป
+  const kept = app.on('AccountScreen').onUpload as Go;
+  await app.go('account');
+  run(() => kept());
+  await wait(700);
+  expect([app.tab(), app.seen()]).toEqual(['account', 'UploadScreen']);
+});
+
+it('กดแท็บแล้วหน้าสลับก่อน แต่ละหน้าค่อยรู้ว่าถูกเปิดทีหลัง จึงไม่ต้องรอหน้าใหม่วาดเสร็จ', async () => {
+  const app = await openApp();
+  const seen: string[] = [];
+  watchDrawn((name, props) => {
+    if (name === 'StudentTabBar') seen.push(`เมนู ${props.tab}`);
+    if (name === 'CoursesScreen' && props.active) seen.push('รายวิชาเริ่มโหลด');
+  });
+  await app.go('courses');
+  watchDrawn(null);
+  expect([seen[0], seen.includes('รายวิชาเริ่มโหลด')]).toEqual(['เมนู courses', true]);
+});
+
+it('แท็บที่ถูกหน้าซ้อนบังไว้ เปลี่ยนไปแท็บอื่นแล้วรู้ว่าหน้าไหนวาดทับหน้าไหน', async () => {
+  const app = await openApp();
+  const change = () => app.scenes().find(({ shown }) => shown)!.change;
+  await app.go('leave');
+  expect(change()).toEqual({ from: 1, above: true });
+  await app.go('courses');
+  expect(change()).toEqual({ from: -1, above: false });
+  // รายการแจ้งเตือนวาดทีหลังทุกแท็บ
+  await app.go('home');
+  await app.call('TimetableScreen', 'onOpenNotices');
+  await app.call('NoticesScreen', 'onOpen', 'leave');
+  expect(change()).toEqual({ from: 1, above: false });
+  await app.back();
+  expect([app.seen(), change()]).toEqual(['NoticesScreen', { from: -1, above: true }]);
 });

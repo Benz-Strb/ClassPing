@@ -24,10 +24,13 @@ export const setReading = (reading: boolean) => { phone.reading = reading; turn(
 
 type Props = Record<string, unknown> & { children?: ReactNode };
 const drawn = new Map<string, { name: string; props: Props }>();
+let watcher: ((name: string, props: Props) => void) | null = null;
+// ฟังทุกครั้งที่ชิ้นส่วนขึ้นจอ ตามลำดับจริง
+export const watchDrawn = (next: typeof watcher) => { watcher = next; };
 // ชิ้นส่วนที่ไม่ได้วาดจริง จำแค่ว่าตอนนี้อยู่บนจอด้วยค่าอะไร
 export const part = (name: string) => Object.assign(function Part(props: Props) {
   const id = useId();
-  useLayoutEffect(() => { drawn.set(id, { name, props }); });
+  useLayoutEffect(() => { drawn.set(id, { name, props }); watcher?.(name, props); });
   useLayoutEffect(() => () => { drawn.delete(id); }, [id]);
   return Children.map(props.children, child => typeof child === 'object' ? child : null);
 }, { displayName: name });

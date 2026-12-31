@@ -1,10 +1,10 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { useTheme } from './theme';
 
 // จังหวะเดียวกันทั้งแอป เข้าเร็วแล้วค่อยๆ หยุด
 export const SETTLE = Easing.bezier(0.2, 0.9, 0.3, 1);
-export const MOTION = { press: 110, release: 220, slide: 340, enter: 380, stagger: 55 };
+export const MOTION = { press: 110, release: 220, change: 240, slide: 340, enter: 380, stagger: 55 };
 // แถบเมนูเคลื่อนช้าและนุ่มกว่าส่วนอื่น
 // จังหวะเดียวกับเมนูข้างของเว็บ (--ease-out-soft)
 export const NAV_EASE = Easing.bezier(0.22, 1, 0.36, 1);
@@ -12,6 +12,8 @@ export const NAV_EASE = Easing.bezier(0.22, 1, 0.36, 1);
 export const FLOW = { duration: 250, easing: Easing.bezier(0.36, 0.04, 0.19, 1) };
 export const GLIDE = Easing.bezier(0.45, 0, 0.15, 1);
 const DISTANCE = 28;
+// หน้าเดิมอยู่เต็มใต้หน้าใหม่ แล้วหายพร้อมเฟรมที่หน้าใหม่บังมิด
+const HOLD = (at: number) => at < 1 ? 0 : 1;
 // Android เปิดหน้าต่างของ Modal ช้ากว่าเนื้อหาข้างใน ขยับก่อนหน้าต่างขึ้นจะมองไม่เห็น ต้องรอ onShow
 export const ON_SCREEN = Platform.OS !== 'android';
 
@@ -83,6 +85,8 @@ export function Reveal({ order, still, rise = 12, style, children }: { order?: n
 
 // หน้าที่เปิดลึกเข้าไปเลื่อนมาจากขวา ย้อนกลับเลื่อนมาจากซ้าย ใส่ key ให้ต่างกันในแต่ละหน้า
 export type From = -1 | 0 | 1;
+// การเปลี่ยนหน้าครั้งล่าสุด from คือฝั่งที่หน้าใหม่เลื่อนมา above คือหน้าใหม่วาดทับหน้าเดิม
+export interface Change { from: From; above: boolean }
 export function Page({ from, children }: { from: From; children: ReactNode }) {
   const enter = useEnter();
   const [start] = useState(from * DISTANCE);
@@ -114,13 +118,17 @@ export const useShown = () => useContext(ShownContext);
 
 // side คือหน้าของแท็บข้างๆ ตอนปัดเปลี่ยนแท็บ -1 อยู่ซ้าย 1 อยู่ขวา 0 คือไม่ได้อยู่ข้าง
 // layer ใช้ตอนปัดย้อนกลับ over คือหน้าที่เลื่อนตามนิ้ว under คือหน้าที่โผล่มาข้างหลัง
-export function Scene({ shown, from, side, layer, children }: { shown: boolean; from: From; side?: From; layer?: 'over' | 'under' | false; children: ReactNode }) {
+export function Scene({ shown, change, side, layer, children }: { shown: boolean; change: Change; side?: From; layer?: 'over' | 'under' | false; children: ReactNode }) {
   const swipe = useContext(SceneDragContext);
   const visible = useShown() && shown;
   const { width } = useWindowDimensions();
   const { workspace } = useTheme();
   const still = useReducedMotion();
-  const [enter] = useState(() => new Animated.Value(shown && (reduced || from === 0 || layer === 'over') ? 1 : 0));
+  // เห็นเต็ม กำลังออก หรือซ่อนแล้ว
+  const [ready] = useState(shown && (reduced || change.from === 0 || layer === 'over'));
+  const stage = useRef<'in' | 'leaving' | 'out'>(ready ? 'in' : 'out');
+  const [enter] = useState(() => new Animated.Value(ready ? 1 : 0));
+  const [slid] = useState(() => new Animated.Value(ready ? 1 : 0));
   // 1 ระหว่างที่มีหน้าอื่นเปิดทับอยู่ ปัดหน้านั้นออกแล้วหน้านี้โผล่ตาม
   const [beneath] = useState(() => new Animated.Value(0));
   const [unmoved] = useState(() => new Animated.Value(0));
@@ -132,16 +140,30 @@ export function Scene({ shown, from, side, layer, children }: { shown: boolean; 
   const under = layer === 'under' && !shown;
   const over = layer === 'over';
   useLayoutEffect(() => {
-    // ซ่อนแล้วตั้งค่าเริ่มต้นไว้เลย ตอนกลับมาจะไม่กะพริบ
-    if (!shown) { if (under) beneath.setValue(1); enter.setValue(0); return; }
-    // หน้าซ้อนเลื่อนเข้ามาด้วย drag ทั้งหน้า ไม่ต้องจางเข้า
-    if (over) { enter.setValue(1); return; }
-    // ปัดกลับมาจนเห็นหน้านี้เต็มแล้ว ไม่ต้องเลื่อนเข้ามาซ้ำ
-    if (still || swipe?.arrived.current) { enter.setValue(1); return; }
-    const animation = Animated.timing(enter, { toValue: 1, duration: MOTION.slide, easing: SETTLE, useNativeDriver: true });
-    animation.start();
-    return () => animation.stop();
-  }, [beneath, enter, over, shown, still, swipe, under]);
+    const before = stage.current;
+    const now = still || !!swipe?.arrived.current;
+    const move = (value: Animated.Value, toValue: 0 | 1, easing = SETTLE) => Animated.timing(value, { toValue, duration: MOTION.change, easing, useNativeDriver: true });
+    if (!shown) {
+      // ซ่อนแล้วตั้งค่าเริ่มต้นไว้เลย ตอนกลับมาจะไม่กะพริบ
+      const hide = () => { stage.current = 'out'; enter.setValue(0); slid.setValue(0); };
+      if (under) beneath.setValue(1);
+      if (now || under || before !== 'in') { hide(); return; }
+      // หน้าเดิมต้องไม่หายก่อนหน้าใหม่บังมิด ไม่งั้นพื้นหลังโผล่แล้วแถบบนกระพริบ
+      stage.current = 'leaving';
+      if (change.above) enter.setValue(1);
+      const leaving = move(enter, 0, change.above ? HOLD : SETTLE);
+      leaving.start(({ finished }) => { if (finished) hide(); });
+      return () => leaving.stop();
+    }
+    stage.current = 'in';
+    // หน้าซ้อนเลื่อนเข้ามาด้วย drag ทั้งหน้า ไม่ต้องจางเข้า ปัดกลับมาจนเห็นหน้านี้เต็มแล้วก็ไม่ต้องเลื่อนเข้ามาซ้ำ
+    if (now || over || before === 'in') { enter.setValue(1); slid.setValue(1); return; }
+    // หน้าใหม่ที่อยู่ใต้หน้าเดิมขึ้นเต็มไว้เลย หน้าเดิมค่อยจางออก
+    if (!change.above) enter.setValue(1);
+    const arriving = Animated.parallel([move(slid, 1), move(enter, 1)]);
+    arriving.start();
+    return () => arriving.stop();
+  }, [beneath, change, enter, over, shown, slid, still, swipe, under]);
   useLayoutEffect(() => { beneath.setValue(under ? 1 : 0); }, [beneath, under]);
   useLayoutEffect(() => {
     near.setValue(!shown && side ? 1 : 0);
@@ -150,26 +172,26 @@ export function Scene({ shown, from, side, layer, children }: { shown: boolean; 
   }, [near, onstage, seat, shown, side, width]);
   // ใช้ค่าชุดเดิมตลอดทั้งตอนซ่อนและแสดง สลับชุดกลางทางแล้วในเครื่องจริงหน้าจะค้างว่าง
   // เลื่อนมาถึงที่แล้วต้องวาดตรงที่ตั้งแต่เฟรมแรก ไม่งั้นหน้าจะเยื้องแล้วเด้งกลับ
-  const slide = enter.interpolate({ inputRange: [0, 1], outputRange: [over || under || side || swipe?.arrived.current ? 0 : from * DISTANCE, 0] });
+  const slide = slid.interpolate({ inputRange: [0, 1], outputRange: [over || under || side || swipe?.arrived.current ? 0 : change.from * DISTANCE, 0] });
   const peek = Animated.multiply(beneath, drag.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }));
   const passing = Animated.multiply(near, pan.interpolate({ inputRange: [-1, 0, 1], outputRange: [1, 0, 1], extrapolate: 'clamp' }));
   const paged = Animated.multiply(onstage, Animated.add(pan, seat));
   const follow = over ? drag : Animated.multiply(beneath, trailing(drag, width));
-  return <Animated.View pointerEvents={shown ? 'auto' : 'none'} accessibilityElementsHidden={!shown} importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'} style={[styles.scene, !shown && !side && styles.hidden,
-    over && { backgroundColor: workspace.background },
+  // Android จางชิ้นส่วนทีละชิ้น หัวที่มีสีจะซีดวูบ ให้จางทั้งหน้าเป็นแผ่นเดียว ไม่ได้จางอยู่ก็ไม่กินแรงเพิ่ม
+  return <Animated.View needsOffscreenAlphaCompositing pointerEvents={shown ? 'auto' : 'none'} accessibilityElementsHidden={!shown} importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'} style={[styles.scene, !shown && !side && styles.hidden, { backgroundColor: workspace.background },
     { opacity: Animated.add(Animated.add(enter, peek), passing), transform: [{ translateX: Animated.add(Animated.add(slide, follow), paged) }] }]}>
     <ShownContext.Provider value={visible}>{children}</ShownContext.Provider>
     {!over && <Animated.View pointerEvents="none" style={[styles.scene, styles.shade, { opacity: Animated.multiply(beneath, dimming(drag, width)) }]} />}
   </Animated.View>;
 }
 
-// ทิศที่หน้าใหม่ควรเลื่อนเข้ามา เทียบลำดับกับหน้าก่อน
-export function useDirection(at: number): From {
-  const [trail, setTrail] = useState<{ at: number; from: From }>({ at, from: 0 });
-  if (trail.at === at) return trail.from;
-  const from: From = at > trail.at ? 1 : -1;
-  setTrail({ at, from });
-  return from;
+// at คือลำดับที่ใช้บอกทิศ order คือลำดับที่วาด เลขมากวาดทับเลขน้อย
+export function useChange(at: number, order = at): Change {
+  const [trail, setTrail] = useState<{ at: number; order: number; change: Change }>({ at, order, change: { from: 0, above: true } });
+  if (trail.at === at) return trail.change;
+  const change: Change = { from: at > trail.at ? 1 : -1, above: order > trail.order };
+  setTrail({ at, order, change });
+  return change;
 }
 
 const styles = StyleSheet.create({

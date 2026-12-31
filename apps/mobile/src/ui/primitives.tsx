@@ -1,4 +1,4 @@
-import { Children, cloneElement, isValidElement, forwardRef, createContext, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { Children, cloneElement, isValidElement, forwardRef, createContext, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   Text as NativeText, TextInput as NativeTextInput, ScrollView as NativeScrollView, Pressable as NativePressable,
   ActivityIndicator, Animated, Dimensions, Platform, StyleSheet, useWindowDimensions, type ActivityIndicatorProps, type TextProps, type TextInputProps, type ScrollViewProps, type PressableProps, type NativeScrollEvent, type LayoutChangeEvent, type NativeSyntheticEvent, type RefreshControlProps,
@@ -162,9 +162,13 @@ export const ScrollView = forwardRef<ComponentRef<typeof NativeScrollView>, Scro
   const [head, setHead] = useState(0);
   const [tall, setTall] = useState(() => Dimensions.get('screen').height);
   const pull = useMemo(() => ({ y: pullRoom.pulled, setHead }), [pullRoom.pulled]);
+  const under = shown ? bars?.under : undefined;
+  // room คือที่ว่างเหนือเนื้อหา เลื่อนเลยไปแล้วเนื้อหาถึงจะอยู่ใต้หัว
+  const mark = useCallback(() => { under?.mark(offset.current > room + 1); }, [offset, room, under]);
+  useLayoutEffect(mark, [mark]);
   const scrolled = useRef<ScrollViewProps['onScroll']>(undefined);
   useEffect(() => {
-    scrolled.current = event => { offset.current = event.nativeEvent.contentOffset.y; pullRoom.moved(offset.current); (barScroll && 'onScroll' in barScroll ? barScroll : props).onScroll?.(event); };
+    scrolled.current = event => { offset.current = event.nativeEvent.contentOffset.y; mark(); pullRoom.moved(offset.current); (barScroll && 'onScroll' in barScroll ? barScroll : props).onScroll?.(event); };
   });
   // หัวหน้าต้องตรงกับนิ้วทุกเฟรม ให้ฝั่งเครื่องขยับเอง
   const [follow] = useState(() => Animated.event([{ nativeEvent: { contentOffset: { y } } }], { useNativeDriver: true, listener: (event: NativeSyntheticEvent<NativeScrollEvent>) => scrolled.current?.(event) }));

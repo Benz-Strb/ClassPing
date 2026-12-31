@@ -30,7 +30,7 @@ vi.mock('react-native-safe-area-context', () => ({ useSafeAreaFrame: () => ({ wi
 vi.mock('../lib/preferences', () => ({ useScheme: () => 'light' }));
 
 const { BarsProvider, useBarsHidden, useHidingBars } = await import('./Bars');
-const { useReducedMotion } = await import('./motion');
+const { Scene, useReducedMotion } = await import('./motion');
 const { themes } = await import('./theme');
 const { Band } = await import('./Band');
 const { PullSpinner } = await import('./PullSpinner');
@@ -417,4 +417,32 @@ it('รายการเลื่อนแนวนอนไม่ซ่อน�
   const onScroll = vi.fn();
   await openPage({ horizontal: true, onScroll });
   expect([on('ScrollView').horizontal, on('ScrollView').scrollsToTop, on('ScrollView').onScroll]).toEqual([true, false, onScroll]);
+});
+
+it('บอกหัวของหน้าเมื่อมีเนื้อหาเลื่อนขึ้นไปอยู่ข้างใต้ หน้าที่ซ่อนอยู่ไม่บอก กลับมาแสดงแล้วบอกที่ค้างไว้', async () => {
+  const marks: boolean[] = [];
+  const under = { mark: (on: boolean) => marks.push(on) } as never;
+  const change = { from: 1, above: true } as const;
+  let show = (_on: boolean) => {};
+  function App() {
+    const motion = useHidingBars();
+    const [shown, setShown] = useState(true);
+    show = setShown;
+    return createElement(BarsProvider, { top: 24, bottom: 60, motion, toTop: 0, under, children: createElement(Scene, { shown, change, children: createElement(android.ScrollView, {}) }) });
+  }
+  await draw(() => createElement(App));
+  const scroll = (y: number) => call('ScrollView', 'onScroll', { nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 400, height: 3000 }, layoutMeasurement: { width: 400, height: 700 } } });
+  expect(marks.at(-1)).toBe(false);
+  scroll(1);
+  expect(marks.at(-1)).toBe(false);
+  scroll(40);
+  expect(marks.at(-1)).toBe(true);
+  run(() => show(false));
+  const quiet = marks.length;
+  scroll(80);
+  expect(marks.length).toBe(quiet);
+  run(() => show(true));
+  expect(marks.slice(quiet)).toEqual([true]);
+  scroll(0);
+  expect(marks.at(-1)).toBe(false);
 });

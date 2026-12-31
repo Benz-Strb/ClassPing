@@ -1,6 +1,6 @@
 import {useWindowDimensions} from 'react-native';
 import {AppIcon, type AppIconName} from '../ui/AppIcon';
-import type {ReactNode} from 'react';
+import { memo, type ReactNode } from 'react';
 import {Band} from '../ui/Band';
 import {DarkModeSwitch} from '../ui/DarkModeSwitch';
 import {LanguagePicker} from '../ui/LanguagePicker';
@@ -14,7 +14,7 @@ import { displayName, facultyName, majorName } from '../lib/programs';
 
 const DETAIL_ICONS: Record<string, AppIconName> = { 'รหัสนักศึกษา': 'card', 'คณะ': 'school', 'สาขา': 'book', 'การลงทะเบียนใบหน้า': 'scan' };
 
-export function AccountScreen({me, face, notices, banner, onUpload, onSignOut}: {me: Me; face: FaceStatus | null; notices?: ReactNode; banner?: ReactNode; onUpload?: () => void; onSignOut: () => void}) {
+export const AccountScreen = memo(function AccountScreen({me, face, notices, banner, onUpload, onSignOut}: {me: Me; face: FaceStatus | null; notices?: ReactNode; banner?: ReactNode; onUpload?: () => void; onSignOut: () => void}) {
   const t = useT();
   const lang = useLang();
   const styles = useStyles();
@@ -51,7 +51,7 @@ export function AccountScreen({me, face, notices, banner, onUpload, onSignOut}: 
     {me.role !== 'student' && <Text style={styles.muted}>{t("จัดการวิชาและระบบได้บนเว็บ ClassPing")}</Text>}
     <Pressable style={styles.signOut} onPress={onSignOut}><AppIcon name="logout" color={colors.danger} size={20} /><Text style={styles.signOutText}>{t("ออกจากระบบ")}</Text></Pressable>
   </ScrollView>;
-}
+});
 
 const useStyles = themed(({ typography, workspace, colors, cardSurface }) => StyleSheet.create({
   content: {paddingTop: 18, paddingBottom: 24, gap: 16, maxWidth: 800, width: '100%', alignSelf: 'center'},

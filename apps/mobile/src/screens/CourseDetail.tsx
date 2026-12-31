@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { RefreshControl, StyleSheet, View } from 'react-native';
 import { errorMessage } from '../lib/errors';
 import { apiFetch, apiGet } from '../lib/api';
@@ -21,7 +21,7 @@ interface SavedRows { rows: TimetableEntry[]; expiresAt: string; ownershipProof:
 const weekdays = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
 
 // รายละเอียดวิชาเดียว เปิดซ้อนได้จากทั้งแท็บตารางเรียนและรายวิชา
-export function CourseDetail({ course: ref, active, onBack, refreshTick, onReplace, onEnrollmentChanged }: {
+export const CourseDetail = memo(function CourseDetail({ course: ref, active, onBack, refreshTick, onReplace, onEnrollmentChanged }: {
   course: CourseRef;
   active: boolean;
   refreshTick: number;
@@ -121,7 +121,7 @@ export function CourseDetail({ course: ref, active, onBack, refreshTick, onRepla
       </View>
     </Reveal></Arrived>}
   </ScrollView></StackedPage>;
-}
+});
 
 const useStyles = themed(({ colors, typography, cardSurface, workspace }) => StyleSheet.create({
   content: { flexGrow: 1, paddingBottom: 24, gap: 16, width: '100%', maxWidth: 800, alignSelf: 'center' },

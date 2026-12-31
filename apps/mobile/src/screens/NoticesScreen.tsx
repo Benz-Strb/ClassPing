@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Animated, Keyboard, RefreshControl, StyleSheet, View } from 'react-native';
 import { clock } from '../lib/agenda';
 import { errorMessage } from '../lib/errors';
@@ -7,7 +7,7 @@ import { byDay, listPath, loadNotices, markSeen, placeOf, type Notice, type Noti
 import { useLang, useT } from '../lib/preferences';
 import { AppIcon, type AppIconName } from '../ui/AppIcon';
 import { Band } from '../ui/Band';
-import { Arrived, Reveal, Scene, SceneDragContext, useDirection, useWaited } from '../ui/motion';
+import { Arrived, Reveal, Scene, SceneDragContext, useChange, useWaited } from '../ui/motion';
 import { useNow } from '../ui/now';
 import { PageEdge } from '../ui/PageEdge';
 import { Pressable, ScrollView, Text } from '../ui/primitives';
@@ -20,7 +20,7 @@ import { CourseDetail } from './CourseDetail';
 const ICONS: Record<NoticeKind, AppIconName> = { checkin: 'check', leave: 'file', class: 'calendar', exam: 'book', exam_tomorrow: 'book' };
 
 // วิชาที่กดจากรายการเปิดซ้อนอยู่ข้างในหน้านี้ ย้อนกลับแล้วจึงอยู่ที่รายการเดิม
-export function NoticesScreen({ active, refreshTick, width, inner, onBack, onOpen, onEnrollmentChanged }: {
+export const NoticesScreen = memo(function NoticesScreen({ active, refreshTick, width, inner, onBack, onOpen, onEnrollmentChanged }: {
   active: boolean;
   refreshTick: number;
   width: number;
@@ -32,7 +32,7 @@ export function NoticesScreen({ active, refreshTick, width, inner, onBack, onOpe
 }) {
   const styles = useStyles();
   const [course, setCourse] = useState<{ id: string } | null>(null);
-  const from = useDirection(course ? 1 : 0);
+  const change = useChange(course ? 1 : 0);
   const swipe = useBackSwipe({ enabled: !!course, width, page: course, onStart: Keyboard.dismiss, onBack: () => setCourse(null) });
   const [scene] = useState(() => ({ ...swipe.scene, pan: new Animated.Value(0) }));
   useLayoutEffect(() => {
@@ -46,11 +46,11 @@ export function NoticesScreen({ active, refreshTick, width, inner, onBack, onOpe
     setCourse(to);
   };
   return <SceneDragContext.Provider value={scene}><View style={styles.root} {...swipe.handlers}>
-    <Scene shown={!course} from={from} layer={!!course && 'under'}><NoticeList active={active} refreshTick={refreshTick} onBack={onBack} onOpen={open} /></Scene>
-    {course && <Scene shown from={from} layer="over"><CourseDetail course={course} active={active} refreshTick={refreshTick} onBack={swipe.leave} onReplace={() => {}} onEnrollmentChanged={onEnrollmentChanged} /></Scene>}
+    <Scene shown={!course} change={change} layer={!!course && 'under'}><NoticeList active={active} refreshTick={refreshTick} onBack={onBack} onOpen={open} /></Scene>
+    {course && <Scene shown change={change} layer="over"><CourseDetail course={course} active={active} refreshTick={refreshTick} onBack={swipe.leave} onReplace={() => {}} onEnrollmentChanged={onEnrollmentChanged} /></Scene>}
     {!!course && <PageEdge drag={swipe.scene.drag} />}
   </View></SceneDragContext.Provider>;
-}
+});
 
 function NoticeList({ active, refreshTick, onBack, onOpen }: { active: boolean; refreshTick: number; onBack: () => void; onOpen: (notice: Notice) => void }) {
   const t = useT();

@@ -1,12 +1,12 @@
 import { SelectField } from '../ui/SelectField';
 import { themed, useTheme } from '../ui/theme';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, RefreshControl, StyleSheet, View } from 'react-native';
 import { AppIcon, type AppIconName } from '../ui/AppIcon';
 import { Band } from '../ui/Band';
 import { Fold } from '../ui/Fold';
 import { StackedPage } from '../ui/StackedPage';
-import { Arrived, Reveal, Scene, useDirection, useWaited } from "../ui/motion";
+import { Arrived, Reveal, Scene, useChange, useWaited } from "../ui/motion";
 import { Pressable, ScrollView, Text, TextInput } from '../ui/primitives';
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
@@ -56,7 +56,7 @@ interface Props {
   onClose: () => void;
 }
 
-export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClose }: Props) {
+export const LeaveScreen = memo(function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClose }: Props) {
   const t = useT();
   const styles = useStyles();
   const { colors } = useTheme();
@@ -83,7 +83,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
   const [busy, setBusy] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
-  const from = useDirection(writing ? 1 : 0);
+  const change = useChange(writing ? 1 : 0);
   const drafted = sessionIds.length > 0 || !!evidence || !!reason.trim();
   const [reading, setReading] = useState(false);
   const [ocrError, setOcrError] = useState<string | null>(null);
@@ -109,7 +109,8 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
     const eligibleIds = new Set(nextSessions.map(session => session.id));
     const activeRequests = new Set(nextRequests.filter(request => request.status !== "rejected")
       .map(request => request.sessionId));
-    setSessionIds(current => current.filter(id => eligibleIds.has(id) && !activeRequests.has(id)));
+    const usable = (id: string) => eligibleIds.has(id) && !activeRequests.has(id);
+    setSessionIds(current => current.every(usable) ? current : current.filter(usable));
     setLoadError(null);
     return nextRequests;
   }
@@ -362,7 +363,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
 
   const canRequest = availableSessions.length > 0;
   return (
-    <View style={styles.root}><Scene shown={!writing} from={from} layer="under"><ScrollView
+    <View style={styles.root}><Scene shown={!writing} change={change} layer="under"><ScrollView
       contentContainerStyle={styles.container}
       refreshControl={
         <RefreshControl
@@ -386,7 +387,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
 
       <Arrived waited={waited}><LeaveRequests requests={requests} /></Arrived>
     </ScrollView></Scene>
-    {writing && <Scene shown from={from} layer="over"><StackedPage title={t("ยื่นคำขอลา")} onBack={onBack}><ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+    {writing && <Scene shown change={change} layer="over"><StackedPage title={t("ยื่นคำขอลา")} onBack={onBack}><ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
       <Band><Text style={styles.onBand}>{t("เลือกได้หลายคาบ แนบหลักฐานครั้งเดียว")}</Text></Band>
       {loadError && <Text style={styles.error}>{t(loadError)}</Text>}
 
@@ -510,7 +511,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
 
     </ScrollView></StackedPage></Scene>}</View>
   );
-}
+});
 
 const useStyles = themed(({ workspace, typography, colors, cardSurface }) => StyleSheet.create({
   root: { flex: 1 },

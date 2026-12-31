@@ -31,7 +31,7 @@ vi.mock('../ui/EnrollmentStep', async () => {
   const { createElement, Fragment } = await import('react');
   return { EnrollmentStep: ({ footer, children }: { footer: ReactNode; children: ReactNode }) => createElement(Fragment, null, footer, children) };
 });
-vi.mock('../ui/motion', async () => ({ ...await stub('Arrived', 'Reveal', 'Scene')(), useDirection: () => 1, useWaited: () => false }));
+vi.mock('../ui/motion', async () => ({ ...await stub('Arrived', 'Reveal', 'Scene')(), useChange: () => ({ from: 1, above: true }), useWaited: () => false }));
 vi.mock('../ui/Skeleton', async () => ({ ...await stub('Skeleton', 'TextBone')(), rowFade: () => ({}), times: () => null, titleWidth: () => 0, detailWidth: () => 0 }));
 vi.mock('../ui/screen', () => ({ useInsets: () => ({ top: 0 }) }));
 vi.mock('../ui/theme', () => ({ themed: () => () => ({}), useTheme: () => ({ colors: {}, workspace: {} }), themes: { light: { workspace: {} } } }));

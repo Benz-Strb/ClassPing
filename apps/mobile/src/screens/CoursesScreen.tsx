@@ -3,10 +3,10 @@ import { uploadedCourses } from '../lib/uploaded-courses';
 import { courseLabel, type TimetableEntry } from '../lib/timetable-grid';
 import { AppIcon } from '../ui/AppIcon';
 import { themed, useTheme } from '../ui/theme';
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { detailWidth, rowFade, Skeleton, TextBone, times, titleWidth } from '../ui/Skeleton';
 import { RefreshControl, StyleSheet, View } from 'react-native';
-import { Arrived, Reveal, Scene, useDirection, useWaited } from '../ui/motion';
+import { Arrived, Reveal, Scene, useChange, useWaited } from '../ui/motion';
 import { Band } from '../ui/Band';
 import { Pressable, ScrollView, Text, TextInput } from '../ui/primitives';
 import { apiGet } from '../lib/api';
@@ -24,7 +24,7 @@ const SEARCH_FROM = 9;
 interface SavedRows { rows: TimetableEntry[]; expiresAt: string }
 const validRows = (saved: SavedRows | null | undefined) => saved && Date.parse(saved.expiresAt) > Date.now() ? saved.rows : [];
 
-export function CoursesScreen({ active, refreshTick, opened, onOpen, onBack, onReplace, onOpenAccount, onEnrollmentChanged }: {
+export const CoursesScreen = memo(function CoursesScreen({ active, refreshTick, opened, onOpen, onBack, onReplace, onOpenAccount, onEnrollmentChanged }: {
   active: boolean;
   refreshTick: number;
   opened: CourseRef | null;
@@ -43,7 +43,6 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onBack, onR
   const [data, setData] = useState<StudentStudies | null>(() => recall<StudentStudies>('/me/studies') ?? null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
-  const [loading, setLoading] = useState(false);
   // วงหมุนด้านบนขึ้นเฉพาะตอนดึงลงเอง กลับมาที่แท็บให้โหลดเงียบ ๆ
   const [pulled, setPulled] = useState(false);
   const [report, setReport] = useState(() => recall<StudentAttendanceSummary>('/me/reports/attendance') ?? null);
@@ -66,14 +65,13 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onBack, onR
   useEffect(() => {
     if (!active) return;
     let current = true;
-    setLoading(true);
     setError(null);
     apiGet<StudentStudies>('/me/studies').then((result) => {
       if (!current) return;
       setData(result);
     }).catch((cause: unknown) => {
       if (current) setError(errorMessage(cause, 'โหลดรายวิชาไม่สำเร็จ'));
-    }).finally(() => { if (current) { setLoading(false); setPulled(false); } });
+    }).finally(() => { if (current) setPulled(false); });
     return () => { current = false; };
   }, [active, reload, refreshTick]);
 
@@ -91,9 +89,9 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onBack, onR
   const searchable = (data?.courses.length ?? 0) + imported.length >= SEARCH_FROM;
   const found = data?.courses.filter(matchesSearch) ?? [];
   const filteredImported = imported.filter(matchesSearch);
-  const from = useDirection(opened ? 1 : 0);
+  const change = useChange(opened ? 1 : 0);
 
-  return <View style={styles.root}><Scene shown={!opened} from={from} layer="under"><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={pulled && loading} onRefresh={() => { expireResponses(); setPulled(true); setReload((value) => value + 1); }} tintColor={colors.action} />}>
+  return <View style={styles.root}><Scene shown={!opened} change={change} layer="under"><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={pulled} onRefresh={() => { expireResponses(); setPulled(true); setReload((value) => value + 1); }} tintColor={colors.action} />}>
     <Band><Text accessibilityRole="header" style={styles.title}>{t('รายวิชาของฉัน')}</Text></Band>
     {error && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text><Pressable accessibilityRole="button" style={styles.back} onPress={() => setReload((value) => value + 1)}><Text style={styles.link}>{t("ลองใหม่")}</Text></Pressable></View>}
     {(data || !error) && <>
@@ -126,9 +124,9 @@ export function CoursesScreen({ active, refreshTick, opened, onOpen, onBack, onR
     </>}
     {uploadError && !error && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.error}>{t("โหลดรายวิชาจากตารางที่บันทึกไม่สำเร็จ")}</Text><Pressable style={styles.back} onPress={() => setReload(value => value + 1)}><Text style={styles.link}>{t("ลองใหม่")}</Text></Pressable></View>}
   </ScrollView></Scene>
-    {opened && <Scene key={JSON.stringify(opened)} shown from={from} layer="over"><CourseDetail onBack={onBack} course={opened} active={active} refreshTick={refreshTick} onReplace={onReplace} onEnrollmentChanged={onEnrollmentChanged} /></Scene>}
+    {opened && <Scene key={JSON.stringify(opened)} shown change={change} layer="over"><CourseDetail onBack={onBack} course={opened} active={active} refreshTick={refreshTick} onReplace={onReplace} onEnrollmentChanged={onEnrollmentChanged} /></Scene>}
   </View>;
-}
+});
 
 // ใต้อัตราเข้าเรียนมีที่บรรทัดเดียว บอกเรื่องที่สำคัญกว่าก่อน
 function MissedNote({ result: { counts, missed } }: { result: StudentAttendanceSummary['courses'][number] }) {

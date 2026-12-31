@@ -143,7 +143,8 @@ test('เน็ตหลุดในหน้าวิชา เตือนท�
   const api = await start(page);
   await tab(page, 'รายวิชา').click();
   await button(page, /CE360/).click();
-  await expect(page.getByRole('heading', { name: 'ประวัติเข้าเรียน' })).toBeVisible();
+  // หัวข้อขึ้นตั้งแต่ตอนโหลด ต้องรอคาบจริง
+  await expect(button(page, /12 ธ\.ค\./)).toBeVisible();
   const paths = ['GET /me/studies', 'GET /me/timetable', 'GET /me/reports/attendance', 'GET /me/reports/attendance/c1'];
   const loaded = paths.map(path => api[path]);
   for (const path of paths) api[path] = offline;
