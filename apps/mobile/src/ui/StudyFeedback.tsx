@@ -9,7 +9,7 @@ import { themed } from './theme';
 
 export function AttendanceMeter({ rate, confirmed }: { rate: number; confirmed: number }) {
   const styles = useStyles();
-  const grow = useEnter({ order: 3, duration: 800 });
+  const grow = useEnter({ duration: 400 });
   if (confirmed <= 0 || !Number.isFinite(rate)) return null;
   return <View accessible={false} style={styles.track}>
     <Animated.View style={[styles.fill, { width: `${Math.min(100, Math.max(0, rate))}%`, transform: [{ scaleX: grow }] }]} />
@@ -34,7 +34,7 @@ export function AttendanceOverview({ label, counts, rate, outOfRoomSeconds = 0, 
     `มีผลแล้ว ${confirmed} คาบ`,
     counts.pending > 0 && `รอตรวจ ${counts.pending} คาบ`,
     formatOutOfRoom(outOfRoomSeconds),
-  ].filter(note => !!note).map(note => t(note as string)).join(' · ');
+  ].filter(note => !!note).map(note => t(note as string)).join(', ');
   return <View style={styles.summary}>
     <View style={styles.rateRow}><Text style={styles.rateLabel}>{t(label)}</Text><Text style={styles.rate}>{t(formatRate(counts, rate))}</Text></View>
     <AttendanceMeter rate={rate} confirmed={confirmed} />

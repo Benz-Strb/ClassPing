@@ -148,7 +148,8 @@ function setup(openBeforeMin = 0) {
       synced.push(id);
     },
   };
-  const service = new SchedulesService(courses, rooms, repo, syncer, () => NOW, {
+  const notices = { classChanged: vi.fn(async () => {}) };
+  const service = new SchedulesService(courses, rooms, repo, syncer, () => NOW, notices, {
     cameraOpenBeforeMin: openBeforeMin,
   } as AppConfig);
 
@@ -160,7 +161,7 @@ function setup(openBeforeMin = 0) {
     ...overrides,
   });
 
-  return { owner, otherTeacher, cs101, cs102, roomA, roomB, repo, synced, sync, service, monday };
+  return { owner, otherTeacher, cs101, cs102, roomA, roomB, repo, synced, sync, service, monday, notices };
 }
 
 it.each([
@@ -845,5 +846,51 @@ describe('SchedulesService ชนกับคาบสอบ', () => {
     await expect(
       service.update(owner, schedule.id, { startTime: '09:00', endTime: '12:00' }),
     ).resolves.toBeTruthy();
+  });
+});
+
+describe('SchedulesService ฝากแจ้งเตือนนักศึกษา', () => {
+  it('บอกสภาพของวันนั้นก่อนแก้ ทั้งตอนย้าย งด และให้กลับมาตามเดิม', async () => {
+    const { owner, cs101, roomA, roomB, service, monday, notices } = setup();
+    const schedule = await service.create(owner, cs101.id, monday());
+    expect(notices.classChanged).not.toHaveBeenCalled();
+    const usual = { start: '09:00', end: '12:00', roomId: roomA };
+    const moved = { start: '13:00', end: '16:00', roomId: roomB };
+    const about = { scheduleId: schedule.id, courseId: cs101.id, date: NEXT_MONDAY };
+    await service.setOverride(owner, schedule.id, NEXT_MONDAY, { startTime: '13:00', endTime: '16:00', roomId: roomB });
+    await service.setOverride(owner, schedule.id, NEXT_MONDAY, { cancelled: true });
+    await service.clearOverride(owner, schedule.id, NEXT_MONDAY);
+    expect(notices.classChanged.mock.calls).toEqual([
+      [{ ...about, before: usual }],
+      [{ ...about, before: moved }],
+      [{ ...about, before: null }],
+    ]);
+  });
+
+  it('อ่านสภาพก่อนแก้ไม่ได้ งดเรียนก็ยังต้องได้', async () => {
+    const { owner, cs101, roomA, repo, service, monday, notices } = setup();
+    const schedule = await service.create(owner, cs101.id, monday());
+    vi.spyOn(repo, 'listOverridesOnDate').mockRejectedValueOnce(new Error('down'));
+    await service.setOverride(owner, schedule.id, NEXT_MONDAY, { cancelled: true });
+    expect(notices.classChanged.mock.calls).toEqual([
+      [expect.objectContaining({ before: { start: '09:00', end: '12:00', roomId: roomA } })],
+    ]);
+  });
+
+  it('บันทึกไม่ผ่าน ไม่ฝากอะไร', async () => {
+    const { owner, cs101, service, monday, notices } = setup();
+    const schedule = await service.create(owner, cs101.id, monday());
+    await rejection(service.setOverride(owner, schedule.id, NEXT_MONDAY, { startTime: '13:00' }));
+    await rejection(service.clearOverride(owner, schedule.id, NEXT_MONDAY));
+    expect(notices.classChanged).not.toHaveBeenCalled();
+  });
+
+  it('แจ้งเตือนค้าง งดเรียนและให้กลับมาตามเดิมไม่รอ', async () => {
+    const { owner, cs101, service, monday, notices } = setup();
+    notices.classChanged.mockReturnValue(new Promise<void>(() => {}));
+    const schedule = await service.create(owner, cs101.id, monday());
+    await service.setOverride(owner, schedule.id, NEXT_MONDAY, { cancelled: true });
+    await service.clearOverride(owner, schedule.id, NEXT_MONDAY);
+    expect(notices.classChanged).toHaveBeenCalledTimes(2);
   });
 });

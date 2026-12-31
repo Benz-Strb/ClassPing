@@ -162,6 +162,7 @@ function setup(now: Date = at(30)) {
   const doorTrips: { list: StoredTrip[] } = { list: [] };
   const door = { listTrips: async () => doorTrips.list } as unknown as DoorRepo;
   const doorEntries = new DoorEntries(() => at(30));
+  const notices = { checkedIn: vi.fn(async () => {}) };
   const service = new AttendanceService(
     courses,
     rosterService,
@@ -170,6 +171,7 @@ function setup(now: Date = at(30)) {
     rejected,
     door,
     doorEntries,
+    notices,
   );
   const pending = (userId: string, minute = 5, reviewReason: 'spoof' | null = null) =>
     repo.rows.set(userId, {
@@ -182,7 +184,7 @@ function setup(now: Date = at(30)) {
       updatedByName: null,
       reviewReason,
     });
-  return { repo, service, pending, rejected, doorTrips, doorEntries, courses };
+  return { repo, service, pending, rejected, doorTrips, doorEntries, courses, notices };
 }
 
 describe('AttendanceService.view ตรงกับรายงาน', () => {
@@ -788,5 +790,43 @@ describe('AttendanceService.view รอบนอกห้อง', () => {
         `${SESSION_ID}/door/k.jpg`,
       ].sort(),
     );
+  });
+});
+
+describe('AttendanceService.review ฝากแจ้งเตือนนักศึกษา', () => {
+  it('ยืนยันหรือเปลี่ยนคนระหว่างคาบ บอกเจ้าตัวด้วยเวลาที่กล้องเห็น', async () => {
+    const { service, pending, notices } = setup();
+    pending('u1', 5);
+    pending('u2', 20);
+    await service.review(teacher, SESSION_ID, '66000001', { action: 'confirm' });
+    await service.review(teacher, SESSION_ID, '66000002', { action: 'reassign', toCode: '66000003' });
+    const about = { sessionId: SESSION_ID, courseId: session.courseId };
+    expect(notices.checkedIn.mock.calls).toEqual([
+      [{ ...about, studentId: 'u1', status: 'present', seenAt: at(5) }],
+      [{ ...about, studentId: 'u3', status: 'late', seenAt: at(20) }],
+    ]);
+  });
+
+  it('ไม่ใช่นักศึกษา แก้สถานะเอง หรือตรวจหลังหมดคาบ ไม่บอก', async () => {
+    const during = setup();
+    during.pending('u1', 5);
+    await during.service.review(teacher, SESSION_ID, '66000001', { action: 'reject' });
+    await during.service.setStatus(teacher, SESSION_ID, '66000002', { status: 'present' });
+    expect(during.notices.checkedIn).not.toHaveBeenCalled();
+
+    const after = setup(new Date(session.endsAt.getTime() + 60_000));
+    after.pending('u1', 5);
+    await after.service.review(teacher, SESSION_ID, '66000001', { action: 'confirm' });
+    expect(after.repo.rows.get('u1')?.status).toBe('present');
+    expect(after.notices.checkedIn).not.toHaveBeenCalled();
+  });
+
+  it('แจ้งเตือนค้าง การตรวจไม่รอ', async () => {
+    const { service, pending, repo, notices } = setup();
+    notices.checkedIn.mockReturnValue(new Promise<void>(() => {}));
+    pending('u1', 5);
+    await service.review(teacher, SESSION_ID, '66000001', { action: 'confirm' });
+    expect(repo.rows.get('u1')?.status).toBe('present');
+    expect(notices.checkedIn).toHaveBeenCalledOnce();
   });
 });

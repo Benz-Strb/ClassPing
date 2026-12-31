@@ -10,9 +10,10 @@ const SIZE = 112;
 const REST = 0.5;
 const SPLASHES = [[-74, -30, 13], [-46, -62, 9], [-14, -48, 7], [22, -70, 11], [52, -44, 8], [80, -22, 12]] as const;
 
-// from คือจุดกึ่งกลางของโลโก้บนการ์ด tilt คือท่าเอนที่โลโก้ค้างอยู่
-export function LoginDropScene({ drop, from, tilt }: { drop: LoginDrop; from: { x: number; y: number }; tilt: ({ translateY: Animated.AnimatedInterpolation<number> } | { rotate: Animated.AnimatedInterpolation<string> })[] }) {
+// logo คือตำแหน่งของโลโก้เหนือกระดาน tilt คือท่าเอนที่โลโก้ค้างอยู่
+export function LoginDropScene({ drop, logo, tilt }: { drop: LoginDrop; logo: { x: number; y: number; size: number }; tilt: ({ translateY: Animated.AnimatedInterpolation<number> } | { rotate: Animated.AnimatedInterpolation<string> })[] }) {
   const { width, height } = useScreenSize();
+  const from = { x: logo.x + logo.size / 2, y: logo.y + logo.size / 2 };
   const full = Math.hypot(width, height) / SIZE * 1.08;
   const middle = { left: width / 2 - SIZE / 2, top: height / 2 - SIZE / 2 };
   const shrink = drop.fold.interpolate({ inputRange: [0, 1], outputRange: [1, REST] });
@@ -41,7 +42,7 @@ export function LoginDropScene({ drop, from, tilt }: { drop: LoginDrop; from: { 
         ],
       }]} />
       <Animated.View style={[styles.emblem, { opacity: drop.fold.interpolate({ inputRange: [0, 0.6, 1], outputRange: [1, 0, 0] }), transform: [...tilt, { scale: shrink }] }]}>
-        <Image source={classPingLogo} style={styles.logo} accessible={false} />
+        <Image source={classPingLogo} style={{ width: logo.size, height: logo.size }} accessible={false} />
       </Animated.View>
     </Animated.View>
     <Animated.View style={[styles.circle, styles.pale, middle, {
@@ -56,6 +57,5 @@ const styles = StyleSheet.create({
   circle: { position: 'absolute', width: SIZE, height: SIZE, borderRadius: SIZE / 2, backgroundColor: colors.actionFill },
   pale: { backgroundColor: workspace.band },
   dot: { position: 'absolute', borderRadius: 999, backgroundColor: colors.actionFill },
-  emblem: { position: 'absolute', width: SIZE, height: SIZE, borderRadius: 32, backgroundColor: colors.actionFill, alignItems: 'center', justifyContent: 'center' },
-  logo: { width: 104, height: 104 },
+  emblem: { position: 'absolute', width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center' },
 });

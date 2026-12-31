@@ -3,7 +3,7 @@ import type { AgendaItem } from './agenda';
 export type Tab = 'home' | 'courses' | 'leave' | 'account';
 export type CourseRef = AgendaItem['course'];
 // หน้าที่เปิดซ้อนอยู่ในแท็บ course มาจากแท็บตารางเรียนหรือรายวิชา
-export type Opened = { course: CourseRef } | 'upload' | 'form';
+export type Opened = { course: CourseRef } | 'upload' | 'form' | 'notices';
 
 export interface Place {
   tab: Tab;

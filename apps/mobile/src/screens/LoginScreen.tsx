@@ -1,12 +1,15 @@
 import { FixedScheme, themes } from '../ui/theme';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { AccessibilityInfo, ActivityIndicator, AppState, Animated, Easing, Image, Platform, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
-import { classPingLogo, LoginClockIntro } from '../ui/LoginClockIntro';
-import { Pressable, ScrollView, Text } from '../ui/primitives';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, ActivityIndicator, AppState, Animated, Easing, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+import { CLOCK_MS, LoginClockIntro } from '../ui/LoginClockIntro';
+import { LoginLogo } from '../ui/LoginLogo';
+import { LoginRoom } from '../ui/LoginRoom';
+import { classroomLayout, ROOM } from '../lib/classroom';
+import { Pressable, Text } from '../ui/primitives';
 import { isRunningInExpoGo } from 'expo';
 import Constants from 'expo-constants';
+import { StatusBar } from 'expo-status-bar';
 import * as WebBrowser from 'expo-web-browser';
 import { supabase } from '../lib/supabase';
 import { loginErrorMessage } from '../lib/errors';
@@ -17,7 +20,7 @@ import { LoginDropScene } from '../ui/LoginDropScene';
 import { LanguageMenu } from '../ui/LanguageMenu';
 import { TextSwap } from '../ui/TextSwap';
 import { useLang, useT } from '../lib/preferences';
-import { useInsets } from '../ui/screen';
+import { useInsets, useScreenSize } from '../ui/screen';
 
 // หน้าเข้าสู่ระบบมีสีของตัวเอง ใช้เหมือนกันทั้งสองโหมด
 const { colors } = themes.light;
@@ -41,28 +44,23 @@ export function LoginScreen({ error: initialError, drop, preparing = false, retu
   const signingIn = opened || returning;
   const loading = signingIn || !!drop;
   const [error, setError] = useState(initialError);
-  const screenRef = useRef<ComponentRef<typeof View>>(null);
-  const emblemRef = useRef<ComponentRef<typeof View>>(null);
-  const [emblemPosition, setEmblemPosition] = useState<{ x: number; y: number } | null>(null);
-
-  function measureEmblem() {
-    if (!drop || !screenRef.current) return;
-    emblemRef.current?.measureLayout(screenRef.current, (x, y, areaWidth, areaHeight) => {
-      setEmblemPosition({ x: x + areaWidth / 2, y: y + areaHeight / 2 });
-    });
-  }
+  const { width, height } = useScreenSize();
+  const { logo, board, upright } = useMemo(() => classroomLayout(width, height, insets.top), [height, insets.top, width]);
+  // ข้อความเตือนหรือตัวอักษรใหญ่ทำให้กระดานสูงขึ้น ห้องวาดตามขนาดจริง
+  const [grown, setGrown] = useState(0);
+  const drawn = useMemo(() => ({ ...board, height: Math.max(board.height, grown) }), [board, grown]);
 
   const entrance = useRef(new Animated.Value(1)).current;
-  const ping = useRef(new Animated.Value(1)).current;
   const press = useRef(new Animated.Value(1)).current;
-  const reduceMotion = useRef(true);
-  const [motionReduced, setMotionReduced] = useState(true);
+  const [reduced, setReduced] = useState<boolean | null>(null);
+  const motionReduced = reduced !== false;
+  const [pressing, setPressing] = useState(false);
   const waitingMotion = useRef(new Animated.Value(0)).current;
   const waiting = drop ? preparing : signingIn;
   const drift = Animated.multiply(waitingMotion, drop ? drop.fold.interpolate({ inputRange: [0, 0.2, 1], outputRange: [1, 0, 0] }) : 1);
   const waitingTransform = [
-    { translateY: drift.interpolate({ inputRange: [-1, 0, 1], outputRange: [3, 0, -5] }) },
-    { rotate: drift.interpolate({ inputRange: [-1, 0, 1], outputRange: ['-8deg', '-6deg', '-3deg'] }) },
+    { translateY: drift.interpolate({ inputRange: [-1, 0, 1], outputRange: [2, 0, 2] }) },
+    { rotate: drift.interpolate({ inputRange: [-1, 0, 1], outputRange: ['-5deg', '0deg', '5deg'] }) },
   ];
 
   useEffect(() => {
@@ -89,28 +87,23 @@ export function LoginScreen({ error: initialError, drop, preparing = false, retu
     let active = true;
     let animation: Animated.CompositeAnimation | undefined;
     const updateMotion = (reduced: boolean) => {
-      reduceMotion.current = reduced;
-      setMotionReduced(reduced);
+      setReduced(reduced);
       animation?.stop();
       entrance.setValue(1);
-      ping.setValue(1);
       press.setValue(1);
       if (reduced || !active || drop) return;
       entrance.setValue(0);
-      ping.setValue(0);
-      animation = Animated.parallel([
-        Animated.timing(entrance, { toValue: 1, duration: 420, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-        Animated.timing(ping, { toValue: 1, duration: 1000, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-      ]);
+      animation = Animated.timing(entrance, { toValue: 1, duration: 420, easing: Easing.out(Easing.cubic), useNativeDriver: true });
       animation.start();
     };
     const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', updateMotion);
     AccessibilityInfo.isReduceMotionEnabled().then(value => { if (active) updateMotion(value); }).catch(() => {});
     return () => { active = false; subscription.remove(); animation?.stop(); press.stopAnimation(); };
-  }, [entrance, ping, press, drop]);
+  }, [entrance, press, drop]);
 
   function animatePress(pressed: boolean) {
-    if (reduceMotion.current) return;
+    setPressing(pressed);
+    if (motionReduced) return;
     Animated.timing(press, { toValue: pressed ? 0.97 : 1, duration: 120, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }
 
@@ -143,45 +136,19 @@ export function LoginScreen({ error: initialError, drop, preparing = false, retu
 
   return (
     <FixedScheme value="light">
-    <View ref={screenRef} style={styles.screen}>
-      <View pointerEvents="none" style={StyleSheet.absoluteFill} accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Svg width="100%" height="100%" viewBox="0 0 400 850" preserveAspectRatio="xMidYMid slice">
-          <Defs>
-            <LinearGradient id="loginSky" x1="0" y1="0" x2="1" y2="1">
-              <Stop offset="0" stopColor="#284968" />
-              <Stop offset="0.48" stopColor="#102133" />
-              <Stop offset="1" stopColor="#081522" />
-            </LinearGradient>
-            <LinearGradient id="loginArc" x1="0" y1="0" x2="1" y2="1">
-              <Stop offset="0" stopColor="#B8D6F2" stopOpacity="0.12" />
-              <Stop offset="1" stopColor="#B8D6F2" stopOpacity="0.02" />
-            </LinearGradient>
-          </Defs>
-          <Rect width="400" height="850" fill="url(#loginSky)" />
-          <Circle cx="365" cy="70" r="180" fill="none" stroke="url(#loginArc)" strokeWidth="32" />
-          <Circle cx="365" cy="70" r="224" fill="none" stroke="#B8D6F2" strokeOpacity="0.08" strokeWidth="1" />
-          <Circle cx="-85" cy="780" r="205" fill="none" stroke="url(#loginArc)" strokeWidth="42" />
-          <Circle cx="-85" cy="780" r="260" fill="none" stroke="#B8D6F2" strokeOpacity="0.09" strokeWidth="1" />
-          <Circle cx="50" cy="190" r="4" fill="#B8D6F2" fillOpacity="0.22" />
-          <Circle cx="350" cy="660" r="6" fill="#B8D6F2" fillOpacity="0.16" />
-        </Svg>
-      </View>
-      <SafeAreaView edges={['left', 'right']} style={styles.safeContent}>
-      <ScrollView contentContainerStyle={[styles.container, { paddingTop: insets.top + 64, paddingBottom: insets.bottom + 64 }]}>
-      <Animated.View style={[styles.content, drop && {
+    <View style={styles.screen}>
+      <StatusBar style="dark" />
+      <ScrollView bounces={false} overScrollMode="never" contentContainerStyle={{ minHeight: height }}>
+      <LoginRoom width={width} height={Math.max(height, drawn.y + drawn.height + insets.bottom + 24)} board={drawn} logo={logo} reduced={reduced} gathered={pressing || loading} delay={error ? 900 : CLOCK_MS}>
+        <View style={{ marginTop: logo.y, alignSelf: 'center' }}>
+          <LoginLogo size={logo.size} reduced={motionReduced} style={[{ transform: waitingTransform }, drop && styles.gone]} />
+        </View>
+        <View testID="login-board" onLayout={({ nativeEvent }) => setGrown(nativeEvent.layout.height)} style={[styles.board, { marginTop: board.y - logo.y - logo.size, width: board.width, minHeight: board.height }, upright ? styles.narrow : { paddingLeft: board.width * 0.3, paddingRight: board.width * 0.07 }]}>
+      <Animated.View style={drop && {
+        transformOrigin: 'center bottom',
         opacity: drop.fold.interpolate({ inputRange: [0, 0.45, 1], outputRange: [1, 0.9, 0] }),
         transform: [{ perspective: 900 }, { translateY: drop.fold.interpolate({ inputRange: [0, 1], outputRange: [0, 36] }) }, { rotateX: drop.fold.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-78deg'] }) }],
-      }]}>
-        <View style={styles.hero}>
-          <View ref={emblemRef} onLayout={measureEmblem} collapsable={false} style={styles.emblemArea} accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <Animated.View style={[styles.pingRing, { opacity: ping.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 0.45, 0] }), transform: [{ scale: ping.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1.45] }) }] }]} />
-            <Animated.View style={[styles.emblem, { transform: waitingTransform }, drop && emblemPosition && { opacity: 0 }]}>
-              <Image source={classPingLogo} style={styles.logo} accessible={false} />
-            </Animated.View>
-          </View>
-          <Text style={styles.brand}>ClassPing</Text>
-        </View>
-
+      }}>
         <Animated.View style={[styles.form, { opacity: entrance.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }), transform: [{ translateY: entrance.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }]}>
           {error && <View style={styles.errorBox}><Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{t(error)}</Text></View>}
           <Animated.View style={{ transform: [{ scale: press }] }}>
@@ -198,34 +165,30 @@ export function LoginScreen({ error: initialError, drop, preparing = false, retu
           <TextSwap id={lang} order={1} reduced={motionReduced}><Text style={styles.subtitle}>{t('สำหรับบัญชี')} <Text style={styles.domain}>@dpu.ac.th</Text></Text></TextSwap>
         </Animated.View>
       </Animated.View>
+        </View>
+      </LoginRoom>
       </ScrollView>
-      </SafeAreaView>
       <LanguageMenu reduced={motionReduced} disabled={loading} />
       {!motionReduced && <LoginClockIntro hidden={loading || !!error} />}
-      {drop && emblemPosition && <LoginDropScene drop={drop} from={emblemPosition} tilt={waitingTransform} />}
+      {drop && <LoginDropScene drop={drop} logo={logo} tilt={waitingTransform} />}
     </View>
     </FixedScheme>
   );
 }
 
 const styles = StyleSheet.create({
-  safeContent: { flex: 1 },
-  screen: { flex: 1, backgroundColor: '#102133', overflow: 'hidden' },
-  container: { flexGrow: 1, justifyContent: 'center' },
-  content: { width: '100%', maxWidth: 420, paddingHorizontal: 20, paddingVertical: 32, borderWidth: 1, borderColor: 'rgba(205,225,245,0.24)', backgroundColor: 'rgba(13,29,47,0.84)', borderRadius: 26, transformOrigin: 'center bottom', boxShadow: '0 20px 48px rgba(6,16,28,0.45)', alignSelf: 'center' },
-  brand: { fontSize: 32, lineHeight: 44, fontWeight: '700', color: colors.surface, letterSpacing: -1 },
-  hero: { zIndex: 1, paddingBottom: 28, alignItems: 'center' },
-  emblemArea: { width: 180, height: 148, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
-  pingRing: { position: 'absolute', width: 142, height: 142, borderRadius: 71, borderWidth: 2, borderColor: colors.actionFill },
-  emblem: { width: 112, height: 112, borderRadius: 32, backgroundColor: colors.actionFill, alignItems: 'center', justifyContent: 'center', shadowColor: colors.action, shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.18, shadowRadius: 20, elevation: 5, transform: [{ rotate: '-6deg' }] },
-  logo: { width: 104, height: 104 },
-  form: { gap: 16, alignItems: 'stretch' },
-  subtitle: { fontSize: 13, lineHeight: 22, color: '#C5D7E9', textAlign: 'center' },
+  screen: { flex: 1, backgroundColor: ROOM.wall, overflow: 'hidden' },
+  gone: { opacity: 0 },
+  board: { alignSelf: 'center', justifyContent: 'center', paddingVertical: 20 },
+  // แถวล่างของกระดานเป็นช่องเช็กชื่อ
+  narrow: { paddingTop: 14, paddingBottom: 48, paddingHorizontal: 18 },
+  form: { gap: 10, alignItems: 'stretch', width: '100%', maxWidth: 420, alignSelf: 'center' },
+  subtitle: { fontSize: 13, lineHeight: 22, color: '#DCEBF8', textAlign: 'center' },
   domain: { fontSize: 13, color: colors.surface, fontWeight: '500' },
   errorBox: { padding: 12, backgroundColor: colors.dangerBg, borderRadius: 12 },
   error: { fontSize: 15, lineHeight: 24, color: colors.danger },
-  button: { minHeight: 60, backgroundColor: colors.surface, borderRadius: 16, paddingVertical: 14, paddingHorizontal: 46, justifyContent: 'center', marginTop: 8 },
+  button: { minHeight: 60, backgroundColor: colors.surface, borderRadius: 16, paddingVertical: 14, paddingHorizontal: 46, justifyContent: 'center' },
   pressed: { opacity: 0.85 },
-  googleMark: { position: 'absolute', left: 14, width: 32, height: 32, borderRadius: 9, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  googleMark: { position: 'absolute', left: 14, width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   buttonText: { color: colors.ink, fontSize: 16, fontWeight: '600', textAlign: 'center' },
 });

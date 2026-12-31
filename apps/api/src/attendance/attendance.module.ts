@@ -7,6 +7,7 @@ import { OutOfRoomController } from '../door/out-of-room.controller.js';
 import { TripsController } from '../door/trips.controller.js';
 import { TripsService } from '../door/trips.service.js';
 import { FaceClient } from '../face/face.client.js';
+import { NoticesModule } from '../notices/notices.module.js';
 import { ATTENDANCE_ADMIN_REPO, SupabaseAttendanceAdminRepo } from './attendance-admin.repo.js';
 import { AttendanceController } from './attendance.controller.js';
 import { ATTENDANCE_REPO, SupabaseAttendanceRepo } from './attendance.repo.js';
@@ -22,7 +23,7 @@ import { UnknownCleanupRunner } from './unknown-cleanup.runner.js';
 import { ZoneVisits } from './zone-visits.js';
 
 @Module({
-  imports: [CoursesModule, DoorModule],
+  imports: [CoursesModule, DoorModule, NoticesModule],
   controllers: [AttendanceController, TripsController, OutOfRoomController],
   providers: [
     AttendanceService,

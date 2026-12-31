@@ -249,6 +249,7 @@ function setup(
   const zones = new StudentZones(clock);
   const entries = new DoorEntries(clock);
   const visits = new ZoneVisits(zones, openTrips, entries, clock);
+  const notices = { checkedIn: vi.fn(async () => {}) };
   const processor = new FrameProcessor(
     repo,
     deps,
@@ -262,10 +263,12 @@ function setup(
     faceResults,
     zones,
     visits,
+    notices,
   );
 
   return {
     processor,
+    notices,
     faceResults,
     zones,
     entries,
@@ -1475,5 +1478,60 @@ describe('FrameProcessor ผลรายหน้าให้บอร์ดต�
     expect(put).not.toHaveBeenCalled();
     expect(set).not.toHaveBeenCalled();
     expect(t.rows.get('a')!.status).toBe('present');
+  });
+});
+
+describe('FrameProcessor ฝากแจ้งเตือนนักศึกษา', () => {
+  const told = (t: ReturnType<typeof setup>) => t.notices.checkedIn.mock.calls.map((call) => (call as unknown[])[0]);
+  const seen = (minute: number) => new Date(START.getTime() + minute * 60_000);
+
+  it('มาทันหรือมาสายบอกครั้งเดียว ภาพถัดไปไม่บอกซ้ำ', async () => {
+    const t = setup();
+    t.show([face(A)]);
+    await t.processor.process(job(5));
+    await t.processor.process(job(6));
+    t.show([face(B)]);
+    await t.processor.process(job(20));
+    expect(told(t)).toEqual([
+      { sessionId: 's1', courseId: 'c1', studentId: 'a', status: 'present', seenAt: seen(5) },
+      { sessionId: 's1', courseId: 'c1', studentId: 'b', status: 'late', seenAt: seen(20) },
+    ]);
+  });
+
+  it('รอตรวจ คนแปลกหน้า และมาหลังตัดขาด ไม่บอก', async () => {
+    const t = setup();
+    t.show([face(between), face(stranger)]);
+    await t.processor.process(job(5));
+    expect(t.rows.get('a')!.status).toBe('pending');
+    t.show([face(B)]);
+    await t.processor.process(job(180));
+    expect(t.rows.get('b')!.status).toBe('absent');
+    expect(told(t)).toEqual([]);
+  });
+
+  it('รอตรวจอยู่แล้วกล้องเห็นชัดขึ้น บอกตอนนั้น', async () => {
+    const t = setup();
+    t.show([face(between)]);
+    await t.processor.process(job(5));
+    t.show([face(A)]);
+    await t.processor.process(job(6));
+    expect(told(t)).toEqual([{ sessionId: 's1', courseId: 'c1', studentId: 'a', status: 'present', seenAt: seen(6) }]);
+  });
+
+  it('บันทึกไม่ได้เพราะอาจารย์ลงให้ก่อน ไม่บอก', async () => {
+    const t = setup();
+    t.show([face(between)]);
+    await t.processor.process(job(5));
+    t.show([face(A)]);
+    t.whileWriting(() => t.teacherEdits('a'));
+    await t.processor.process(job(6));
+    expect(told(t)).toEqual([]);
+  });
+
+  it('แจ้งเตือนค้าง การเช็กชื่อไม่รอ', async () => {
+    const t = setup();
+    t.notices.checkedIn.mockReturnValue(new Promise<void>(() => {}));
+    t.show([face(A)]);
+    await expect(t.processor.process(job(5))).resolves.toMatchObject({ matched: 1 });
   });
 });

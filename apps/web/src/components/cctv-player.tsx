@@ -309,7 +309,7 @@ export function CctvPlayer({
         ? `ย้อนหลัง ${speed}x`
         : "หยุดชั่วคราว");
   const button =
-    "inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#2b4056] bg-[#182838] px-2.5 text-sm text-gray-100 hover:border-[#54708c] disabled:cursor-not-allowed disabled:opacity-45";
+    "cp-press inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#2b4056] bg-[#182838] px-2.5 text-sm text-gray-100 hover:border-[#54708c] disabled:cursor-not-allowed disabled:opacity-45";
 
   return (
     <section

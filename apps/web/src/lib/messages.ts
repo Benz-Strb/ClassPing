@@ -158,7 +158,7 @@ export const MESSAGES: Record<string, [en: string, zh: string]> = {
   "เข้าสู่ระบบด้วยบัญชีมหาวิทยาลัย": ["Sign in with your university account", "使用大学账号登录"],
   "เข้าสู่ระบบบัญชีมหาวิทยาลัย": ["Sign in to your university account", "登录大学账号"],
   "เข้าสู่ระบบด้วย Google": ["Sign in with Google", "使用 Google 登录"],
-  "อาจารย์และผู้ดูแลระบบ ·": ["Teachers and admins ·", "教师和管理员 ·"],
+  "อาจารย์และผู้ดูแลระบบ ใช้บัญชี @dpu.ac.th": ["Teachers and admins, use @dpu.ac.th", "教师和管理员请使用 @dpu.ac.th 账号"],
   "กำลังเตรียมหน้าเข้าสู่ระบบ...": ["Preparing sign-in...", "正在准备登录页面..."],
   "กำลังเปิดหน้าแรก...": ["Opening the home page...", "正在打开首页..."],
   "กำลังเลือกบัญชี...": ["Choosing an account...", "正在选择账号..."],

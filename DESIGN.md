@@ -1,150 +1,142 @@
 ---
 name: ClassPing
-description: Academic Rhythm for existing web and mobile academic workspaces.
+description: หน้าตาของเว็บอาจารย์และแอปนักศึกษา
 colors:
-  action: "#7652C5"
-  action-hover: "#5D3C9E"
-  identity: "#4D3282"
-  background: "#FAF8F4"
+  action: "#1D3650"
+  action-hover: "#2B4B6B"
+  link: "#1F5C94"
+  band: "#CFE2F3"
+  background: "#F4F7FA"
   surface: "#FFFFFF"
-  ink: "#282330"
-  muted: "#6D6477"
-  border: "#E6DFEB"
-  selected: "#EEE8F7"
-  danger: "#AE2929"
-  danger-bg: "#FFF0EE"
-  warning: "#765000"
-  warning-bg: "#FFF3D5"
-  info: "#5B21B6"
-  info-bg: "#F1ECF8"
+  ink: "#17293B"
+  muted: "#566879"
+  border: "#E2E9F0"
+  control: "#7C91A6"
+  selected: "#E6F0F9"
+  chart: "#3F7FC1"
+  success: "#23704A"
+  success-bg: "#E6F3EC"
+  warning: "#75552B"
+  warning-bg: "#F8F2E7"
+  danger: "#C23B2A"
+  danger-bg: "#FBECEB"
+colors-dark:
+  action: "#2F6FE0"
+  action-hover: "#2862CB"
+  link: "#8CBAFF"
+  band: "#1B3560"
+  background: "#0B101A"
+  surface: "#141B29"
+  ink: "#EEF3FB"
+  muted: "#9DABC2"
+  border: "#232E42"
+  control: "#5D6F8F"
+  selected: "#1E2F4E"
+  chart: "#5FA4FF"
 typography:
   headline:
-    fontFamily: "Geist, Kanit, system-ui, sans-serif"
-    fontSize: "clamp(26px, 2.3vw, 32px)"
-    fontWeight: 600
-    lineHeight: 1.45
-  title:
-    fontFamily: "Geist, Kanit, system-ui, sans-serif"
-    fontSize: "20px"
+    fontFamily: "IBM Plex Sans, Mitr, Kanit, sans-serif"
+    fontSize: "clamp(1.56rem, 2.4vw, 1.94rem)"
     fontWeight: 500
-    lineHeight: 1.5
+    lineHeight: 1.35
+  title:
+    fontFamily: "IBM Plex Sans, Mitr, Kanit, sans-serif"
+    fontSize: "1.25rem"
+    fontWeight: 500
+    lineHeight: 1.45
   body:
-    fontFamily: "Geist, Kanit, system-ui, sans-serif"
+    fontFamily: "IBM Plex Sans Thai, Kanit, sans-serif"
     fontSize: "15px"
     lineHeight: 1.6
 rounded:
-  control: "10px"
-  card: "12px"
-  surface: "16px"
-  chip: "6px"
-spacing:
-  small: "8px"
+  chip: "8px"
   control: "12px"
-  row: "16px"
-  compact-surface: "20px"
-  surface: "24px"
-  workspace-gap: "28px"
+  surface: "18px"
 components:
   button-primary:
     backgroundColor: "{colors.action}"
     textColor: "{colors.surface}"
     rounded: "{rounded.control}"
-    padding: "12px 16px"
+    padding: "8px 18px"
   button-primary-hover:
     backgroundColor: "{colors.action-hover}"
-  button-disabled:
-    backgroundColor: "{colors.background}"
-    textColor: "{colors.muted}"
   work-surface:
     backgroundColor: "{colors.surface}"
     rounded: "{rounded.surface}"
-    padding: "24px"
+    padding: "24px 28px"
 ---
 
-# Design System: ClassPing
+# การออกแบบ ClassPing
 
-## Overview
+เว็บให้อาจารย์และผู้ดูแลระบบใช้ แอปให้นักศึกษาใช้ ทั้งสองฝั่งใช้ฟ้าโทนเดียวกัน แถบฟ้าอ่อนอยู่หลังหัวหน้า เนื้อหาอยู่บนการ์ดขาว
 
-**Creative North Star: "Academic Rhythm"**
+ค่าด้านบนเป็นของเว็บ ค่าจริงอยู่ในโค้ด ถ้าไม่ตรงกันให้ยึดโค้ด
 
-Academic Rhythm puts time, course identity and the next legitimate action in a consistent reading order. Warm ground, white work surfaces and purple identity support calm, practical Thai and Latin reading. Ruled rows provide the recurring structure; decoration stays subordinate to academic records.
+| เรื่อง | ไฟล์ |
+|---|---|
+| สี ฟอนต์ การเคลื่อนไหวของเว็บ | `apps/web/src/app/globals.css` |
+| ปุ่ม การ์ด ป้าย ของเว็บ | `apps/web/src/lib/ui.ts` |
+| หน้าเข้าสู่ระบบของเว็บ | `apps/web/src/app/signin.css`, `apps/web/src/lib/login-room.ts` |
+| ภาพห้องเรียนหน้าเข้าสู่ระบบ ใช้ร่วมกันทั้งเว็บและแอป | `apps/mobile/src/lib/classroom.ts` |
+| สีและขนาดของแอป | `apps/mobile/src/ui/theme.ts` |
+| จังหวะการเคลื่อนไหวของแอป | `apps/mobile/src/ui/motion.tsx` |
+| ข้อความ ปุ่ม ช่องกรอก ของแอป | `apps/mobile/src/ui/primitives.tsx` |
 
-ClassPing and purple are retained identity commitments. This is the implemented code-led world; the decision sketch is directional rather than a pixel specification.
+## สี
 
-**Key Characteristics:**
-- Fixed time/code columns beside flexible details.
-- Warm light ground and restrained purple emphasis.
-- Explicit attendance and recovery states.
+- เว็บใช้กรมท่าเป็นปุ่มหลัก แอปใช้ฟ้าที่อ่อนกว่า (`#3474B4`) ฟ้าอ่อนใช้กับแถบหัวหน้าและสิ่งที่เลือกอยู่
+- หนึ่งหน้ามีปุ่มสีเข้มปุ่มเดียว ที่เหลือเป็นปุ่มขอบหรือลิงก์
+- เขียว เหลือง แดง ใช้บอกสถานะเท่านั้น และต้องมีคำกำกับเสมอ
+- ผลเช็กชื่อ: มาเป็นฟ้า สายเป็นเหลือง ขาดเป็นแดง ลาเป็นเทา คนที่รอตรวจไม่ใช่ทั้งมาและขาด
+- แต่ละวิชามีสีประจำของตัวเอง 8 สี (`--color-cp-tint-*`) ใช้ในตารางสอน
+- โหมดมืดมีค่าสีแยกทั้งชุด ไม่ได้กลับสีจากโหมดสว่าง เพิ่มสีใหม่ต้องใส่ทั้งสองโหมด
+- เรียกสีผ่านชื่อ เช่น `bg-cp-surface` หรือ `colors.surface` ไม่ใส่รหัสสีตรงๆ ในหน้า ยกเว้นภาพห้องเรียนหน้าเข้าสู่ระบบที่สว่างทั้งสองโหมด และตัวเล่นกล้องที่เข้มทั้งสองโหมด
 
-## Colors
+## ตัวหนังสือ
 
-### Primary
-Action purple marks primary actions and the current web destination; identity purple anchors brand and section headings. Selected lavender supports quieter emphasis. Hover purple is also the selected foreground.
+| | เว็บ | แอป |
+|---|---|---|
+| หัวข้อ | Mitr ตัวเลขเป็น IBM Plex Sans | Kanit ข้อความที่ไม่มีภาษาไทยเป็น Geist |
+| เนื้อหา | IBM Plex Sans Thai 15px | Kanit 16 ข้อความที่ไม่มีภาษาไทยเป็น Geist |
+| หัวหน้า | 25–31px หนา 500 | 26/38 หนา 600 |
+| หัวข้อย่อย | 20px และ 17px หนา 500 | 18/28 หนา 600 |
 
-### Neutral
-Warm background surrounds white work surfaces. Ink carries records, muted carries supporting copy, and pale borders divide rows. Web declares `color-scheme: light`; native config also forces light. Dark OS readability is evidenced, not an adaptive dark theme.
+- ตัวเลขที่เรียงกันหลายแถวใช้ `tabular-nums`
+- ชื่อคนและชื่อวิชายาวๆ ให้ขึ้นบรรทัดใหม่ ตัดด้วยจุดไข่ปลาได้เฉพาะช่องแคบในตารางสอน ซึ่งชี้แล้วเห็นชื่อเต็ม
+- แอปขยายตัวหนังสือตามที่ตั้งไว้ในเครื่อง จำกัดเฉพาะจุดที่ขยายแล้วล้น
 
-### Semantic states
-Danger marks errors/absence; warning marks lateness and warnings; informational lavender supports guidance. Present uses action purple, leave uses ink, and pending uses muted. Preserve labels alongside color and distinguish upcoming/ended sessions from live state.
+## ข้อความ
 
-**The State Truth Rule.** Pending and unavailable records never imply confirmed absence or attendance.
+- สั้น ใช้คำที่พูดกันจริง ไม่ใส่คำขยายที่ไม่ได้บอกอะไรเพิ่ม
+- รหัสวิชากับกลุ่มเขียนติดกัน อย่างอื่นคั่นด้วยลูกน้ำ เช่น `CE360 กลุ่ม 001, ห้อง 51106, 09:00–12:00` ไม่ใช้จุดกลางบรรทัด
+- ข้อความผิดพลาดบอกว่าเกิดอะไรขึ้นและต้องทำอะไรต่อ
+- เขียนเป็นภาษาไทย แล้วเพิ่มคำแปลอังกฤษและจีนใน `messages.ts` ของฝั่งนั้น
 
-## Typography
+## การวาง
 
-Web uses `Geist, Kanit, system-ui, sans-serif`: Latin and numerals use Geist, Thai falls back to Kanit. Native shared Text selects Kanit for Thai strings and Geist for Latin-only strings, using bundled regular/medium/semibold/bold faces. Local font assets retain their bundled licenses.
+- เว็บ: เมนูซ้ายเห็นแค่ไอคอนกว้าง 74px ชี้หรือกด Tab เข้าไปแล้วกางเป็น 240px ทับบนหน้า จอแคบกว่า 720px และจอสัมผัสใช้ปุ่มเปิดเมนูแทน
+- แอป: เมนูล่างเป็นแคปซูลลอย หน้าที่เปิดลึกเข้าไปมีปุ่มย้อนกลับ แอปใช้แนวตั้งอย่างเดียว
+- ขอบซ้ายขวาของแอป 14 เมื่อจอแคบกว่า 360, 18 เมื่อแคบกว่า 768, ที่เหลือ 32
+- การ์ดมน 18px ปุ่มและช่องกรอกมน 12px ไม่ซ้อนการ์ดในการ์ด แถวในการ์ดคั่นด้วยเส้นบาง
 
-Web page titles use the frontmatter headline ramp; sections use title, and the workspace body is 15px with inherited 1.6 leading. Native titles are 27/38 at weight 500; sections 20 at weight 500; body 16 with computed 1.5 leading, supporting copy usually 14/22. Navigation labels are 11/16. Tables and web times use tabular numerals.
+## ปุ่มและช่องกรอก
 
-Native text retains OS scaling. Home/account titles and navigation use bounded multipliers (1.8 and 1.3; brand 1.2); decorative initials disable scaling. Above fontScale 1.6, home times become a full-width row and statistics gain 96pt minimum width. Keep these local exceptions explicit; do not disable scaling globally.
+- เว็บใช้ปุ่มจาก `ui.ts` สูง 44px หรือ 40px แอปใช้ `Pressable` ของเรา พื้นที่กดอย่างน้อย 48
+- กดแล้วยุบเล็กน้อย เว็บเหลือ 98% (`cp-press`) แอปเหลือ 97%
+- ช่องกรอกที่โฟกัสมีขอบเข้มและวงฟ้า 3px ขึ้นทันที ปุ่มและลิงก์มีเส้นขอบ 2px เมื่อใช้แป้นพิมพ์
+- ปุ่มเข้าสู่ระบบเป็นพื้นขาวกับตัว G สี่สี [ตามกติกาของ Google](https://developers.google.com/identity/branding-guidelines) ห้ามเปลี่ยนสีตัว G
+- ช่องเลือก ปฏิทิน และเวลา ใช้ของเราเอง ไม่ใช้หน้าต่างของเบราว์เซอร์
 
-## Layout
+## การเคลื่อนไหว
 
-Web: a 232px rail starts at 64rem; below it, navigation becomes a sticky expandable header. Main content is capped at 1320px, with clamp(24px, 3.4vw, 48px) padding. The optional tools column is 320px with a 28px gap; below 74.99rem it moves beneath the main area. Below 39.99rem, content uses 20px side gutters, tools and directories become one column, and tables retain a horizontally scrollable 36rem minimum width. Account content caps at 800px, login at 30rem, welcome at 560px.
+- เปลี่ยนสีตอนชี้ 140ms กดปุ่ม 110–120ms
+- เปิดหน้าต่าง 260ms เมนูซ้ายกาง 380ms หน้าในแอปเลื่อน 340ms
+- กราฟวาดจบใน 0.5 วินาที ตัวเลขเห็นตั้งแต่แรกและไม่ขยับ
+- ฉากยาวมีแค่ตอนเข้าและออกจากระบบ คือนาฬิกาตอนเปิดหน้ากับหยดน้ำ
+- ห้องเรียนหน้าเข้าสู่ระบบเช็กชื่อเองหนึ่งรอบแล้วหยุด หลังจากนั้นขยับเมื่อชี้หรือแตะเท่านั้น
+- ถ้าเครื่องตั้งลดการเคลื่อนไหวไว้ ทุกอย่างเปลี่ยนทันที
+- วนไม่หยุดได้เฉพาะจุดที่บอกว่ากำลังถ่ายทอดสดหรือกำลังโหลด
 
-Native shared scroll content caps at 1040pt, with gutters 16pt below 360, 24pt below 768, otherwise 32pt. Theme also defines form 560 and desktop 1024; these are constants, not promises that every screen uses them. Student navigation becomes a 112pt rail at width 768, or landscape width at least 600; home panels then sit side by side. Account caps at 800pt. Flexible rows wrap instead of clipping.
+## สถานะของหน้า
 
-Safe-area ownership: App owns top/left/right. StudentNavigator owns the bottom inset in its navigation (`max(8, bottom)`), or main content in wide mode. Login uses a bottom SafeAreaView wrapper. New child screens must preserve this single-owner relationship.
-
-The signature row uses a fixed time/code column beside flexible content: web agenda 68px (56px on phone), native home 64pt; state moves below details on narrow web screens. Standard targets are at least 48px/pt; native account avatar explicitly uses 44pt.
-
-## Elevation & Depth
-
-White surfaces, warm ground and thin rules create depth without a global shadow token. Existing report cards/fields still use legacy Tailwind shadow-sm; this is retained drift, not the preferred recipe for new work. Dialog backdrop uses #28233066. Web color transitions are 150ms ease only when reduced motion is not requested; enabled buttons move down 1px on press. Native enabled Pressable uses 0.72 pressed opacity.
-
-## Shapes
-
-Work surfaces use 16px/pt corners; smaller cards use 12. Web workspace buttons/fields use 10px; native shared inputs use 12pt. State chips use 6px, brand marks 8–9, and avatars are circular. Prefer ruled internal rows over nested cards.
-
-## Components
-
-- **Buttons:** purple/white primary, lavender/purple secondary, bordered white neutral. Shared native Pressable owns minimum target, pressed and disabled behavior. Disabled controls remain opaque on warm ground with muted text and an outline. Native disabled foreground flows through context to nested shared Text, and immediate ActivityIndicator inherits muted; web nested spans inherit button foreground.
-- **Inputs:** visible labels, white background, readable muted placeholders and purple selection/caret. Web fields receive the workspace outline; shared native inputs have 12pt horizontal padding. Preserve actual per-screen border styling.
-- **Focus:** web focus-visible is a 2px action outline with 3px offset; skip link appears on focus. Preserve semantic links, labels, current-page attributes and native selected/expanded states. Keyboard and VoiceOver coverage are not established by still captures.
-- **Navigation:** web current destination is solid action purple/white; secondary tabs use a purple bottom rule. Native five-section navigation uses drawn SVG icons, purple selected foreground and top rule, with inactive scenes hidden from accessibility. `StudentTabBar` keeps compact bottom navigation fixed; its wide rail alone uses a native vertical ScrollView without shared content gutters, revealing the selected destination on tab, layout and content-size changes. Short-height and enlarged-text component captures do not establish full OS-orientation coverage.
-- **Cards and lists:** white surfaces with pale borders, 20–24px padding and thin internal separators. Course rows prioritize code, description and a trailing action. Native home panels use 20pt padding.
-- **Feedback:** loading, empty, forbidden, failed and disabled are distinct states. Web alert surfaces use danger tones; status copy uses muted. Keep permission recovery routed to account and transient failures retryable where implemented.
-
-Sources of truth: `apps/web/src/app/globals.css` owns base tokens, Tailwind role aliases, fonts, focus and disabled state; `academic.css` owns the final workspace overrides. Native `src/ui/theme.ts` owns palette/layout constants and `primitives.tsx` owns shared text, controls and scrolling. `StudentTabBar.tsx` owns tab definitions, navigation styling and wide-rail scroll/reveal behavior; `StudentNavigator` owns scene composition and safe-area handoff. `HomeStudies`, `AttendanceSummarySection` and `AccountScreen` own their composition and local scaling. Preserve API authorization and existing behavior when extending screens.
-
-
-## Do's and Don'ts
-
-### Do:
-- **Do** reuse shared tokens and primitives for future screens.
-- **Do** preserve visible labels, actionable recovery copy and distinct pending states.
-- **Do** let long Thai text, names and course details wrap.
-
-### Don't:
-- **Don't** equate pending or unavailable attendance with absence.
-- **Don't** use color alone to communicate status.
-- **Don't** introduce a dark palette without a separate implementation and review.
-
-## Mobile interior refinement — 2026-11-12
-
-The four student tabs use a lavender workspace ground (`#F7F5FA`) and quiet ink titles (`#332B42`). Login retains its approved background and motion. Primary actions keep `#7652C5`; the header uses the same checkmark logo without a wordmark. Page titles share 24/34 semibold and section titles 18/28 medium through native theme roles. White 16pt-radius surfaces separate records without heavy outlines; today's schedule uses `#F0EAF9`. Tabs use a selected lavender icon background instead of a top rule. Account details, course records, document tabs and supporting forms follow the same spacing and control treatment. Preserve existing backend rules. Safe-area ownership remains with App for authenticated top/left/right and StudentNavigator for the bottom navigation; login owns its own foreground safe area over a full-screen background.
-
-UI UX Pro Max was installed from `nextlevelbuilder/ui-ux-pro-max-skill` and applied to the mobile pass. Its automatic system search returned landing-page patterns, so those patterns, alternate palettes and fonts were not adopted. Verified React Native guidance and the native professional checklist informed touch feedback, safe-area ownership, semantic labels and readable compact text; navigation and attendance labels use at least 12pt. Device visual QA remains pending; TypeScript and an iOS Metro export passed.
-
-### Mobile component hierarchy follow-up
-
-Use shared `AppIcon` stroke geometry and `SectionHeading` across schedule and attendance surfaces. Course rows show course identity and a chevron; account detail rows use quiet icons and stack at narrow width or larger Dynamic Type. Form boundaries use the outline role rather than faint card dividers. Measured text pairs: action/white 5.55:1, muted/workspace 5.19:1, title/workspace 12.39:1 and action/selected 4.63:1. These measurements cover selected text pairs, not a complete accessibility conformance claim. Device, screen-reader and large-type visual verification remain required.
+ทุกหน้าที่ดึงข้อมูลต้องแยกให้ออกว่า กำลังโหลด ไม่มีข้อมูล หรือโหลดไม่สำเร็จ ระหว่างโหลดใช้โครงสีเทาที่สูงเท่าของจริง โหลดเสร็จแล้วหน้าจะได้ไม่กระโดด โหลดไม่สำเร็จต้องกดลองใหม่ได้

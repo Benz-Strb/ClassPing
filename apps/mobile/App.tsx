@@ -8,12 +8,16 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from './src/lib/supabase';
 import { onSessionEnded, savedSession } from './src/lib/session';
 import { watchSignInReturn } from './src/lib/sign-in-return';
+import { ROOM } from './src/lib/classroom';
 import { forgetAll } from './src/lib/memory';
 import { loadPreferences, useScheme } from './src/lib/preferences';
+import { dropDevice } from './src/lib/push';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { AuthEntrance } from './src/ui/AuthEntrance';
 import { MeScreen } from './src/screens/MeScreen';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+
+const DROP_RETRY_MS = 30_000;
 
 export default function App() {
   const styles = useStyles();
@@ -54,6 +58,14 @@ export default function App() {
     return () => { stop(); data.subscription.unsubscribe(); };
   }, []);
 
+  // ออกตอนไม่มีเน็ตเครื่องยังเลิกรับไม่ได้ ลองซ้ำจนกว่าจะได้
+  useEffect(() => {
+    if (session !== null) return;
+    void dropDevice();
+    const timer = setInterval(() => void dropDevice(), DROP_RETRY_MS);
+    return () => clearInterval(timer);
+  }, [session]);
+
   // บนเว็บ supabase อ่านรหัสจากที่อยู่หน้าเว็บให้เอง
   useEffect(() => Platform.OS === 'web' ? undefined : watchSignInReturn({
     onStart: () => { setLoginError(null); setReturning(true); },
@@ -71,7 +83,7 @@ export default function App() {
       ) : (
         <LoginScreen key={loginError ?? ''} error={loginError} returning={returning} />
       )}
-      <StatusBar style={session === null || scheme === 'dark' ? 'light' : 'dark'} />
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
     </SafeAreaView>
     </LookStage>
     </SafeAreaProvider>
@@ -80,6 +92,6 @@ export default function App() {
 
 const useStyles = themed(({ colors }) => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surface },
-  login: { backgroundColor: '#102133' },
+  login: { backgroundColor: ROOM.wall },
   authenticatedScreen: { flex: 1, backgroundColor: colors.surface },
 }));

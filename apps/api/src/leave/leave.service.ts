@@ -7,6 +7,7 @@ import { AppError } from '../common/app-error.js';
 import { looksLike } from '../common/image-type.js';
 import { FAR_PHOTO, LeaveOcrClient } from './leave-ocr.client.js';
 import { writeOcrTextLog } from '../common/ocr-text-log.js';
+import { NoticeQueue } from '../notices/notice-queue.js';
 import type { AppUser } from '../users/users.service.js';
 import {
   LEAVE_REPO,
@@ -71,6 +72,7 @@ export class LeaveService {
   constructor(
     @Inject(LEAVE_REPO) private readonly repo: LeaveRepo,
     private readonly ocr: LeaveOcrClient,
+    @Inject(NoticeQueue) private readonly notices: Pick<NoticeQueue, 'leaveReviewed'>,
   ) {}
 
   private validateEvidence(
@@ -363,6 +365,7 @@ export class LeaveService {
       }
       throw error;
     }
+    void this.notices.leaveReviewed(requestId);
     return { id: requestId, status: decision };
   }
 

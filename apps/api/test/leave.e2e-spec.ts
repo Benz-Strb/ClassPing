@@ -13,6 +13,7 @@ import { EnvelopeInterceptor } from './../src/common/envelope.interceptor.js';
 import { HttpExceptionFilter } from './../src/common/http-exception.filter.js';
 import { CLOCK } from './../src/common/clock.js';
 import { LeaveOcrClient } from './../src/leave/leave-ocr.client.js';
+import { NoticeQueue } from '../src/notices/notice-queue.js';
 import { LeaveController } from './../src/leave/leave.controller.js';
 import { PreviewLimitGuard, SubmitLimitGuard } from './../src/leave/preview-limit.guard.js';
 import {
@@ -238,6 +239,7 @@ describe('ระบบลา (e2e)', () => {
         SubmitLimitGuard,
         { provide: CLOCK, useValue: () => new Date() },
         { provide: LEAVE_REPO, useValue: repo },
+        { provide: NoticeQueue, useValue: { leaveReviewed: async () => {} } },
         {
           provide: LeaveOcrClient,
           useValue: {

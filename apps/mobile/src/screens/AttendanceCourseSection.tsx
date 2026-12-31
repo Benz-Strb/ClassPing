@@ -3,7 +3,7 @@ import { Animated, Image, StyleSheet, View } from 'react-native';
 import { errorMessage } from '../lib/errors';
 import { clock, monthTitle, shortDate, weekdayOf, WEEKDAYS_SHORT } from '../lib/agenda';
 import { apiGet } from '../lib/api';
-import { byMonth, filterHistory, formatDays, formatOutOfRoom, HISTORY_STATUS, nextSession, NO_HISTORY_FILTER, sameResult, startedSessions, type AttendedSession, type HistoryFilter } from '../lib/attendance';
+import { byMonth, filterHistory, formatDays, formatOutOfRoom, HISTORY_STATUS, nextSessions, NO_HISTORY_FILTER, sameResult, startedSessions, type AttendedSession, type HistoryFilter } from '../lib/attendance';
 import { expireResponses, recall } from '../lib/memory';
 import { useT } from '../lib/preferences';
 import { roomLabel } from '../lib/timetable-grid';
@@ -79,26 +79,31 @@ export function AttendanceCourseSection({ courseId, active, refreshTick = 0, qui
   </View>;
 }
 
-// คาบเดียวที่ต้องรู้ คาบอื่นๆ ดูได้ที่ตารางเรียนในหน้าแรก
+// คาบอื่นๆ ดูได้ที่ตารางเรียนในหน้าแรก ส่วนสอบบอกล่วงหน้าไว้เลย
 function Next({ sessions, now }: { sessions: AttendedSession[]; now: number }) {
+  const styles = useStyles();
+  const next = nextSessions(sessions, now);
+  if (!next.length) return null;
+  return <Reveal order={1}><View style={styles.list}>{next.map((session, index) => <NextRow key={session.sessionId} session={session} now={now} divided={index > 0} />)}</View></Reveal>;
+}
+
+function NextRow({ session, now, divided }: { session: AttendedSession; now: number; divided: boolean }) {
   const t = useT();
   const styles = useStyles();
-  const next = nextSession(sessions, now);
-  if (!next) return null;
   // ใช้คำเดียวกับการ์ดในหน้าแรก
-  const exam = next.kind === 'exam';
-  const label = Date.parse(next.startsAt) <= now ? exam ? 'กำลังสอบ' : 'กำลังเรียน' : exam ? 'สอบถัดไป' : 'คาบถัดไป';
-  const about = [t(next.roomName ? roomLabel(next.roomName) : 'ยังไม่ระบุห้อง'), next.title].filter(Boolean).join(' · ');
-  return <Reveal order={1}><View accessible style={styles.next}>
+  const exam = session.kind === 'exam';
+  const label = Date.parse(session.startsAt) <= now ? exam ? 'กำลังสอบ' : 'กำลังเรียน' : exam ? 'สอบถัดไป' : 'คาบถัดไป';
+  const about = [t(session.roomName ? roomLabel(session.roomName) : 'ยังไม่ระบุห้อง'), session.title].filter(Boolean).join(', ');
+  return <View accessible style={[styles.next, divided && styles.divided]}>
     <Text style={styles.nextLabel}>{t(label)}</Text>
-    <View style={styles.nextText}><Text style={[styles.time, styles.nextLine]}>{`${t(shortDate(next.onDate))} · ${clock(Date.parse(next.startsAt))}–${clock(Date.parse(next.endsAt))}`}</Text><Text style={[styles.muted, styles.nextLine]}>{about}</Text></View>
-  </View></Reveal>;
+    <View style={styles.nextText}><Text style={[styles.time, styles.nextLine]}>{`${t(shortDate(session.onDate))}, ${clock(Date.parse(session.startsAt))}–${clock(Date.parse(session.endsAt))}`}</Text><Text style={[styles.muted, styles.nextLine]}>{about}</Text></View>
+  </View>;
 }
 
 function NextSkeleton() {
   const t = useT();
   const styles = useStyles();
-  return <Skeleton label={t('กำลังโหลดคาบเรียน')} style={styles.next}>
+  return <Skeleton label={t('กำลังโหลดคาบเรียน')} style={[styles.list, styles.next]}>
     <Text style={styles.nextLabel}>{t('คาบถัดไป')}</Text><View style={styles.nextText}><TextBone like={styles.time} width={160} /><TextBone like={styles.muted} width={84} /></View>
   </Skeleton>;
 }
@@ -163,8 +168,8 @@ function HistoryRow({ session, before, onRefresh }: { session: AttendedSession; 
   const status = t(HISTORY_STATUS[session.status]);
   const out = formatOutOfRoom(session.outOfRoomSeconds ?? 0);
   const time = `${clock(Date.parse(session.startsAt))}–${clock(Date.parse(session.endsAt))}`;
-  const note = [session.kind === 'exam' && t('สอบ'), out && t(out)].filter(Boolean).join(' · ');
-  const when = [time, note].filter(Boolean).join(' · ');
+  const note = [session.kind === 'exam' && t('สอบ'), out && t(out)].filter(Boolean).join(', ');
+  const when = [time, note].filter(Boolean).join(', ');
   const details = [
     [t('หัวข้อ'), session.title],
     [t('ห้องเรียน'), session.roomName],
@@ -214,7 +219,7 @@ const useStyles = themed(({ typography, cardSurface, colors }) => StyleSheet.cre
   monthTitle: { fontSize: 14, lineHeight: 22, color: colors.muted },
   list: { ...cardSurface },
   divided: { borderTopWidth: 1, borderColor: colors.border },
-  next: { ...cardSurface, flexDirection: 'row', columnGap: 16, paddingHorizontal: 18, paddingVertical: 12 },
+  next: { flexDirection: 'row', columnGap: 16, paddingHorizontal: 18, paddingVertical: 12 },
   nextLabel: { fontSize: 14, lineHeight: 26, color: colors.muted },
   nextText: { flex: 1, minWidth: 0, alignItems: 'flex-end' },
   // ห้องกับชื่อสอบยาวขึ้นบรรทัดใหม่ ยังชิดขวาเหมือนเวลา

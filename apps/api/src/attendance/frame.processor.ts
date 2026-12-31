@@ -6,6 +6,7 @@ import { cosine } from '../enrollment/pose-check.js';
 import { DOOR_REPO, type DoorRepo } from '../door/door.repo.js';
 import { OpenTrips } from '../door/open-trips.js';
 import type { DetectedFace, DetectResult } from '../face/face.client.js';
+import { NoticeQueue } from '../notices/notice-queue.js';
 import {
   ATTENDANCE_REPO,
   type AttendanceRepo,
@@ -103,6 +104,7 @@ export class FrameProcessor {
     private readonly faceResults: FaceResults,
     private readonly zones: StudentZones,
     private readonly visits: ZoneVisits,
+    @Inject(NoticeQueue) private readonly notices: Pick<NoticeQueue, 'checkedIn'>,
   ) {}
 
   async process(job: FrameJob): Promise<FrameOutcome> {
@@ -446,6 +448,10 @@ export class FrameProcessor {
       reviewReason: record.reviewReason,
       firstSeenAt: countedAt,
     });
+    if (status === 'present' || status === 'late') {
+      const { courseId } = context;
+      void this.notices.checkedIn({ sessionId, courseId, studentId: verdict.userId, status, seenAt: countedAt });
+    }
     if (action === 'replace') await this.removeQuietly(current?.imagePath ?? null);
   }
 

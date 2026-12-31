@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { apiFetch } from './api';
+import { apiFetch, apiGet, apiQuiet } from './api';
+import { forgetAll } from './memory';
 vi.mock('expo-constants', () => ({ default: { expoConfig: { hostUri: 'localhost:8081' } } }));
 const { getSession, endSession } = vi.hoisted(() => ({ getSession: vi.fn(), endSession: vi.fn() }));
 vi.mock('./supabase', () => ({ supabase: { auth: { getSession } } }));
@@ -68,4 +69,18 @@ it('แนบ token และชนิดข้อมูลให้ JSON แต
   const headers = fetch.mock.calls.map(([, init]) => init.headers as Headers);
   expect(headers.map(value => value.get('Authorization'))).toEqual(['Bearer token-1', 'Bearer token-1']);
   expect(headers.map(value => value.get('Content-Type'))).toEqual(['application/json', null]);
+});
+
+it('บอกเซิร์ฟเวอร์เงียบๆ ไม่ล้างของที่โหลดไว้ ส่วนการแก้ข้อมูลปกติล้าง', async () => {
+  forgetAll();
+  const fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ data: 1 }) });
+  vi.stubGlobal('fetch', fetch);
+  await apiGet('/me/studies');
+  await apiQuiet('/me/notices/seen', { method: 'POST', body: '{}' });
+  await apiQuiet('/me/push-device', { method: 'DELETE', body: '{}' });
+  await apiGet('/me/studies');
+  expect(fetch).toHaveBeenCalledTimes(3);
+  await apiFetch('/leave-requests', { method: 'POST' });
+  await apiGet('/me/studies');
+  expect(fetch).toHaveBeenCalledTimes(5);
 });

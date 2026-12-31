@@ -38,6 +38,8 @@ export function weekDays(rows: TimetableEntry[]) {
 
 // ชื่อห้องที่ไม่ใช่เลข เช่น ออนไลน์ ไม่ต้องมีคำว่าห้องนำหน้า
 export const roomLabel = (room: string) => /^\d/.test(room) ? `ห้อง ${room}` : room;
+// CE360 กลุ่ม 001
+export const courseLabel = (code: string, section?: string | null) => [code, section && `กลุ่ม ${section}`].filter(Boolean).join(' ');
 
 function wrap(value: string, width: number): string[] {
   const lines: string[] = [];
@@ -77,7 +79,7 @@ export function buildTimetableGrid(rows: TimetableEntry[], identity?: { fullName
     `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" ${extra}>${escapeXml(value)}</text>`;
   const parts = [text(24, 38, t('ตารางเรียนรายสัปดาห์'), 30, '#162A3E', 'font-weight="600"')];
   const headerY = identity ? 96 : 56;
-  if (identity) parts.push(text(24, 74, `${identity.fullName} · ${t(`เลขนักศึกษา ${identity.studentId}`)}`, 20, '#162A3E'));
+  if (identity) parts.push(text(24, 74, `${identity.fullName}, ${t(`เลขนักศึกษา ${identity.studentId}`)}`, 20, '#162A3E'));
   const courseColors = new Map<string, string>();
   for (const { row } of valid) {
     const key = `${row.courseCode}:${row.section}`;
@@ -102,7 +104,7 @@ export function buildTimetableGrid(rows: TimetableEntry[], identity?: { fullName
       const time = `${row.startTime} – ${row.endTime}`;
       const room = t(row.roomName ? roomLabel(row.roomName) : 'ห้อง —');
       const lines = [
-        ...wrap([row.courseCode || t('ไม่ระบุรหัส'), (row.section || !compact) && t(`กลุ่ม ${row.section || '—'}`)].filter(Boolean).join(' · '), cardWidth - 20),
+        ...wrap(t(courseLabel(row.courseCode || 'ไม่ระบุรหัส', row.section || (compact ? null : '—'))), cardWidth - 20),
         ...wrap(row.courseName || t('ยังไม่ระบุชื่อวิชา'), cardWidth - 20),
         ...(compact && wrap(`${time} ${room}`, cardWidth - 20).length === 1 ? [`${time} ${room}`] : [time, ...wrap(room, cardWidth - 20)]),
         ...(compact ? [] : wrap(row.teacherName || t('ยังไม่ระบุผู้สอน'), cardWidth - 20)),

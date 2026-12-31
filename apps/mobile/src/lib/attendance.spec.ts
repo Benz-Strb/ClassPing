@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { byMonth, filterHistory, formatBuddhistDate, formatDays, formatOutOfRoom, formatRate, missedNote, nextSession, sameResult, NO_HISTORY_FILTER, pickDay, parseFilterDate, startedSessions, type AttendedSession } from './attendance';
+import { byMonth, filterHistory, formatBuddhistDate, formatDays, formatOutOfRoom, formatRate, missedNote, nextSessions, sameResult, NO_HISTORY_FILTER, pickDay, parseFilterDate, startedSessions, type AttendedSession } from './attendance';
 
 it('แสดงวันที่เป็น พ.ศ.', () => {
   expect(formatBuddhistDate('2026-11-07')).toBe('7 พ.ย. 2569');
@@ -92,9 +92,9 @@ it.each([
 
 it('คาบถัดไปนับคาบที่กำลังเรียนด้วย หมดเทอมแล้วไม่มี', () => {
   const [first, , , last] = history;
-  expect(nextSession(history, Date.parse(first.startsAt))?.sessionId).toBe('a');
-  expect(nextSession([...history].reverse(), 0)?.sessionId).toBe('a');
-  expect(nextSession(history, Date.parse(last.endsAt) + 9e9)).toBeUndefined();
+  expect(nextSessions(history, Date.parse(first.startsAt))[0].sessionId).toBe('a');
+  expect(nextSessions([...history].reverse(), 0)[0].sessionId).toBe('a');
+  expect(nextSessions(history, Date.parse(last.endsAt) + 9e9)).toEqual([]);
 });
 
 it('แบ่งประวัติเป็นเดือนตามลำดับเดิม', () => {
@@ -110,7 +110,16 @@ it('คาบที่ยังไม่เริ่มไม่นับเป�
 
 it('คาบที่เลิกพอดีไม่ใช่คาบที่จะถึงแล้ว ส่วนคาบที่เริ่มพอดีนับเป็นประวัติ', () => {
   const [now, later] = [attended('จบ', '2026-12-10'), attended('หน้า', '2026-12-17')];
-  expect(nextSession([later, now], Date.parse(now.endsAt) - 1)).toBe(now);
-  expect(nextSession([later, now], Date.parse(now.endsAt))).toBe(later);
+  expect(nextSessions([later, now], Date.parse(now.endsAt) - 1)).toEqual([now]);
+  expect(nextSessions([later, now], Date.parse(now.endsAt))).toEqual([later]);
   expect(startedSessions([now, later], Date.parse(now.startsAt))).toEqual([now]);
+});
+
+it('คาบที่จะถึงยังไม่ใช่สอบ บอกสอบครั้งถัดไปด้วย สอบที่จะถึงเองไม่ขึ้นซ้ำ', () => {
+  const [klass, other] = [attended('เรียน', '2026-12-10'), attended('เรียนต่อ', '2026-12-17')];
+  const [mid, final] = [{ ...attended('กลางภาค', '2026-12-24'), kind: 'exam' as const }, { ...attended('ปลายภาค', '2026-12-31'), kind: 'exam' as const }];
+  const all = [final, other, mid, klass];
+  expect(nextSessions(all, 0)).toEqual([klass, mid]);
+  expect(nextSessions(all, Date.parse(other.endsAt))).toEqual([mid]);
+  expect(nextSessions(all, Date.parse(mid.endsAt))).toEqual([final]);
 });

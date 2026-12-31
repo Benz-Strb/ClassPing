@@ -44,7 +44,7 @@ export function MonthCalendar(props: Props) {
     else props.onChange(day === props.value ? null : day);
   };
   return <View collapsable={false} {...handlers}>
-    {days && days[0] !== days.at(-1) && <Text accessibilityLiveRegion="polite" style={styles.hint}>{t(!range ? 'แตะหนึ่งวัน หรือสองวันเพื่อเลือกเป็นช่วง' : single ? `${formatDays(range)} · แตะอีกวันเพื่อเลือกเป็นช่วง` : formatDays(range))}</Text>}
+    {days && days[0] !== days.at(-1) && <Text accessibilityLiveRegion="polite" style={styles.hint}>{t(!range ? 'แตะหนึ่งวัน หรือสองวันเพื่อเลือกเป็นช่วง' : single ? `${formatDays(range)}, แตะอีกวันเพื่อเลือกเป็นช่วง` : formatDays(range))}</Text>}
     <View style={styles.head}>{step(-1, 'เดือนก่อน')}<Text accessibilityLiveRegion="polite" style={styles.title}>{t(monthTitle(month))}</Text>{step(1, 'เดือนถัดไป')}</View>
     <View style={styles.week}>{WEEKDAYS_SHORT.map(name => <Text key={name} maxFontSizeMultiplier={1.15} style={styles.weekday}>{t(name)}</Text>)}</View>
     <Animated.View style={{ transform: [{ translateX: x }] }}>{monthWeeks(month).map((week, index) => <View key={index} style={styles.week}>{week.map((day, at) => {

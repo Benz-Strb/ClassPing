@@ -8,6 +8,7 @@ const picked = vi.hoisted(() => ({ next: null as string | null, document: null a
 const api = vi.hoisted(() => ({ get: {} as Record<string, unknown>, submit: vi.fn(), preview: vi.fn(), read: vi.fn(), scan: vi.fn() }));
 const asked = vi.hoisted(() => ({ choices: [] as { text: string; onPress?: () => void }[] }));
 
+vi.mock('../lib/push', () => ({ leaveDevice: async () => {} }));
 vi.mock('react-native', async () => {
   const { part, reactNative } = await import('../testing/phone');
   return {

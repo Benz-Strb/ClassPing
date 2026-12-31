@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { academicYearOf, studentYear } from "@/lib/admin-groups";
 import type { CourseSummary, Overview, Period } from "@/lib/overview";
 import { rateOf, type AttendanceCounts } from "@/lib/reports";
@@ -19,8 +19,6 @@ import { useT } from "@/lib/i18n";
 const LIST_MAX = 8;
 // ความยาวแท่งระหว่างโหลด (%)
 export const WAITING = [68, 54, 44, 32];
-// แท่งไล่ขึ้นทีละแถว
-export const order = (index: number) => ({ "--i": index % LIST_MAX }) as CSSProperties;
 export const percent = (value: number | null) => (value === null ? "-" : `${value.toFixed(1)}%`);
 const count = (value: number) => value.toLocaleString("th-TH");
 
@@ -186,8 +184,8 @@ export function CourseTable({ overview, users, waiting, total }: { overview: Ove
                 </tr>
               </thead>
               <tbody data-rows>
-                {rows.slice(0, limit).map((row, index) => (
-                  <tr key={row.course.id} style={order(index)}>
+                {rows.slice(0, limit).map((row) => (
+                  <tr key={row.course.id}>
                     <td className="max-w-80 max-sm:w-44 max-sm:max-w-44">
                       <Link href={`/courses/${row.course.id}/reports`} className="font-semibold text-cp-ink no-underline hover:underline">{t(courseLabel(row.course))}</Link>
                       <span className="block text-sm text-cp-muted">{row.course.name}</span>
@@ -247,26 +245,25 @@ export function FacesByYear({ users, today }: { users: AdminUser[] | null; today
   const t = useT();
   const years = [...Map.groupBy((users ?? []).filter((user) => user.role === "student"), (user) => studentYear(user.studentId, academicYearOf(today)))]
     .sort(([a], [b]) => (a ?? Infinity) - (b ?? Infinity));
-  const line = (key: string | number, label: ReactNode, bar: ReactNode, value: ReactNode, index: number) => (
-    <li key={key} style={order(index)} className="grid grid-cols-[92px_minmax(0,1fr)_76px] items-center gap-3">
+  const line = (key: string | number, label: ReactNode, bar: ReactNode, value: ReactNode) => (
+    <li key={key} className="grid grid-cols-[92px_minmax(0,1fr)_76px] items-center gap-3">
       <span>{label}</span>{bar}<span className="text-right tabular-nums">{value}</span>
     </li>
   );
   return (
     <section className={ui.surface} aria-labelledby="faces-title">
       <h2 id="faces-title" className="mb-2.5">{t("ลงทะเบียนใบหน้าตามชั้นปี")}</h2>
-      {!users ? <Skeleton><ul className="grid gap-3.5">{times(4, (index) => line(index, <TextBone className="w-14" />, <Bone className="h-4.5 !rounded" />, <TextBone className="w-12" />, index))}</ul></Skeleton>
+      {!users ? <Skeleton><ul className="grid gap-3.5">{times(4, (index) => line(index, <TextBone className="w-14" />, <Bone className="h-4.5 !rounded" />, <TextBone className="w-12" />))}</ul></Skeleton>
         : years.length === 0 ? <p className="text-cp-muted">{t("ยังไม่มีนักศึกษา")}</p> : (
           <ChartReveal>
             <ul className="grid gap-3.5">
-              {years.map(([year, members], index) => {
+              {years.map(([year, members]) => {
                 const done = members.filter((user) => user.hasFace).length;
                 return line(
                   year ?? "none",
                   t(year === null ? "ไม่ระบุ" : `ชั้นปีที่ ${year}`),
                   <span className="block overflow-hidden rounded bg-cp-track"><span className="cp-bar block h-4.5 bg-cp-chart" style={{ width: `${(done / members.length) * 100}%` }} /></span>,
                   <><strong className="font-semibold">{count(done)}</strong> <span className="text-cp-muted">/ {count(members.length)}</span></>,
-                  index,
                 );
               })}
             </ul>

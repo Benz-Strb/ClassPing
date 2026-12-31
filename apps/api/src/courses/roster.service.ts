@@ -108,6 +108,12 @@ export class RosterService {
   }
 
   // ใช้ภายใน ไม่ได้ตรวจสิทธิ์
+  async accountIds(courseId: string): Promise<string[]> {
+    const accounts = await this.repo.accountsByCodes(await this.repo.listCodes(courseId));
+    return accounts.map((a) => a.userId);
+  }
+
+  // ใช้ภายใน ไม่ได้ตรวจสิทธิ์
   async enrolledUserIds(courseId: string): Promise<string[]> {
     const accounts = await this.repo.accountsByCodes(await this.repo.listCodes(courseId));
     return accounts.filter((a) => a.identityVerified).map((a) => a.userId);

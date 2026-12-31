@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { allowFiles, attach, button, courses, fail, history, json, leaveRequest, offline, replies, sessions, start, tab, text, timetable } from './app';
+import { allowFiles, attach, button, courses, fail, history, json, leaveRequest, offline, pass, replies, sessions, start, tab, text, timetable } from './app';
 
 const pdf = (name: string) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
 const field = (page: Page, name: string | RegExp) => page.getByRole('textbox', { name }).filter({ visible: true }).first();
@@ -38,7 +38,7 @@ test('ตารางที่อ่านได้ไม่ครบ บอก�
   }
   await page.getByRole('combobox', { name: 'วันเรียน' }).click();
   await page.getByRole('radio', { name: 'อาทิตย์' }).click();
-  await expect(text(page, 'วันอาทิตย์ · 09:00–12:00 · ห้อง 305')).toBeVisible();
+  await expect(text(page, 'วันอาทิตย์, 09:00–12:00, ห้อง 305')).toBeVisible();
   for (const [name, wrong, right] of [['เวลาสิ้นสุดเรียน', '09:00', '12:00'], ['เวลาสิ้นสุดเรียน', '24:00', '12:00'], ['เวลาเริ่มเรียน', '9:00', '09:00'], ['ชื่อวิชา', '  ', 'สถิติ']]) {
     await field(page, new RegExp(`^${name}`)).fill(wrong);
     await blocked('GE202');
@@ -129,9 +129,9 @@ test('คาบสอบใช้คำเดียวกันทั้งห�
   await tab(page, 'รายวิชา').click();
   await button(page, /CE401/).click();
   await expect(text(page, 'สอบถัดไป')).toBeVisible();
-  await expect(text(page, 'ห้อง 593 · กลางภาค')).toBeVisible();
+  await expect(text(page, 'ห้อง 593, กลางภาค')).toBeVisible();
   await page.clock.setSystemTime('2026-12-24T18:10:00+07:00');
-  await page.clock.runFor(60_000);
+  await pass(page, 60_000);
   await expect(text(page, 'กำลังสอบ')).toBeVisible();
   await expect(page.getByText(/กำลังเรียน|คาบถัดไป/).filter({ visible: true })).toHaveCount(0);
   await button(page, 'ย้อนกลับ').click();
@@ -203,6 +203,19 @@ test('การ์ดคาบถัดไป ชื่อสอบยาวแ�
   const label = (await page.getByText('สอบถัดไป', { exact: true }).filter({ visible: true }).boundingBox())!;
   expect((await page.getByText(/13:00–15:00/).filter({ visible: true }).first().boundingBox())!.y).toBeLessThan(label.y + label.height);
   expect(await right(/13:00–15:00/)).toBe(await right(/สอบกลางภาคภาคปฏิบัติ/));
+});
+
+test('มีคาบเรียนก่อนถึงวันสอบ หน้าวิชาบอกทั้งคาบถัดไปและสอบถัดไป', async ({ page }) => {
+  const { student } = replies()['GET /me/reports/attendance/c1'] as { student: { sessions: object[] } };
+  const at = (day: string, more: object) => ({ ...student.sessions[0], sessionId: day, onDate: day, startsAt: `${day}T13:00:00+07:00`, endsAt: `${day}T15:00:00+07:00`, status: 'unrecorded', ...more });
+  const sessions = [at('2027-01-08', { kind: 'exam', title: 'กลางภาค' }), at('2026-12-26', { kind: 'class', title: null }), ...student.sessions];
+  await start(page, { api: replies({ 'GET /me/reports/attendance/c1': { student: { ...student, sessions } } }) });
+  await tab(page, 'รายวิชา').click();
+  await button(page, /CE360/).click();
+  await expect(text(page, /26 ธ.ค., 13:00–15:00/)).toBeVisible();
+  await expect(text(page, 'คาบถัดไป')).toBeVisible();
+  await expect(text(page, 'สอบถัดไป')).toBeVisible();
+  await expect(text(page, /8 ม.ค., 13:00–15:00/)).toBeVisible();
 });
 
 test('วิชาที่ยังไม่มีคาบไหนเริ่ม บอกว่ายังไม่มี ไม่ใช่ว่ากรองแล้วไม่เจอ', async ({ page }) => {
@@ -442,8 +455,8 @@ test.describe('ใบลา', () => {
       { ...gone, ocrStatus: 'pending', session: { ...gone.session, cancelled: true } },
     ] }) });
     await tab(page, 'การลา').click();
-    await expect(text(page, /^CE401 · สอบ$/)).toBeVisible();
-    await expect(text(page, /^CE360 · กลุ่ม 001$/)).toBeVisible();
+    await expect(text(page, /^CE401, สอบ$/)).toBeVisible();
+    await expect(text(page, /^CE360 กลุ่ม 001$/)).toBeVisible();
     await expect(button(page, /CE360,/)).toContainText('คาบนี้ถูกลบแล้ว');
     await expect(button(page, /CE401,/)).not.toContainText('คาบนี้ถูกลบแล้ว');
     await button(page, /CE401,/).click();
@@ -507,8 +520,8 @@ test.describe('วิชาจากตารางที่อัปโหล�
 
   test('เรียนสองวันเห็นครบทั้งสองวัน ช่องที่ไม่รู้บอกว่ายังไม่ระบุ', async ({ page }) => {
     await openCourse(page, [mine, { ...mine, weekday: 2, startTime: '', endTime: '', roomName: '', teacherName: '' }]);
-    await expect(text(page, /^GE101 · กลุ่ม 002 · จากตารางที่อัปโหลด$/)).toBeVisible();
-    for (const shown of ['วันศุกร์', /13:00–15:00 · .*201/, 'วันอังคาร', /ยังไม่ระบุเวลา · ยังไม่ระบุห้อง/, 'ยังไม่ระบุอาจารย์', 'อ. ทดสอบ']) await expect(text(page, shown)).toBeVisible();
+    await expect(text(page, /^GE101 กลุ่ม 002, จากตารางที่อัปโหลด$/)).toBeVisible();
+    for (const shown of ['วันศุกร์', /13:00–15:00, .*201/, 'วันอังคาร', /ยังไม่ระบุเวลา, ยังไม่ระบุห้อง/, 'ยังไม่ระบุอาจารย์', 'อ. ทดสอบ']) await expect(text(page, shown)).toBeVisible();
   });
 
   test('กดเข้าร่วมซ้ำระหว่างรอไม่ได้ ไม่พบวิชาแล้วบอกเหตุผล กดใหม่แล้วเหตุผลเดิมหาย', async ({ page }) => {

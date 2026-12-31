@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
-import { NOW, allowFiles, attach, button, courses, fail, history, json, leaveRequest, offline, raw, replies, sessions, start, tab, text, timetable } from './app';
+import { allowFiles, attach, button, courses, fail, history, json, leaveRequest, NOW, offline, pass, raw, replies, sessions, start, tab, text, timetable } from './app';
 
 const joined = { id: 'g1', code: 'ge 101', name: 'ภาษาอังกฤษ', section: '2' };
 const joinedStudies = { from: '2026-12-20', to: '2026-12-30', courses: [...courses, joined], sessions };
@@ -98,12 +98,12 @@ test.describe('ผลเช็กชื่อขึ้นเอง', () => {
     await expect(button(page, /มาเรียน/)).toHaveCount(0);
     const asked = counted(api, 'GET /me/studies', checkedIn());
     const report = counted(api, 'GET /me/reports/attendance', api['GET /me/reports/attendance']);
-    await page.clock.runFor(61_000);
+    await pass(page, 61_000);
     await expect(button(page, /กำลังเรียน.*มาเรียน 09:02/)).toBeVisible();
     await expect.poll(() => report.count).toBe(1);
     await page.waitForTimeout(100);
     const [studies, reports] = [asked.count, report.count];
-    await page.clock.runFor(180_000);
+    await pass(page, 180_000);
     await page.waitForTimeout(100);
     expect([asked.count, report.count]).toEqual([studies, reports]);
   });
@@ -118,7 +118,7 @@ test.describe('ผลเช็กชื่อขึ้นเอง', () => {
     await expect(button(page, /24 ธ\.ค\..*ยังไม่มีผล/)).toBeVisible();
     api['GET /me/studies'] = checkedIn();
     api['GET /me/reports/attendance/c1'] = reportOf('present');
-    await page.clock.runFor(61_000);
+    await pass(page, 61_000);
     await expect(button(page, /24 ธ\.ค\..*มาเรียน/)).toBeVisible();
   });
 
@@ -127,7 +127,7 @@ test.describe('ผลเช็กชื่อขึ้นเอง', () => {
     await expect(button(page, /คาบถัดไป/)).toBeVisible();
     const asked = counted(api, 'GET /me/studies', api['GET /me/studies']);
     const leaves = counted(api, 'GET /leave-requests/mine', []);
-    await page.clock.runFor(180_000);
+    await pass(page, 180_000);
     await page.waitForTimeout(100);
     expect([asked.count, leaves.count]).toEqual([0, 0]);
   });
@@ -137,7 +137,7 @@ test.describe('ผลเช็กชื่อขึ้นเอง', () => {
     await tab(page, 'การลา').click();
     await expect(button(page, /CE360.*รอตรวจ/)).toBeVisible();
     api['GET /leave-requests/mine'] = [leaveRequest('l1', 'approved')];
-    await page.clock.runFor(61_000);
+    await pass(page, 61_000);
     await expect(button(page, /CE360.*อนุมัติแล้ว/)).toBeVisible();
   });
 
@@ -256,7 +256,7 @@ test('ประวัติเข้าเรียน ไม่มีคาบ�
   await expect(page.getByRole('button', { name: /09:00–12:00, (มาเรียน|มาสาย|ขาด)/ })).toHaveCount(rest.length);
   await expect(page.getByLabel(/ยังไม่มีผล/)).toHaveCount(0);
   await expect(text(page, 'คาบถัดไป')).toBeVisible();
-  await expect(text(page, 'พ. 30 ธ.ค. · 09:00–12:00')).toBeVisible();
+  await expect(text(page, 'พ. 30 ธ.ค., 09:00–12:00')).toBeVisible();
   await button(page, 'ตัวกรอง').click();
   await page.getByRole('radio', { name: 'ขาด', exact: true }).click();
   await button(page, /12 ธันวาคม.*1 คาบ/).click();
@@ -282,7 +282,7 @@ test('ประวัติเข้าเรียน ไม่มีคาบ�
   // แตะสองวันได้ทั้งช่วง แตะวันหลังก่อนก็ได้
   await button(page, 'ตัวกรอง').click();
   await button(page, /12 ธันวาคม.*1 คาบ/).click();
-  await expect(text(page, '12 ธ.ค. 2569 · แตะอีกวันเพื่อเลือกเป็นช่วง')).toBeVisible();
+  await expect(text(page, '12 ธ.ค. 2569, แตะอีกวันเพื่อเลือกเป็นช่วง')).toBeVisible();
   await button(page, /11 ธันวาคม.*1 คาบ/).click();
   await button(page, 'ดู 2 คาบ').click();
   await expect(rows).toHaveCount(2);
@@ -1047,7 +1047,7 @@ for (const [lang, names] of [
     await clean();
     await button(page, names.ask).click();
     await page.getByRole('combobox', { name: names.course }).click();
-    const course = page.getByText(`CE360 · ${courses[0].name}`);
+    const course = page.getByText(`CE360 ${names.section}, ${courses[0].name}`);
     await expect(course).toBeVisible();
     await clean();
     await course.click();

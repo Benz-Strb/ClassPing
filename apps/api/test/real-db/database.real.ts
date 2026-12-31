@@ -27,7 +27,7 @@ afterAll(() => w.close());
 
 const TABLES = [
   'users', 'rooms', 'courses', 'enrollments', 'enrollment_removals', 'schedules', 'schedule_overrides', 'sessions', 'session_proctors',
-  'attendance', 'attendance_rules', 'unknown_faces', 'door_trips', 'face_profiles', 'leave_requests', 'leave_attachments',
+  'attendance', 'attendance_rules', 'unknown_faces', 'door_trips', 'face_profiles', 'leave_requests', 'leave_attachments', 'notice_jobs', 'notices', 'push_devices',
   'cameras', 'camera_zones', 'camera_zoom_presets', 'saved_timetables', 'video_views',
 ];
 

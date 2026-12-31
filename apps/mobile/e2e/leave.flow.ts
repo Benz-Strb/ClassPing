@@ -169,7 +169,7 @@ test('วิชาชื่อเดียวกันคนละกลุ่�
   await start(page, { api: replies({ 'GET /leave-requests/mine': [leaveRequest('l1', 'approved'), { ...twin, session: { ...twin.session, courseCode: 'CE360', courseName: 'วิศวกรรมซอฟต์แวร์', section: '002' } }] }) });
   await tab(page, 'การลา').click();
   await button(page, 'ตัวกรอง').click();
-  await page.getByRole('radio', { name: 'วิศวกรรมซอฟต์แวร์ · CE360 · กลุ่ม 002' }).click();
+  await page.getByRole('radio', { name: 'วิศวกรรมซอฟต์แวร์, CE360 กลุ่ม 002' }).click();
   await button(page, 'ดู 1 ใบ').click();
   await expect(button(page, /24 ธ\.ค\. 2569.*รอตรวจ/)).toBeVisible();
   await expect(button(page, /อนุมัติแล้ว/)).toHaveCount(0);

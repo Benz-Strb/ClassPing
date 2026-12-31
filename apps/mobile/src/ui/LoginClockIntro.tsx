@@ -6,8 +6,8 @@ import { useScreenSize } from './screen';
 // หน้าเข้าสู่ระบบมีสีของตัวเอง ใช้เหมือนกันทั้งสองโหมด
 const { colors } = themes.light;
 
-const duration = 1850;
-const clockFace = require('../../assets/classping-clock-face.png');
+export const CLOCK_MS = 1850;
+export const clockFace = require('../../assets/classping-clock-face.png');
 export const classPingLogo = require('../../assets/classping-logo.png');
 
 export function LoginClockIntro({ hidden }: { hidden: boolean }) {
@@ -21,7 +21,7 @@ export function LoginClockIntro({ hidden }: { hidden: boolean }) {
     if (!loaded) return;
     const animation = Animated.timing(progress, {
       toValue: 1,
-      duration,
+      duration: CLOCK_MS,
       easing: Easing.linear,
       useNativeDriver: true,
     });

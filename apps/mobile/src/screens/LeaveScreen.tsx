@@ -30,7 +30,7 @@ import {
 } from "../lib/leave";
 import type { LeaveRequest, LeaveSession } from "../lib/types";
 import { useT } from '../lib/preferences';
-import { roomLabel } from '../lib/timetable-grid';
+import { courseLabel, roomLabel } from '../lib/timetable-grid';
 import { LeaveDocumentFields } from './LeaveDocumentFields';
 import { LeaveRequests, LeaveRequestsSkeleton } from './LeaveRequests';
 
@@ -147,7 +147,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
 
   const courses = useMemo(() => Array.from(new Map(availableSessions.map(session => [session.courseId, {
     value: session.courseId,
-    label: [session.courseCode, session.courseName, session.section && t(`กลุ่ม ${session.section}`)].filter(Boolean).join(' · '),
+    label: `${t(courseLabel(session.courseCode, session.section))}, ${session.courseName}`,
   }])).values()), [availableSessions, t]);
   const courseSessions = availableSessions.filter(session =>
     session.courseId === courseId && !sessionIds.includes(session.id),
@@ -358,7 +358,7 @@ export function LeaveScreen({ active, focusTick, writing, onWrite, onBack, onClo
     sessionHours(session),
     session.roomName && t(roomLabel(session.roomName)),
     session.title,
-  ].filter(Boolean).join(" · ");
+  ].filter(Boolean).join(", ");
 
   const canRequest = availableSessions.length > 0;
   return (

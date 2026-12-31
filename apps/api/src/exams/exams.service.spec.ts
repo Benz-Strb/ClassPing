@@ -125,6 +125,7 @@ function setup(openBeforeMin = 20) {
     syncCourse: async (courseId: string) =>
       void sessionCalls.push(`sync ${courseId === cs101.id ? 'CS101' : 'CS102'}`),
   };
+  const notices = { examChanged: vi.fn(async () => {}) };
   const service = new ExamsService(
     new CoursesService({
       findById: async (id: string) => courseRows.get(id) ?? null,
@@ -136,6 +137,7 @@ function setup(openBeforeMin = 20) {
     examsRepo,
     sessions,
     () => NOW,
+    notices,
     config,
   );
 
@@ -186,8 +188,7 @@ function setup(openBeforeMin = 20) {
     overrides,
     addSchedule,
     classRows,
-    body,
-  };
+    body, notices };
 }
 
 // แถวคาบเรียนที่ตารางถูกลบไปแล้วแต่ยังอยู่ (กล้องเปิดไปแล้วเลยไม่ถูกลบ)
@@ -532,5 +533,51 @@ describe('ขอบของข้อมูลคาบสอบ', () => {
     const asked = vi.spyOn(examsRepo, 'findById');
     expect(await rejection(service.remove(owner, 'x'))).toMatchObject({ status: 404, code: 'EXAM_NOT_FOUND' });
     expect(asked).not.toHaveBeenCalled();
+  });
+});
+
+describe('ExamsService ฝากแจ้งเตือนนักศึกษา', () => {
+  it('บอกตอนเพิ่ม แก้ และลบ พร้อมรายละเอียดก่อนแก้', async () => {
+    const { owner, cs101, roomB, service, body, notices } = setup();
+    const exam = await service.create(owner, cs101.id, body());
+    const before = { title: 'สอบกลางภาค', startsAt: exam.startsAt, endsAt: exam.endsAt, roomId: roomB, roomName: 'ห้อง B' };
+    const moved = await service.update(owner, exam.id, body({ start: '14:00', end: '15:00' }));
+    await service.remove(owner, exam.id);
+    const about = { examId: exam.id, courseId: cs101.id };
+    expect(notices.examChanged.mock.calls).toEqual([
+      [{ ...about, before: null }],
+      [{ ...about, before }],
+      [{ ...about, before: { ...before, startsAt: moved.startsAt, endsAt: moved.endsAt } }],
+    ]);
+  });
+
+  it('ย้ายเวลาสอบแล้วแต่บันทึกกรรมการไม่สำเร็จ นักศึกษายังต้องรู้ว่าย้าย', async () => {
+    const { owner, cs101, examsRepo, service, body, notices } = setup();
+    const exam = await service.create(owner, cs101.id, body());
+    notices.examChanged.mockClear();
+    vi.spyOn(examsRepo, 'setProctors').mockRejectedValueOnce(new Error('down'));
+    await expect(service.update(owner, exam.id, body({ start: '14:00', end: '15:00' }))).rejects.toThrow('down');
+    expect(notices.examChanged.mock.calls).toEqual([
+      [expect.objectContaining({ examId: exam.id, before: expect.objectContaining({ startsAt: exam.startsAt }) })],
+    ]);
+  });
+
+  it('บันทึกหรือลบไม่สำเร็จ ไม่ฝากอะไร', async () => {
+    const { owner, other, cs101, service, body, notices } = setup();
+    const exam = await service.create(owner, cs101.id, body());
+    notices.examChanged.mockClear();
+    await rejection(service.create(owner, cs101.id, body({ title: '' })));
+    await rejection(service.update(other, exam.id, body()));
+    await rejection(service.remove(other, exam.id));
+    expect(notices.examChanged).not.toHaveBeenCalled();
+  });
+
+  it('แจ้งเตือนค้าง เพิ่ม แก้ และลบสอบไม่รอ', async () => {
+    const { owner, cs101, service, body, notices } = setup();
+    notices.examChanged.mockReturnValue(new Promise<void>(() => {}));
+    const exam = await service.create(owner, cs101.id, body());
+    await service.update(owner, exam.id, body({ start: '14:00', end: '15:00' }));
+    await service.remove(owner, exam.id);
+    expect(notices.examChanged).toHaveBeenCalledTimes(3);
   });
 });

@@ -79,9 +79,11 @@ export function RateChart({ weeks }: { weeks: WeekSummary[] }) {
                   <circle cx={x(index)} cy={y(point.rate)} r="4.5" fill="var(--color-cp-chart)" stroke="var(--color-cp-surface)" strokeWidth="2" />
                 </g>
               ))}
+            </svg>
+            <svg width={width} height={HEIGHT} className="pointer-events-none absolute inset-0 overflow-visible text-[13px]">
               {[...new Set([last, low])].map((index) => {
                 const below = index !== last && y(lowest) + 20 < HEIGHT - PAD.bottom;
-                return <text key={index} x={x(index)} y={y(points[index].rate) + (below ? 22 : -12)} textAnchor="middle" fill="var(--color-cp-ink)" stroke="var(--color-cp-surface)" strokeWidth="4" paintOrder="stroke" className="cp-draw-label pointer-events-none font-semibold">{points[index].rate.toFixed(1)}%</text>;
+                return <text key={index} x={x(index)} y={y(points[index].rate) + (below ? 22 : -12)} textAnchor="middle" fill="var(--color-cp-ink)" stroke="var(--color-cp-surface)" strokeWidth="4" paintOrder="stroke" className="font-semibold">{points[index].rate.toFixed(1)}%</text>;
               })}
             </svg>
           </>

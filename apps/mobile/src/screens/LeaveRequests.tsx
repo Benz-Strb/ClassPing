@@ -4,6 +4,7 @@ import { clock } from '../lib/agenda';
 import { formatBuddhistDate, formatDays } from '../lib/attendance';
 import { filterLeaves, LEAVE_STATUS_LABEL, NO_LEAVE_FILTER, OCR_STATUS_LABEL, sentOn, type LeaveFilter } from '../lib/leave';
 import { useT } from '../lib/preferences';
+import { courseLabel } from '../lib/timetable-grid';
 import type { LeaveRequest } from '../lib/types';
 import { AppIcon } from '../ui/AppIcon';
 import { Filterable, FilterableSkeleton, type FilterGroup } from '../ui/FilterSheet';
@@ -40,7 +41,7 @@ export function LeaveRequests({ requests }: { requests: LeaveRequest[] }) {
       {
         key: 'courseId', label: t('รายวิชา'), empty: t('ทุกวิชา'),
         // ชื่อซ้ำกันได้ เช่นคนละกลุ่ม ต้องบอกรหัสด้วย
-        options: courses.map(item => ({ value: item.courseId, label: courses.some(other => other !== item && other.courseName === item.courseName) ? `${item.courseName} · ${item.courseCode}${item.section ? t(` · กลุ่ม ${item.section}`) : ''}` : item.courseName })),
+        options: courses.map(item => ({ value: item.courseId, label: courses.some(other => other !== item && other.courseName === item.courseName) ? `${item.courseName}, ${t(courseLabel(item.courseCode, item.section))}` : item.courseName })),
       },
       {
         key: 'days', label: t('วันที่ของคาบ'), text: draft.days ? t(formatDays(draft.days)) : '',
@@ -96,7 +97,7 @@ function LeaveCard({ request }: { request: LeaveRequest }) {
   const turn = useSlide(open ? 1 : 0);
   const { fontScale } = useWindowDimensions();
   const { session } = request;
-  const when = `${t(formatBuddhistDate(session.onDate))} · ${clock(Date.parse(session.startsAt))}–${clock(Date.parse(session.endsAt))}`;
+  const when = `${t(formatBuddhistDate(session.onDate))}, ${clock(Date.parse(session.startsAt))}–${clock(Date.parse(session.endsAt))}`;
   const status = t(LEAVE_STATUS_LABEL[request.status]);
   const paper = request.documentDetails;
   const day = (date?: string) => date && t(formatBuddhistDate(date));
@@ -112,7 +113,7 @@ function LeaveCard({ request }: { request: LeaveRequest }) {
     <Pressable still accessibilityState={{ expanded: open }} accessibilityLabel={[session.courseName, session.courseCode, when, status].join(', ')} onPress={() => setOpen(!open)} style={styles.summary}>
       <View style={styles.summaryText}>
         <Text style={styles.name}>{session.courseName}</Text>
-        <Text style={styles.muted}>{[session.courseCode, session.section && t(`กลุ่ม ${session.section}`), session.kind === 'exam' && t('สอบ')].filter(Boolean).join(' · ')}</Text>
+        <Text style={styles.muted}>{[t(courseLabel(session.courseCode, session.section)), session.kind === 'exam' && t('สอบ')].filter(Boolean).join(', ')}</Text>
         <Text style={styles.muted}>{when}</Text>
         {session.cancelled && <Text style={styles.cancelled}>{t('คาบนี้ถูกลบแล้ว')}</Text>}
       </View>

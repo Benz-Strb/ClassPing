@@ -3,7 +3,12 @@ import { Platform, useWindowDimensions, type View } from 'react-native';
 import { useSafeAreaFrame, useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-context';
 
 // Android นับความสูงจอไม่รวมแถบเวลากับแถบล่าง ทั้งที่หน้าแอปวาดเต็มจอ
-export const useScreenSize: () => { width: number; height: number } = Platform.OS === 'android' ? useSafeAreaFrame : useWindowDimensions;
+// ตอนเพิ่งเปิดแอปอาจยังวัดจอไม่ได้ ได้ 0 มาก่อน
+function useFrameSize() {
+  const frame = useSafeAreaFrame(), window = useWindowDimensions();
+  return frame.width && frame.height ? frame : window;
+}
+export const useScreenSize: () => { width: number; height: number } = Platform.OS === 'android' ? useFrameSize : useWindowDimensions;
 
 // Android นับแป้นพิมพ์ที่เปิดอยู่เป็นขอบล่างของจอด้วย เมนูล่างจะลอยขึ้นไปอยู่เหนือแป้นพิมพ์
 // จึงใช้ค่าที่น้อยที่สุดที่เคยได้ จนกว่าขนาดหน้าต่างจะเปลี่ยน

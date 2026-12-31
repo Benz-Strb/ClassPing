@@ -18,7 +18,9 @@ it.each([
   ['12–18 ธ.ค. 2569', '12–18 Dec 2026', '2026年12月12–18日'],
   ['วันจันทร์', 'Monday', '周一'],
   ['อีก 1 วิชาวันเวลาไม่ครบ แก้ได้ที่หน้าบัญชี', '1 more course without a full day or time. Fix it on the Account page.', '还有 1 门课程缺少星期或时间，可在“账号”页修改'],
-  ['3 วิชา · 1 ช่วงเรียน', '3 courses · 1 time slot', '3 门课程 · 1 个时段'],
+  ['3 วิชา, 1 ช่วงเรียน', '3 courses, 1 time slot', '3 门课程，1 个时段'],
+  ['CS101 กลุ่ม 01', 'CS101 Section 01', 'CS101 01 班'],
+  ['กลุ่ม 01, จากตารางที่อัปโหลด', 'Section 01, from your uploaded schedule', '01 班，来自上传的课表'],
   ['วันเริ่มลา: วันที่ต้องเป็นรูปแบบ ปปปป-ดด-วว เช่น 2569-11-07', 'Leave starts: The date must be YYYY-MM-DD, for example 2026-11-07', '请假开始日：日期格式须为 YYYY-MM-DD，例如 2026-11-07'],
 ])('%s', (thai, en, zh) => {
   expect(translate(thai, 'th')).toBe(thai);
@@ -33,7 +35,7 @@ it('คาบที่ขอลาแปลคำของระบบ แต่
   } as Parameters<typeof formatLeaveSession>[0]);
   expect(text).toContain('24 ธ.ค. 2569 10:00');
   const en = translate(text, 'en');
-  expect(en).toContain('CS101 Section 01 · การเขียนโปรแกรม\n24 Dec 2026');
+  expect(en).toContain('CS101 Section 01, การเขียนโปรแกรม\n24 Dec 2026');
   expect(en).toContain('Room 593\nThis session was deleted');
 });
 

@@ -5,12 +5,13 @@ import { ApiError, apiGet } from '../lib/api';
 import { formatRate, HISTORY_STATUS } from '../lib/attendance';
 import { expireResponses, recall, watch } from '../lib/memory';
 import { useT } from '../lib/preferences';
-import type { TimetableEntry } from '../lib/timetable-grid';
+import { courseLabel, type TimetableEntry } from '../lib/timetable-grid';
 import type { StudentAttendanceSummary, StudentStudies } from '../lib/types';
 import { AppIcon } from '../ui/AppIcon';
 import { Band } from '../ui/Band';
 import { DayStrip } from '../ui/DayStrip';
 import { Arrived, Reveal, useWaited } from '../ui/motion';
+import { NoticeBell } from '../ui/NoticeBell';
 import { useNow } from '../ui/now';
 import { Pressable, ScrollView, Text } from '../ui/primitives';
 import { ResultChip } from '../ui/ResultChip';
@@ -21,11 +22,12 @@ import { TimetableGrid } from './TimetableGrid';
 
 interface SavedTimetable { rows: TimetableEntry[]; identity: { fullName: string; studentId: string }; expiresAt: string }
 
-export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCourse, onOpenCourses, onOpenAccount, onUpload }: {
+export function TimetableScreen({ active, wide, refreshTick, banner, onOpenNotices, onOpenCourse, onOpenCourses, onOpenAccount, onUpload }: {
   active: boolean;
   wide: boolean;
   refreshTick: number;
   banner: ReactNode;
+  onOpenNotices: () => void;
   onOpenCourse: (course: AgendaItem['course']) => void;
   onOpenCourses: () => void;
   onOpenAccount: () => void;
@@ -91,8 +93,8 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
     <View style={[styles.times, times, large && styles.timesStacked]}><Text style={[styles.start, dimmed && styles.dimmed]}>{clock(item.start)}</Text><Text style={styles.muted}>{clock(item.end)}</Text></View>
     <View style={styles.details}>
       <Text style={[styles.name, dimmed && styles.dimmed]}>{item.name || item.code}</Text>
-      <Text style={styles.muted}>{[item.code, item.room || t('ยังไม่ระบุห้อง')].filter(Boolean).join(' · ')}</Text>
-      {item.kind === 'exam' && <Text style={styles.exam}>{t('สอบ')}{item.title ? ` · ${item.title}` : ''}</Text>}
+      <Text style={styles.muted}>{[item.code, item.room || t('ยังไม่ระบุห้อง')].filter(Boolean).join(', ')}</Text>
+      {item.kind === 'exam' && <Text style={styles.exam}>{t('สอบ')}{item.title ? `, ${item.title}` : ''}</Text>}
       {'uploaded' in item.course && <Text style={styles.source}>{t('จากตารางที่อัปโหลด')}</Text>}
       {item.result && <View style={styles.result}><ResultChip {...item.result} /></View>}
     </View>
@@ -121,7 +123,10 @@ export function TimetableScreen({ active, wide, refreshTick, banner, onOpenCours
           <Text accessibilityRole="header" style={styles.title}>{t('ตารางเรียน')}</Text>
           <Text style={styles.onBand}>{t(longDate(day))}</Text>
         </View>
-        {timetable && <TimetableGrid rows={timetable.rows} identity={timetable.identity} />}
+        <View style={styles.actions}>
+          {timetable && <TimetableGrid rows={timetable.rows} identity={timetable.identity} />}
+          <NoticeBell active={active} refreshTick={refreshTick} onPress={onOpenNotices} />
+        </View>
       </View></Band>
       <View style={[styles.columns, wide && styles.columnsWide]}>
         <View style={[styles.group, wide && styles.main]}>
@@ -196,7 +201,7 @@ function FeaturedClass({ item, now, today, onPress }: { item: AgendaItem; now: n
   const exam = item.kind === 'exam';
   const label = t(ongoing ? exam ? 'กำลังสอบ' : 'กำลังเรียน' : exam ? 'สอบถัดไป' : 'คาบถัดไป');
   const when = t(ongoing ? `เหลืออีก ${duration(item.end - now)}` : item.onDate === today ? `อีก ${duration(item.start - now)}` : longDate(item.onDate));
-  const course = [item.code, item.section && t(`กลุ่ม ${item.section}`), exam && item.title].filter(Boolean).join(' · ');
+  const course = [t(courseLabel(item.code, item.section)), exam && item.title].filter(Boolean).join(', ');
   // ห้องที่มีแต่เลขต้องมีคำว่าห้องนำ ส่วนชื่อห้องหรือออนไลน์ใช้ตามเดิม
   const room = t(!item.room ? 'ยังไม่ระบุห้อง' : /^\d/.test(item.room) ? `ห้อง ${item.room}` : item.room);
   const passed = ongoing ? Math.min(100, (now - item.start) / (item.end - item.start) * 100) : 0;
@@ -222,6 +227,7 @@ const useStyles = themed(({ colors, typography, cardSurface, hero, workspace }) 
   content: { paddingTop: 18, paddingBottom: 32, gap: 16 },
   heading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   headingText: { flexShrink: 1 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   title: { ...typography.pageTitle },
   columns: { gap: 16 },
   columnsWide: { flexDirection: 'row', alignItems: 'flex-start', gap: 24 },

@@ -66,8 +66,10 @@ export function useTurn({ can, onTurn }: {
 }
 
 // ปัดขวาจากตรงไหนของหน้าก็ได้เพื่อย้อนกลับ ทั้งหน้าเลื่อนตามนิ้ว ส่วนปัดจากขอบจอของ Android เครื่องจัดการเอง
-export function useBackSwipe({ enabled, width, page, onStart, onBack }: {
+export function useBackSwipe({ enabled, held, width, page, onStart, onBack }: {
   enabled: boolean;
+  // มีหน้าซ้อนอยู่ข้างในอีกชั้น ชั้นนั้นรับการปัดเอง
+  held?: () => boolean;
   width: number;
   // เปลี่ยนเมื่อย้ายหน้า
   page: unknown;
@@ -75,8 +77,8 @@ export function useBackSwipe({ enabled, width, page, onStart, onBack }: {
   onBack: () => void;
 }) {
   const still = useReducedMotion();
-  const live = useRef({ enabled, width, onStart, onBack, still });
-  useLayoutEffect(() => { live.current = { enabled, width, onStart, onBack, still }; });
+  const live = useRef({ enabled, held, width, onStart, onBack, still });
+  useLayoutEffect(() => { live.current = { enabled, held, width, onStart, onBack, still }; });
   const [swipe] = useState(() => {
     const drag = new Animated.Value(0);
     const arrived = { current: false };
@@ -108,7 +110,7 @@ export function useBackSwipe({ enabled, width, page, onStart, onBack }: {
     };
     const pan = PanResponder.create({
       onMoveShouldSetPanResponder: (_event, { dx, dy }) => {
-        if (!live.current.enabled || arriving || covers || !startsBack(dx, dy)) return false;
+        if (!live.current.enabled || live.current.held?.() || arriving || covers || !startsBack(dx, dy)) return false;
         // ปัดซ้ำก่อนหน้าไหลจบ ไปให้ถึงก่อนแล้วค่อยรับการปัดนี้กับหน้าใหม่
         if (leaving) { leaving(); return false; }
         return true;

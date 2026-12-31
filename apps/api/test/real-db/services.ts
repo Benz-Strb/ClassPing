@@ -70,7 +70,7 @@ export async function startServices(): Promise<Services> {
       if (answer.error) {
         return reply(answer.error.status, { error: { code: answer.error.code, message: answer.error.code } });
       }
-      if (path.endsWith('/ocr')) {
+      if (asked.pathname.endsWith('/ocr')) {
         return reply(200, { data: { lines: (answer.text ?? []).map((text) => ({ text, score: null })) } });
       }
       const faces = (answer.faces ?? []).map((face) => ({

@@ -5,7 +5,7 @@ import { apiFetch, apiGet } from '../lib/api';
 import { expireResponses, recall } from '../lib/memory';
 import type { CourseRef } from '../lib/places';
 import { useT } from '../lib/preferences';
-import { roomLabel, type TimetableEntry } from '../lib/timetable-grid';
+import { courseLabel, roomLabel, type TimetableEntry } from '../lib/timetable-grid';
 import type { StudentStudies } from '../lib/types';
 import { joinedCourse, uploadedCourses } from '../lib/uploaded-courses';
 import { Band } from '../ui/Band';
@@ -92,7 +92,7 @@ export function CourseDetail({ course: ref, active, onBack, refreshTick, onRepla
 
   const retry = () => { expireResponses(); setReload(value => value + 1); };
 
-  const group = uploaded ? `${uploaded.code} · ${t(`กลุ่ม ${uploaded.section || t('ยังไม่ระบุ')} · จากตารางที่อัปโหลด`)}` : heading && `${heading.code}${t(heading.section ? ` · กลุ่ม ${heading.section}` : '')}`;
+  const group = uploaded ? `${uploaded.code} ${t(`กลุ่ม ${uploaded.section || t('ยังไม่ระบุ')}, จากตารางที่อัปโหลด`)}` : heading && t(courseLabel(heading.code, heading.section));
   return <StackedPage onBack={onBack} title={heading ? heading.name || t('ยังไม่ระบุชื่อวิชา') : loading && <Skeleton label={t("กำลังโหลดรายวิชา")} tone="band"><TextBone like={styles.headerBone} width={140} /></Skeleton>} detail={group}><ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => { setPulling(true); retry(); }} tintColor={colors.action} />}>
     <Band />
     {error && <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text><Pressable style={styles.retry} onPress={retry}><Text style={styles.link}>{t("ลองใหม่")}</Text></Pressable></View>}
@@ -109,7 +109,7 @@ export function CourseDetail({ course: ref, active, onBack, refreshTick, onRepla
       <View style={styles.list}>{uploaded.rows.map((row, index) => <View key={index} style={[styles.session, index > 0 && styles.divided]}>
         <View style={styles.sessionText}>
           <Text style={styles.day}>{t(row.weekday === null ? 'ยังไม่ระบุวัน' : `วัน${weekdays[row.weekday]}`)}</Text>
-          <Text style={styles.muted}>{row.startTime && row.endTime ? `${row.startTime}–${row.endTime}` : t('ยังไม่ระบุเวลา')} · {t(row.roomName ? roomLabel(row.roomName) : 'ยังไม่ระบุห้อง')}</Text>
+          <Text style={styles.muted}>{row.startTime && row.endTime ? `${row.startTime}–${row.endTime}` : t('ยังไม่ระบุเวลา')}, {t(row.roomName ? roomLabel(row.roomName) : 'ยังไม่ระบุห้อง')}</Text>
           <Text style={styles.muted}>{row.teacherName || t('ยังไม่ระบุอาจารย์')}</Text>
         </View>
       </View>)}</View>

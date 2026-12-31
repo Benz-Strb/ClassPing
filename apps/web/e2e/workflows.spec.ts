@@ -114,6 +114,13 @@ test('signing in with reduced motion opens the site without the drop', async ({ 
   await expect(page.locator('.cp-side')).toBeVisible();
 });
 
+test('the login button shows the Google logo in its own colours on white', async ({ page }) => {
+  await page.goto('/login');
+  const button = page.getByRole('button', { name: 'เข้าสู่ระบบด้วย Google' });
+  await expect(button).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  expect(await button.locator('svg path').evaluateAll((paths) => paths.map((path) => path.getAttribute('fill')))).toEqual(['#4285F4', '#34A853', '#FBBC05', '#EA4335']);
+});
+
 test('student web sessions are redirected to login with the app message', async ({ context, page }) => {
   await setSession(context, 'student');
   await page.goto('/leave');

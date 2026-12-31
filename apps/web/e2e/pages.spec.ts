@@ -1350,12 +1350,103 @@ test.describe('form controls', () => {
   });
 });
 
+test.describe('press and focus', () => {
+  const api = { 'GET /courses/c1': course, 'GET /rooms': rooms, 'GET /teachers': teachers, 'GET /courses/c1/rules': courseRules, 'GET /courses/c1/exams': [] };
+  const scale = (button: Locator) => button.evaluate((element) => getComputedStyle(element).scale);
+  // กดค้างไว้ที่กลางปุ่ม
+  async function hold(page: Page, button: Locator) {
+    // ระหว่างโหลดมีปุ่มชื่อเดียวกันที่ยังกดไม่ได้อยู่ก่อน
+    await expect(button).toBeEnabled();
+    const box = (await button.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+  }
+
+  test('buttons sink a little while held, unless motion is reduced', async ({ context, page }) => {
+    await open(context, page, 'teacher', '/courses/c1/exams', api);
+    const button = page.getByRole('button', { name: 'เพิ่มคาบสอบ' });
+    await hold(page, button);
+    await expect.poll(() => scale(button)).toBe('0.98');
+    await page.mouse.up();
+    // ขอบปุ่มหดไปนิดเดียว กดแล้วต้องได้ผลตามเดิม
+    const form = dialog(page, 'เพิ่มคาบสอบ');
+    await expect(form).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(form).toBeHidden();
+    await expect.poll(() => scale(button)).toBe('none');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await hold(page, button);
+    expect(await scale(button)).toBe('none');
+    await page.mouse.up();
+  });
+
+  test('a field shows its focus ring at once', async ({ context, page }) => {
+    await open(context, page, 'teacher', '/courses/c1/exams', api);
+    await page.getByRole('button', { name: 'เพิ่มคาบสอบ' }).click();
+    const form = dialog(page, 'เพิ่มคาบสอบ');
+    for (const field of [form.getByLabel('ชื่อการสอบ'), form.getByRole('button', { name: /^วันที่/ })]) {
+      await form.getByLabel('สายหลัง (นาที)').focus();
+      await page.waitForTimeout(300);
+      const read = () => field.evaluate((element) => { const { boxShadow, borderColor } = getComputedStyle(element); return { boxShadow, borderColor }; });
+      const before = await read();
+      const first = await field.evaluate((element) => { (element as HTMLElement).focus({ focusVisible: true } as FocusOptions); const { boxShadow, borderColor } = getComputedStyle(element); return { boxShadow, borderColor }; });
+      expect(first).not.toEqual(before);
+      await page.waitForTimeout(300);
+      expect(first).toEqual(await read());
+    }
+  });
+});
+
 test.describe('overview and history', () => {
   const counts = (present: number, late: number, absent: number, leave = 0, pending = 0) => ({ present, late, absent, leave, pending, total: present + late + absent + leave + pending });
   const session = (id: string, onDate: string, start: string, result: object) => ({ sessionId: id, onDate, startsAt: at(onDate, start), endsAt: at(onDate, '20:00'), kind: 'class', title: null, roomName: '51106', counts: result });
   const user = (id: string, role: string, change: object = {}) => ({ id, role, fullName: id, email: `${id}@example.test`, studentId: null, hasFace: false, ...change });
   const slot = (roomId: string, roomName: string, startTime: string, endTime: string) => ({ id: `${roomId}${startTime}`, courseId: 'c1', weekday: 1, startTime, endTime, roomId, roomName, courseCode: 'CE360' });
   const seen = (change: object = {}) => ({ viewedAt: at('2026-12-23', '10:00'), until: at('2026-12-23', '10:25'), kind: 'live', viewerName: 'อ. สอง', viewerEmail: 'two@example.test', courseCode: 'CE360', courseName: 'ฝังตัว', roomName: '51106', startsAt: at('2026-12-23', '09:00'), endsAt: at('2026-12-23', '12:00'), sessionKind: 'class', sessionTitle: null, isTeacherOfCourse: true, ...change });
+
+  test('overview charts finish within half a second and show their numbers from the start', async ({ context, page }) => {
+    await page.addInitScript(() => {
+      const started: { target: string; end: number }[] = [];
+      Object.assign(window, { started });
+      document.addEventListener('animationstart', ({ target }) => {
+        const element = target as Element;
+        if (!element.closest('.cp-chart')) return;
+        for (const animation of element.getAnimations()) started.push({ target: element.getAttribute('class')!, end: Number(animation.effect!.getComputedTiming().endTime) });
+      }, true);
+    });
+    const report = { course, summary: { totalSessions: 2, totalStudents: 10, counts: counts(0, 0, 0), attendanceRate: 0 }, students: [],
+      sessions: [session('a', '2026-12-14', '09:00', counts(6, 2, 2)), session('b', '2026-12-21', '09:00', counts(9, 0, 1))] };
+    await open(context, page, 'admin', '/admin', {
+      'GET /admin/users': [user('t1', 'teacher'), user('s1', 'student', { studentId: '69000001', hasFace: true })],
+      'GET /courses': [course], 'GET /admin/rooms': rooms, 'GET /admin/cameras': [], 'GET /live/sessions': [], 'GET /admin/video-views': [],
+      'GET /courses/c1/reports/attendance': report, 'GET /courses/c1/schedules': [slot('r1', '51106', '09:00', '12:00'), slot('r2', '593', '13:00', '14:30')],
+    });
+    // กราฟวาดเมื่ออยู่ในจอ ต้องรอเส้นขึ้นก่อนค่อยเลื่อนลง ไม่งั้นเครื่องช้าจะเลื่อนผ่านไปก่อน
+    const line = page.getByRole('region', { name: 'อัตราเข้าเรียนรายสัปดาห์' });
+    await line.scrollIntoViewIfNeeded();
+    await expect(line.locator('.cp-draw')).toBeVisible();
+    const used = page.getByRole('region', { name: 'ชั่วโมงใช้ห้องต่อสัปดาห์' });
+    await used.scrollIntoViewIfNeeded();
+    await page.getByRole('region', { name: 'ลงทะเบียนใบหน้าตามชั้นปี' }).scrollIntoViewIfNeeded();
+    const started = () => page.evaluate(() => (window as unknown as { started: { target: string; end: number }[] }).started);
+    await expect.poll(async () => new Set((await started()).map(({ target }) => target.includes('cp-draw') ? 'line' : 'bar')).size).toBe(2);
+    for (const { target, end } of await started()) expect(end, target).toBeLessThanOrEqual(500);
+    // ตัวเลขบนเส้นต้องไม่อยู่ในรูปที่กำลังวาด และตัวเลขท้ายแท่งไม่เลื่อนตามแท่ง
+    await expect(line.getByText('90.0%', { exact: true })).toBeVisible();
+    await expect(line.locator('.cp-draw').getByText('90.0%', { exact: true })).toHaveCount(0);
+    const spots = await used.locator('.cp-bar').first().evaluate((bar) => {
+      const number = bar.nextElementSibling!;
+      const chart = bar.closest<HTMLElement>('.cp-chart')!;
+      const read = () => ({ x: number.getBoundingClientRect().x, visibility: getComputedStyle(number).visibility });
+      const settled = read();
+      chart.dataset.shown = 'false';
+      const waiting = read();
+      chart.dataset.shown = 'true';
+      return { settled, waiting, drawing: read() };
+    });
+    expect(spots.waiting).toEqual(spots.settled);
+    expect(spots.drawing).toEqual(spots.settled);
+  });
 
   test('the overview adds up every course and lists what needs care', async ({ context, page }) => {
     const second = { id: 'c2', code: 'CE401', name: 'เครือข่าย', section: null, teacherId: 'gone' };

@@ -41,7 +41,21 @@
           "microphonePermission": false
         }
       ],
-      "expo-sharing"
-    ]
+      "expo-sharing",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#1F5C94",
+          "defaultChannel": "default"
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "84bc04f6-b74f-4325-a30d-7be209add694"
+      }
+    },
+    "owner": "natthawut_benz"
   }
 }
