@@ -14,7 +14,7 @@ import { displayName, facultyName, majorName } from '../lib/programs';
 
 const DETAIL_ICONS: Record<string, AppIconName> = { 'รหัสนักศึกษา': 'card', 'คณะ': 'school', 'สาขา': 'book', 'การลงทะเบียนใบหน้า': 'scan' };
 
-export const AccountScreen = memo(function AccountScreen({me, face, notices, banner, onUpload, onSignOut}: {me: Me; face: FaceStatus | null; notices?: ReactNode; banner?: ReactNode; onUpload?: () => void; onSignOut: () => void}) {
+export const AccountScreen = memo(function AccountScreen({me, face, banner, onUpload, onNotices, onSignOut}: {me: Me; face: FaceStatus | null; banner?: ReactNode; onUpload?: () => void; onNotices?: () => void; onSignOut: () => void}) {
   const t = useT();
   const lang = useLang();
   const styles = useStyles();
@@ -45,8 +45,8 @@ export const AccountScreen = memo(function AccountScreen({me, face, notices, ban
       </View>
       <DarkModeSwitch />
       {onUpload && <Pressable still style={styles.link} onPress={onUpload}><AppIcon name="calendar" size={18} color={colors.muted} /><Text style={[styles.settingLabel, styles.linkText]}>{t('จัดการตารางเรียน')}</Text><AppIcon name="chevron" size={18} color={colors.muted} /></Pressable>}
+      {onNotices && <Pressable still style={styles.link} onPress={onNotices}><AppIcon name="bell" size={18} color={colors.muted} /><Text style={[styles.settingLabel, styles.linkText]}>{t('การแจ้งเตือน')}</Text><AppIcon name="chevron" size={18} color={colors.muted} /></Pressable>}
     </View>
-    {notices}
     {banner}
     {me.role !== 'student' && <Text style={styles.muted}>{t("จัดการวิชาและระบบได้บนเว็บ ClassPing")}</Text>}
     <Pressable style={styles.signOut} onPress={onSignOut}><AppIcon name="logout" color={colors.danger} size={20} /><Text style={styles.signOutText}>{t("ออกจากระบบ")}</Text></Pressable>

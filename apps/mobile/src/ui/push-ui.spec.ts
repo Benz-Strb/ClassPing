@@ -2,10 +2,10 @@ import { createElement, type ReactNode } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { mount, parts, run, startClock, wait } from '../testing/phone';
 
-const asked = vi.hoisted(() => ({ system: 0, settings: 0, kept: new Map<string, string>(), broken: false }));
+const asked = vi.hoisted(() => ({ system: 0, kept: new Map<string, string>(), broken: false }));
 vi.mock('react-native', async () => {
   const { part, reactNative } = await import('../testing/phone');
-  return { ...await reactNative(), View: part('View'), Linking: { openSettings: async () => { asked.settings += 1; } } };
+  return { ...await reactNative(), View: part('View') };
 });
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: {
   getItem: async (key: string) => { if (asked.broken) throw new Error('อ่านไม่ได้'); return asked.kept.get(key) ?? null; },
@@ -13,13 +13,9 @@ vi.mock('@react-native-async-storage/async-storage', () => ({ default: {
 } }));
 vi.mock('./primitives', async () => { const { part } = await import('../testing/phone'); return { Pressable: part('Pressable'), Text: part('Text') }; });
 vi.mock('./AppIcon', async () => ({ AppIcon: (await import('../testing/phone')).part('AppIcon') }));
-vi.mock('./SwitchTrack', async () => ({ SwitchTrack: (await import('../testing/phone')).part('SwitchTrack') }));
-vi.mock('./Skeleton', async () => ({ Bone: (await import('../testing/phone')).part('Bone') }));
 vi.mock('./theme', () => ({ themed: () => () => ({}), useTheme: () => ({ colors: {} }) }));
 vi.mock('../lib/preferences', () => ({ useT: () => (text: string) => text }));
-vi.mock('../lib/notices', () => ({ loadTopics: async () => [], saveTopics: async () => {} }));
 const { PushCard } = await import('./PushCard');
-const { NoticeSettings } = await import('./NoticeSettings');
 
 type State = 'none' | 'ask' | 'on' | 'blocked';
 const push = (state: State) => ({ state, ask: async () => { asked.system += 1; } });
@@ -35,11 +31,7 @@ const card = async (state: State) => {
   await wait(20);
   return page;
 };
-const settings = async (state: State) => {
-  await mount(() => null, state, () => createElement(NoticeSettings, { active: true, refreshTick: 0, push: push(state) }));
-  await wait(20);
-};
-beforeEach(() => { startClock(); Object.assign(asked, { system: 0, settings: 0, broken: false }); asked.kept.clear(); });
+beforeEach(() => { startClock(); Object.assign(asked, { system: 0, broken: false }); asked.kept.clear(); });
 
 it('ยังไม่เคยตอบ ขึ้นการ์ดถามก่อน กดเปิดแล้วเครื่องถึงจะถาม', async () => {
   await card('ask');
@@ -68,19 +60,4 @@ it('อ่านค่าที่จำไว้ไม่ได้ ไม่ข
   asked.broken = true;
   await card('ask');
   expect(texts()).toEqual([]);
-});
-
-it('หน้าบัญชีบอกตามสิทธิ์ของเครื่อง ยังไม่เปิดกดเปิดได้ ปิดไปแล้วพาไปตั้งค่าของเครื่อง', async () => {
-  await settings('ask');
-  await press('เปิด');
-  expect([asked.system, asked.settings]).toEqual([1, 0]);
-  startClock();
-  await settings('blocked');
-  await press('ไปที่ตั้งค่า');
-  expect([asked.system, asked.settings]).toEqual([1, 1]);
-});
-
-it.each([['on', []], ['none', ['เครื่องนี้ไม่มีข้อความเด้ง ดูได้ที่กระดิ่งในหน้าตารางเรียน']]] as const)('สิทธิ์เป็น %s ไม่มีปุ่มให้กด', async (state, notes) => {
-  await settings(state);
-  expect(texts().filter(text => String(text).startsWith('เครื่องนี้'))).toEqual(notes);
 });

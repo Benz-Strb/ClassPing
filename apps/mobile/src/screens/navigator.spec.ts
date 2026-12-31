@@ -24,8 +24,8 @@ vi.mock('./UploadScreen', screen('UploadScreen'));
 vi.mock('./LeaveScreen', screen('LeaveScreen'));
 vi.mock('./AccountScreen', screen('AccountScreen'));
 vi.mock('./NoticesScreen', screen('NoticesScreen'));
+vi.mock('./NoticeSettingsScreen', screen('NoticeSettingsScreen'));
 vi.mock('../ui/PushCard', screen('PushCard'));
-vi.mock('../ui/NoticeSettings', screen('NoticeSettings'));
 vi.mock('../ui/PageEdge', screen('PageEdge'));
 vi.mock('../lib/api', () => ({}));
 vi.mock('../lib/memory', () => ({ expireResponses: () => { push.expired += 1; } }));
@@ -102,6 +102,10 @@ it('เห็นทีละหน้าเดียวเสมอ เปิด
     ['ไปบัญชี', () => app.go('account'), 'AccountScreen', 1],
     ['จัดการตาราง', () => app.call('AccountScreen', 'onUpload'), 'UploadScreen', 1],
     ['ออกจากจัดการตาราง', () => app.back(), 'AccountScreen', -1],
+    ['ตั้งค่าแจ้งเตือน', () => app.call('AccountScreen', 'onNotices'), 'NoticeSettingsScreen', 1],
+    ['ไปรายวิชาทั้งที่เปิดค้างไว้', () => app.go('courses'), 'CoursesScreen', -1],
+    ['กลับมายังอยู่หน้าเดิม', () => app.go('account'), 'NoticeSettingsScreen', 1],
+    ['ออกจากตั้งค่าแจ้งเตือน', () => app.back(), 'AccountScreen', -1],
   ];
   for (const [name, step, page, from] of steps) {
     await step();
@@ -362,16 +366,18 @@ it('ได้สัญญาณสดว่ามีเรื่องใหม�
   expect(push.expired).toBe(4);
 });
 
-const settings = (app: Awaited<ReturnType<typeof openApp>>) => (app.on('AccountScreen').notices as { props: { push: { state: string } } }).props.push;
 it('ลงทะเบียนเครื่องเมื่อเปิดสิทธิ์แล้วเท่านั้น ไปเปิดในตั้งค่าของเครื่องแล้วกลับมาก็ลงให้', async () => {
   push.state = 'blocked';
   const app = await openApp();
-  expect([push.registered, settings(app).state]).toEqual([[], 'blocked']);
+  await app.go('account');
+  await app.call('AccountScreen', 'onNotices');
+  const allowed = () => (app.on('NoticeSettingsScreen').push as { state: string }).state;
+  expect([push.registered, allowed()]).toEqual([[], 'blocked']);
   push.state = 'on';
   turnApp('background');
   turnApp('active');
   await wait(20);
-  expect([push.registered, settings(app).state]).toEqual([['th'], 'on']);
+  expect([push.registered, allowed()]).toEqual([['th'], 'on']);
   // เปลี่ยนภาษาแล้วข้อความที่เด้งเปลี่ยนตาม
   push.lang = 'en';
   await app.go('courses');
@@ -409,8 +415,8 @@ it('เปลี่ยนแท็บแล้วหน้าที่ไม่�
     await app.go(to);
     const after = all();
     const changed = tabs.flatMap(([tab]) => Object.keys(after[tab]).filter(key => !Object.is(after[tab][key], before[tab][key])).map(key => `${tab}.${key}`)).sort();
-    // หน้าบัญชีไม่มี active ของตัวเอง ส่วนตั้งค่าแจ้งเตือนข้างในมี
-    const expected = [from, to].map(tab => tab === 'account' ? 'account.notices' : `${tab}.active`).sort();
+    // หน้าบัญชีไม่มี active ของตัวเอง
+    const expected = [from, to].filter(tab => tab !== 'account').map(tab => `${tab}.active`).sort();
     expect([from, to, changed]).toEqual([from, to, expected]);
   }
   // ปุ่มตัวเดิมต้องทำงานกับหน้าล่าสุด ไม่ใช่หน้าตอนเปิดแอป
@@ -447,4 +453,11 @@ it('แท็บที่ถูกหน้าซ้อนบังไว้ เ
   expect(change()).toEqual({ from: 1, above: false });
   await app.back();
   expect([app.seen(), change()]).toEqual(['NoticesScreen', { from: -1, above: true }]);
+  // ตั้งค่าแจ้งเตือนก็เหมือนกัน
+  await app.go('account');
+  await app.call('AccountScreen', 'onNotices');
+  await app.go('leave');
+  expect(change()).toEqual({ from: -1, above: false });
+  await app.go('account');
+  expect([app.seen(), change()]).toEqual(['NoticeSettingsScreen', { from: 1, above: true }]);
 });

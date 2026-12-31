@@ -131,18 +131,26 @@ test('ถามเรื่องใหม่ไม่ได้ หน้าแ�
   await expect(page.getByRole('alert').filter({ visible: true })).toHaveCount(0);
 });
 
-test.describe('เลือกเรื่องที่ให้แจ้ง', () => {
+test.describe('ตั้งค่าแจ้งเตือน', () => {
   const choice = (page: Page, name: string) => page.getByRole('switch', { name, exact: true }).filter({ visible: true });
+  const all = 'เปิดการแจ้งเตือน';
+  const settings = async (page: Page) => {
+    await tab(page, 'บัญชี').click();
+    await button(page, 'การแจ้งเตือน').click();
+    await expect(heading(page, 'การแจ้งเตือน')).toBeVisible();
+  };
+  function account(off: string[]) {
+    const sent: string[][] = [];
+    const save = (route: Route) => { off = route.request().postDataJSON().off; sent.push(off); return json(route, { off }); };
+    return { sent, save, api: replies({ 'GET /me/notices/settings': (route: Route) => json(route, { off }), 'PUT /me/notices/settings': save }) };
+  }
 
   test('ปิดแล้วเซิร์ฟเวอร์ได้ค่าใหม่ ออกไปแล้วกลับมายังปิดอยู่ บันทึกไม่ได้สวิตช์กลับที่เดิม', async ({ page }) => {
-    const sent: string[][] = [];
-    let off = ['exam'];
-    const save = (route: Route) => { off = route.request().postDataJSON().off; sent.push(off); return json(route, { off }); };
-    const api = replies({ 'GET /me/notices/settings': (route: Route) => json(route, { off }), 'PUT /me/notices/settings': save });
+    const { api, sent, save } = account(['exam']);
     await start(page, { api });
-    await tab(page, 'บัญชี').click();
+    await settings(page);
     await expect(choice(page, 'สอบ')).not.toBeChecked();
-    for (const name of ['เช็กชื่อแล้ว', 'ผลใบลา', 'คาบเรียนเปลี่ยน']) await expect(choice(page, name)).toBeChecked();
+    for (const name of [all, 'เช็กชื่อแล้ว', 'ผลใบลา', 'คาบเรียนเปลี่ยน']) await expect(choice(page, name)).toBeChecked();
     await choice(page, 'สอบ').click();
     await choice(page, 'ผลใบลา').click();
     await expect(choice(page, 'ผลใบลา')).not.toBeChecked();
@@ -156,20 +164,41 @@ test.describe('เลือกเรื่องที่ให้แจ้ง',
     await choice(page, 'เช็กชื่อแล้ว').click();
     await expect.poll(() => sent.at(-1)).toEqual(['leave', 'checkin']);
     await expect(text(page, 'บันทึกไม่สำเร็จ ลองใหม่')).toHaveCount(0);
+    // ย้อนกลับแล้วอยู่ที่บัญชี ไปหน้าอื่นแล้วเข้ามาใหม่ยังเป็นค่าล่าสุด
+    await button(page, 'ย้อนกลับ').click();
+    await expect(heading(page, 'บัญชีของฉัน')).toBeVisible();
     await tab(page, 'ตารางเรียน').click();
-    await tab(page, 'บัญชี').click();
+    await settings(page);
     for (const name of ['ผลใบลา', 'เช็กชื่อแล้ว']) await expect(choice(page, name)).not.toBeChecked();
     await expect(choice(page, 'สอบ')).toBeChecked();
+  });
+
+  test('ปิดทั้งหมดทีเดียว ปิดแอปแล้วเปิดใหม่ เปิดกลับได้เรื่องเดิมที่เลือกไว้', async ({ page }) => {
+    const { api, sent } = account(['exam']);
+    await start(page, { api });
+    await settings(page);
+    await choice(page, all).click();
+    await expect(choice(page, all)).not.toBeChecked();
+    await expect(choice(page, 'สอบ')).toHaveCount(0);
+    await expect.poll(() => sent).toEqual([['checkin', 'leave', 'class', 'exam']]);
+    await page.reload();
+    await settings(page);
+    await expect(choice(page, all)).not.toBeChecked();
+    await expect(choice(page, 'สอบ')).toHaveCount(0);
+    await choice(page, all).click();
+    await expect(choice(page, 'สอบ')).not.toBeChecked();
+    for (const name of [all, 'เช็กชื่อแล้ว', 'ผลใบลา', 'คาบเรียนเปลี่ยน']) await expect(choice(page, name)).toBeChecked();
+    await expect.poll(() => sent.at(-1)).toEqual(['exam']);
   });
 
   test('โหลดไม่ได้กดสวิตช์ไม่ได้ ลองใหม่แล้วใช้ได้', async ({ page }) => {
     const api = replies({ 'GET /me/notices/settings': offline });
     await start(page, { api });
-    await tab(page, 'บัญชี').click();
+    await settings(page);
     await expect(text(page, 'โหลดการตั้งค่าไม่สำเร็จ')).toBeVisible();
-    await expect(choice(page, 'สอบ')).toBeDisabled();
+    for (const name of [all, 'สอบ']) await expect(choice(page, name)).toBeDisabled();
     api['GET /me/notices/settings'] = { off: [] };
     await button(page, 'ลองใหม่').click();
-    await expect(choice(page, 'สอบ')).toBeChecked();
+    for (const name of [all, 'สอบ']) await expect(choice(page, name)).toBeChecked();
   });
 });

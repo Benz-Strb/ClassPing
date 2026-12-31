@@ -1048,14 +1048,16 @@ test.describe('เข้าและออกจากระบบ', () => {
     await start(page, { api: replies({ 'GET /me': { id: 'u1', email: 't@example.test', fullName: 'อาจารย์ ตัวอย่าง', role: 'teacher', studentId: null, pdpaConsentAt: null, identityVerifiedAt: null } }) });
     await expect(text(page, /บนเว็บ ClassPing/)).toBeVisible();
     await expect(tab(page, 'ตารางเรียน')).toHaveCount(0);
+    // แจ้งเตือนมีเฉพาะนักศึกษา
+    await expect(button(page, 'การแจ้งเตือน')).toHaveCount(0);
     await button(page, 'ออกจากระบบ').click();
     await expect(button(page, 'เข้าสู่ระบบด้วย Google')).toBeVisible();
   });
 });
 
 for (const [lang, names] of [
-  ['en', { courses: 'Courses', leave: 'Leave', account: 'Account', ask: 'Request leave', course: 'Course', section: 'Section 001', manage: 'Manage schedule', back: 'Back' }],
-  ['zh', { courses: '课程', leave: '请假', account: '账号', ask: '提交请假申请', course: '课程', section: '001 班', manage: '管理课表', back: '返回' }],
+  ['en', { courses: 'Courses', leave: 'Leave', account: 'Account', ask: 'Request leave', course: 'Course', section: 'Section 001', manage: 'Manage schedule', notices: 'Notifications', back: 'Back' }],
+  ['zh', { courses: '课程', leave: '请假', account: '账号', ask: '提交请假申请', course: '课程', section: '001 班', manage: '管理课表', notices: '通知', back: '返回' }],
 ] as const) {
   test(`ใช้ภาษา ${lang} แล้วไม่มีคำไทยของระบบค้างอยู่`, async ({ page }) => {
     await start(page, { lang, api: replies({ 'GET /leave-requests/mine': [leaveRequest('l1', 'pending', sessions[0])] }) });
@@ -1085,6 +1087,10 @@ for (const [lang, names] of [
     await button(page, names.back).click();
     await tab(page, names.account).click();
     await clean();
+    await button(page, names.notices).click();
+    await expect(page.getByRole('switch').filter({ visible: true })).toHaveCount(5);
+    await clean();
+    await button(page, names.back).click();
     await button(page, names.manage).click();
     await expect(text(page, /GE101/)).toBeVisible();
     await clean();

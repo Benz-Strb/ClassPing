@@ -1,6 +1,6 @@
 import { dayOf, shortDate } from './agenda';
 import { apiGet, apiQuiet } from './api';
-import { reuse } from './memory';
+import { recall, reuse } from './memory';
 import type { Lang } from './translate';
 
 const KINDS = ['checkin', 'leave', 'class', 'exam', 'exam_tomorrow'] as const;
@@ -61,6 +61,8 @@ export async function markSeen(notices: Notice[], lang: Lang) {
   await checkUnread();
 }
 
+// ค่าล่าสุดที่เคยโหลด เข้าหน้าตั้งค่าอีกครั้งจะได้ไม่ต้องรอ
+export const recallTopics = () => recall<{ off: Topic[] }>(TOPICS_PATH)?.off;
 export const loadTopics = () => apiGet<{ off: Topic[] }>(TOPICS_PATH).then(({ off }) => off);
 
 // กดหลายสวิตช์ติดกันต้องถึงเซิร์ฟเวอร์ตามลำดับที่กด

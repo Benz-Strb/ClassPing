@@ -10,13 +10,13 @@ import { UploadScreen } from './UploadScreen';
 import { LeaveScreen } from './LeaveScreen';
 import { AccountScreen } from './AccountScreen';
 import { NoticesScreen } from './NoticesScreen';
+import { NoticeSettingsScreen } from './NoticeSettingsScreen';
 import { StudentTabBar, TABS, tabBarSpace } from '../ui/StudentTabBar';
 import { Behind, TopBlur } from '../ui/TopBlur';
 import { useInsets, useScreenSize } from '../ui/screen';
 import { BarsProvider, useHidingBars } from '../ui/Bars';
 import { createUnder } from '../ui/under';
 import { Covered, Scene, SceneDragContext, useChange } from '../ui/motion';
-import { NoticeSettings } from '../ui/NoticeSettings';
 import { PageEdge } from '../ui/PageEdge';
 import { PushCard } from '../ui/PushCard';
 import { useBackSwipe, useTabSwipe } from '../ui/swipe';
@@ -96,8 +96,8 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
   }, [tab, writing]);
   // หน้าที่เปิดซ้อนอยู่ลึกกว่าแท็บของมันครึ่งขั้น เปิดเลื่อนจากขวา กลับเลื่อนจากซ้าย
   const index = TABS.findIndex(({ key }) => key === tab);
-  // วิชา รายการแจ้งเตือน และหน้าอัปโหลดวาดทีหลังทุกแท็บ
-  const change = useChange(index + (opened[tab] ? 0.5 : 0), tab === 'home' && opened.home || opened[tab] === 'upload' ? TABS.length : index);
+  // หน้าที่เปิดซ้อนจากตารางเรียนกับบัญชีวาดทีหลังทุกแท็บ อีกสองแท็บวาดซ้อนอยู่ข้างในตัวเอง
+  const change = useChange(index + (opened[tab] ? 0.5 : 0), (tab === 'home' || tab === 'account') && opened[tab] ? TABS.length : index);
   const [visited, setVisited] = useState<Set<Tab>>(() => new Set([startTab]));
   // เข้าแอปมาแล้วเตรียมทุกแท็บไว้ครั้งเดียว หน้าข้างในค่อยโหลดตอนเปิด
   useEffect(() => {
@@ -196,6 +196,7 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
     course: (course: CourseRef) => latest.current.show({ course }),
     notices: () => latest.current.show('notices'),
     upload: () => latest.current.show('upload'),
+    noticeSettings: () => latest.current.show('noticeSettings'),
     form: () => latest.current.show('form'),
     back: () => latest.current.back(),
     replaceHome: (course: CourseRef) => latest.current.replace('home', course),
@@ -228,8 +229,6 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
 
   const push = usePush(focusTick);
   const homeBanner = useMemo(() => <>{enrollBanner}{(!needsFace || !consented) && <PushCard push={push} />}</>, [consented, enrollBanner, needsFace, push]);
-  const inAccount = active === 'account';
-  const noticeSettings = useMemo(() => <NoticeSettings active={inAccount} refreshTick={focusTick} push={push} />, [focusTick, inAccount, push]);
   // กดข้อความที่เด้ง ใบลาหรือไฟล์ที่ทำค้างไว้ในแท็บอื่นยังอยู่
   const openTapped = useRef((_tapped: Tapped) => {});
   openTapped.current = (tapped) => {
@@ -271,10 +270,11 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
         {key === 'home' && <TimetableScreen active={active === 'home'} wide={wide} refreshTick={focusTick} banner={homeBanner} onOpenNotices={press.notices} onOpenCourse={press.course} onOpenCourses={press.openCourses} onOpenAccount={press.openAccount} onUpload={press.upload} />}
         {key === 'courses' && <CoursesScreen active={active === 'courses'} refreshTick={focusTick} opened={courseAt(place, 'courses')} onOpen={press.course} onBack={press.back} onReplace={press.replaceCourses} onOpenAccount={press.openAccount} onEnrollmentChanged={press.refresh} />}
         {key === 'leave' && <LeaveScreen active={active === 'leave'} focusTick={focusTick} writing={opened.leave === 'form'} onWrite={press.form} onBack={press.back} onClose={press.closeForm} />}
-        {key === 'account' && <AccountScreen me={me} face={face} notices={noticeSettings} banner={enrollBanner} onUpload={press.upload} onSignOut={press.signOut} />}
+        {key === 'account' && <AccountScreen me={me} face={face} banner={enrollBanner} onUpload={press.upload} onNotices={press.noticeSettings} onSignOut={press.signOut} />}
       </Scene>)}
       {homeCourse && <Scene key={JSON.stringify(homeCourse)} shown={tab === 'home'} change={change} side={sideOf('home')} layer="over"><CourseDetail onBack={press.back} course={homeCourse} active={active === 'home'} refreshTick={focusTick} onReplace={press.replaceHome} onEnrollmentChanged={press.refresh} /></Scene>}
       {noticesOpen && <Scene shown={tab === 'home'} change={change} side={sideOf('home')} layer="over"><NoticesScreen active={active === 'home'} refreshTick={focusTick} width={width} inner={inner} onBack={press.back} onOpen={press.openFromList} onEnrollmentChanged={press.refresh} /></Scene>}
+      {opened.account === 'noticeSettings' && <Scene shown={tab === 'account'} change={change} side={sideOf('account')} layer="over"><NoticeSettingsScreen userId={me.id} active={active === 'account'} refreshTick={focusTick} push={push} onBack={press.back} /></Scene>}
       {uploaded && <Scene shown={opened[tab] === 'upload'} change={change} side={uploadSide ? sideOf(uploadSide) : 0} layer="over"><UploadScreen onBack={press.back} onImported={press.refresh} working={uploading} /></Scene>}
       </View></View></BarsProvider></Behind>
       {!!opened[tab] && <PageEdge drag={swipe.scene.drag} />}
