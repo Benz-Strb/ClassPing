@@ -169,7 +169,7 @@ export function LoginScreen({ error: initialError, drop, preparing = false, retu
       </LoginRoom>
       </ScrollView>
       <LanguageMenu reduced={motionReduced} disabled={loading} />
-      {!motionReduced && <LoginClockIntro hidden={loading || !!error} />}
+      <LoginClockIntro hidden={loading || !!error} reduced={reduced} />
       {drop && <LoginDropScene drop={drop} logo={logo} tilt={waitingTransform} />}
     </View>
     </FixedScheme>

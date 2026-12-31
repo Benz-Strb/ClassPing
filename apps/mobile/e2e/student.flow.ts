@@ -5,6 +5,36 @@ const joined = { id: 'g1', code: 'ge 101', name: 'ภาษาอังกฤษ
 const joinedStudies = { from: '2026-12-20', to: '2026-12-30', courses: [...courses, joined], sessions };
 const joinedReport = { 'GET /me/reports/attendance/g1': { student: { counts: { present: 0, late: 0, absent: 0, leave: 0, pending: 0, total: 0 }, attendanceRate: 0, sessions: [] } } };
 
+test.describe('เปิดแอปตอนเข้าสู่ระบบไว้แล้ว', () => {
+  for (const [device, size] of [['มือถือ', { width: 393, height: 852 }], ['แท็บเล็ต', { width: 1024, height: 768 }]] as const) {
+    test(`${device} ระหว่างรอบัญชีเห็นโครงหน้าตารางเรียน ไม่มีโลโก้ ข้อมูลมาแล้วไม่มีอะไรขยับ`, async ({ page }) => {
+      await page.setViewportSize(size);
+      let arrive = () => {};
+      const account = new Promise<void>(done => { arrive = done; });
+      const ready = replies();
+      await start(page, { api: { ...ready, 'GET /me': async (route: Route) => { await account; await json(route, ready['GET /me']); }, 'GET /me/studies': () => {}, 'GET /me/reports/attendance': () => {} } });
+      const places = () => page.evaluate(() => {
+        const at = (item?: Element | null) => { const box = item?.getBoundingClientRect(); return box && [box.x, box.y, box.width, box.height].map(Math.round); };
+        const words = (value: string) => [...document.querySelectorAll('[dir=auto]')].find(item => item.textContent === value && item.getClientRects().length);
+        return { title: at(words('ตารางเรียน')), today: at(words('วันนี้')), menu: [...document.querySelectorAll('[role=tablist]')].map(at), loading: at([...document.querySelectorAll('[role=progressbar]')].pop()) };
+      });
+      const loading = page.getByRole('progressbar', { name: 'กำลังโหลดคาบเรียน' });
+      await expect(loading).toHaveCount(1);
+      await page.clock.runFor(1000);
+      const before = await places();
+      expect(before.title).toBeTruthy();
+      expect(before.menu).toHaveLength(2);
+      expect(await page.locator('img').count()).toBe(0);
+      // ของในโครงยังกดไม่ได้ และโปรแกรมอ่านจอไม่อ่านเป็นปุ่ม
+      await expect(page.getByRole('tab')).toHaveCount(0);
+      arrive();
+      await expect(tab(page, 'รายวิชา')).toBeVisible();
+      await page.clock.runFor(1000);
+      expect(await places()).toEqual(before);
+    });
+  }
+});
+
 test.describe('เตรียมข้อมูลตอนเข้าแอป', () => {
   const PATHS = ['/me/studies', '/me/timetable', '/me/reports/attendance', '/leave-requests/sessions', '/leave-requests/mine'];
 

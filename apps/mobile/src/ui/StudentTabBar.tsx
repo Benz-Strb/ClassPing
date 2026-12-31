@@ -32,7 +32,8 @@ const shadowAbove = 24;
 
 function TabItem({item, me, selected, current, localIndicator, wide, motion, onPress, onFocus, onLayout}: {
   item: typeof TABS[number];
-  me: Me;
+  // ว่างคือยังโหลดบัญชีไม่เสร็จ
+  me: Me | null;
   // แท็บที่เน้นสีอยู่ ระหว่างลากอาจยังไม่ใช่แท็บที่เปิด
   selected: boolean;
   current: boolean;
@@ -82,7 +83,7 @@ function TabItem({item, me, selected, current, localIndicator, wide, motion, onP
 }
 
 export function StudentTabBar({me, tab, wide, top, bottom, bars, covered, onNavigate}: {
-  me: Me;
+  me: Me | null;
   tab: Tab;
   wide: boolean;
   top: number;

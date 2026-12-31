@@ -4,7 +4,7 @@ import { mount, parts, phone, run, startClock, wait } from '../testing/phone';
 
 const away = vi.hoisted(() => ({
   saved: null as unknown, change: (_event: string, _session: unknown) => {}, ended: (_message: string) => {}, returned: {} as { onStart: () => void; onEnd: (message: string | null) => void },
-  forgetAll: vi.fn(), dropDevice: vi.fn(async () => {}), stopped: [] as string[], fonts: [true, null] as [boolean, Error | null], preferences: Promise.resolve() as Promise<void>,
+  forgetAll: vi.fn(), dropDevice: vi.fn(async () => {}), stopped: [] as string[], scheme: 'light', fonts: [true, null] as [boolean, Error | null], preferences: Promise.resolve() as Promise<void>,
 }));
 vi.mock('react-native', async () => {
   const { part, reactNative } = await import('../testing/phone');
@@ -18,13 +18,14 @@ vi.mock('../lib/session', () => ({ savedSession: async () => away.saved, onSessi
 vi.mock('../lib/sign-in-return', () => ({ watchSignInReturn: (listener: typeof away.returned) => { away.returned = listener; return () => away.stopped.push('return'); } }));
 vi.mock('../lib/memory', () => ({ forgetAll: away.forgetAll }));
 vi.mock('../lib/push', () => ({ dropDevice: away.dropDevice }));
-vi.mock('../lib/preferences', () => ({ loadPreferences: () => away.preferences, useScheme: () => 'light' }));
+vi.mock('../lib/preferences', () => ({ loadPreferences: () => away.preferences, useScheme: () => away.scheme }));
 vi.mock('../ui/LookChange', async () => ({ LookStage: (await import('../testing/phone')).part('LookStage') }));
 vi.mock('../ui/AuthEntrance', async () => {
   const { part } = await import('../testing/phone');
   const Entrance = part('AuthEntrance');
   return { AuthEntrance: ({ children }: { children: (ready: () => void) => object }) => createElement(Entrance, {}, children(() => {}) as never) };
 });
+vi.mock('../ui/Opening', async () => ({ Opening: (await import('../testing/phone')).part('Opening') }));
 vi.mock('./LoginScreen', async () => ({ LoginScreen: (await import('../testing/phone')).part('LoginScreen') }));
 vi.mock('./MeScreen', async () => ({ MeScreen: (await import('../testing/phone')).part('MeScreen') }));
 
@@ -33,12 +34,13 @@ const { default: App } = await import('../../App');
 const person = (id: string) => ({ user: { id } });
 const open = () => mount(() => null, {}, () => createElement(App));
 const login = () => parts<{ error: string | null; returning: boolean }>('LoginScreen')[0];
-const showing = () => ['ActivityIndicator', 'LoginScreen', 'MeScreen'].filter(name => parts(name).length);
+const entrances = () => parts('AuthEntrance').length;
+const showing = () => ['Opening', 'ActivityIndicator', 'LoginScreen', 'MeScreen'].filter(name => parts(name).length);
 
 beforeEach(() => {
   startClock();
   phone.os = 'android';
-  Object.assign(away, { saved: null, stopped: [], fonts: [true, null], preferences: Promise.resolve() });
+  Object.assign(away, { saved: null, stopped: [], scheme: 'light', fonts: [true, null], preferences: Promise.resolve() });
   away.forgetAll.mockClear();
   away.dropDevice.mockClear();
 });
@@ -50,18 +52,55 @@ it('ยังไม่เคยเข้าสู่ระบบเห็นห�
   await first.unmount();
   away.saved = person('a');
   await open();
+  expect(showing()).toContain('MeScreen');
+  expect(showing()).not.toContain('LoginScreen');
+});
+
+it('เปิดแอปตอนเข้าสู่ระบบไว้แล้ว พื้นเปล่าครู่เดียวแล้วเข้าหน้าแอปเลย ไม่มีอะไรบังระหว่างรอข้อมูล', async () => {
+  let ready = () => {};
+  away.preferences = new Promise(done => { ready = done; });
+  away.saved = person('a');
+  const screen = await open();
+  expect(showing()).toEqual(['Opening']);
+  ready();
+  await screen.update({});
   expect(showing()).toEqual(['MeScreen']);
+  expect(entrances()).toBe(0);
+});
+
+it('โหมดมืด ตัวหนังสือแถบบนเป็นสีเข้มตอนพื้นยังสว่าง เข้าแอปแล้วเป็นสีอ่อน', async () => {
+  let ready = () => {};
+  away.preferences = new Promise(done => { ready = done; });
+  away.scheme = 'dark';
+  away.saved = person('a');
+  const screen = await open();
+  const bar = () => parts<{ style: string }>('StatusBar').map(item => item.style);
+  expect(bar()).toEqual(['dark']);
+  ready();
+  await screen.update({});
+  expect(bar()).toEqual(['light']);
+});
+
+it('ท่าเข้าแอปจากหน้าเข้าสู่ระบบ เล่นเฉพาะตอนเพิ่งเข้าสู่ระบบ', async () => {
+  away.saved = person('a');
+  await open();
+  // ระบบล็อกอินบอกว่าเข้าแล้วทุกครั้งที่เปิดแอป ทั้งที่ผู้ใช้ไม่ได้กดอะไร
+  run(() => away.change('SIGNED_IN', person('a')));
+  expect(entrances()).toBe(0);
+  run(() => away.change('SIGNED_OUT', null));
+  run(() => away.change('SIGNED_IN', person('a')));
+  expect(entrances()).toBe(1);
 });
 
 it('รอฟอนต์และการตั้งค่าภาษาก่อนขึ้นหน้าจอ ฟอนต์โหลดไม่ได้ก็ยังใช้แอปได้', async () => {
   let ready = () => {};
   away.preferences = new Promise(done => { ready = done; });
   const screen = await open();
-  expect(showing()).toEqual(['ActivityIndicator']);
+  expect(showing()).toEqual(['Opening']);
   away.fonts = [false, null];
   ready();
   await screen.update({});
-  expect(showing()).toEqual(['ActivityIndicator']);
+  expect(showing()).toEqual(['Opening']);
   away.fonts = [false, new Error('โหลดไม่ได้')];
   await screen.update({});
   expect(showing()).toEqual(['LoginScreen']);
@@ -71,7 +110,8 @@ it('ไม่มีเน็ตตอนเปิดแอป ระบบล็
   away.saved = person('a');
   await open();
   run(() => away.change('INITIAL_SESSION', null));
-  expect(showing()).toEqual(['MeScreen']);
+  expect(showing()).toContain('MeScreen');
+  expect(showing()).not.toContain('LoginScreen');
   expect(away.forgetAll).not.toHaveBeenCalled();
 });
 

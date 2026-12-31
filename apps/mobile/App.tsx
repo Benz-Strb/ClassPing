@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, StyleSheet } from 'react-native';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { Platform, StyleSheet } from 'react-native';
 import { useFonts } from 'expo-font';
-import { fontAssets, themed, useTheme } from './src/ui/theme';
+import { fontAssets, themed } from './src/ui/theme';
 import { LookStage } from './src/ui/LookChange';
 import { StatusBar } from 'expo-status-bar';
 import type { Session } from '@supabase/supabase-js';
@@ -14,6 +14,7 @@ import { loadPreferences, useScheme } from './src/lib/preferences';
 import { dropDevice } from './src/lib/push';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { AuthEntrance } from './src/ui/AuthEntrance';
+import { Opening } from './src/ui/Opening';
 import { MeScreen } from './src/screens/MeScreen';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
@@ -21,7 +22,6 @@ const DROP_RETRY_MS = 30_000;
 
 export default function App() {
   const styles = useStyles();
-  const { colors } = useTheme();
   const scheme = useScheme();
   const [ready, setReady] = useState(false);
   const [fontsLoaded, fontError] = useFonts(fontAssets);
@@ -31,6 +31,10 @@ export default function App() {
   const [returning, setReturning] = useState(false);
 
   const userId = useRef<string | null>(null);
+  // supabase บอกว่าเข้าสู่ระบบทุกครั้งที่เปิดแอป จึงดูจากว่าผ่านหน้าเข้าสู่ระบบมาไหมแทน
+  const seenLogin = useRef(false);
+  if (session === null) seenLogin.current = true;
+  const loading = !fontsLoaded && !fontError || session === undefined || !ready;
 
   useEffect(() => { void loadPreferences().finally(() => setReady(true)); }, []);
 
@@ -72,18 +76,20 @@ export default function App() {
     onEnd: (message) => { setReturning(false); setLoginError(message); },
   }), []);
 
+  const inside = (onReady?: (success: boolean) => void) => <SafeAreaView edges={['left', 'right']} style={styles.authenticatedScreen}><MeScreen onReady={onReady} /></SafeAreaView>;
+
   return (
     <SafeAreaProvider>
     <LookStage style={[styles.root, session === null && styles.login]}>
-    <SafeAreaView edges={session && fontsLoaded || session === null ? [] : ['top', 'left', 'right']} style={styles.root}>
-      {!fontsLoaded && !fontError || session === undefined || !ready ? (
-        <ActivityIndicator color={colors.action} style={styles.root} />
+    <SafeAreaView edges={[]} style={styles.root}>
+      {loading ? (
+        <Opening />
       ) : session ? (
-        <AuthEntrance key={session.user.id}>{onReady => <SafeAreaView edges={['left', 'right']} style={styles.authenticatedScreen}><MeScreen onReady={onReady} /></SafeAreaView>}</AuthEntrance>
+        <Fragment key={session.user.id}>{seenLogin.current ? <AuthEntrance>{inside}</AuthEntrance> : inside()}</Fragment>
       ) : (
         <LoginScreen key={loginError ?? ''} error={loginError} returning={returning} />
       )}
-      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      <StatusBar style={scheme === 'dark' && !loading ? 'light' : 'dark'} />
     </SafeAreaView>
     </LookStage>
     </SafeAreaProvider>

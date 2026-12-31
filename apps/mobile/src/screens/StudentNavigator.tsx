@@ -1,6 +1,6 @@
 import { layout, themed } from '../ui/theme';
 import { startTransition, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { AppState, BackHandler, Keyboard, StyleSheet, View } from 'react-native';
+import { Animated, AppState, BackHandler, Keyboard, StyleSheet, View } from 'react-native';
 import { Pressable, Text } from '../ui/primitives';
 import type { FaceStatus, Me } from '../lib/types';
 import { TimetableScreen } from './TimetableScreen';
@@ -31,6 +31,28 @@ import { usePush } from '../lib/use-push';
 
 // สัญญาณสดกับข้อความที่เด้งเป็นเรื่องเดียวกัน มาห่างกันไม่กี่วินาที
 const SAME_NEWS_MS = 10_000;
+
+const isWide = (width: number, height: number) => width >= layout.tablet || width >= 600 && width > height;
+
+// ระหว่างรอข้อมูลบัญชี ใช้หน้าตารางเรียนกับเมนูของจริงที่ยังไม่มีข้อมูล ข้อมูลมาแล้วทุกอย่างจึงอยู่ที่เดิม
+const nothing = () => {};
+export function HomeOutline() {
+  const t = useT();
+  const styles = useStyles();
+  const { width, height } = useScreenSize();
+  const { top, bottom } = useInsets();
+  const wide = isWide(width, height);
+  const bars = useHidingBars();
+  const [scene] = useState(() => ({ drag: new Animated.Value(0), arrived: { current: false }, pan: new Animated.Value(0), covered: new Animated.Value(0) }));
+  return <View accessible accessibilityRole="progressbar" accessibilityLabel={t('กำลังโหลดคาบเรียน')} style={styles.main}>
+    <SceneDragContext.Provider value={scene}><View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.root, wide && styles.wide]}>
+      <View style={[styles.main, wide && { paddingBottom: bottom }]}><BarsProvider top={top} bottom={wide ? 0 : tabBarSpace(bottom)} motion={bars} toTop={0}>
+        <TimetableScreen active={false} wide={wide} refreshTick={0} banner={null} onOpenNotices={nothing} onOpenCourse={nothing} onOpenCourses={nothing} onOpenAccount={nothing} onUpload={nothing} />
+      </BarsProvider></View>
+      <StudentTabBar me={null} tab="home" wide={wide} top={top} bottom={bottom} bars={bars} covered={false} onNavigate={nothing} />
+    </View></SceneDragContext.Provider>
+  </View>;
+}
 
 export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSignOut }: {
   me: Me;
@@ -83,7 +105,7 @@ export function StudentNavigator({ me, face, startTab, onEnroll, onRefresh, onSi
   const pages = useRef<ComponentRef<typeof View>>(null);
   const { width, height } = useScreenSize();
   const { top, bottom } = useInsets();
-  const wide = width >= layout.tablet || width >= 600 && width > height;
+  const wide = isWide(width, height);
   const bars = useHidingBars();
   const tabHeight = tabBarSpace(bottom);
   // ออกจากหน้าอัปโหลดแล้วล้างทิ้ง ยกเว้นออกตอนยังอ่านหรือบันทึกอยู่ กลับมาจะได้เห็นผล

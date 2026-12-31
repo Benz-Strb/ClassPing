@@ -1,6 +1,6 @@
-import { themed, useTheme } from '../ui/theme';
+import { themed } from '../ui/theme';
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { Pressable, Text } from '../ui/primitives';
 import { errorMessage } from "../lib/errors";
 import { decideScreen, canEnrollFace } from "../lib/access";
@@ -11,7 +11,7 @@ import { endSession } from "../lib/session";
 import type { Tab } from "../lib/places";
 import type { FaceStatus, Me } from "../lib/types";
 import { ConsentScreen } from "./ConsentScreen";
-import { StudentNavigator } from "./StudentNavigator";
+import { HomeOutline, StudentNavigator } from "./StudentNavigator";
 import { EnrollScreen } from "./EnrollScreen";
 import { IdentityScreen } from "./IdentityScreen";
 import { WebOnlyScreen } from "./WebOnlyScreen";
@@ -26,7 +26,6 @@ interface Props {
 export function MeScreen({ onReady }: Props) {
   const t = useT();
   const styles = useStyles();
-  const { colors } = useTheme();
   const [me, setMe] = useState<Me | null>(null);
   const [face, setFace] = useState<FaceStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -115,11 +114,7 @@ export function MeScreen({ onReady }: Props) {
     );
   }
   if (!me) {
-    return (
-      <SafeAreaView edges={['top', 'bottom']} style={styles.container}>
-        <ActivityIndicator color={colors.action} />
-      </SafeAreaView>
-    );
+    return <HomeOutline />;
   }
 
   const screen = decideScreen({

@@ -49,7 +49,7 @@ vi.mock('expo-camera', async () => {
 vi.mock('./LeaveDocumentFields', stub('LeaveDocumentFields'));
 vi.mock('./LeaveRequests', stub('LeaveRequests', 'LeaveRequestsSkeleton'));
 vi.mock('./ConsentScreen', stub('ConsentScreen'));
-vi.mock('./StudentNavigator', stub('StudentNavigator'));
+vi.mock('./StudentNavigator', stub('HomeOutline', 'StudentNavigator'));
 vi.mock('./EnrollScreen', stub('EnrollScreen'));
 vi.mock('./WebOnlyScreen', stub('WebOnlyScreen'));
 vi.mock('../lib/preferences', () => ({ useT: () => (text: string) => text }));

@@ -6,8 +6,8 @@ import { vi } from 'vitest';
 // รันโค้ดหน้าจอโดยไม่ต้องมีเครื่อง React ตัวจับนิ้ว และแอนิเมชันเป็นของจริง ของปลอมมีแค่ว่าเป็นเครื่องอะไร
 export const phone = { os: 'android' as 'android' | 'ios' | 'web', still: false, reading: false, width: 400, height: 800, insets: { top: 0, right: 0, bottom: 0, left: 0 } };
 
-// ตัวรวมไฟล์ของแอปแปลงฟอนต์เป็นเลข ที่นี่ไม่มีตัวนั้น
-createRequire(import.meta.url).extensions['.ttf'] = module => { module.exports = 1; };
+// ตัวรวมไฟล์ของแอปแปลงฟอนต์กับรูปเป็นเลข ที่นี่ไม่มีตัวนั้น
+for (const kind of ['.ttf', '.png']) createRequire(import.meta.url).extensions[kind] = module => { module.exports = 1; };
 
 type Listener = (event: unknown) => void;
 const keyboard = new Map<string, Set<Listener>>();

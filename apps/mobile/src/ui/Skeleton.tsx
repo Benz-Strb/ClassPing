@@ -52,10 +52,17 @@ export const detailWidth = (index: number) => DETAIL[index % DETAIL.length];
 // ยังไม่รู้ว่ามีกี่แถว ให้จางลงไปข้างล่าง
 export const rowFade = (index: number) => ({ opacity: [1, 1, 0.65, 0.35][index] ?? 0.2 });
 
+// โครงที่อยู่บนจอตอนนี้ หน้าใหม่ที่รอเรื่องเดียวกันรับช่วงต่อเลย ไม่จางเข้าใหม่
+const waiting = new Map<string, number>();
+
 // โปรแกรมอ่านจอได้ยินแค่ label โหลดเสร็จเร็วจะไม่ทันเห็นแท่งเทากะพริบ
 export function Skeleton({ label, tone = 'plain', style, children }: { label: string; tone?: Tone; style?: StyleProp<ViewStyle>; children: ReactNode }) {
   const reduced = useReducedMotion();
-  const [shown] = useState(() => new Animated.Value(reduced ? 1 : 0));
+  const [shown] = useState(() => new Animated.Value(reduced || waiting.has(label) ? 1 : 0));
+  useEffect(() => {
+    waiting.set(label, (waiting.get(label) ?? 0) + 1);
+    return () => { const left = waiting.get(label)! - 1; if (left) waiting.set(label, left); else waiting.delete(label); };
+  }, [label]);
   useEffect(() => {
     if (reduced) { shown.setValue(1); return; }
     const animation = Animated.timing(shown, { toValue: 1, duration: 200, delay: 120, easing: Easing.out(Easing.quad), useNativeDriver: true });

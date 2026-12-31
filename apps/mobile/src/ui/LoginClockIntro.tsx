@@ -7,18 +7,26 @@ import { useScreenSize } from './screen';
 const { colors } = themes.light;
 
 export const CLOCK_MS = 1850;
+// รูปไม่มาสักทีก็ไม่บังหน้าเข้าสู่ระบบไว้นานกว่านี้
+const GIVE_UP = 1500;
 export const clockFace = require('../../assets/classping-clock-face.png');
 export const classPingLogo = require('../../assets/classping-logo.png');
+export const clockSize = (width: number) => Math.max(135, Math.min(width * 0.4, 220));
 
-export function LoginClockIntro({ hidden }: { hidden: boolean }) {
+// บังหน้าเข้าสู่ระบบตั้งแต่เฟรมแรก ไม่อย่างนั้นหน้านั้นแวบขึ้นมาก่อนนาฬิกา reduced เป็น null คือยังไม่รู้ค่าของเครื่อง
+export function LoginClockIntro({ hidden, reduced }: { hidden: boolean; reduced: boolean | null }) {
   const { width, height } = useScreenSize();
-  const size = Math.max(135, Math.min(width * 0.4, 220));
+  const size = clockSize(width);
   const [progress] = useState(() => new Animated.Value(0));
   const [loaded, setLoaded] = useState(false);
   const [finished, setFinished] = useState(false);
+  const started = loaded && reduced === false;
 
   useEffect(() => {
-    if (!loaded) return;
+    if (!started) {
+      const timer = setTimeout(() => setFinished(true), GIVE_UP);
+      return () => clearTimeout(timer);
+    }
     const animation = Animated.timing(progress, {
       toValue: 1,
       duration: CLOCK_MS,
@@ -29,9 +37,9 @@ export function LoginClockIntro({ hidden }: { hidden: boolean }) {
       if (completed) setFinished(true);
     });
     return () => animation.stop();
-  }, [loaded, progress]);
+  }, [progress, started]);
 
-  if (finished) return null;
+  if (finished || reduced) return null;
 
   const pivot = size * 0.5245;
   const handWidth = size * 0.032;
@@ -47,12 +55,13 @@ export function LoginClockIntro({ hidden }: { hidden: boolean }) {
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       style={[styles.overlay, {
-        opacity: loaded && !hidden ? progress.interpolate({ inputRange: [0, 0.83, 1], outputRange: [1, 1, 0] }) : 0,
+        opacity: hidden ? 0 : progress.interpolate({ inputRange: [0, 0.83, 1], outputRange: [1, 1, 0] }),
       }]}
     >
       <Animated.View style={{
         width: size,
         height: size,
+        opacity: loaded ? 1 : 0,
         transform: [
           { translateX: progress.interpolate({ inputRange: shakeTime, outputRange: shake }) },
           { rotate: progress.interpolate({ inputRange: shakeTime, outputRange: shake.map(value => `${value}deg`) }) },
@@ -62,7 +71,7 @@ export function LoginClockIntro({ hidden }: { hidden: boolean }) {
           }) },
         ],
       }}>
-        <Image source={clockFace} style={styles.image} onLoad={() => setLoaded(true)} />
+        <Image source={clockFace} style={styles.image} fadeDuration={0} onLoad={() => setLoaded(true)} onError={() => setFinished(true)} />
         {[{ length: 0.19, start: -60, stop: 360 }, { length: 0.26, start: 65, stop: 720 }].map(hand => {
           const length = size * hand.length;
           return (
