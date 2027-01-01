@@ -233,9 +233,11 @@ test('ไม่ยินยอมแล้วออกจากระบบไ�
   await expect(tab(page, 'บัญชี')).toHaveCount(0);
 });
 
-for (const [name, options] of [['เลือกบัตร', {}], ['ขออนุญาตกล้อง', { passed: 1, camera: 'prompt' }], ['สแกน', { passed: 1, answer: () => offline }]] as const) {
+for (const [name, options, settled] of [['เลือกบัตร', {}, null], ['ขออนุญาตกล้อง', { passed: 1, camera: 'prompt' }, null], ['สแกน', { passed: 1, answer: () => offline }, 'ลองอีกครั้ง']] as const) {
   test(`ออกจากระบบจากหน้า${name}ได้`, async ({ page }) => {
     await openScan(page, options);
+    // ส่งไม่สำเร็จแล้วปุ่มข้างล่างเลื่อนลง กดตอนกำลังเลื่อนจะไม่ติด
+    if (settled) await expect(button(page, settled)).toBeVisible();
     await button(page, 'ออกจากระบบ').click();
     await expect(button(page, 'เข้าสู่ระบบด้วย Google')).toBeVisible();
   });
